@@ -26,6 +26,7 @@ var deviceId=localStorage.getItem('kanalisto.deviceId')||'',
  recent=JSON.parse(localStorage.getItem('kanalisto.recent')||'[]'),
  localLogos=JSON.parse(localStorage.getItem('kanalisto.localLogos')||'{}'),
  trending=[], shareTrending=localStorage.getItem('kanalisto.shareTrending')==='1',
+ showDiagnostics=localStorage.getItem('kanalisto.showDiagnostics')==='1',
  searchEditing=false, qualityChannel=null,
  qualityChoices=JSON.parse(localStorage.getItem('kanalisto.qualityChoices')||'{}');
 /* Explicit spatial navigation: header -> toolbar -> hero -> rails.
@@ -276,22 +277,23 @@ function play(c,explicitQuality){current=c;var url=buildStreamUrl(c);reportState
  if(shareTrending&&deviceId&&url.indexOf('example.com')===-1){
   api('/devices/'+deviceId+'/trending/play',{method:'POST',
    body:JSON.stringify({title:c.name,group:c.group||'Other'})}).catch(function(){});}
- $('player').classList.remove('hidden');$('nowPlaying').textContent=(c.displayName||c.name)+(c.qualityLabel?' · '+c.qualityLabel:'');
+ $('player').classList.remove('hidden');$('playNote').textContent='Loading…';$('nowPlaying').textContent=(c.displayName||c.name)+(c.qualityLabel?' · '+c.qualityLabel:'');
  if(url.indexOf('example.com')>-1){
   $('playNote').textContent='Sample stream (example.com) — add your playlist on your phone for real playback.';}
  $('playerQuality').textContent='Quality: '+(c.qualityLabel||'Auto')+
   (c.variants&&c.variants.length>1?' ('+c.variants.length+')':'');
  startPlayback(c,explicitQuality);
  refreshNav('closePlayer');}
-/* Playback fallback chain (0.6.1), per variant in strict order
+/* Playback fallback chain (0.6.2), per variant in strict order
    (all non-HEVC before HEVC unless the user explicitly picked HEVC):
    proxy HLS native Starfish (mediaOption) -> proxy HLS hls.js/MSE ->
    direct HLS native -> direct HLS MSE -> proxy TS -> direct TS/bare.
-   Diagnostics overlay always shows proxy status/code/content-type/
-   counters, polled live during proxy attempts. */
+   Diagnostics are off by default (Settings toggle); the overlay only
+   appears when enabled, or automatically when playback finally fails. */
 var playAttempt=0, activeHls=null;
-function streamDiag(lines){var el=$('streamDiag');
- if(el)el.textContent=lines.filter(Boolean).join('\n');}
+function streamDiag(lines,forceShow){var el=$('streamDiag');if(!el)return;
+ el.textContent=lines.filter(Boolean).join('\n');
+ el.classList.toggle('hidden',!(showDiagnostics||forceShow)&&!!el.textContent);}
 function codecGuess(cand){
  if(cand.codec)return cand.codec;
  if(/hevc|h\.?265/i.test(cand.variantName||''))return 'HEVC/H.265';
@@ -314,7 +316,7 @@ function startPlayback(channel,explicitQuality){
  var proxyDiag='Proxy: waiting for first request';
  var probeLines=[],proxyAttemptLines=[],probeProfile=null,probeCached=false,
   probeReprobed=false;
- function diag(cand,extra){
+ function diag(cand,extra,forceShow){
   streamDiag([
    'Kanalisto stream diagnostics',
    'Channel: '+(channel.displayName||channel.name)+
@@ -327,7 +329,7 @@ function startPlayback(channel,explicitQuality){
    v.error?'Media error: '+v.error.code+
     (v.error.message?' '+v.error.message:''):'',
    extra||''
-  ].concat(probeLines).concat(proxyAttemptLines));}
+  ].concat(probeLines).concat(proxyAttemptLines),forceShow);}
  function pollProxy(cand){
   if(!cand.proxy||!window.KanalistoTvService)return null;
   function tick(){
@@ -350,9 +352,8 @@ function startPlayback(channel,explicitQuality){
     startWithProbe(true);return;}
    var last=list[list.length-1]||{qualityLabel:'',group:''};
    diag(last,'All attempts failed. '+proxyDiag+
-    ' Check connection limit / channel in another player.');
-   $('playNote').textContent='Playback failed. Tried '+
-    list.map(function(x){return x.label;}).join(', ')+'. '+proxyDiag+'.';
+    ' Check connection limit / channel in another player.',true);
+   $('playNote').textContent='Playback failed';
    reportState('stopped');return;}
   var cand=list[idx++],settled=false;
   var pollTimer=pollProxy(cand);
@@ -372,12 +373,10 @@ function startPlayback(channel,explicitQuality){
   v._playFail=fail;
   v.onplaying=function(){if(token!==playAttempt)return;done();
    diag(cand,'Playing');
-   if(!sample)$('playNote').textContent='Playing ('+cand.label+
-    ', '+(cand.qualityLabel||'SD')+'). Back returns to channels.';
+   if(!sample)$('playNote').textContent='';
    reportState('playing');};
   v.onwaiting=function(){if(token===playAttempt)diag(cand,'Buffering…');};
-  if(!sample)$('playNote').textContent='Trying '+cand.label+
-   ' ('+(cand.qualityLabel||'SD')+')…';
+  if(!sample)$('playNote').textContent='Loading…';
   diag(cand,'Connecting…');
   v.pause();v.removeAttribute('src');v.innerHTML='';
   function playPromise(){
@@ -425,7 +424,7 @@ function startPlayback(channel,explicitQuality){
   variants.forEach(function(variant){
    list=list.concat(directCandidates(variant));});
   attempt();return;}
- /* Probe provider stream access first (0.6.1): user_info +
+ /* Probe provider stream access first (0.6.2): user_info +
     variant/UA/header combos in the TV service, winner cached per
     provider. With a profile, play only that combo (proxy native ->
     proxy MSE -> direct). Without one, fall back to the full chain
@@ -490,7 +489,7 @@ function startPlayback(channel,explicitQuality){
    {label:'provider probe',proxy:false});
   diag(probeCand,force?'Re-probing provider stream access…'
    :'Probing provider stream access (variants/UA/headers)…');
-  if(!sample)$('playNote').textContent='Probing provider…';
+  if(!sample)$('playNote').textContent='Loading…';
   KanalistoTvService.probeStream(buildStreamUrl(variants[0]||channel),force)
    .then(function(result){
     if(token!==playAttempt)return;
@@ -775,9 +774,18 @@ function renderTrendingToggle(){$('trendingToggle').textContent=
 $('trendingToggle').onclick=function(){shareTrending=!shareTrending;
  localStorage.setItem('kanalisto.shareTrending',shareTrending?'1':'0');
  renderTrendingToggle();};
+function renderDiagnosticsToggle(){var b=$('diagnosticsToggle');
+ if(b)b.textContent='Diagnostics: '+(showDiagnostics?'on':'off');}
+var diagnosticsToggle=$('diagnosticsToggle');
+if(diagnosticsToggle)diagnosticsToggle.onclick=function(){
+ showDiagnostics=!showDiagnostics;
+ localStorage.setItem('kanalisto.showDiagnostics',showDiagnostics?'1':'0');
+ renderDiagnosticsToggle();
+ if(!showDiagnostics)$('streamDiag').classList.add('hidden');};
+renderDiagnosticsToggle();
 /* Settings > Account: paired account email, device, catalogue, versions,
    storage mode. No credentials are ever shown. */
-var APP_VERSION='0.6.1';
+var APP_VERSION='0.6.2';
 /* Installed version visible everywhere: header (home/browse), side rail,
    pairing screen, settings About. Service version appended when it answers. */
 function renderVersionBadges(serviceVersion){

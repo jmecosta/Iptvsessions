@@ -208,9 +208,11 @@ header{height:72px}
  background:rgba(3,6,12,.78);border:1px solid rgba(255,255,255,.22);border-radius:14px;
  padding:14px 18px;font-size:21px;line-height:1.45;color:#dbe7ff;white-space:pre-line;pointer-events:none}
 .streamDiag:empty{display:none}
-.playerbar{gap:18px}.playerbar span{flex:1}
+.playerbar{gap:18px;background:linear-gradient(transparent,rgba(2,4,9,.88));padding:34px 42px 26px}
+.playerbar strong{font-size:34px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;max-width:55vw}
+.playerbar span{flex:1;color:#c7d3ea;font-size:24px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 
-/* ---- 0.6.1: fixed card geometry. Older webOS Chromium ignores
+/* ---- 0.6.2: fixed card geometry. Older webOS Chromium ignores
    aspect-ratio and flex/grid min-content sizing let huge logo images
    blow cards up to half the screen (giant DAZN cards). Every card is
    now exactly 242x136 art + ellipsised title/meta, home and results. */

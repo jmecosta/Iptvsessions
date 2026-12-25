@@ -79,7 +79,7 @@ test('TV Settings + phone account show account/device/catalogue/storage, no cred
   assert.ok(pwa.includes('Server storage:'));
 });
 
-test('0.6.1 player: strict non-HEVC first, Starfish mediaOption, diag', () => {
+test('0.6.2 player: strict non-HEVC first, Starfish mediaOption, diag', () => {
   const P = require(path.join(root, 'apps/webos/js/player.js'));
   const channel = { variantIndex: 0, variants: [
     { name: 'CANAL 11 HEVC', qualityLabel: 'HEVC', hevc: true, playbackRank: 5 },
@@ -122,7 +122,7 @@ test('0.6.1 player: strict non-HEVC first, Starfish mediaOption, diag', () => {
   assert.match(js, /orderVariants\(channel,!!explicitQuality\)/);
 });
 
-test('0.6.1 cards: fixed 242x136 geometry home + results, ellipsis', () => {
+test('0.6.2 cards: fixed 242x136 geometry home + results, ellipsis', () => {
   for (const cssPath of ['apps/webos/css/style.css', 'apps/tizen/css/style.css']) {
     const css = fs.readFileSync(path.join(root, cssPath), 'utf8');
     assert.ok(css.includes('.poster{width:242px;min-width:242px;max-width:242px'), cssPath);
@@ -133,7 +133,7 @@ test('0.6.1 cards: fixed 242x136 geometry home + results, ellipsis', () => {
   }
 });
 
-test('0.6.1 probe diag formatting + profile transform', () => {
+test('0.6.2 probe diag formatting + profile transform', () => {
   const P = require(path.join(root, 'apps/webos/js/player.js'));
   assert.match(P.formatUserInfo({ allowedOutputFormats: ['ts'],
     maxConnections: 1, activeCons: 1, status: 'Active', auth: true }),
@@ -168,4 +168,17 @@ test('0.6.1 probe diag formatting + profile transform', () => {
   const svc = fs.readFileSync(path.join(root,
     'apps/webos-service/com.kanalisto.app.service/services.json'), 'utf8');
   assert.ok(svc.includes('probeStream'));
+});
+
+test('0.6.2 diagnostics off by default, auto-show on failure, clean bar', () => {
+  const js = fs.readFileSync(path.join(root, 'apps/webos/js/app.js'), 'utf8');
+  const html = fs.readFileSync(path.join(root, 'apps/webos/index.html'), 'utf8');
+  assert.match(js, /showDiagnostics=localStorage\.getItem\('kanalisto\.showDiagnostics'\)==='1'/);
+  assert.match(html, /id="diagnosticsToggle"[^>]*>Diagnostics: off</);
+  assert.match(html, /id="streamDiag" class="streamDiag hidden"/);
+  assert.match(js, /classList\.toggle\('hidden',!\(showDiagnostics\|\|forceShow\)/);
+  assert.match(js, /channel in another player\.',true\)/);
+  assert.match(js, /\$\('playNote'\)\.textContent='Playback failed';/);
+  assert.doesNotMatch(js, /Back returns to channels/);
+  assert.doesNotMatch(js, /Probing provider…/);
 });
