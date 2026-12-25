@@ -167,7 +167,41 @@
         ' seg ' + (a.segments || 0) + ' ' + (a.bytes || 0) + 'B';
     });
   }
+  /* Stream watchdog policy (0.6.4): a live stream that dies mid-play
+     (provider drops the connection, segment 403s, pipeline wedges)
+     must reconnect by itself instead of sitting on a frozen/black
+     frame. Pure decision logic; app.js owns timers/DOM. */
+  var STALL_MS = 8000, MAX_RECOVERIES = 5;
+  function backoffDelay(attempt) {
+    return Math.min(1000 * Math.pow(2, Math.max(0, attempt - 1)), 15000);
+  }
+  /* state: {userPaused, recovering, ended, error, paused,
+     bufferingSince, lastAdvanceAt}; returns reason or null. */
+  function stallReason(state, now) {
+    if (!state || state.userPaused || state.recovering) return null;
+    if (state.ended) return 'ended';
+    if (state.error) return 'media error';
+    if (state.bufferingSince && now - state.bufferingSince > STALL_MS) {
+      return 'buffering >8s';
+    }
+    if (!state.paused && state.lastAdvanceAt != null &&
+        now - state.lastAdvanceAt > STALL_MS) {
+      return 'currentTime frozen >8s';
+    }
+    return null;
+  }
+  /* After MAX_RECOVERIES on one variant, skip its remaining engine
+     candidates and continue at the next variant. */
+  function nextVariantIndex(list, from, variantKey) {
+    for (var i = from; i < (list || []).length; i++) {
+      if (list[i].variantKey !== variantKey) return i;
+    }
+    return (list || []).length;
+  }
   var api = {
+    STALL_MS: STALL_MS, MAX_RECOVERIES: MAX_RECOVERIES,
+    backoffDelay: backoffDelay, stallReason: stallReason,
+    nextVariantIndex: nextVariantIndex,
     TEST_STREAM_URL: TEST_STREAM_URL,
     isHevc: isHevc, orderVariants: orderVariants,
     mediaOption: mediaOption, sourceType: sourceType, isHls: isHls,

@@ -285,7 +285,7 @@ function play(c,explicitQuality,focusId){current=c;userPaused=false;var url=buil
  renderPlayerOverlay();
  startPlayback(c,explicitQuality);
  showPlayerOverlay(focusId||'playerPlayPause');}
-/* Playback fallback chain (0.6.3), per variant in strict order
+/* Playback fallback chain (0.6.4), per variant in strict order
    (all non-HEVC before HEVC unless the user explicitly picked HEVC):
    proxy HLS native Starfish (mediaOption) -> proxy HLS hls.js/MSE ->
    direct HLS native -> direct HLS MSE -> proxy TS -> direct TS/bare.
@@ -317,6 +317,45 @@ function startPlayback(channel,explicitQuality){
  var proxyDiag='Proxy: waiting for first request';
  var probeLines=[],proxyAttemptLines=[],probeProfile=null,probeCached=false,
   probeReprobed=false;
+ /* Watchdog (0.6.4): recoveries counted for diagnostics; overlay
+    stays clean — only a small Reconnecting note while it works. */
+ var recoveries=0,lastRecovery='',recovering=false,watchdogTimer=null,
+  wdLastTime=-1,wdLastAdvanceAt=0,wdBufferingSince=0,wdStableSince=0;
+ function stopWatchdog(){if(watchdogTimer){clearInterval(watchdogTimer);
+  watchdogTimer=null;}}
+ function seekLiveEdge(){
+  try{
+   if(activeHls&&activeHls.liveSyncPosition){
+    v.currentTime=activeHls.liveSyncPosition;return;}
+   if(v.duration!==Infinity)return; /* VOD: never jump */
+   if(v.seekable&&v.seekable.length){
+    var end=v.seekable.end(v.seekable.length-1);
+    if(isFinite(end)&&end-v.currentTime>10)
+     v.currentTime=Math.max(0,end-3);}
+  }catch(e){}}
+ function startWatchdog(cand,recover,onStable){
+  stopWatchdog();
+  wdLastTime=v.currentTime;wdLastAdvanceAt=Date.now();
+  wdBufferingSince=0;wdStableSince=0;
+  watchdogTimer=setInterval(function(){
+   if(token!==playAttempt){stopWatchdog();return;}
+   var now=Date.now();
+   if(userPaused){wdLastAdvanceAt=now;wdBufferingSince=0;
+    wdLastTime=v.currentTime;return;}
+   if(v.currentTime>wdLastTime+0.25){
+    wdLastTime=v.currentTime;wdLastAdvanceAt=now;
+    if(v.readyState>=3)wdBufferingSince=0;
+    if(!wdStableSince)wdStableSince=now;
+    if(now-wdStableSince>60000){wdStableSince=now;onStable();}
+   }else{
+    wdStableSince=0;
+    if(v.readyState<3&&!wdBufferingSince)wdBufferingSince=now;}
+   var reason=KanalistoPlayer.stallReason({userPaused:userPaused,
+    recovering:recovering,ended:v.ended,error:!!v.error,
+    paused:userPaused,bufferingSince:wdBufferingSince,
+    lastAdvanceAt:wdLastAdvanceAt},now);
+   if(reason)recover(reason);
+  },1000);}
  function diag(cand,extra,forceShow){
   streamDiag([
    'Kanalisto stream diagnostics',
@@ -329,6 +368,8 @@ function startPlayback(channel,explicitQuality){
    cand.proxy?proxyDiag:'',
    v.error?'Media error: '+v.error.code+
     (v.error.message?' '+v.error.message:''):'',
+   'Watchdog recoveries: '+recoveries+
+    (lastRecovery?' \u00b7 last: '+lastRecovery:''),
    extra||''
   ].concat(probeLines).concat(proxyAttemptLines),forceShow);}
  function pollProxy(cand){
@@ -343,7 +384,7 @@ function startPlayback(channel,explicitQuality){
   return setInterval(tick,1000);}
  function attempt(){
   if(token!==playAttempt)return;
-  destroyHls();
+  destroyHls();stopWatchdog();recovering=false;
   if(idx>=list.length){
    if(probeProfile&&probeCached&&!probeReprobed&&
       window.KanalistoTvService&&KanalistoTvService.probeStream){
@@ -356,14 +397,45 @@ function startPlayback(channel,explicitQuality){
     ' Check connection limit / channel in another player.',true);
    $('playNote').textContent='Playback failed';
    reportState('stopped');return;}
-  var cand=list[idx++],settled=false;
-  var pollTimer=pollProxy(cand);
-  var timer=setTimeout(function(){fail('timed out after 15s');},15000);
-  function done(){settled=true;clearTimeout(timer);
+  var cand=list[idx++],settled=false,started=false,consecutive=0;
+  var pollTimer=null,timer=null,recoverTimer=null;
+  function done(){settled=true;if(timer)clearTimeout(timer);
    if(pollTimer)clearInterval(pollTimer);}
+  function refreshProxy(){
+   if(!cand.proxy||!cand.upstream||!window.KanalistoTvService||
+      !KanalistoTvService.available())return Promise.resolve(null);
+   return prep(cand.upstream,cand.profile||null)
+    .catch(function(){return null;});}
+  /* Mid-stream death: reload the same variant/proxy (fresh proxy
+     session for the same upstream) with exponential backoff; after
+     MAX_RECOVERIES give up on this variant, try the next one. */
+  function recover(reason){
+   if(userPaused||recovering||token!==playAttempt)return;
+   if(consecutive>=KanalistoPlayer.MAX_RECOVERIES){
+    diag(cand,'Stalled ('+reason+') \u2014 '+consecutive+
+     ' recoveries failed, trying next quality');
+    stopWatchdog();destroyHls();
+    idx=KanalistoPlayer.nextVariantIndex(list,idx,cand.variantKey);
+    attempt();return;}
+   consecutive++;recoveries++;recovering=true;
+   lastRecovery=reason+' #'+consecutive;
+   var delay=KanalistoPlayer.backoffDelay(consecutive);
+   diag(cand,'Stalled ('+reason+') \u2014 reconnecting in '+
+    (delay/1000)+'s (recovery '+recoveries+')');
+   if(!sample)$('playNote').textContent='Reconnecting\u2026';
+   stopWatchdog();destroyHls();
+   recoverTimer=setTimeout(function(){
+    if(token!==playAttempt||userPaused){recovering=false;return;}
+    refreshProxy().then(function(fresh){
+     if(token!==playAttempt){recovering=false;return;}
+     if(fresh)cand.url=fresh;
+     recovering=false;load(true);});
+   },delay);}
   function fail(reason){
    if(userPaused){done();return;}
-   if(settled||token!==playAttempt)return;done();destroyHls();
+   if(token!==playAttempt)return;
+   if(started){recover(reason||'media error');return;}
+   if(settled)return;done();destroyHls();
    diag(cand,'Failed: '+(reason||'media error')+' — trying next');
    if(cand.proxy&&window.KanalistoTvService){
     KanalistoTvService.getStreamDiagnostics().then(function(d){
@@ -373,13 +445,25 @@ function startPlayback(channel,explicitQuality){
      attempt();}).catch(function(){attempt();});}
    else attempt();}
   v._playFail=fail;
+  v.onended=function(){if(started&&v.duration===Infinity)
+   recover('ended');};
+  function load(isRecovery){
+  settled=false;
+  pollTimer=pollProxy(cand);
+  timer=setTimeout(function(){fail('timed out after 15s');},15000);
   v.onplaying=function(){if(token!==playAttempt)return;done();
+   started=true;
    diag(cand,'Playing');
    if(!sample)$('playNote').textContent='';
-   reportState('playing');};
-  v.onwaiting=function(){if(token===playAttempt)diag(cand,'Buffering…');};
-  if(!sample)$('playNote').textContent='Loading…';
-  diag(cand,'Connecting…');
+   reportState('playing');
+   startWatchdog(cand,recover,function(){consecutive=0;});};
+  v.oncanplay=function(){if(isRecovery)seekLiveEdge();};
+  v.onwaiting=function(){if(token!==playAttempt)return;
+   if(started&&!wdBufferingSince)wdBufferingSince=Date.now();
+   diag(cand,'Buffering…');};
+  if(!sample)$('playNote').textContent=
+   isRecovery?'Reconnecting\u2026':'Loading…';
+  diag(cand,isRecovery?'Reconnecting…':'Connecting…');
   v.pause();v.removeAttribute('src');v.innerHTML='';
   function playPromise(){
    var pr=v.play();
@@ -402,22 +486,25 @@ function startPlayback(channel,explicitQuality){
   var src=document.createElement('source');src.src=cand.url;
   src.type=cand.type||KanalistoPlayer.sourceType(cand.url);
   v.appendChild(src);v.load();playPromise();}
+  load(false);}
  v.onerror=function(){if(v._playFail)
   v._playFail(v.error?'media error '+v.error.code:'media error');};
  function meta(variant){return {qualityLabel:variant.qualityLabel,
   group:variant.group,codec:variant.codec,hevc:variant.hevc,
-  variantName:variant.name};}
+  variantName:variant.name,
+  variantKey:(variant.name||'')+'|'+(variant.qualityLabel||'')+'|'+
+   (variant.group||'')};}
  function directCandidates(variant){
   var out=[];
   KanalistoStreamUrl.candidates(buildStreamUrl(variant)).forEach(function(c){
    var m=meta(variant);
    if(KanalistoPlayer.isHls(c.url)){
-    out.push(Object.assign({},m,{url:c.url,engine:'native',
+    out.push(Object.assign({},m,{url:c.url,upstream:c.url,engine:'native',
      type:KanalistoPlayer.sourceType(c.url),label:'direct HLS native'}));
-    out.push(Object.assign({},m,{url:c.url,engine:'mse',
+    out.push(Object.assign({},m,{url:c.url,upstream:c.url,engine:'mse',
      label:'direct HLS MSE'}));
    }else{
-    out.push(Object.assign({},m,{url:c.url,engine:'native',
+    out.push(Object.assign({},m,{url:c.url,upstream:c.url,engine:'native',
      type:KanalistoPlayer.sourceType(c.url),
      label:'direct '+c.label+' native'}));
    }});
@@ -426,7 +513,7 @@ function startPlayback(channel,explicitQuality){
   variants.forEach(function(variant){
    list=list.concat(directCandidates(variant));});
   attempt();return;}
- /* Probe provider stream access first (0.6.3): user_info +
+ /* Probe provider stream access first (0.6.4): user_info +
     variant/UA/header combos in the TV service, winner cached per
     provider. With a profile, play only that combo (proxy native ->
     proxy MSE -> direct). Without one, fall back to the full chain
@@ -443,16 +530,20 @@ function startPlayback(channel,explicitQuality){
   return prep(url,profile).then(function(proxyUrl){
    var out=[];
    if(proxyUrl){
-    out.push(Object.assign({},m,{url:proxyUrl,engine:'native',proxy:true,
+    out.push(Object.assign({},m,{url:proxyUrl,upstream:url,
+     profile:profile,engine:'native',proxy:true,
      type:isPlaylist?KanalistoPlayer.sourceType('x.m3u8')
       :KanalistoPlayer.sourceType(url),label:'proxy native ('+label+')'}));
-    if(isPlaylist)out.push(Object.assign({},m,{url:proxyUrl,engine:'mse',
+    if(isPlaylist)out.push(Object.assign({},m,{url:proxyUrl,
+     upstream:url,profile:profile,engine:'mse',
      proxy:true,label:'proxy MSE ('+label+')'}));
    }
-   out.push(Object.assign({},m,{url:url,engine:'native',
+   out.push(Object.assign({},m,{url:url,upstream:url,profile:profile,
+    engine:'native',
     type:isPlaylist?KanalistoPlayer.sourceType('x.m3u8')
      :KanalistoPlayer.sourceType(url),label:'direct native ('+label+')'}));
-   if(isPlaylist)out.push(Object.assign({},m,{url:url,engine:'mse',
+   if(isPlaylist)out.push(Object.assign({},m,{url:url,upstream:url,
+    profile:profile,engine:'mse',
     label:'direct MSE ('+label+')'}));
    return out;});}
  function fallbackCandidates(variant){
@@ -462,15 +553,17 @@ function startPlayback(channel,explicitQuality){
   return Promise.all([prep(hlsUrl),prep(tsUrl)]).then(function(pair){
    var out=[],m=meta(variant);
    if(pair[0]){
-    out.push(Object.assign({},m,{url:pair[0],engine:'native',proxy:true,
+    out.push(Object.assign({},m,{url:pair[0],upstream:hlsUrl,
+     engine:'native',proxy:true,
      type:KanalistoPlayer.sourceType(pair[0]),label:'proxy HLS native'}));
-    out.push(Object.assign({},m,{url:pair[0],engine:'mse',proxy:true,
+    out.push(Object.assign({},m,{url:pair[0],upstream:hlsUrl,
+     engine:'mse',proxy:true,
      label:'proxy HLS MSE'}));
    }
    out=out.concat(direct.filter(function(c){
     return KanalistoPlayer.isHls(c.url);}));
-   if(pair[1])out.push(Object.assign({},m,{url:pair[1],engine:'native',
-    proxy:true,type:KanalistoPlayer.sourceType(pair[1]),
+   if(pair[1])out.push(Object.assign({},m,{url:pair[1],upstream:tsUrl,
+    engine:'native',proxy:true,type:KanalistoPlayer.sourceType(pair[1]),
     label:'proxy TS native'}));
    out=out.concat(direct.filter(function(c){
     return !KanalistoPlayer.isHls(c.url);}));
@@ -506,7 +599,7 @@ function startPlayback(channel,explicitQuality){
     buildAndPlay(probeProfile);
    }).catch(function(){if(token===playAttempt)buildAndPlay(null);});}
  startWithProbe(false);}
-/* ---- Player overlay (0.6.3): icon buttons, no bottom bar. Shows on
+/* ---- Player overlay (0.6.4): icon buttons, no bottom bar. Shows on
    any key, Magic Remote move/click; auto-hides after 4s of playback.
    Stays visible while paused, loading, failed, or picker is open. ---- */
 var overlayTimer=null,overlayVisible=false;
@@ -572,8 +665,10 @@ $('video').addEventListener('click',function(){
  $('video').addEventListener(ev,function(){
   if(!playerOpen())return;
   renderPlayerOverlay();
-  if(ev==='pause'||ev==='ended'||ev==='waiting')showPlayerOverlay();
-  else scheduleOverlayHide();});});
+  /* Watchdog owns stalls: buffering/ended must not pop the overlay
+     over a recovering stream. Only a user pause shows it. */
+  if(ev==='pause'&&userPaused)showPlayerOverlay();
+  else if(ev==='play'||ev==='playing')scheduleOverlayHide();});});
 /* Public HLS test stream: verifies native/MSE player without provider. */
 var testStreamBtn=$('testStreamBtn');
 if(testStreamBtn)testStreamBtn.onclick=function(){
@@ -852,7 +947,7 @@ if(diagnosticsToggle)diagnosticsToggle.onclick=function(){
 renderDiagnosticsToggle();
 /* Settings > Account: paired account email, device, catalogue, versions,
    storage mode. No credentials are ever shown. */
-var APP_VERSION='0.6.3';
+var APP_VERSION='0.6.4';
 /* Installed version visible everywhere: header (home/browse), side rail,
    pairing screen, settings About. Service version appended when it answers. */
 function renderVersionBadges(serviceVersion){

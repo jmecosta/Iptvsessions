@@ -222,7 +222,7 @@ header{height:72px}
 .results .posterArt{width:242px;height:136px;min-height:136px;max-height:136px}
 .hero .posterArt{width:auto;height:auto;min-height:0;max-height:none;max-width:none}
 
-/* ---- 0.6.3: auto-hiding player overlay icon buttons (no bottom bar,
+/* ---- 0.6.4: auto-hiding player overlay icon buttons (no bottom bar,
    no native video controls). Shows on key / Magic Remote move / click,
    hides after 4s of playback; stays while paused, loading or failed. */
 .playerOverlay{position:absolute;left:0;right:0;bottom:0;z-index:11;

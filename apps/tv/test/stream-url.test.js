@@ -220,5 +220,55 @@ test('0.6.3 player overlay icons auto-hide, no bottom bar/native controls', () =
   assert.match(css, /video\{position:absolute;inset:0;width:100vw;height:100vh/);
   const appinfo = JSON.parse(fs.readFileSync(
     path.join(root, 'apps/webos/appinfo.json'), 'utf8'));
-  assert.equal(appinfo.version, '0.6.3');
+  assert.equal(appinfo.version, '0.6.4');
+});
+
+test('0.6.4 stream watchdog: stall detect, backoff, next variant', () => {
+  const P = require('../../webos/js/player.js');
+  const now = 100000;
+  // Healthy / user-paused / already-recovering: no recovery.
+  assert.equal(P.stallReason({ lastAdvanceAt: now - 1000 }, now), null);
+  assert.equal(P.stallReason(
+    { userPaused: true, ended: true, lastAdvanceAt: 0 }, now), null);
+  assert.equal(P.stallReason(
+    { recovering: true, error: true, lastAdvanceAt: 0 }, now), null);
+  // Death modes.
+  assert.equal(P.stallReason({ ended: true, lastAdvanceAt: now }, now),
+    'ended');
+  assert.equal(P.stallReason({ error: true, lastAdvanceAt: now }, now),
+    'media error');
+  assert.equal(P.stallReason(
+    { bufferingSince: now - 8001, lastAdvanceAt: now }, now),
+    'buffering >8s');
+  assert.equal(P.stallReason(
+    { bufferingSince: now - 8000, lastAdvanceAt: now }, now), null);
+  assert.equal(P.stallReason({ lastAdvanceAt: now - 8001 }, now),
+    'currentTime frozen >8s');
+  // Exponential backoff, capped.
+  assert.deepEqual([1, 2, 3, 4, 5, 9].map(P.backoffDelay),
+    [1000, 2000, 4000, 8000, 15000, 15000]);
+  assert.equal(P.MAX_RECOVERIES, 5);
+  // Exhausted variant: skip its remaining engines, next quality wins.
+  const list = [{ variantKey: 'a' }, { variantKey: 'a' },
+    { variantKey: 'b' }, { variantKey: 'b' }];
+  assert.equal(P.nextVariantIndex(list, 1, 'a'), 2);
+  assert.equal(P.nextVariantIndex(list, 3, 'b'), 4);
+  // App wiring guards: watchdog, same-variant reload, live edge,
+  // clean overlay, recovery count in diagnostics.
+  const js = fs.readFileSync(path.join(root, 'apps/webos/js/app.js'), 'utf8');
+  assert.match(js, /startWatchdog\(cand,recover/);
+  assert.match(js, /KanalistoPlayer\.stallReason\(/);
+  assert.match(js, /consecutive>=KanalistoPlayer\.MAX_RECOVERIES/);
+  assert.match(js, /idx=KanalistoPlayer\.nextVariantIndex\(list,idx,cand\.variantKey\)/);
+  assert.match(js, /refreshProxy\(\)\.then\(function\(fresh\)/);
+  assert.match(js, /prep\(cand\.upstream,cand\.profile\|\|null\)/);
+  assert.match(js, /v\.oncanplay=function\(\)\{if\(isRecovery\)seekLiveEdge\(\);\}/);
+  assert.match(js, /activeHls\.liveSyncPosition/);
+  assert.match(js, /'Watchdog recoveries: '\+recoveries/);
+  assert.match(js, /textContent='Reconnecting/);
+  assert.doesNotMatch(js, /ev==='waiting'\)showPlayerOverlay/);
+  assert.match(js, /if\(ev==='pause'&&userPaused\)showPlayerOverlay\(\)/);
+  const appinfo = JSON.parse(fs.readFileSync(
+    path.join(root, 'apps/webos/appinfo.json'), 'utf8'));
+  assert.equal(appinfo.version, '0.6.4');
 });
