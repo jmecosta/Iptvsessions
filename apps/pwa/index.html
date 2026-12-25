@@ -9,12 +9,12 @@
 <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
 <meta name="apple-mobile-web-app-title" content="Kanalisto">
 <meta name="description" content="Kanalisto — bring-your-own-playlist IPTV catalogue accelerator. No channels included.">
-<meta name="kanalisto-build" content="2026.12.25.21">
+<meta name="kanalisto-build" content="2026.12.25.22">
 <title>Kanalisto</title>
-<link rel="manifest" href="manifest.webmanifest?v=2026.12.25.21">
-<link rel="icon" type="image/png" sizes="32x32" href="favicon-32.png?v=2026.12.25.21">
-<link rel="icon" type="image/png" sizes="16x16" href="favicon-16.png?v=2026.12.25.21">
-<link rel="apple-touch-icon" sizes="180x180" href="apple-touch-icon.png?v=2026.12.25.21">
+<link rel="manifest" href="manifest.webmanifest?v=2026.12.25.22">
+<link rel="icon" type="image/png" sizes="32x32" href="favicon-32.png?v=2026.12.25.22">
+<link rel="icon" type="image/png" sizes="16x16" href="favicon-16.png?v=2026.12.25.22">
+<link rel="apple-touch-icon" sizes="180x180" href="apple-touch-icon.png?v=2026.12.25.22">
 <style>
 :root{--bg:#070b14;--card:#141b24;--card2:#1a2431;--text:#f2f6fb;--muted:#9fb0c3;--accent:#e50914;--accent2:#ff4d4d;--line:#263244;--danger:#f87171}
 *{box-sizing:border-box}html,body{margin:0;background:var(--bg);color:var(--text);font-family:system-ui,-apple-system,Segoe UI,Roboto,Helvetica,Arial,sans-serif}
@@ -171,6 +171,8 @@ nav button.on{color:#ff4d4d}
       <button class="btn secondary" id="shareInstallBtn">Share / copy link</button>
       <p id="installInstructions" style="font-size:13px"></p>
       <div id="installStatus" class="status" role="status"></div>
+      <div class="qrBox"><div id="siteQr"></div>
+        <p>Share / install: scan to open Kanalisto on another phone.</p></div>
     </div>
     <div id="browse">
       <div class="searchrow">
@@ -181,7 +183,6 @@ nav button.on{color:#ff4d4d}
       <div id="countryChips" class="chips" role="tablist" aria-label="Countries"></div>
       <div id="topicChips" class="chips" role="tablist" aria-label="Topics"></div>
       <div id="chips" class="chips" role="tablist" aria-label="Groups"></div>
-      <div id="sourceBanner" class="meta" role="status"></div>
       <div id="meta" class="meta"></div>
       <div id="home"><div id="hero" class="hero"></div><div id="rails"></div></div>
       <div id="list" class="posterGrid hidden"></div>
@@ -199,85 +200,10 @@ nav button.on{color:#ff4d4d}
 
   <!-- PLAYLIST -->
   <section id="view-playlist" class="view">
-    <div class="card">
-      <h2>Your playlist</h2>
-      <p>Kanalisto indexes the catalogue, not the video. Credentials in stream URLs are stripped to <span class="mono">{username}/{password}</span> placeholders in this app, and the fields below are <b>never stored</b>.</p>
-      <label for="m3uUrl">M3U URL</label>
-      <input id="m3uUrl" type="url" placeholder="https://provider.example/get.php?username=…&amp;password=…&amp;type=m3u_plus" autocomplete="off">
-      <div class="grid">
-        <div><label for="username">Username (never stored)</label><input id="username" autocomplete="off" placeholder="Optional"></div>
-        <div><label for="password">Password (never stored)</label><input id="password" type="password" autocomplete="off" placeholder="Optional"></div>
-      </div>
-      <button class="btn" id="importBtn">Import playlist</button>
-      <button class="btn secondary" id="sampleBtn">Reset to sample</button>
-      <div id="importStatus" class="status" role="status"></div>
-      <p style="font-size:13px">Direct import can fail if your provider blocks browser CORS — that's exactly what the Kanalisto backend catalogue cache is for. Set its address below when you have one.</p>
-    </div>
-
-    <div class="card">
-      <h2>Filtered playlist</h2>
-      <p>Generated from your current search + group in the App tab. If you entered a username/password above they're filled in only in this generated text; otherwise placeholders are kept.</p>
-      <button class="btn" id="genBtn">Generate filtered M3U</button>
-      <button class="btn secondary" id="copyBtn">Copy</button>
-      <button class="btn secondary" id="downloadBtn">Download .m3u</button>
-      <div id="genStatus" class="status" role="status"></div>
-      <label for="output">Output</label>
-      <textarea id="output" readonly placeholder="Tap Generate…"></textarea>
-    </div>
-
-    <div class="card">
-      <h2>Advanced</h2>
-      <p>Server is built in — nothing to set up. Override below is for development only; leave empty.</p>
-      <label for="apiBase">Backend API override (optional, saved on this device)</label>
-      <input id="apiBase" type="url" placeholder="Built-in server" autocomplete="off">
-      <button class="btn secondary" id="trendingToggle">Share trending: off</button>
-      <p style="font-size:13px">Trending shares only anonymous counts (title + group) so everyone sees what's popular. No account, credentials, provider or stream address is sent.</p>
-      <button class="btn" id="saveApiBtn">Save</button>
-      <button class="btn secondary" id="pingBtn">Ping /health</button>
-      <div id="apiStatus" class="status" role="status"></div>
-    </div>
-  </section>
-
-
-  <!-- REMOTE -->
-  <section id="view-remote" class="view">
-    <div class="steps" id="setupSteps" aria-label="Setup steps"></div>
-    <p class="meta" id="setupStatus" role="status"></p>
-    <div class="card hidden" id="remoteAuthPrompt">
-      <h2>Sign in first</h2>
-      <p>Pairing and playlist sync need your Kanalisto account.</p>
-      <button class="btn" data-goto-tab="account">Go to Account</button>
-    </div>
-    <div class="card" id="pairCard">
-      <h2>1 · Pair TV</h2>
-      <p id="pairState">Your TV shows a code and a QR. Scan the QR with your camera, or enter the code here. Nothing to type on the TV.</p>
-      <label for="pairCode">Pairing code</label>
-      <input id="pairCode" class="codeInput" maxlength="6" autocomplete="off" placeholder="ABC123">
-      <button class="btn" id="pairBtn">Pair TV</button>
-      <button class="btn secondary hidden" id="scanBtn">Scan QR on TV</button>
-      <div id="scanModal" class="scanModal hidden" role="dialog" aria-modal="true" aria-label="Scan TV QR code">
-        <video id="scanVideo" playsinline muted></video>
-        <div class="scanCorners"><i></i><i></i><i></i><i></i></div>
-        <p class="scanHint">Point at the QR on your TV · pinch or use zoom</p>
-        <div class="scanControls">
-          <div class="scanZoom hidden" id="scanZoomRow">
-            <button type="button" id="scanZoomOutBtn" aria-label="Zoom out">−</button>
-            <input type="range" id="scanZoom" aria-label="Camera zoom">
-            <button type="button" id="scanZoomInBtn" aria-label="Zoom in">+</button>
-          </div>
-          <div class="scanActions">
-            <button type="button" class="scanTorch hidden" id="scanTorchBtn" aria-pressed="false">Torch</button>
-            <button class="btn secondary scanCancel" id="scanCancelBtn">Cancel</button>
-          </div>
-        </div>
-      </div>
-      <div id="pairStatus" class="status" role="status"></div>
-      <div class="qrBox"><div id="siteQr"></div>
-        <p>Share / install: scan to open Kanalisto on another phone.</p></div>
-    </div>
     <div class="card" id="addPlaylistCard">
-      <h2>2 · Add / sync playlist</h2>
+      <h2>Add / sync playlist to TV</h2>
       <p id="addPlaylistHint"></p>
+      <button class="btn secondary hidden" id="gotoPairBtn" data-goto-tab="remote">Pair TV first</button>
       <p>Paste your M3U URL and tap Add — your TV does the heavy lifting.
       The link is encrypted to your TV (our server never sees it, never stored or logged);
       the TV downloads, reads and indexes the playlist itself, keeps your provider login
@@ -311,6 +237,68 @@ nav button.on{color:#ff4d4d}
       <b>2</b> come back here, choose that file under “upload .m3u file” above. <b>3</b> tap Add playlist again.</p>
       <div id="addToTvStatus" class="status" role="status"></div>
     </div>
+    <div class="card">
+      <h2>Filtered playlist</h2>
+      <p>From your current App search. Optional username/password are filled into this generated text only — never stored or sent.</p>
+      <div class="grid">
+        <div><label for="username">Username (never stored)</label><input id="username" autocomplete="off" placeholder="Optional"></div>
+        <div><label for="password">Password (never stored)</label><input id="password" type="password" autocomplete="off" placeholder="Optional"></div>
+      </div>
+      <button class="btn" id="genBtn">Generate filtered M3U</button>
+      <button class="btn secondary" id="copyBtn">Copy</button>
+      <button class="btn secondary" id="downloadBtn">Download .m3u</button>
+      <button class="btn secondary" id="sampleBtn">Reset App to demo</button>
+      <div id="importStatus" class="status" role="status"></div>
+      <div id="genStatus" class="status" role="status"></div>
+      <label for="output">Output</label>
+      <textarea id="output" readonly placeholder="Tap Generate…"></textarea>
+    </div>
+
+    <details class="card"><summary><b>Advanced</b></summary>
+      <p>Server is built in — nothing to set up. Override below is for development only; leave empty.</p>
+      <label for="apiBase">Backend API override (optional, saved on this device)</label>
+      <input id="apiBase" type="url" placeholder="Built-in server" autocomplete="off">
+      <button class="btn secondary" id="trendingToggle">Share trending: off</button>
+      <p style="font-size:13px">Trending shares only anonymous counts (title + group) so everyone sees what's popular. No account, credentials, provider or stream address is sent.</p>
+      <button class="btn" id="saveApiBtn">Save</button>
+      <button class="btn secondary" id="pingBtn">Ping /health</button>
+      <div id="apiStatus" class="status" role="status"></div>
+    </details>
+  </section>
+
+
+  <!-- REMOTE -->
+  <section id="view-remote" class="view">
+    <div class="card hidden" id="remoteAuthPrompt">
+      <h2>Sign in first</h2>
+      <p>Pairing and playlist sync need your Kanalisto account.</p>
+      <button class="btn" data-goto-tab="account">Go to Account</button>
+    </div>
+    <div class="card" id="pairCard">
+      <h2>Pair TV</h2>
+      <p id="pairState">Your TV shows a code and a QR. Scan the QR with your camera, or enter the code here. Nothing to type on the TV.</p>
+      <label for="pairCode">Pairing code</label>
+      <input id="pairCode" class="codeInput" maxlength="6" autocomplete="off" placeholder="ABC123">
+      <button class="btn" id="pairBtn">Pair TV</button>
+      <button class="btn secondary hidden" id="scanBtn">Scan QR on TV</button>
+      <div id="scanModal" class="scanModal hidden" role="dialog" aria-modal="true" aria-label="Scan TV QR code">
+        <video id="scanVideo" playsinline muted></video>
+        <div class="scanCorners"><i></i><i></i><i></i><i></i></div>
+        <p class="scanHint">Point at the QR on your TV · pinch or use zoom</p>
+        <div class="scanControls">
+          <div class="scanZoom hidden" id="scanZoomRow">
+            <button type="button" id="scanZoomOutBtn" aria-label="Zoom out">−</button>
+            <input type="range" id="scanZoom" aria-label="Camera zoom">
+            <button type="button" id="scanZoomInBtn" aria-label="Zoom in">+</button>
+          </div>
+          <div class="scanActions">
+            <button type="button" class="scanTorch hidden" id="scanTorchBtn" aria-pressed="false">Torch</button>
+            <button class="btn secondary scanCancel" id="scanCancelBtn">Cancel</button>
+          </div>
+        </div>
+      </div>
+      <div id="pairStatus" class="status" role="status"></div>
+    </div>
     <div class="card hidden" id="customizeCard">
       <h2>Customize TV</h2>
       <p class="meta">Countries and topics sync to your TV and phone. Movies/series always show.</p>
@@ -342,7 +330,7 @@ nav button.on{color:#ff4d4d}
       <div id="customizeStatus" class="status" role="status"></div>
     </div>
     <div class="card hidden" id="remoteCard">
-      <h2>3 · Watch</h2>
+      <h2>Watch on TV</h2>
       <div class="nowPlaying" id="nowPlaying">TV idle</div>
       <div class="meta" style="text-align:center" id="tvState"></div>
       <div class="remoteBar">
@@ -377,9 +365,11 @@ nav button.on{color:#ff4d4d}
       </div>
       <div id="authLoggedIn" class="hidden">
         <p>Signed in as <b id="authWho"></b></p>
+        <div id="profileInfo" class="meta" role="status">Loading profile…</div>
         <div id="linkedProviders" class="meta"></div>
         <button class="btn secondary hidden" id="linkGoogleBtn">Link Google</button>
-        <div id="myDevices" class="meta"></div>
+        <h3>Your TVs</h3>
+        <div id="myDevices" class="meta">Loading TVs…</div>
         <div id="accountInfo" class="meta"></div>
         <button class="btn secondary" id="exportBtn">Export my data</button>
         <button class="btn secondary hidden" id="resendVerifyBtn">Resend email confirmation</button>
@@ -409,6 +399,7 @@ nav button.on{color:#ff4d4d}
     <div class="card">
     <div id="adminPanel" class="adminPanel">
       <h2>Admin</h2>
+      <div id="adminSummary" class="meta" role="status">Loading accounts…</div>
       <input id="adminSearch" type="search" placeholder="Search masked email, status, verified, 2FA…" aria-label="Search accounts">
       <div id="adminStatus" class="status" role="status"></div>
       <div id="adminUsers"></div>
@@ -434,10 +425,9 @@ nav button.on{color:#ff4d4d}
       <details><summary>Do you proxy or host video?</summary><p>No. Video goes directly from your provider to your device. We cache/index catalogue metadata so search is instant.</p></details>
       <details><summary>Are my credentials stored?</summary><p>Playlist username/password fields in this PWA are never stored or sent to Kanalisto. Your Kanalisto account password is hashed on the backend; stream URLs are templatized to {username}/{password} placeholders.</p></details>
       <details><summary>Why is my TV app search slow?</summary><p>Huge playlists are downloaded and searched locally on weak TV hardware. Kanalisto loads once, shares the catalogue cache, and sends only the channels you ask for.</p></details>
-      <details><summary>How do I install this app?</summary><p>Use <b>Install app</b> on the App tab. Android/desktop Chrome or Edge: install prompt or address-bar install icon. iPhone/iPad: Safari Share → <b>Add to Home Screen</b>. TV browsers generally cannot install web apps — bookmark the page, or use the native TV app (Developer Mode). Full guide: docs/INSTALL.md in the repo.</p></details>
     </div>
   </section>
-  <footer class="buildFooter">Kanalisto build 2026.12.25.21</footer>
+  <footer class="buildFooter">Kanalisto build 2026.12.25.22</footer>
 </main>
 
 <div id="totpEmailResetLanding" class="totpGate hidden" role="dialog" aria-modal="true" aria-labelledby="totpEmailResetTitle">
@@ -490,16 +480,16 @@ nav button.on{color:#ff4d4d}
   <button data-tab="pricing"><span>€</span>Pricing</button>
 </nav>
 
-<script src="js/config.js?v=2026.12.25.21"></script>
-<script src="js/crypto-relay.js?v=2026.12.25.21"></script>
-<script src="js/country.js?v=2026.12.25.21"></script>
-<script src="js/topics.js?v=2026.12.25.21"></script>
-<script src="js/channel-display.js?v=2026.12.25.21"></script>
-<script src="js/poster.js?v=2026.12.25.21"></script>
-<script src="js/qr.js?v=2026.12.25.21"></script>
-<script src="js/pairing-state.js?v=2026.12.25.21"></script>
-<script src="js/playlist-progress.js?v=2026.12.25.21"></script>
-<script src="js/history-nav.js?v=2026.12.25.21"></script>
+<script src="js/config.js?v=2026.12.25.22"></script>
+<script src="js/crypto-relay.js?v=2026.12.25.22"></script>
+<script src="js/country.js?v=2026.12.25.22"></script>
+<script src="js/topics.js?v=2026.12.25.22"></script>
+<script src="js/channel-display.js?v=2026.12.25.22"></script>
+<script src="js/poster.js?v=2026.12.25.22"></script>
+<script src="js/qr.js?v=2026.12.25.22"></script>
+<script src="js/pairing-state.js?v=2026.12.25.22"></script>
+<script src="js/playlist-progress.js?v=2026.12.25.22"></script>
+<script src="js/history-nav.js?v=2026.12.25.22"></script>
 <script>
 "use strict";
 const BASES = {
@@ -675,11 +665,9 @@ function render(){
   }
   const ms=performance.now()-t0;
   $("timing").textContent=ms.toFixed(1)+" ms";
-  $("sourceBanner").textContent = catalogueMode==="paired"
-    ? "Your TV catalogue — "+pairedTotal.toLocaleString()+" channels"+(pairedKindCounts?" · "+pairedKindCounts.live.toLocaleString()+" live · "+pairedKindCounts.movie.toLocaleString()+" movies · "+pairedKindCounts.series.toLocaleString()+" series":"")
-    : sourceLabel;
   $("meta").textContent = catalogueMode==="paired"
-    ? channels.length+" shown (combined) · "+serverTotal.toLocaleString()+" matching · tap = play on TV"
+    ? "Your TV catalogue — "+pairedTotal.toLocaleString()+" channels"+(pairedKindCounts?" · "+pairedKindCounts.live.toLocaleString()+" live · "+pairedKindCounts.movie.toLocaleString()+" movies · "+pairedKindCounts.series.toLocaleString()+" series":"")
+      +" · "+channels.length+" shown · "+serverTotal.toLocaleString()+" matching · tap = play on TV"
     : rows.length+" of "+channels.length+" · "+sourceLabel;
   $("loadMoreBtn").classList.toggle("hidden",
     !(catalogueMode==="paired" && serverOffset<serverTotal));
@@ -786,26 +774,6 @@ function parseM3U(text, knownUser, knownPass){
   }
   return out;
 }
-$("importBtn").onclick=async()=>{
-  const url=$("m3uUrl").value.trim(), st=$("importStatus");
-  if(!url){st.textContent="Paste an M3U URL first.";st.className="status err";return;}
-  st.className="status"; st.textContent="Fetching playlist…"; $("importBtn").disabled=true;
-  try{
-    const res=await fetch(url);
-    if(!res.ok) throw new Error("HTTP "+res.status);
-    const text=await res.text();
-    const parsed=parseM3U(text,$("username").value.trim(),$("password").value);
-    if(!parsed.length) throw new Error("No channels found — is that an M3U playlist?");
-    catalogueMode="local"; localOverride=true;
-    channels=setChannels(parsed); activeGroup="All"; query=""; $("search").value="";
-    sourceLabel="Imported playlist on this phone (credentials templatized)";
-    render();
-    st.textContent="Imported "+parsed.length+" channels. Credentials stripped to placeholders. Open the App tab to search.";
-  }catch(err){
-    st.className="status err";
-    st.textContent="Import failed: "+err.message+". Many providers block browser CORS — use the Kanalisto backend catalogue instead, or check the URL.";
-  }finally{$("importBtn").disabled=false;}
-};
 $("sampleBtn").onclick=()=>{catalogueMode="demo";localOverride=true;channels=setChannels(sampleChannels());activeGroup="All";query="";$("search").value="";
   sourceLabel="DEMO catalogue — 200 fake sample channels (example.com). Pair your TV + add a playlist for your real channels.";render();
   $("importStatus").className="status";$("importStatus").textContent="Back to sample channels.";};
@@ -888,10 +856,29 @@ function clearSession(){
   closeTotpGate();
   showAuth(); showRemote();
 }
+function renderProfile(user){
+  const box=$("profileInfo"); if(!box) return;
+  if(!session){ box.textContent=""; return; }
+  const u=user||{};
+  const rows=[["Email", u.email||session.email||"—"],
+    ["Plan", u.plan||"free"],
+    ["Email confirmed", u.emailVerified===undefined?"—":(u.emailVerified?"yes":"no — confirm to pair TVs")],
+    ["Two-factor", (u.totpEnabled??session.totpEnabled)?"on (required)":"setup required"],
+    ["Member since", u.createdAt?new Date(u.createdAt).toLocaleDateString():"—"]];
+  box.innerHTML=rows.map(r=>"<b>"+esc(r[0])+":</b> "+esc(r[1])).join("<br>");
+}
+async function refreshProfile(){
+  if(!session) return;
+  renderProfile(null); // instant from local session, never blank
+  try { const data=await apiCall("/auth/me"); renderProfile(data.user); noteTotpState(data.user); }
+  catch(e){ if(session) $("profileInfo").innerHTML="<b>Email:</b> "+esc(session.email||"—")+
+    "<br>Profile refresh failed: "+esc(e.message); }
+}
 function showAuth(){
   $("authLoggedOut").classList.toggle("hidden", !!session);
   $("authLoggedIn").classList.toggle("hidden", !session);
-  if(session){ $("authWho").textContent = session.email; refreshMyDevices(); refreshLinkedProviders(); refreshAdminButton(); checkTotpGate(); }
+  if(session){ $("authWho").textContent = session.email; refreshProfile(); refreshMyDevices(); refreshLinkedProviders(); refreshAdminButton(); }
+  else { const b=$("adminTabBtn"); if(b) b.classList.add("hidden"); }
 }
 
 // ---- Mandatory 2FA gate (all accounts: email + Google) ----
@@ -1032,19 +1019,20 @@ async function refreshMyDevices(){
         refreshMyDevices();
       } catch(e){ $("authStatus").textContent = e.message; $("authStatus").className = "status err"; }
     });
-  } catch(e){ $("myDevices").textContent = e.message; }
+  } catch(e){ $("myDevices").textContent = "Could not load TVs: " + e.message; refreshAccountInfo([]); }
 }
 /* Account page details: paired TV, catalogue count/last sync, storage
    mode, app build. No credentials shown. */
 async function refreshAccountInfo(devices){
   const box = $("accountInfo"); if(!box) return;
-  const lines = ["App build " + document.querySelector('meta[name="kanalisto-build"]').content];
+  const lines = [];
   try {
     const health = await apiCall("/health");
     lines.push("Server storage: " + (health.storage === "postgres"
       ? "Postgres (accounts persist)" : "in-memory (resets on restart)"));
   } catch(e) {}
   const tv = (paired && devices.find(d => d.deviceId === paired.deviceId)) || devices[0];
+  if(!tv) lines.push("TV: none paired — pair one on the Remote tab.");
   if(tv){
     lines.push("TV: " + tv.deviceName + " · " + tv.platform + " · id " + String(tv.deviceId).slice(0,8) + "…");
     try {
@@ -1272,9 +1260,24 @@ $("totpEmailResetConfirmBtn").onclick = async () => {
 };
 let adminUsersCache = [];
 function adminSay(msg, err){ const el=$("adminStatus"); el.className="status"+(err?" err":""); el.textContent=msg||""; }
+function renderAdminSummary(data){
+  const users=data.users||[];
+  $("adminSummary").textContent = data.total+" account(s) · "+
+    users.filter(u=>u.emailVerified).length+" verified · "+
+    users.filter(u=>u.totpEnabled).length+" with 2FA · "+
+    users.filter(u=>u.status==="disabled").length+" disabled · email "+
+    (data.mailerEnabled?"on":"off")+" — tap an account for actions.";
+}
 async function loadAdminUsers(){
+  if(!adminUsersCache.length) $("adminUsers").innerHTML='<p class="meta">Loading accounts…</p>';
   const q = encodeURIComponent($("adminSearch").value.trim());
-  const data = await apiCall("/admin/users" + (q ? "?q="+q : ""));
+  let data;
+  try { data = await apiCall("/admin/users" + (q ? "?q="+q : "")); }
+  catch(e){ $("adminSummary").textContent="Could not load accounts: "+e.message;
+    $("adminUsers").innerHTML='<button class="btn secondary" id="adminRetryBtn">Retry</button>';
+    $("adminRetryBtn").onclick=()=>loadAdminUsers().catch(err=>adminSay(err.message,true));
+    throw e; }
+  renderAdminSummary(data);
   adminUsersCache = data.users;
   $("adminUsers").innerHTML = data.users.map(u =>
     '<button class="adminRow" data-admin-user="'+esc(u.id)+'"><b>'+esc(u.emailMasked)+
@@ -1283,7 +1286,7 @@ async function loadAdminUsers(){
     ' · last login '+esc(u.lastLoginAt||"—")+'</small></button>').join("") || '<p class="meta">No accounts match.</p>';
   document.querySelectorAll("[data-admin-user]").forEach(b =>
     b.onclick = () => loadAdminDetail(b.dataset.adminUser));
-  adminSay(data.total + " account(s)" + (data.mailerEnabled ? " · email on" : " · email off"));
+  adminSay("");
 }
 async function adminAction(id, action, label){
   if(!confirm(label + "? This is audited.")) return;
@@ -1352,8 +1355,10 @@ $("adminAuditBtn").onclick = async () => {
 // 403 totp_setup_required, admin or not).
 async function refreshAdminButton(){
   const btn=$("adminTabBtn");
-  if(!session || session.totpSetupRequired){ btn.classList.add("hidden"); return; }
-  try { await apiCall("/admin/users"); btn.classList.remove("hidden"); }
+  if(!session){ btn.classList.add("hidden"); return; }
+  // No stale-localStorage gate: the API decides (403 until 2FA done).
+  try { const data=await apiCall("/admin/users"); btn.classList.remove("hidden");
+    adminUsersCache=data.users||[]; renderAdminSummary(data); }
   catch(e){ btn.classList.add("hidden");
     if($("view-admin").classList.contains("on")) document.querySelector('nav button[data-tab="app"]').click(); }
 }
@@ -1567,17 +1572,15 @@ function resetPaired(message){
 }
 function renderSetup(){
   const state = { session: !!session, paired: !!paired, playlistReady };
-  $("setupSteps").innerHTML = KanalistoPairing.setupSteps(state).map(step =>
-    '<div class="step ' + step.state + '">' + esc(step.label) + "</div>").join("");
-  $("setupStatus").textContent = KanalistoPairing.nextActionText(state);
   $("pairState").textContent = paired
     ? "Paired: " + (paired.deviceName || "TV") + ". Got a new code on the TV? Enter it here to re-pair."
     : "Your TV shows a code and a QR. Scan the QR with your camera, or enter the code here. Nothing to type on the TV.";
   $("pairBtn").textContent = paired ? "Re-pair TV" : "Pair TV";
-  $("addPlaylistHint").textContent = !session ? "Sign in above first."
-    : !paired ? "Pair your TV above first — then this syncs your playlist to it."
-    : playlistReady ? "Playlist synced. Paste a new one any time to re-sync."
+  $("addPlaylistHint").textContent = !session ? "Sign in on the Account tab first."
+    : !paired ? "Pair your TV on the Remote tab first — then this syncs your playlist to it."
+    : playlistReady ? "Playlist synced to " + (paired.deviceName || "your TV") + ". Paste a new one any time to re-sync."
     : "TV paired — add your playlist here and it syncs to the TV.";
+  $("gotoPairBtn").classList.toggle("hidden", !session || !!paired);
   $("addToTvBtn").disabled = !session || !paired;
 }
 /* Pair + Add/sync sections are ALWAYS visible; only the remote controls
@@ -1628,7 +1631,7 @@ async function pairWithCode(code){
     $("pairStatus").textContent = "";
     showRemote();
     $("addToTvStatus").textContent = "TV paired. Now add / sync your playlist below.";
-    $("addPlaylistCard").scrollIntoView({ behavior: "smooth" });
+    document.querySelector('nav button[data-tab="playlist"]').click();
   } catch(e){ $("pairStatus").className = "status err"; $("pairStatus").textContent = e.message; }
 }
 $("pairBtn").onclick = () => pairWithCode($("pairCode").value);
@@ -2202,7 +2205,7 @@ $("saveCustomizeBtn").onclick=async()=>{
 <script>
 (function registerKanalistoServiceWorker(){
   if(!("serviceWorker" in navigator)) return;
-  var build = "2026.12.25.21";
+  var build = "2026.12.25.22";
   var hadController = !!navigator.serviceWorker.controller;
   var reloadKey = "kanalisto_sw_reloaded_" + build;
   navigator.serviceWorker.addEventListener("controllerchange", function() {
@@ -2221,6 +2224,6 @@ $("saveCustomizeBtn").onclick=async()=>{
     .catch(function() {});
 })();
 </script>
-<script src="install.js?v=2026.12.25.21" defer></script>
+<script src="install.js?v=2026.12.25.22" defer></script>
 </body>
 </html>

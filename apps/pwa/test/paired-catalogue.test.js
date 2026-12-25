@@ -29,7 +29,7 @@ test('browse/search is server-paged with country/group, load-more', () => {
 test('demo only when no paired catalogue, clearly labelled', () => {
   assert.ok(html.includes('DEMO catalogue'));
   assert.ok(html.includes('no playlist yet'));
-  assert.ok(html.includes('id="sourceBanner"'));
+  assert.ok(html.includes('id="meta"'));
 });
 
 test('combined channels with quality variants in App + Remote', () => {
@@ -41,7 +41,7 @@ test('combined channels with quality variants in App + Remote', () => {
 });
 
 test('PWA build bumped', () => {
-  assert.ok(html.includes('Kanalisto build 2026.12.25.21'));
+  assert.ok(html.includes('Kanalisto build 2026.12.25.22'));
 });
 
 test('email UI hidden until mailer configured', () => {
