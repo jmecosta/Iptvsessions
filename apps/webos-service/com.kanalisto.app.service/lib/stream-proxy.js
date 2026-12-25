@@ -75,6 +75,22 @@ function isPlaylist(contentType, url, head) {
   return !!head && head.indexOf('#EXTM3U') === 0;
 }
 
+/* Parse a single HTTP Range (0.6.52). Suffix ranges resolve once
+   the total size is known. Multi-range: first range wins. */
+function parseRange(header) {
+  var m = /^bytes=(\d*)-(\d*)/.exec(String(header || '').trim());
+  if (!m || (m[1] === '' && m[2] === '')) return null;
+  if (m[1] === '') return { suffix: parseInt(m[2], 10) };
+  return { start: parseInt(m[1], 10),
+    end: m[2] === '' ? null : parseInt(m[2], 10) };
+}
+function parseContentRange(header) {
+  var m = /^bytes (\d+)-(\d+)\/(\d+|\*)$/.exec(String(header || '').trim());
+  if (!m) return null;
+  return { start: parseInt(m[1], 10), end: parseInt(m[2], 10),
+    total: m[3] === '*' ? null : parseInt(m[3], 10) };
+}
+
 function StreamProxy(options) {
   options = options || {};
   this.secret = options.secret || crypto.randomBytes(24).toString('hex');
@@ -82,7 +98,7 @@ function StreamProxy(options) {
   this.port = null;
   this.starting = null;
   this.diagnostics = { status: null, contentType: '', code: '', bytes: 0,
-    at: null, kind: '', codec: '', requests: 0, segments: 0, playlists: 0 };
+    at: null, kind: '', codec: '', requests: 0, segments: 0, playlists: 0, resumes: 0 };
   this.userAgent = options.userAgent || USER_AGENT;
   this.uaId = options.uaId || 'smartone';
   this.headerProfile = options.headerProfile || 'referer';
@@ -154,7 +170,7 @@ StreamProxy.prototype.getDiagnostics = function () {
     returnValue: true, status: d.status, contentType: d.contentType,
     code: d.code, bytes: d.bytes, at: d.at, port: this.port,
     kind: d.kind, codec: d.codec, requests: d.requests,
-    segments: d.segments, playlists: d.playlists,
+    segments: d.segments, playlists: d.playlists, resumes: d.resumes||0,
     ua: this.uaId, headers: this.headerProfile,
     attempts: this.attempts.slice(-12).map(function (a) {
       return Object.assign({}, a);
@@ -200,7 +216,7 @@ StreamProxy.prototype.prepare = function (target, mode, profile) {
     bytes: 0, at: Date.now(),
     kind: mode === 'ts' ? 'proxy-ts'
       : (mode === 'file' || isFileTarget(url)) ? 'proxy-file' : 'proxy-hls',
-    codec: '', requests: 0, segments: 0, playlists: 0 };
+    codec: '', requests: 0, segments: 0, playlists: 0, resumes: 0 };
   this.currentAttempt = { kind: this.diagnostics.kind, status: null,
     code: 'prepared', contentType: '', codec: '', bytes: 0, requests: 0,
     playlists: 0, segments: 0, at: Date.now(),
@@ -447,7 +463,7 @@ StreamProxy.prototype.handle = function (req, res) {
       }
       return res.end('stream unavailable');
     }
-    self.serve(req, res, target, up);
+    self.serve(req, res, target, up, range);
   }, (req.method === 'HEAD' && isFileTarget(target)) ? 'HEAD' : undefined);
 };
 StreamProxy.prototype.serveImage = function (req, res, target) {
@@ -517,8 +533,11 @@ StreamProxy.prototype.fetchUpstream = function (url, range, redirectsLeft, cb, m
      but a throttled movie file legitimately pauses between chunks;
      killing it at 20s was a reconnect loop. Files/Range get 120s
      of inactivity (resets on every chunk). */
+  /* 25s (0.6.52): a stalled movie socket is destroyed and the
+     file proxy Range-resumes it, instead of sitting dead for
+     120s while the player watchdog tears the candidate down. */
   var inactivityMs = (range || isFileTarget(url))
-    ? Math.max(this.headerTimeoutMs, 120000) : this.headerTimeoutMs;
+    ? Math.max(this.headerTimeoutMs, 25000) : this.headerTimeoutMs;
   req.setTimeout(inactivityMs, function () {
     req.destroy();
     cb(fail('timeout', 'Provider stream timed out.'));
@@ -531,7 +550,7 @@ StreamProxy.prototype.fetchUpstream = function (url, range, redirectsLeft, cb, m
   });
   req.end();
 };
-StreamProxy.prototype.serve = function (req, res, target, up) {
+StreamProxy.prototype.serve = function (req, res, target, up, range) {
   var self = this;
   var upstream = up.res;
   var contentType = String(upstream.headers['content-type'] || '');
@@ -550,8 +569,8 @@ StreamProxy.prototype.serve = function (req, res, target, up) {
      Content-Range/Length, Accept-Ranges) — never sniff-buffer a
      movie, Starfish seeks with Range requests. */
   if (file) {
-    return this.pipeSegment(req, res, upstream,
-      fileContentType(up.finalUrl, contentType), up.status);
+    return this.serveFile(req, res, target, up, range,
+      fileContentType(up.finalUrl, contentType));
   }
   if (!maybePlaylist) return this.pipeSegment(req, res, upstream, contentType, up.status);
   /* Buffer small bodies to detect/rewrite HLS; large ones stream. */
@@ -631,6 +650,159 @@ StreamProxy.prototype.sendHeaders = function (res, contentType, status, upstream
     'Content-Length, Content-Range, X-Kanalisto-Error';
   res.writeHead(status === 206 ? 206 : 200, headers);
 };
+/* Movie/series file proxy (0.6.52, quality): buffered read-ahead
+   decouples provider bursts from Starfish pauses, a provider drop
+   mid-movie is healed here with a Range resume on the SAME
+   response (player never sees the stop), and an upstream that
+   ignores Range gets a synthesized 206 slice instead of a 200
+   full body that breaks seeking/resume. */
+var FILE_BUFFER_HIGH = 24 * 1024 * 1024;
+var FILE_BUFFER_LOW = 4 * 1024 * 1024;
+var FILE_MAX_RESUMES = 8;
+StreamProxy.prototype.serveFile = function (req, res, target, up, range,
+    contentType) {
+  var self = this;
+  this.diagnostics.segments += 1;
+  var clientRange = parseRange(range);
+  var total = null, clientStart = 0, clientEnd = null;
+  var cr = parseContentRange(up.res.headers['content-range']);
+  if (cr && cr.total) total = cr.total;
+  else if (up.status === 200 && up.res.headers['content-length']) {
+    total = parseInt(up.res.headers['content-length'], 10);
+  }
+  if (clientRange) {
+    if (clientRange.suffix != null) {
+      clientStart = total ? Math.max(0, total - clientRange.suffix) : 0;
+      clientEnd = total ? total - 1 : null;
+    } else {
+      clientStart = clientRange.start;
+      clientEnd = clientRange.end;
+    }
+    if (total && (clientEnd == null || clientEnd >= total)) {
+      clientEnd = total - 1;
+    }
+  } else if (total) clientEnd = total - 1;
+  var status = (clientRange && total) ? 206 : up.status;
+  var headers = {
+    'Content-Type': contentType || 'application/octet-stream',
+    'Cache-Control': 'no-cache',
+    'Access-Control-Allow-Origin': '*',
+    'Accept-Ranges': 'bytes',
+    'Access-Control-Expose-Headers':
+      'Content-Length, Content-Range, X-Kanalisto-Error'
+  };
+  if (status === 206 && total) {
+    headers['Content-Range'] = 'bytes ' + clientStart + '-' +
+      clientEnd + '/' + total;
+    headers['Content-Length'] = clientEnd - clientStart + 1;
+  } else if (total) {
+    headers['Content-Length'] = total - clientStart;
+  } else if (up.res.headers['content-length']) {
+    headers['Content-Length'] = up.res.headers['content-length'];
+  }
+  res.writeHead(status, headers);
+  if (req.method === 'HEAD') {
+    try { up.res.destroy(); } catch (e) { /* ignore */ }
+    return res.end();
+  }
+  var pos = clientStart; /* absolute file offset delivered next */
+  var queue = [], queued = 0, upstream = null, upstreamEnded = false;
+  var finished = false, resumes = 0, waitingDrain = false;
+  function expectedEnd() { return clientEnd; }
+  function pump() {
+    if (finished || waitingDrain) return;
+    while (queue.length) {
+      var chunk = queue.shift();
+      queued -= chunk.length;
+      self.diagnostics.bytes += chunk.length;
+      if (!res.write(chunk)) {
+        waitingDrain = true;
+        res.once('drain', function () { waitingDrain = false; pump(); });
+        break;
+      }
+    }
+    if (upstream && queued < FILE_BUFFER_LOW && !upstreamEnded) {
+      try { upstream.resume(); } catch (e) { /* ignore */ }
+    }
+    if (!queue.length && upstreamEnded) finishOrResume();
+  }
+  function finishOrResume() {
+    if (finished) return;
+    var end = expectedEnd();
+    if (end == null || pos > end) {
+      finished = true;
+      try { res.end(); } catch (e) { /* ignore */ }
+      return;
+    }
+    /* Provider dropped/ended early: Range-resume seamlessly. */
+    if (resumes >= FILE_MAX_RESUMES) {
+      finished = true;
+      self.note({ code: 'network' });
+      try { res.destroy(); } catch (e) { /* ignore */ }
+      return;
+    }
+    resumes += 1;
+    self.diagnostics.resumes = (self.diagnostics.resumes || 0) + 1;
+    self.note({ code: 'resumed' });
+    var resumeRange = 'bytes=' + pos + '-' +
+      (clientRange && clientRange.end != null ? clientEnd : '');
+    setTimeout(function () {
+      if (finished) return;
+      self.fetchUpstream(target, resumeRange, MAX_REDIRECTS,
+        function (err, next) {
+          if (finished) return;
+          if (err || !next) { upstreamEnded = true; finishOrResume(); return; }
+          attach(next);
+        });
+    }, Math.min(400 * resumes, 2000));
+  }
+  function attach(next) {
+    upstream = next.res;
+    upstreamEnded = false;
+    var ncr = parseContentRange(upstream.headers['content-range']);
+    var upstreamStart = (next.status === 206 && ncr) ? ncr.start : 0;
+    if (!total && ncr && ncr.total) total = ncr.total;
+    var skip = Math.max(0, pos - upstreamStart);
+    var ended = false;
+    function onEnd() {
+      if (ended || finished) return;
+      ended = true;
+      upstreamEnded = true;
+      pump();
+    }
+    upstream.on('data', function (chunk) {
+      if (finished) return;
+      if (skip > 0) {
+        if (chunk.length <= skip) { skip -= chunk.length; return; }
+        chunk = chunk.slice(skip);
+        skip = 0;
+      }
+      var end = expectedEnd();
+      if (end != null && pos + chunk.length > end + 1) {
+        chunk = chunk.slice(0, end + 1 - pos);
+      }
+      if (!chunk.length) return;
+      pos += chunk.length;
+      queue.push(chunk);
+      queued += chunk.length;
+      if (queued > FILE_BUFFER_HIGH) {
+        try { upstream.pause(); } catch (e) { /* ignore */ }
+      }
+      pump();
+    });
+    upstream.on('end', onEnd);
+    upstream.on('aborted', onEnd);
+    upstream.on('error', onEnd);
+  }
+  res.on('close', function () {
+    if (!res.writableEnded) {
+      finished = true;
+      if (upstream) { try { upstream.destroy(); } catch (e) { /* ignore */ } }
+    }
+  });
+  attach(up);
+};
+
 StreamProxy.prototype.pipeSegment = function (req, res, upstream, contentType, status) {
   var self = this;
   this.diagnostics.segments += 1;
@@ -662,5 +834,7 @@ module.exports = {
   resolveUrl: resolveUrl,
   isPlaylist: isPlaylist,
   isFileTarget: isFileTarget,
+  parseRange: parseRange,
+  parseContentRange: parseContentRange,
   fileContentType: fileContentType
 };

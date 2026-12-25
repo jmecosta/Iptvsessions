@@ -1532,10 +1532,12 @@ function startPlayback(channel,explicitQuality){
     :KanalistoPlayer.sourceType(url,vodPlay),label:lab});}
   var out=[];
   if(!isPlaylist){
-   /* Transformed (probe winner) first: original scheme/ext is the
-     known-bad combo, trying it first burned a full start timeout. */
-   out.push(direct(url,'direct file native ('+label+')'));
+   /* Proxy file first (0.6.52): only the TV-local proxy sends the
+     probe-winning UA/referer headers, buffers read-ahead and
+     Range-resumes provider drops mid-movie. Direct ignores those
+     headers and was the candidate that kept stopping. */
    out.push(proxy('proxy file native ('+label+')'));
+   out.push(direct(url,'direct file native ('+label+')'));
    if(url!==rawUrl)out.push(direct(rawUrl,'direct file native (original)'));
    return out;}
   out.push(direct(url,'direct native ('+label+')'));
@@ -1547,13 +1549,14 @@ function startPlayback(channel,explicitQuality){
   if(channelKind(channel)!=='live'){
    KanalistoPlayer.fileUrlVariants(buildStreamUrl(variant))
     .slice(0,3).forEach(function(fv){
-     out.push(Object.assign({},m,{url:fv.url,upstream:fv.url,
-      engine:'native',type:KanalistoPlayer.sourceType(fv.url,true),
-      label:'direct file native ('+fv.scheme+' '+fv.ext+')'}));
+     /* Proxy first (0.6.52): headers/buffering/Range-resume. */
      out.push(Object.assign({},m,{url:'',upstream:fv.url,
       engine:'native',proxy:true,
       type:KanalistoPlayer.sourceType(fv.url,true),
-      label:'proxy file native ('+fv.scheme+' '+fv.ext+')'}));});
+      label:'proxy file native ('+fv.scheme+' '+fv.ext+')'}));
+     out.push(Object.assign({},m,{url:fv.url,upstream:fv.url,
+      engine:'native',type:KanalistoPlayer.sourceType(fv.url,true),
+      label:'direct file native ('+fv.scheme+' '+fv.ext+')'}));});
    return out;}
   var direct=directCandidates(variant);
   var cand=KanalistoStreamUrl.candidates(buildStreamUrl(variant));
@@ -3002,7 +3005,7 @@ if(diagnosticsToggle)diagnosticsToggle.onclick=function(){
 renderDiagnosticsToggle();
 /* Settings > Account: paired account email, device, catalogue, versions,
    storage mode. No credentials are ever shown. */
-var APP_VERSION='0.6.51';
+var APP_VERSION='0.6.52';
 /* Installed version visible everywhere: header (home/browse), side rail,
    pairing screen, settings About. Service version appended when it answers. */
 function renderVersionBadges(serviceVersion){

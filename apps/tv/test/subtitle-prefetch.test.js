@@ -6,7 +6,7 @@ const path = require('node:path');
 const root = path.join(__dirname, '..', '..', '..');
 const read = (p) => fs.readFileSync(path.join(root, p), 'utf8');
 
-test('0.6.51 focus/detail subtitle prefetch before play', () => {
+test('0.6.52 focus/detail subtitle prefetch before play', () => {
   const app = read('apps/webos/js/app.js');
   /* Nav focus dwell starts prefetch; quality + episode detail too. */
   assert.match(app, /onFocus:function\(el\)/);
@@ -27,7 +27,7 @@ test('0.6.51 focus/detail subtitle prefetch before play', () => {
   assert.match(app, /channelKind\(c\)==='series'&&!c\._episode/);
 });
 
-test('0.6.51 play paints prefetched cues immediately, Luna instant', () => {
+test('0.6.52 play paints prefetched cues immediately, Luna instant', () => {
   const app = read('apps/webos/js/app.js');
   assert.match(app, /prefetchedSubtitleEntry\(c\)/);
   assert.match(app, /scan:pre\?\(pre\.ready\?'prefetched':'prefetching'\)/);
@@ -44,5 +44,5 @@ test('0.6.51 play paints prefetched cues immediately, Luna instant', () => {
   assert.match(media, /setTimeout\(poll, 50\)/);
   assert.match(media, /enable: true \}, 2000\)/);
   assert.equal(JSON.parse(read('apps/webos/appinfo.json')).version,
-    '0.6.51');
+    '0.6.52');
 });

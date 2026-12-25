@@ -32,21 +32,21 @@ test('0.6.24 VOD watchdog tolerant: 30s, ended is not a stall', () => {
     'buffering >10s');
 });
 
-test('0.6.24 VOD direct native first, proxy fallback, resume position', () => {
+test('0.6.52 VOD proxy file first, direct fallback, resume position', () => {
   const js = read('apps/webos/js/app.js');
   const profile = js.slice(js.indexOf('function profileCandidates'),
     js.indexOf('function fallbackCandidates'));
   const directAt = profile.indexOf("direct file native (");
   const proxyAt = profile.indexOf("proxy file native (");
-  assert.ok(directAt >= 0 && proxyAt > directAt,
-    'winner direct file before proxy file');
+  assert.ok(proxyAt >= 0 && directAt > proxyAt,
+    'proxy file before direct file (headers/buffer/Range-resume)');
   // Live playlist order (0.6.36): probe winner first, proxy fallback.
   assert.ok(profile.indexOf("direct native (") <
     profile.indexOf("proxy native ("));
   const fb = js.slice(js.indexOf('function fallbackCandidates'),
     js.indexOf('function buildAndPlay'));
-  assert.ok(fb.indexOf('direct file native') <
-    fb.indexOf('proxy file native'), 'fallback direct before proxy');
+  assert.ok(fb.indexOf('proxy file native') <
+    fb.indexOf('direct file native'), 'fallback proxy before direct');
   // Watchdog knows it is VOD; recovery captures + restores position.
   assert.match(js, /vod:vodPlay,bufferingSince/);
   assert.match(js, /resumeAt=v\.currentTime/);
@@ -66,13 +66,13 @@ test('0.6.24 proxy file: identity encoding, long inactivity, abort EOF', () => {
   const proxy = read(
     'apps/webos-service/com.kanalisto.app.service/lib/stream-proxy.js');
   assert.match(proxy, /Accept-Encoding'\] = 'identity'/);
-  assert.match(proxy, /120000/);
+  assert.match(proxy, /25000/);
   assert.match(proxy, /upstream\.on\('aborted'/);
   assert.match(proxy, /res\.destroy\(\)/);
   assert.match(proxy, /status === 206 && upstreamHeaders\['content-range'\]/);
   assert.match(proxy, /req\.method === 'HEAD' && isFileTarget\(target\)/);
   const appinfo = JSON.parse(read('apps/webos/appinfo.json'));
-  assert.equal(appinfo.version, '0.6.51');
+  assert.equal(appinfo.version, '0.6.52');
 });
 
 test('0.6.24 country flags dropdown/chips, code badge fallback', () => {

@@ -1,1 +1,1 @@
-{"description": "Kanalisto TV-side playlist service: native download, local parse/index, metadata sync", "main": "service.js", "name": "com.kanalisto.app.service", "private": true, "version": "0.6.51"}
+{"description": "Kanalisto TV-side playlist service: native download, local parse/index, metadata sync", "main": "service.js", "name": "com.kanalisto.app.service", "private": true, "version": "0.6.52"}
