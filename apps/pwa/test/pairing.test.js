@@ -128,3 +128,23 @@ test("setup steps 1 Pair / 2 Add playlist / 3 Watch", () => {
   assert.match(pairing.nextActionText({ session: true }), /scan the QR/);
   assert.match(pairing.nextActionText({ session: true, paired: true }), /add \/ sync/);
 });
+
+test("QR scanner is an in-frame modal; playlist fallback is guided, not duplicated", () => {
+  const html = fs.readFileSync(path.join(__dirname, "..", "index.html"), "utf8");
+  assert.match(html, /id="scanModal" class="scanModal hidden"/);
+  assert.match(html, /scanCorners/);
+  assert.match(html, /id="scanCancelBtn"/);
+  assert.match(html, /id="openM3uBtn"/);
+  assert.match(html, /id="m3uGuide"/);
+  assert.doesNotMatch(html, /sendPlaylistViaTvFetch/);
+  assert.doesNotMatch(html, /Download the \.m3u file and upload\/paste it here instead\." : ""/);
+});
+
+test("TV pairing layout is fluid (no fixed 1920px clipping)", () => {
+  for (const app of ["webos", "tizen"]) {
+    const css = fs.readFileSync(path.join(__dirname, "..", "..", app, "css", "style.css"), "utf8");
+    assert.match(css, /html,body\{width:100vw;height:100vh/);
+    assert.match(css, /\.pairCode\{font-size:clamp\(/);
+    assert.match(css, /\.pairQr svg\{width:min\(34vmin/);
+  }
+});

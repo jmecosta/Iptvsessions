@@ -8,6 +8,7 @@ import org.json.JSONObject;
 import java.io.BufferedReader;
 import java.io.InputStream;
 import java.io.InputStreamReader;
+import java.io.ByteArrayOutputStream;
 import java.io.OutputStream;
 import java.math.BigInteger;
 import java.net.HttpURLConnection;
@@ -23,6 +24,7 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
+import java.util.zip.GZIPInputStream;
 
 import javax.crypto.Cipher;
 import javax.crypto.KeyGenerator;
@@ -133,7 +135,7 @@ final class TvCompanion {
     static ParsedPlaylist parsePlaylist(String m3uUrl, String text) throws Exception {
         ParsedPlaylist out = new ParsedPlaylist();
         extract(m3uUrl, out);
-        String name = null, group = "Other", tvgId = "";
+        String name = null, group = "Other", tvgId = "", logo = "";
         for (String raw : text.split("\\r?\\n")) {
             String line = raw.trim();
             if (line.startsWith("#EXTINF")) {
@@ -141,6 +143,7 @@ final class TvCompanion {
                 name = comma >= 0 ? line.substring(comma + 1).trim() : "Channel";
                 group = attr(line, "group-title", "Other");
                 tvgId = attr(line, "tvg-id", "");
+                logo = attr(line, "tvg-logo", "");
             } else if (!line.isEmpty() && !line.startsWith("#") && name != null) {
                 extract(line, out);
                 String tpl = CredentialTemplates.templatize(line);
@@ -150,8 +153,10 @@ final class TvCompanion {
                            .replace("%7Bpassword%7D", "{password}");
                 out.channels.put(new JSONObject()
                         .put("name", name).put("group", group).put("tvgId", tvgId)
-                        .put("streamUrlTemplate", path));
-                name = null;
+                        .put("streamUrlTemplate", path)
+                        .put("logoPathTemplate", logoPath(logo)));
+                name = null; logo = "";
+                if (out.channels.length() >= 60000) break;
             }
         }
         return out;
@@ -249,14 +254,70 @@ final class TvCompanion {
         return sb.toString();
     }
 
+
+    /** Logo host is dropped; only the path template leaves the phone. */
+    private static String logoPath(String logo) {
+        if (logo == null || logo.isEmpty()) return "";
+        try {
+            URL u = new URL(CredentialTemplates.templatize(logo));
+            String path = u.getPath() + (u.getQuery() == null ? "" : "?" + u.getQuery());
+            return path.startsWith("/") ? path : "";
+        } catch (Exception e) { return ""; }
+    }
+
+    /**
+     * Native playlist download — the CORS-proof path. Browsers (phone PWA
+     * and TV web apps) are blocked by providers without CORS headers;
+     * Android HttpURLConnection is not subject to CORS. Follows redirects
+     * manually (incl. http<->https), handles gzip, caps size at 64 MB.
+     */
+    static String downloadPlaylist(String m3uUrl, Status status) throws Exception {
+        String current = m3uUrl.trim();
+        for (int hop = 0; hop < 6; hop++) {
+            HttpURLConnection conn = (HttpURLConnection) new URL(current).openConnection();
+            conn.setInstanceFollowRedirects(false);
+            conn.setConnectTimeout(20000);
+            conn.setReadTimeout(120000);
+            conn.setRequestProperty("User-Agent", "Kanalisto/0.2 (Android)");
+            conn.setRequestProperty("Accept", "*/*");
+            conn.setRequestProperty("Accept-Encoding", "gzip");
+            int code = conn.getResponseCode();
+            if (code >= 300 && code < 400) {
+                String loc = conn.getHeaderField("Location");
+                conn.disconnect();
+                if (loc == null || loc.isEmpty())
+                    throw new IllegalStateException("Provider redirect had no address (HTTP " + code + ").");
+                current = new URL(new URL(current), loc).toString();
+                continue;
+            }
+            if (code >= 400) {
+                conn.disconnect();
+                throw new IllegalStateException("Provider refused the playlist download (HTTP " + code
+                        + "). Check the URL has not expired.");
+            }
+            InputStream in = conn.getInputStream();
+            if ("gzip".equalsIgnoreCase(conn.getContentEncoding())) in = new GZIPInputStream(in);
+            ByteArrayOutputStream buf = new ByteArrayOutputStream();
+            byte[] chunk = new byte[65536];
+            int n; long total = 0;
+            while ((n = in.read(chunk)) > 0) {
+                total += n;
+                if (total > 64L * 1024 * 1024)
+                    throw new IllegalStateException("Playlist is larger than 64 MB — too big to sync.");
+                buf.write(chunk, 0, n);
+                if (status != null && total % (4L * 1024 * 1024) < chunk.length)
+                    status.onStatus("Downloading playlist on this phone… " + (total / 1048576) + " MB");
+            }
+            in.close(); conn.disconnect();
+            return new String(buf.toByteArray(), StandardCharsets.UTF_8);
+        }
+        throw new IllegalStateException("Provider redirected too many times.");
+    }
+
     int addPlaylistFromUrl(String m3uUrl, Status status) throws Exception {
         if (!paired()) throw new IllegalStateException("Pair your TV first.");
-        if (status != null) status.onStatus("Fetching playlist on this phone…");
-        HttpURLConnection conn = (HttpURLConnection) new URL(m3uUrl).openConnection();
-        conn.setConnectTimeout(15000);
-        conn.setReadTimeout(60000);
-        conn.setRequestProperty("User-Agent", "Kanalisto/0.2");
-        String text = readAll(conn.getInputStream());
+        if (status != null) status.onStatus("Downloading playlist on this phone (native, no browser CORS)…");
+        String text = downloadPlaylist(m3uUrl, status);
         ParsedPlaylist parsed = parsePlaylist(m3uUrl, text);
         if (parsed.channels.length() == 0) {
             throw new IllegalStateException("No channels found — is that an M3U playlist?");

@@ -46,7 +46,7 @@ Or open the sources in Android Studio (free) as a plain Java project:
 `../pwa/` is the same app as an installable web app. Host it over HTTPS
 (service workers require HTTPS or localhost), open in Chrome on Android →
 ⋮ → **Add to Home screen / Install app**. Free, no sideload warnings,
-but direct M3U import can hit provider CORS limits — the native app doesn't.
+but direct M3U import can hit provider CORS limits — the native app doesn't: it downloads the playlist with HttpURLConnection (manual redirects incl. http<->https, gzip, 64 MB cap), parses locally, uploads metadata/templates only, and encrypts credentials to the TV key. This is the recommended add-playlist path when providers block browsers (phone and TV web apps both hit CORS in real tests).
 
 ## Play Store outline (later, not free)
 

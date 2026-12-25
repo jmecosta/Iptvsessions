@@ -62,7 +62,17 @@ video{width:100%;aspect-ratio:16/9;background:#000;border-radius:14px}
 .steps{display:flex;gap:8px;margin:0 0 10px}.step{flex:1;text-align:center;padding:10px 4px;border-radius:12px;border:1px solid var(--line);color:var(--muted);font-weight:700;font-size:14px}
 .step.current{border-color:var(--accent);color:var(--text)}.step.done{background:#14532d;border-color:#14532d;color:#bbf7d0}
 .qrBox{display:flex;gap:14px;align-items:center;margin-top:12px}.qrBox svg{border-radius:12px;flex:0 0 auto}
-#scanVideo{width:100%;border-radius:14px;margin-top:10px;background:#000}
+.scanModal{position:fixed;inset:0;z-index:50;background:rgba(0,0,0,.82);display:grid;place-items:center;padding:18px}
+.scanFrame{position:relative;width:min(92vw,420px);aspect-ratio:1;background:#000;border-radius:20px;overflow:hidden}
+.scanFrame video{width:100%;height:100%;object-fit:cover;border-radius:0;aspect-ratio:auto}
+.scanCorners{position:absolute;inset:12%;pointer-events:none}
+.scanCorners i{position:absolute;width:44px;height:44px;border:5px solid #fff}
+.scanCorners i:nth-child(1){top:0;left:0;border-right:0;border-bottom:0;border-radius:14px 0 0 0}
+.scanCorners i:nth-child(2){top:0;right:0;border-left:0;border-bottom:0;border-radius:0 14px 0 0}
+.scanCorners i:nth-child(3){bottom:0;left:0;border-right:0;border-top:0;border-radius:0 0 0 14px}
+.scanCorners i:nth-child(4){bottom:0;right:0;border-left:0;border-top:0;border-radius:0 0 14px 0}
+.scanHint{color:#fff;text-align:center;margin:14px 0 4px;font-weight:700}
+.scanCancel{display:block;margin:10px auto 0}
 .favBtn{margin-left:8px;background:none;border:0;color:var(--muted);font-size:20px;cursor:pointer;padding:6px}
 .hidden{display:none!important}.mono{font-family:ui-monospace,Menlo,Consolas,monospace;font-size:12px;word-break:break-all;color:var(--muted)}
 
@@ -213,7 +223,12 @@ nav button.on{color:#ff4d4d}
       <input id="pairCode" class="codeInput" maxlength="6" autocomplete="off" placeholder="ABC123">
       <button class="btn" id="pairBtn">Pair TV</button>
       <button class="btn secondary hidden" id="scanBtn">Scan QR on TV</button>
-      <video id="scanVideo" class="hidden" playsinline muted></video>
+      <div id="scanModal" class="scanModal hidden" role="dialog" aria-label="Scan TV QR code">
+        <div><div class="scanFrame"><video id="scanVideo" playsinline muted></video>
+        <div class="scanCorners"><i></i><i></i><i></i><i></i></div></div>
+        <p class="scanHint">Point at the QR on your TV</p>
+        <button class="btn secondary scanCancel" id="scanCancelBtn">Cancel</button></div>
+      </div>
       <div id="pairStatus" class="status" role="status"></div>
       <div class="qrBox"><div id="siteQr"></div>
         <p>Share / install: scan to open Kanalisto on another phone.</p></div>
@@ -224,8 +239,8 @@ nav button.on{color:#ff4d4d}
       <p>Paste your M3U URL, upload the file, or paste its text — here on the phone, never on the TV.
       Kanalisto parses it on this phone, sends only channel names + templates to the backend, and encrypts
       your provider login to your TV. The backend never sees it in plaintext. If your provider blocks
-      this phone's browser, Kanalisto automatically sends the playlist URL encrypted to your TV and the
-      TV downloads it itself.</p>
+      this phone's browser, download the .m3u file and upload it here — or use the Android app,
+      which downloads natively with no browser block.</p>
       <label for="tvM3uUrl">M3U URL</label>
       <input id="tvM3uUrl" type="url" placeholder="https://provider.example/get.php?username=…&amp;password=…&amp;type=m3u_plus" autocomplete="off">
       <label for="tvM3uFile">…or upload .m3u file</label>
@@ -233,6 +248,10 @@ nav button.on{color:#ff4d4d}
       <label for="tvM3uText">…or paste M3U text</label>
       <textarea id="tvM3uText" placeholder="#EXTM3U&#10;#EXTINF:-1 group-title=&quot;Finland&quot;,Channel&#10;https://…"></textarea>
       <button class="btn" id="addToTvBtn">Add / sync playlist to TV</button>
+      <button class="btn secondary hidden" id="openM3uBtn">1 · Open playlist link to download .m3u</button>
+      <p id="m3uGuide" class="meta hidden">Provider blocks browsers. Do this: <b>1</b> tap the button above — the .m3u file downloads.
+      <b>2</b> come back here, choose that file under “upload .m3u file” above. <b>3</b> tap Add / sync again.
+      Easiest of all: use the Kanalisto Android app — it downloads natively, no browser block.</p>
       <div id="addToTvStatus" class="status" role="status"></div>
     </div>
     <div class="card hidden" id="remoteCard">
@@ -795,13 +814,13 @@ $("siteQr").innerHTML = KanalistoQr.svg(KanalistoQr.SITE_URL, { size: 120, label
 let scanStream = null;
 async function stopScan(){
   if(scanStream){ scanStream.getTracks().forEach(t => t.stop()); scanStream = null; }
-  $("scanVideo").classList.add("hidden");
+  $("scanModal").classList.add("hidden");
 }
 async function startScan(){
   try {
     scanStream = await navigator.mediaDevices.getUserMedia({ video: { facingMode: "environment" } });
     const video = $("scanVideo");
-    video.srcObject = scanStream; video.classList.remove("hidden");
+    video.srcObject = scanStream; $("scanModal").classList.remove("hidden");
     await video.play();
     const detector = new BarcodeDetector({ formats: ["qr_code"] });
     const tick = async () => {
@@ -825,6 +844,7 @@ async function startScan(){
 if("BarcodeDetector" in window && navigator.mediaDevices && navigator.mediaDevices.getUserMedia){
   $("scanBtn").classList.remove("hidden");
   $("scanBtn").onclick = () => scanStream ? stopScan() : startScan();
+  $("scanCancelBtn").onclick = () => stopScan();
 }
 /* TV QR opens /?pair=CODE: prefill, jump to Remote, auto-pair after login. */
 (function handlePairParam(){
@@ -893,40 +913,10 @@ async function tvPublicKey(){
   }
   return publicKeyJwk;
 }
-// Provider blocks browser CORS: encrypt {playlistUrl + login} to the TV;
-// the TV downloads/parses the M3U itself and uploads metadata only.
-// Backend sees ciphertext only — never the URL, hostname, or credentials.
-async function sendPlaylistViaTvFetch(m3uUrl, st){
-  const creds = extractProviderAndCredentials(m3uUrl, []);
-  st.textContent = "Provider blocked this phone's browser — sending playlist securely to your TV instead…";
-  const encryptedCredentials = await KanalistoCrypto.encryptForTv(
-    await tvPublicKey(), { ...creds, playlistUrl: m3uUrl });
-  await apiCall("/devices/" + paired.deviceId + "/playlist", {
-    method: "POST",
-    body: JSON.stringify({ mode: "tv-fetch", encryptedCredentials })
-  });
-  st.textContent = "Sent to TV. Your TV is downloading the playlist now…";
-  for(let i = 0; i < 40; i++){
-    await new Promise(r => setTimeout(r, 3000));
-    let status;
-    try { status = await apiCall("/devices/" + paired.deviceId + "/onboarding"); }
-    catch(e){
-      if(KanalistoPairing.isStaleDeviceError(e, !!session))
-        throw new Error("TV pairing expired (server restarted) — pair again with the new TV code.");
-      continue;
-    }
-    if(status.onboardingStatus === "ready"){
-      $("tvM3uUrl").value = ""; $("tvM3uText").value = ""; $("tvM3uFile").value = "";
-      st.textContent = "TV downloaded your playlist — channels are loaded on the TV.";
-      playlistReady = true; localStorage.setItem("kanalisto_playlist_ready", "1"); renderSetup();
-      refreshTvState();
-      return;
-    }
-    if(status.onboardingError) throw new Error(status.onboardingError);
-    st.textContent = "TV is downloading/parsing your playlist… (" + ((i + 1) * 3) + "s)";
-  }
-  st.textContent = "Still working on the TV — check the TV screen. If it failed, download the .m3u and upload/paste it here.";
-}
+$("openM3uBtn").onclick = () => {
+  const url = $("tvM3uUrl").value.trim();
+  if(url) window.open(url, "_blank", "noopener");
+};
 $("addToTvBtn").onclick = async () => {
   const st = $("addToTvStatus");
   if(!session || !paired){ st.textContent = "Sign in and pair your TV first."; st.className = "status err"; return; }
@@ -943,9 +933,11 @@ $("addToTvBtn").onclick = async () => {
         if(!res.ok) throw new Error("Playlist fetch failed: HTTP " + res.status);
         text = await res.text(); $("tvM3uText").value = text;
       } catch(fetchError) {
-        // CORS/network block on the phone: automatic TV-side fetch.
-        await sendPlaylistViaTvFetch(m3uUrl, st);
-        return;
+        // Provider blocks browsers (phone + TV both CORS-blocked in real
+        // tests): guided download-then-upload instead of a doomed retry.
+        $("openM3uBtn").classList.remove("hidden");
+        $("m3uGuide").classList.remove("hidden");
+        throw new Error("Provider blocks this browser. Tap “Open playlist link” below to download the .m3u, then upload it here — or use the Android app (native download, no block).");
       }
     }
     if(!text) throw new Error("Paste an M3U URL, upload a file, or paste M3U text.");
@@ -987,8 +979,7 @@ $("addToTvBtn").onclick = async () => {
       return;
     }
     st.className = "status err";
-    st.textContent = "Failed: " + e.message +
-      (/fetch|CORS|Failed|download/i.test(e.message) ? " Download the .m3u file and upload/paste it here instead." : "");
+    st.textContent = "Failed: " + e.message;
   } finally { $("addToTvBtn").disabled = false; }
 };
 

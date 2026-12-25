@@ -338,9 +338,9 @@ public class MainActivity extends Activity {
         l.addView(pairCodeField);
         Button pairBtn = button("Pair TV");
         l.addView(pairBtn);
-        EditText tvM3uField = input("M3U URL to send to TV", false);
+        EditText tvM3uField = input("Paste M3U URL — downloaded natively on this phone", false);
         l.addView(tvM3uField);
-        Button sendToTvBtn = button("Send playlist to TV");
+        Button sendToTvBtn = button("Download here + send to TV");
         l.addView(sendToTvBtn);
         TextView companionStatus = label(
                 companion.paired() ? "TV paired. Add your playlist above."
