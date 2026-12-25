@@ -13,7 +13,7 @@ var StreamProxy = require('./lib/stream-proxy').StreamProxy;
 var StreamProbe = require('./lib/stream-probe').StreamProbe;
 
 var SERVICE_ID = 'com.kanalisto.app.service';
-var VERSION = '0.6.30';
+var VERSION = '0.6.31';
 
 var store = new Store();
 var job = new PlaylistJob({ store: store });
@@ -96,7 +96,8 @@ function register(service) {
 
   service.register('getLocalLogos', function (message) {
     var p = message.payload || {};
-    var page = job.localLogosPage(p.offset, p.limit);
+    var page = Array.isArray(p.keys) ? job.localLogosFor(p.keys)
+      : job.localLogosPage(p.offset, p.limit);
     message.respond(Object.assign({ returnValue: true }, page));
   });
 
@@ -143,6 +144,18 @@ function register(service) {
   service.register('prepareImage', function (message) {
     var p = message.payload || {};
     streamProxy.prepareImage(p.url).then(function (result) {
+      message.respond(result);
+    }).catch(function (err) {
+      message.respond({
+        returnValue: false, code: err.code || 'network',
+        error: String(err && err.message || err)
+      });
+    });
+  });
+
+  service.register('prepareImages', function (message) {
+    var p = message.payload || {};
+    streamProxy.prepareImages(p.urls).then(function (result) {
       message.respond(result);
     }).catch(function (err) {
       message.respond({

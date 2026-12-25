@@ -178,7 +178,7 @@
           key = alt.displayKey;
         }
       }
-      /* Force recombine (0.6.30): NEVER adopt a pre-combined row
+      /* Force recombine (0.6.31): NEVER adopt a pre-combined row
          as-is. Start-cache/service rows built under older rules
          kept DAZN 1 / DAZN HD 1 / DAZN RAW 1 split; flatten every
          variant and re-combine under current rules, every source. */

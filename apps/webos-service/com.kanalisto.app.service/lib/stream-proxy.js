@@ -242,6 +242,28 @@ StreamProxy.prototype.prepareImage = function (target) {
     });
   });
 };
+/* Batch disk-cache lookup (0.6.31): one Luna call returns proxy
+   URLs for every already-cached logo, so boot paints from TV disk
+   immediately instead of 447 sequential prepareImage calls while
+   cards show initials. Missing URLs are not fetched here; the app
+   queues those through prepareImage as before. */
+StreamProxy.prototype.prepareImages = function (targets) {
+  var urls = (targets || []).filter(function (u) {
+    return /^https?:\/\//i.test(String(u || ''));
+  }).slice(0, 2000);
+  var self = this;
+  return this.start().then(function () {
+    var proxyUrls = {}, cached = {};
+    urls.forEach(function (url) {
+      if (self.imageCache.has(url)) {
+        proxyUrls[url] = self.proxyUrlForImage(url);
+        cached[url] = true;
+      }
+    });
+    return { returnValue: true, proxyUrls: proxyUrls, cached: cached,
+      total: urls.length, cachedCount: Object.keys(cached).length };
+  });
+};
 StreamProxy.prototype.fetchImageBuffer = function (url, cb) {
   var cached = this.imageCache.get(url);
   if (cached) return cb(null, cached);

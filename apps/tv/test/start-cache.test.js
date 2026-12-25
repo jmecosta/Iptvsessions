@@ -28,7 +28,7 @@ function ptRow(i) {
     ] };
 }
 
-test('0.6.30 snapshot keeps PT live first page + prefs + their logos only', () => {
+test('0.6.31 snapshot keeps PT live first page + prefs + their logos only', () => {
   const rows = [];
   for (let i = 0; i < 700; i++) rows.push(ptRow(i));
   rows.push({ name: 'FI| North One', group: 'FINLAND', country: 'FI',
@@ -63,7 +63,7 @@ test('0.6.30 snapshot keeps PT live first page + prefs + their logos only', () =
   assert.ok(snap.rows[0].streamUrlTemplate.startsWith('/live/{username}/{password}/'));
 });
 
-test('0.6.30 saved country with no rows caches nothing wrong', () => {
+test('0.6.31 saved country with no rows caches nothing wrong', () => {
   const snap = StartCache.snapshot({
     rows: [{ name: 'FI| North One', group: 'FINLAND', country: 'FI',
       kind: 'live', streamUrlTemplate: '/live/{username}/{password}/1.m3u8' }],
@@ -72,7 +72,7 @@ test('0.6.30 saved country with no rows caches nothing wrong', () => {
   assert.equal(StartCache.valid(snap), false);
 });
 
-test('0.6.30 save/load roundtrip, corrupt rejected, quota shrinks', () => {
+test('0.6.31 save/load roundtrip, corrupt rejected, quota shrinks', () => {
   const store = {};
   const storage = {
     getItem: (k) => (k in store ? store[k] : null),
@@ -106,7 +106,7 @@ test('0.6.30 save/load roundtrip, corrupt rejected, quota shrinks', () => {
   assert.equal(StartCache.load(storage), null);
 });
 
-test('0.6.30 instant boot wiring: render first, refresh behind', () => {
+test('0.6.31 instant boot wiring: render first, refresh behind', () => {
   const html = fs.readFileSync(path.join(root, 'apps/webos/index.html'), 'utf8');
   const js = fs.readFileSync(path.join(root, 'apps/webos/js/app.js'), 'utf8');
   assert.ok(html.indexOf('js/start-cache.js') < html.indexOf('js/app.js'));
@@ -128,11 +128,11 @@ test('0.6.30 instant boot wiring: render first, refresh behind', () => {
   assert.match(js, /'kanalisto\.startCache\.v1'/);
   const appinfo = JSON.parse(fs.readFileSync(
     path.join(root, 'apps/webos/appinfo.json'), 'utf8'));
-  assert.equal(appinfo.version, '0.6.30');
-  assert.match(js, /APP_VERSION='0\.6\.30'/);
+  assert.equal(appinfo.version, '0.6.31');
+  assert.match(js, /APP_VERSION='0\.6\.31'/);
 });
 
-test('0.6.30 preload queues ALL PT live icons, disk+browser, instant paint', () => {
+test('0.6.31 preload queues ALL PT live icons, disk+browser, instant paint', () => {
   // selectRows limit lifts the snapshot cap for icon preload.
   const rows = Array.from({ length: 700 }, (_, i) => ptRow(i));
   assert.equal(StartCache.selectRows(rows, PT_PREFS, null, 5000).length, 700);
@@ -171,7 +171,7 @@ test('0.6.30 preload queues ALL PT live icons, disk+browser, instant paint', () 
   assert.ok(html.includes('data-logo-url="https://logos.invalid/good.png"'));
 });
 
-test('0.6.30 live logo cards light/white, posters unchanged', () => {
+test('0.6.31 live logo cards light/white, posters unchanged', () => {
   const Poster = require(path.join(root, 'apps/webos/js/poster.js'));
   const live = Poster.cardHtml(
     { name: 'Dark Logo TV', kind: 'live',

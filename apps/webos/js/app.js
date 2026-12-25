@@ -39,7 +39,7 @@ var savedPrefs=null;
 try{savedPrefs=JSON.parse(localStorage.getItem('kanalisto.prefs')||'null');
  if(savedPrefs)prefs=savedPrefs;}catch(e){}
 var prefsUpdatedAt=localStorage.getItem('kanalisto.prefsUpdatedAt')||'';
-/* Instant start (0.6.30): snapshot prefs win when newer, so the
+/* Instant start (0.6.31): snapshot prefs win when newer, so the
    saved Portugal config applies on the first paint, not after poll. */
 if(startCacheSnapshot&&startCacheSnapshot.prefs&&
  (!savedPrefs||(startCacheSnapshot.prefsUpdatedAt||'')>=prefsUpdatedAt)){
@@ -419,6 +419,10 @@ function pumpArtworkQueue(){
  while(artActive<3&&artQueue.length){
   if(playerOpen()){setTimeout(pumpArtworkQueue,5000);return;}
   loadArtwork(artQueue.shift());}}
+function enqueueArtwork(urls,priority){
+ if(!urls.length)return;
+ artQueue=priority?urls.concat(artQueue):artQueue.concat(urls);
+ pumpArtworkQueue();}
 function queueArtworkUrls(urls,priority){
  var fresh=[];
  (urls||[]).forEach(function(url){
@@ -426,8 +430,23 @@ function queueArtworkUrls(urls,priority){
   artQueued[url]=1;fresh.push(url);});
  if(!fresh.length)return;
  artStats.total+=fresh.length;
- artQueue=priority?fresh.concat(artQueue):artQueue.concat(fresh);
- pumpArtworkQueue();}
+ /* Disk-cached logos first, in ONE Luna call (0.6.31): proxy URLs
+    swap into visible cards immediately and later renders paint
+    them with no initials flash. Only cache misses join the slow
+    3-at-a-time prepareImage queue. */
+ if(window.KanalistoTvService&&KanalistoTvService.available()&&
+  KanalistoTvService.prepareImages){
+  KanalistoTvService.prepareImages(fresh).then(function(r){
+   var missing=[];
+   fresh.forEach(function(url){
+    if(r&&r.proxyUrls&&r.proxyUrls[url]){
+     logoProxyUrls[url]=r.proxyUrls[url];
+     warmedLogos[url]=Date.now();artStats.done++;artStats.cached++;
+     swapVisibleLogo(url);}
+    else missing.push(url);});
+   saveWarmedSoon();enqueueArtwork(missing,priority);
+  }).catch(function(){enqueueArtwork(fresh,priority);});
+ }else enqueueArtwork(fresh,priority);}
 function artworkUrls(channels){
  var seen={},urls=[];
  (channels||[]).forEach(function(c){if(!c)return;
@@ -465,7 +484,7 @@ function logoDiagnostics(){
 function posterOpts(extra){var o={providerBase:providerBase,username:tvUsername,
  password:tvPassword,localLogos:localLogos,
  localLogosByName:localLogosByName,brokenLogos:brokenLogos,
- logoProxyUrls:logoProxyUrls};for(var k in extra)o[k]=extra[k];return o;}
+ warmedLogos:warmedLogos,logoProxyUrls:logoProxyUrls};for(var k in extra)o[k]=extra[k];return o;}
 function channelKey(c){return c.id||fold(c.name)+'|'+fold(c.group);}
 function findChannel(name,grp,key){
  return catalogueIndex.find(name,grp,key);}
@@ -1601,13 +1620,16 @@ function storeCredentials(base,user,pass){
  localStorage.setItem('kanalisto.providerBase',providerBase);
  localStorage.setItem('kanalisto.username',tvUsername);
  localStorage.setItem('kanalisto.password',tvPassword);}
-function fetchServiceLogos(offset,acc){
+function fetchServiceLogos(offset,acc,onPage){
  return KanalistoTvService.getLocalLogosPage(offset,5000).then(function(page){
   var keys=Object.keys(page.entries||{});
   keys.forEach(function(k){acc[k]=page.entries[k];});
+  /* Merge each page as it lands: waiting for all ~59k entries
+     before merging left initials on screen for ages (0.6.31). */
+  if(onPage&&keys.length)onPage(page.entries);
   var pg=KanalistoBoot.paging(offset,keys.length,page.limit||5000,page.total,offset+keys.length);
   if(!pg.done)return yieldPage(function(){
-   return fetchServiceLogos(pg.nextOffset,acc);});
+   return fetchServiceLogos(pg.nextOffset,acc,onPage);});
   return acc;}).catch(function(){return acc;});
 }
 var logosLoading=false;
@@ -1622,6 +1644,25 @@ function mergeLogos(logos){
    Boot restore never fetched them (only playlist sync did), and
    localStorage drops >3000 entries, so after reinstall/boot every
    card fell back to initials. Load behind Home, merge, re-render. */
+function refreshLogoView(){
+ if(document.querySelector('#view-browse.active')&&!playerOpen()){
+  var keep=nav.currentId();search();if(keep)refreshNav(keep);}}
+/* Keys for the channels on screen / saved country, variants incl. */
+function relevantLogoKeys(){
+ var rows=catalogue;
+ if(window.KanalistoStartCache&&catalogue.length)
+  rows=KanalistoStartCache.selectRows(catalogue,prefs,function(c){
+   if(window.KanalistoCountry&&!c.country)
+    KanalistoCountry.annotate(c);},5000);
+ if(startCacheSnapshot&&startCacheSnapshot.rows)
+  rows=rows.concat(startCacheSnapshot.rows);
+ var seen={},keys=[];
+ rows.forEach(function(c){
+  [c].concat(c.variants||[]).forEach(function(v){
+   var k=String(v.name||'').trim().toLowerCase()+'|'+
+    String(v.group||'').trim().toLowerCase();
+   if(k!=='|'&&!seen[k]){seen[k]=1;keys.push(k);}});});
+ return keys.slice(0,5000);}
 function loadLogosBehind(){
  if(logosLoading||!window.KanalistoTvService||
   !KanalistoTvService.available())return;
@@ -1629,14 +1670,24 @@ function loadLogosBehind(){
  (function retry(attempt){
   return KanalistoTvService.ping(KanalistoBoot.TIMEOUTS.pingMs)
    .then(function(pong){
-    if(pong)return fetchServiceLogos(0,{});
-    if(attempt<6)return new Promise(function(r){setTimeout(r,3000);})
-     .then(function(){return retry(attempt+1);});
-    return null;});})(0)
+    if(!pong){
+     if(attempt<6)return new Promise(function(r){setTimeout(r,3000);})
+      .then(function(){return retry(attempt+1);});
+     return null;}
+    /* Relevant (Portugal) logos in one call first, then the full
+       map paging behind, merging + repainting per page. */
+    var keys=relevantLogoKeys();
+    var first=(keys.length&&KanalistoTvService.getLocalLogosKeys)
+     ?KanalistoTvService.getLocalLogosKeys(keys).then(function(r){
+       if(r&&mergeLogos(r.entries))refreshLogoView();})
+     :Promise.resolve();
+    return first.then(function(){
+     var lastPaint=0;
+     return fetchServiceLogos(0,{},function(entries){
+      if(mergeLogos(entries)&&Date.now()-lastPaint>800){
+       lastPaint=Date.now();refreshLogoView();}});});});})(0)
  .then(function(logos){
-  if(mergeLogos(logos)&&document.querySelector('#view-browse.active')&&
-   !playerOpen()){var keep=nav.currentId();search();
-   if(keep)refreshNav(keep);}})
+  if(mergeLogos(logos))refreshLogoView();})
  .catch(function(){})
  .then(function(){logosLoading=false;});}
 function persistLocalLogos(){
@@ -1841,7 +1892,7 @@ if(diagnosticsToggle)diagnosticsToggle.onclick=function(){
 renderDiagnosticsToggle();
 /* Settings > Account: paired account email, device, catalogue, versions,
    storage mode. No credentials are ever shown. */
-var APP_VERSION='0.6.30';
+var APP_VERSION='0.6.31';
 /* Installed version visible everywhere: header (home/browse), side rail,
    pairing screen, settings About. Service version appended when it answers. */
 function renderVersionBadges(serviceVersion){

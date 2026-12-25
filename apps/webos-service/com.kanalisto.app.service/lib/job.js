@@ -65,7 +65,7 @@ function kindCounts(channels) {
   return counts;
 }
 
-/* Combined cache v5 (0.6.30): force DAZN recombine; v4 caches rebuild. v4 (0.6.28): annotate country before combining.
+/* Combined cache v5 (0.6.31): force DAZN recombine; v4 caches rebuild. v4 (0.6.28): annotate country before combining.
    Xtream rows carry no country field, so relevant-first PT paging
    matched 0 rows and Live PT opened empty; v3 caches rebuild.
    Combined catalogue built once in the service (not on the TV UI
@@ -261,6 +261,17 @@ PlaylistJob.prototype.channelsPage = function (offset, limit, filter) {
     nextOffset: offset + channels.length,
     hasMore: channels.length === limit && offset + channels.length < all.length,
     channels: channels };
+};
+/* Relevant logos first (0.6.31): app asks for just its visible /
+   saved-country channel keys and merges them in one call, instead
+   of paging all ~59k logo entries before any card gets artwork. */
+PlaylistJob.prototype.localLogosFor = function (keys) {
+  var entries = {};
+  (keys || []).slice(0, 5000).forEach(function (k) {
+    if (this.localLogos && this.localLogos[k]) entries[k] = this.localLogos[k];
+  }, this);
+  return { total: Object.keys(this.localLogos || {}).length,
+    entries: entries };
 };
 PlaylistJob.prototype.localLogosPage = function (offset, limit) {
   var keys = Object.keys(this.localLogos || {});

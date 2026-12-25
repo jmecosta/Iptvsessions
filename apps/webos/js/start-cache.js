@@ -137,12 +137,14 @@
      whole snapshot on a small localStorage. */
   function save(storage, snap) {
     if (!valid(snap)) return false;
-    var attempts = [snap,
-      Object.assign({}, snap, { rows: snap.rows.slice(0, 300) }),
-      Object.assign({}, snap, { rows: snap.rows.slice(0, 120),
-        logos: {} }),
-      Object.assign({}, snap, { rows: snap.rows.slice(0, 40),
-        logos: {} })];
+    /* Shrink rows AND their logos together: dropping logos entirely
+       (old quota fallback) made next boot paint initials for ages. */
+    function shrunk(n) {
+      var rows = snap.rows.slice(0, n);
+      return Object.assign({}, snap, { rows: rows,
+        logos: logoSubset(rows, snap.logos || {}) });
+    }
+    var attempts = [snap, shrunk(300), shrunk(120), shrunk(40)];
     for (var i = 0; i < attempts.length; i++) {
       try {
         storage.setItem(KEY, JSON.stringify(attempts[i]));

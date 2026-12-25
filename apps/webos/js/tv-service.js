@@ -96,6 +96,10 @@
   function getLocalLogosPage(offset, limit) {
     return call('getLocalLogos', { offset: offset || 0, limit: limit || 500 }, 15000);
   }
+  function getLocalLogosKeys(keys) {
+    return call('getLocalLogos', { keys: keys || [] }, 15000)
+      .catch(function () { return null; });
+  }
   function clear() {
     return call('clear', {}, 8000).catch(function () { return null; });
   }
@@ -119,6 +123,11 @@
      directly (hotlink/UA/referer blocks, http CDN). */
   function prepareImage(url) {
     return call('prepareImage', { url: url }, 10000)
+      .catch(function () { return null; });
+  }
+  /* Batch disk-cache proxy lookup: one call for all relevant logos. */
+  function prepareImages(urls) {
+    return call('prepareImages', { urls: urls || [] }, 15000)
       .catch(function () { return null; });
   }
   function getStreamDiagnostics() {
@@ -155,10 +164,12 @@
   var api = {
     available: available, call: call, ping: ping,
     loadPlaylist: loadPlaylist, search: search,
-    getLocalLogosPage: getLocalLogosPage, getChannelsPage: getChannelsPage,
+    getLocalLogosPage: getLocalLogosPage, getLocalLogosKeys: getLocalLogosKeys,
+    getChannelsPage: getChannelsPage,
     getCredentials: getCredentials, clear: clear,
     prepareStream: prepareStream, probeStream: probeStream,
     getStreamDiagnostics: getStreamDiagnostics, prepareImage: prepareImage,
+    prepareImages: prepareImages,
     refreshPlaylist: refreshPlaylist, getSeriesInfo: getSeriesInfo,
     SERVICE: SERVICE
   };

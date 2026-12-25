@@ -109,8 +109,15 @@
        original stays in data-logo-url for error handling. */
     var displayUrl = url && opts.logoProxyUrls && opts.logoProxyUrls[url]
       ? opts.logoProxyUrls[url] : url;
+    /* Known-cached artwork (TV disk proxy or warmed last session)
+       paints on first frame: initials hidden + img visible at once,
+       no initials flash while onload catches up. A stale cache entry
+       still falls back to initials via onerror. */
+    var cached = !!url && (displayUrl !== url ||
+      !!(opts.warmedLogos && opts.warmedLogos[url]));
     var img = url
-      ? '<img class="posterImg" src="' + esc(displayUrl) + '" data-logo-url="' +
+      ? '<img class="posterImg' + (cached ? ' loaded' : '') +
+        '" src="' + esc(displayUrl) + '" data-logo-url="' +
         esc(url) + '" alt="" decoding="async" ' +
         'onload="this.classList.add(\'loaded\');' +
         'this.previousElementSibling.style.display=\'none\'" ' +
@@ -123,7 +130,8 @@
       '" style="background:' + (logoCard
         ? 'linear-gradient(150deg,#ffffff 0%,#eef2f7 55%,#d7e0ec 100%)'
         : 'linear-gradient(150deg,' + p[0] + ',' + p[1] + ')') + '">' +
-      '<span class="posterInitials">' +
+      '<span class="posterInitials"' +
+      (cached ? ' style="display:none"' : '') + '>' +
       esc(initials(displayName(channel))) + '</span>' + img + '</span>';
   }
   /* Full poster card button. extra: small badge text (e.g. "▶ 1.2k"). */
