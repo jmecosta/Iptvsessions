@@ -70,10 +70,10 @@ test('0.6.25 service first page is relevant-country live first', () => {
   assert.equal(keys.size, 3450); /* no duplicates across pages */
   const appinfo = JSON.parse(fs.readFileSync(
     path.join(root, 'apps/webos/appinfo.json'), 'utf8'));
-  assert.equal(appinfo.version, '0.6.27');
+  assert.equal(appinfo.version, '0.6.28');
 });
 
-test('0.6.27 quality word anywhere combines DAZN HD 1 with DAZN 1', () => {
+test('0.6.28 quality word anywhere combines DAZN HD 1 with DAZN 1', () => {
   for (const name of ['DAZN HD 1', 'HD DAZN 1', 'DAZN RAW 1',
     'DAZN FHD 1', 'DAZN 1 HEVC', 'DAZN (4K) 1', 'PT| DAZN - SD - 1'])
     assert.equal(D.cleanName(name), 'DAZN 1', name);
@@ -102,7 +102,7 @@ test('0.6.27 quality word anywhere combines DAZN HD 1 with DAZN 1', () => {
   assert.equal(stale[0].variants.length, 2);
 });
 
-test('0.6.27 combined cache v2 rebuilds as v3 on restore', () => {
+test('0.6.28 combined cache v2 rebuilds as v4 on restore', () => {
   const raw = [
     { name: 'DAZN 1', country: 'PT', kind: 'live' },
     { name: 'DAZN HD 1', country: 'PT', kind: 'live' }
@@ -124,5 +124,5 @@ test('0.6.27 combined cache v2 rebuilds as v3 on restore', () => {
   assert.equal(job.combined.length, 1);
   assert.equal(job.combined[0].displayName, 'DAZN 1');
   assert.equal(job.combined[0].variants.length, 2);
-  assert.equal(files['combined.json'].version, 3);
+  assert.equal(files['combined.json'].version, 4);
 });

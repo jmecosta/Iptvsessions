@@ -498,6 +498,17 @@ function renderHome(){
     isVodSection()?440:196)+
    '</div>'+loadMoreHtml('grid',40+Math.ceil(win.rendered/6))+
    '</section>';}
+ if(!filtered.length&&(section==='home'||section==='live')){
+  /* Never stuck at 0 when a catalogue exists on this TV: show
+     restoring state, kick a background merge, offer refresh. */
+  rails='<div class="emptyState"><h2>Restoring your channels\u2026</h2>'+
+   '<p>'+(country!=='All'?escHtml(country)+' channels are still loading from this TV.':
+    'Channels are still loading from this TV.')+'</p>'+
+   '<button id="emptyRefreshBtn" class="focusable primary" data-nav-row="hero" '+
+   'data-nav-order="20" data-focus-id="emptyRefreshBtn">Refresh playlist</button></div>';
+  if(Date.now()-(window.__emptyRestoreAt||0)>15000){
+   window.__emptyRestoreAt=Date.now();
+   setTimeout(function(){refreshCatalogueBehind();},0);}}
  if((section==='movies'||section==='series')&&kindCounts()[section]===0){
   rails='<div class="emptyState"><h2>No '+(section==='movies'?'movies':'series')+
    ' in this catalogue yet</h2><p>Refresh the playlist on this TV to load '+
@@ -1728,7 +1739,7 @@ if(diagnosticsToggle)diagnosticsToggle.onclick=function(){
 renderDiagnosticsToggle();
 /* Settings > Account: paired account email, device, catalogue, versions,
    storage mode. No credentials are ever shown. */
-var APP_VERSION='0.6.27';
+var APP_VERSION='0.6.28';
 /* Installed version visible everywhere: header (home/browse), side rail,
    pairing screen, settings About. Service version appended when it answers. */
 function renderVersionBadges(serviceVersion){
@@ -2020,14 +2031,16 @@ function bootBrowse(rows){
    switch views, never steal focus from the player. */
 function mergeCatalogueBehind(rows){
  /* Incremental merge: rows is the full list in stable provider
-    order, so only the tail past rawCount is new. Annotate/combine/
-    index just that tail; earlier pages are never recomputed.
-    Same-length refresh is a no-op (already indexed). */
- if(!rows||rows.length<=catalogueIndex.rawCount())return;
+    any order (relevant-first paging reorders between fetches):
+    index only unseen displays/variants; earlier pages are never
+    recomputed and PT rows moved to the front are never skipped. */
+ if(!rows||!rows.length)return;
+ var unseen=catalogueIndex.unseenRows(rows);
+ if(!unseen.length)return;
  var keepSection=section,keepCountry=country,keepGroup=group,
   keepFocus=nav.currentId(),browseActive=
    !!document.querySelector('#view-browse.active');
- indexRows(rows.slice(catalogueIndex.rawCount()));
+ indexRows(unseen);
  cache.countryList=null;
  source='Your catalogue';
  section=keepSection;country=keepCountry;group=keepGroup;

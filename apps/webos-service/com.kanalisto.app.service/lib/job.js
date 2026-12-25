@@ -9,6 +9,7 @@ var fetcher = require('./fetcher');
 var sync = require('./sync');
 var xtream = require('./xtream');
 var Display = require('./channel-display');
+var Country = require('./country');
 
 function PlaylistJob(deps) {
   deps = deps || {};
@@ -64,12 +65,14 @@ function kindCounts(channels) {
   return counts;
 }
 
-/* Combined cache v3 (0.6.27): quality words anywhere in the
-   name combine ("DAZN HD 1" = "DAZN 1"); v2 caches rebuild.
+/* Combined cache v4 (0.6.28): annotate country before combining.
+   Xtream rows carry no country field, so relevant-first PT paging
+   matched 0 rows and Live PT opened empty; v3 caches rebuild.
    Combined catalogue built once in the service (not on the TV UI
    thread on every boot/merge) and persisted TV-only. The app pages
    combined displays with variants; backend sync stays raw metadata. */
 PlaylistJob.prototype.buildCombined = function (channels, savedAt) {
+  (channels || []).forEach(function (c) { if (!c.country) Country.annotate(c); });
   var combiner = Display.createCombiner();
   combiner.add(channels || []);
   this.combined = combiner.list();
@@ -77,7 +80,7 @@ PlaylistJob.prototype.buildCombined = function (channels, savedAt) {
     (channels || []).length + ':' + this.combined.length;
   if (this.store) {
     this.store.writeJson('combined.json', {
-      version: 3, rawCount: (channels || []).length,
+      version: 4, rawCount: (channels || []).length,
       savedAt: savedAt || Date.now(),
       catalogueVersion: this.catalogueVersion,
       channels: this.combined
@@ -197,7 +200,7 @@ PlaylistJob.prototype.restore = function () {
   if (!saved || !saved.channels || !saved.channels.length) return false;
   this.index = playlist.buildIndex(saved.channels);
   var cached = this.store.readJson('combined.json');
-  if (cached && cached.version === 3 &&
+  if (cached && cached.version === 4 &&
       cached.rawCount === saved.channels.length &&
       Array.isArray(cached.channels) && cached.channels.length) {
     this.combined = cached.channels;
@@ -237,7 +240,7 @@ PlaylistJob.prototype.orderedCombined = function (filter) {
       : c.kind === 'series' || t.indexOf('/series/') >= 0 ? 'series'
       : 'live';
     var hit = (!filter.kind || kind === filter.kind) &&
-      (!filter.country || (c.country || 'OTHER') === filter.country);
+      (!filter.country || (c.country || Country.detect(c) || 'OTHER') === filter.country);
     (hit ? first : rest).push(c);
   });
   this._orderedKey = key;

@@ -70,5 +70,5 @@ test('0.6.24 preload hero/trending/continue into service cache', () => {
   assert.match(service, /new StreamProxy\(\{ store: store \}\)/);
   assert.match(service, /imageCache\.stats\(\)/);
   const appinfo = JSON.parse(read('apps/webos/appinfo.json'));
-  assert.equal(appinfo.version, '0.6.27');
+  assert.equal(appinfo.version, '0.6.28');
 });

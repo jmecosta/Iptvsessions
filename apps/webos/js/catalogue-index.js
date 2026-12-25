@@ -215,6 +215,27 @@
       list: function () { return combiner.list(); },
       size: function () { return combiner.size(); },
       rawCount: function () { return rawCount; },
+      /* Order-independent merge (0.6.28): relevant-first paging
+         reorders rows between fetches, so slicing a tail past
+         rawCount skipped the PT rows moved to the front and Live
+         PT stayed 0. A row is unseen only if its display is absent
+         or it carries a variant template not yet indexed. */
+      unseenRows: function (rows) {
+        return (rows || []).filter(function (c) {
+          if (!c) return false;
+          var key = c.displayKey || (display && display.baseKey(c));
+          var host = key && combiner.byKey(key);
+          if (!host) return true;
+          var seen = {};
+          (host.variants || []).forEach(function (v) {
+            seen[(v.name || '') + '|' + (v.group || '') + '|' +
+              (v.streamUrlTemplate || v.url || '')] = 1; });
+          var vars = (c.variants && c.variants.length) ? c.variants : [c];
+          return vars.some(function (v) {
+            return !seen[(v.name || '') + '|' + (v.group || '') + '|' +
+              (v.streamUrlTemplate || v.url || '')]; });
+        });
+      },
       version: function () { return version; },
       kindCounts: function () { return kindCounts; },
       poolSize: function (hint) {
