@@ -5,6 +5,9 @@ var $=function(id){return document.getElementById(id);};
    the TV service (too large for localStorage), so seeding sample
    rows made Home show 150 demo channels mixed with real trending
    while the real catalogue restored. Demo only when truly new. */
+var startCacheSnapshot=window.KanalistoStartCache?
+ KanalistoStartCache.load(localStorage):null;
+var instantStart=false;
 var kanalistoConfigured=!!(localStorage.getItem('kanalisto.deviceId')||
  localStorage.getItem('kanalisto.ready')==='1'||
  Number(localStorage.getItem('kanalisto.catalogueCount')||0)>250||
@@ -32,11 +35,23 @@ function invalidateCaches(){cache={kindCounts:null,countryList:null,
    countries/groups, order, hide-other, default country, favourites. */
 var prefs={visibleCountries:null,countryOrder:[],hiddenGroups:[],groupOrder:[],
  hideOtherCountries:false,defaultCountry:null,favourites:[]};
-try{var savedPrefs=JSON.parse(localStorage.getItem('kanalisto.prefs')||'null');
+var savedPrefs=null;
+try{savedPrefs=JSON.parse(localStorage.getItem('kanalisto.prefs')||'null');
  if(savedPrefs)prefs=savedPrefs;}catch(e){}
 var prefsUpdatedAt=localStorage.getItem('kanalisto.prefsUpdatedAt')||'';
+/* Instant start (0.6.29): snapshot prefs win when newer, so the
+   saved Portugal config applies on the first paint, not after poll. */
+if(startCacheSnapshot&&startCacheSnapshot.prefs&&
+ (!savedPrefs||(startCacheSnapshot.prefsUpdatedAt||'')>=prefsUpdatedAt)){
+ prefs=startCacheSnapshot.prefs;
+ prefsUpdatedAt=startCacheSnapshot.prefsUpdatedAt||prefsUpdatedAt;}
 try{var saved=JSON.parse(localStorage.getItem('kanalisto.catalogue')||'null');
  if(saved&&saved.length){pendingInitialRows=saved;source='Your catalogue';}}catch(e){}
+/* Relevant-country live first page from the snapshot renders
+   immediately; the full catalogue refreshes behind Home. */
+if(kanalistoConfigured&&startCacheSnapshot&&startCacheSnapshot.rows.length){
+ pendingInitialRows=startCacheSnapshot.rows;instantStart=true;
+ source='Your catalogue';}
 $('apiBase').value=localStorage.getItem('kanalisto.apiBase')||'';
 var DEFAULT_API=(window.KANALISTO_CONFIG&&window.KANALISTO_CONFIG.apiBaseDefault)||'https://kanalisto.onrender.com';
 var providerBase=localStorage.getItem('kanalisto.providerBase')||'',
@@ -54,6 +69,9 @@ var deviceId=localStorage.getItem('kanalisto.deviceId')||'',
  showDiagnostics=localStorage.getItem('kanalisto.showDiagnostics')==='1',
  searchEditing=false, qualityChannel=null,
  qualityChoices=JSON.parse(localStorage.getItem('kanalisto.qualityChoices')||'{}');
+if(startCacheSnapshot&&startCacheSnapshot.logos)
+ Object.keys(startCacheSnapshot.logos).forEach(function(k){
+  if(!localLogos[k])localLogos[k]=startCacheSnapshot.logos[k];});
 /* Explicit spatial navigation: header -> toolbar -> hero -> rails.
    Search is a button; the text input (and TV keyboard) opens only when
    the user selects it. Initial browse focus is hero Play, never search. */
@@ -289,6 +307,30 @@ function rebuildLogoIndex(){localLogosByName={};
   var at=k.indexOf('|');var name=at>=0?k.slice(0,at):k;
   if(name&&!localLogosByName[name])localLogosByName[name]=localLogos[k];});}
 rebuildLogoIndex();
+/* Persist the instant-start snapshot (relevant live rows + prefs +
+   their logos) whenever catalogue/prefs/logos change, coalesced so
+   page merges never stringify on every frame. Demo/sample never
+   overwrites the real snapshot. */
+var startCacheTimer=null;
+function persistStartCache(){
+ if(!window.KanalistoStartCache||!catalogue.length)return;
+ if(/^(Demo|Sample)/.test(source))return;
+ var snap=KanalistoStartCache.snapshot({rows:catalogue,prefs:prefs,
+  prefsUpdatedAt:prefsUpdatedAt,localLogos:localLogos,
+  annotate:function(c){if(window.KanalistoCountry&&!c.country)
+   KanalistoCountry.annotate(c);}});
+ if(snap.rows.length&&KanalistoStartCache.save(localStorage,snap))
+  startCacheSnapshot=snap;}
+function persistStartCacheSoon(){
+ if(startCacheTimer)return;
+ startCacheTimer=setTimeout(function(){startCacheTimer=null;
+  persistStartCache();},250);}
+function startCacheDiagLine(){
+ return 'Start cache: '+(startCacheSnapshot?
+  startCacheSnapshot.rows.length+' channels \u00b7 '+
+  (startCacheSnapshot.country||'All')+' \u00b7 '+
+  Object.keys(startCacheSnapshot.logos||{}).length+' logos \u00b7 '+
+  fmtDate(startCacheSnapshot.savedAt):'none yet');}
 var logoImgErrors=0,logoImgRetries=0;
 /* Persistent artwork state on this TV: broken URLs never render an
    <img> again (initials tile instead), warmed URLs were preloaded
@@ -297,15 +339,16 @@ function loadLogoState(key){try{return JSON.parse(
  localStorage.getItem(key)||'{}');}catch(e){return {};}}
 var brokenLogos=loadLogoState('kanalisto.brokenLogos');
 var warmedLogos=loadLogoState('kanalisto.warmedLogos');
-function saveLogoState(key,map){
+function saveLogoState(key,map,cap){
+ cap=cap||600;
  var keys=Object.keys(map);
- if(keys.length>600){keys.sort(function(a,b){return map[a]-map[b];});
-  keys.slice(0,keys.length-600).forEach(function(k){delete map[k];});}
+ if(keys.length>cap){keys.sort(function(a,b){return map[a]-map[b];});
+  keys.slice(0,keys.length-cap).forEach(function(k){delete map[k];});}
  try{localStorage.setItem(key,JSON.stringify(map));}catch(e){}}
 function markLogoBroken(url){if(!url)return;brokenLogos[url]=Date.now();
  delete warmedLogos[url];
  saveLogoState('kanalisto.brokenLogos',brokenLogos);
- saveLogoState('kanalisto.warmedLogos',warmedLogos);}
+ saveLogoState('kanalisto.warmedLogos',warmedLogos,1500);}
 function logoFallback(img){
  if(img&&img.parentNode){img.parentNode.classList.remove('hasLogo');
   if(img.previousElementSibling)img.previousElementSibling.style.display='';
@@ -315,6 +358,9 @@ window.KanalistoLogoError=function(img){
  var original=img.getAttribute('data-logo-url')||img.getAttribute('src')||'';
  if(img.getAttribute('data-logo-retry')){
   markLogoBroken(original);logoFallback(img);return true;}
+ if(logoProxyUrls[original]&&img.getAttribute('src')===logoProxyUrls[original]){
+  delete logoProxyUrls[original];
+  img.setAttribute('data-logo-retry','1');img.src=original;return true;}
  logoImgErrors++;
  if(!window.KanalistoTvService||!KanalistoTvService.available()||
   !KanalistoTvService.prepareImage){
@@ -326,35 +372,85 @@ window.KanalistoLogoError=function(img){
   else{markLogoBroken(original);logoFallback(img);}
  }).catch(function(){markLogoBroken(original);logoFallback(img);});
  return true;};
-/* Preload hero/trending/continue artwork into the TV service disk
-   cache + browser image cache before the user scrolls to it. */
-var preloadingArt={};
-function preloadArtwork(channels){
- if(!channels||!channels.length)return;
+/* Preload artwork into the TV service disk cache + browser image
+   cache: hero/trending/continue first, then ALL relevant-country
+   live icons (Portugal: every PT channel), queued 3 at a time so
+   447 prepareImage calls never hammer the Luna bus / CDN or compete
+   with a playing stream. Cards swap to the localhost disk-cache
+   proxy URL as each icon lands, so scrolling paints instantly. */
+var logoProxyUrls={},artQueue=[],artQueued={},artActive=0,
+ artStats={total:0,done:0,cached:0},artSaveTimer=null;
+function saveWarmedSoon(){
+ if(artSaveTimer)return;
+ artSaveTimer=setTimeout(function(){artSaveTimer=null;
+  saveLogoState('kanalisto.warmedLogos',warmedLogos,1500);},500);}
+function swapVisibleLogo(url){
+ var proxy=logoProxyUrls[url];if(!proxy)return;
+ document.querySelectorAll('img.posterImg').forEach(function(img){
+  if(img.getAttribute('data-logo-url')===url&&
+   img.getAttribute('src')!==proxy)img.src=proxy;});}
+function finishArtwork(url,ok,cached,code){
+ artActive--;artStats.done++;
+ if(ok){if(cached)artStats.cached++;
+  warmedLogos[url]=Date.now();saveWarmedSoon();swapVisibleLogo(url);}
+ /* Only a proven non-image is permanently broken; a network blip
+    during bulk preload must not blank every PT icon forever. */
+ else if(code==='not_image')markLogoBroken(url);
+ pumpArtworkQueue();}
+function loadArtwork(url){
+ artActive++;
+ var browserLoad=function(src,cached){
+  var im=new Image();
+  im.onload=function(){finishArtwork(url,true,cached);};
+  im.onerror=function(){
+   if(src!==url)browserLoad(url,false);
+   else finishArtwork(url,false,false,'network');};
+  im.src=src;};
+ if(window.KanalistoTvService&&KanalistoTvService.available()&&
+  KanalistoTvService.prepareImage){
+  KanalistoTvService.prepareImage(url).then(function(r){
+   if(r&&r.proxyUrl&&r.code!=='not_image'){
+    logoProxyUrls[url]=r.proxyUrl;browserLoad(r.proxyUrl,!!r.cached);}
+   else if(r&&r.code==='not_image')finishArtwork(url,false,false,'not_image');
+   else browserLoad(url,false);
+  }).catch(function(){browserLoad(url,false);});
+ }else browserLoad(url,false);}
+function pumpArtworkQueue(){
+ while(artActive<3&&artQueue.length){
+  if(playerOpen()){setTimeout(pumpArtworkQueue,5000);return;}
+  loadArtwork(artQueue.shift());}}
+function queueArtworkUrls(urls,priority){
+ var fresh=[];
+ (urls||[]).forEach(function(url){
+  if(!url||brokenLogos[url]||artQueued[url]||logoProxyUrls[url])return;
+  artQueued[url]=1;fresh.push(url);});
+ if(!fresh.length)return;
+ artStats.total+=fresh.length;
+ artQueue=priority?fresh.concat(artQueue):artQueue.concat(fresh);
+ pumpArtworkQueue();}
+function artworkUrls(channels){
  var seen={},urls=[];
- channels.forEach(function(c){if(!c)return;
+ (channels||[]).forEach(function(c){if(!c)return;
   var url=window.KanalistoPoster
    ?KanalistoPoster.logoUrl(c,posterOpts()):'';
-  if(url&&!seen[url]&&!brokenLogos[url]){seen[url]=1;urls.push(url);}});
- urls.slice(0,40).forEach(function(url){
-  if(preloadingArt[url])return;preloadingArt[url]=1;
-  var done=function(ok,src){
-   delete preloadingArt[url];
-   if(ok){warmedLogos[url]=Date.now();
-    saveLogoState('kanalisto.warmedLogos',warmedLogos);}
-   else markLogoBroken(url);};
-  var load=function(src){
-   var im=new Image();
-   im.onload=function(){done(true,src);};
-   im.onerror=function(){done(false,src);};
-   im.src=src;};
-  if(window.KanalistoTvService&&KanalistoTvService.available()&&
-   KanalistoTvService.prepareImage){
-   KanalistoTvService.prepareImage(url).then(function(r){
-    if(r&&r.proxyUrl&&r.code!=='not_image')load(r.proxyUrl);
-    else done(false,url);
-   }).catch(function(){done(false,url);});
-  }else load(url);});}
+  if(url&&!seen[url]){seen[url]=1;urls.push(url);}});
+ return urls;}
+function preloadArtwork(channels){
+ queueArtworkUrls(artworkUrls(channels),true);}
+/* Every relevant-country live icon, not just the first screen. */
+function preloadRelevantIcons(){
+ if(!catalogue.length||!window.KanalistoPoster)return;
+ var rows=window.KanalistoStartCache
+  ?KanalistoStartCache.selectRows(catalogue,prefs,function(c){
+     if(window.KanalistoCountry&&!c.country)
+      KanalistoCountry.annotate(c);},5000)
+  :catalogue;
+ queueArtworkUrls(artworkUrls(rows),false);}
+var relevantIconsTimer=null;
+function preloadRelevantIconsSoon(){
+ if(relevantIconsTimer)return;
+ relevantIconsTimer=setTimeout(function(){relevantIconsTimer=null;
+  preloadRelevantIcons();},300);}
 function logoDiagnostics(){
  var byKind={live:0,movies:0,series:0},withTpl=0;
  catalogue.forEach(function(c){
@@ -363,10 +459,13 @@ function logoDiagnostics(){
  return 'Logos: '+Object.keys(localLogos||{}).length+' on TV · '+
   withTpl+'/'+catalogue.length+' with artwork (live '+byKind.live+
   ' · movies '+byKind.movies+' · series '+byKind.series+') · img errors '+
-  logoImgErrors+' · proxy retries '+logoImgRetries;}
+  logoImgErrors+' · proxy retries '+logoImgRetries+
+  ' · icons cached '+artStats.done+'/'+artStats.total+
+  ' ('+artStats.cached+' disk)';}
 function posterOpts(extra){var o={providerBase:providerBase,username:tvUsername,
  password:tvPassword,localLogos:localLogos,
- localLogosByName:localLogosByName,brokenLogos:brokenLogos};for(var k in extra)o[k]=extra[k];return o;}
+ localLogosByName:localLogosByName,brokenLogos:brokenLogos,
+ logoProxyUrls:logoProxyUrls};for(var k in extra)o[k]=extra[k];return o;}
 function channelKey(c){return c.id||fold(c.name)+'|'+fold(c.group);}
 function findChannel(name,grp,key){
  return catalogueIndex.find(name,grp,key);}
@@ -1336,7 +1435,8 @@ function setCatalogue(list,label){if(!list.length)throw new Error('No channels f
   else localStorage.removeItem('kanalisto.catalogue');
   localStorage.setItem('kanalisto.catalogueCount',String(list.length));
  }catch(e){try{localStorage.removeItem('kanalisto.catalogue');}catch(e2){}}
- renderCountries();renderGroups();search();showView('browse');}
+ renderCountries();renderGroups();search();showView('browse');
+ persistStartCacheSoon();preloadRelevantIconsSoon();}
 function showDemo(){setCatalogue((window.KANALISTO_SAMPLE||[]).slice(),'Demo catalogue (fake channels)');}
 $('demoBtn').onclick=showDemo;
 $('sampleBtn').onclick=showDemo;
@@ -1516,7 +1616,8 @@ function mergeLogos(logos){
  var added=0;Object.keys(logos).forEach(function(k){
   if(localLogos[k]!==logos[k]){localLogos[k]=logos[k];added++;}});
  if(!added)return false;
- rebuildLogoIndex();persistLocalLogos();return true;}
+ rebuildLogoIndex();persistLocalLogos();persistStartCacheSoon();
+ preloadRelevantIconsSoon();return true;}
 /* Thumbnails: full logo URLs live only in the TV service store.
    Boot restore never fetched them (only playlist sync did), and
    localStorage drops >3000 entries, so after reinstall/boot every
@@ -1676,6 +1777,7 @@ function applyPreferences(next,updatedAt,source){
  if(group!=='All'&&((prefs.hiddenTopics||[]).indexOf(group)>=0||
   (prefs.hiddenGroups||[]).indexOf(group)>=0))group='All';
  renderCountries();renderGroups();search();
+ persistStartCacheSoon();preloadRelevantIconsSoon();
  var keep=nav.currentId();if(keep)refreshNav(keep);}
 var prefsPolling=false;
 function pollPreferences(){
@@ -1739,7 +1841,7 @@ if(diagnosticsToggle)diagnosticsToggle.onclick=function(){
 renderDiagnosticsToggle();
 /* Settings > Account: paired account email, device, catalogue, versions,
    storage mode. No credentials are ever shown. */
-var APP_VERSION='0.6.28';
+var APP_VERSION='0.6.29';
 /* Installed version visible everywhere: header (home/browse), side rail,
    pairing screen, settings About. Service version appended when it answers. */
 function renderVersionBadges(serviceVersion){
@@ -1758,7 +1860,7 @@ function loadAccountInfo(){
   'Country config: '+(countryRestricted()?
    preferredCountry()+' only':'default '+(preferredCountry()||'All'))+
    ' · showing '+country,
-  prefsDiagLine(),
+  prefsDiagLine(),startCacheDiagLine(),
   'Last boot: '+(lastBootReason||localStorage.getItem('kanalisto.lastBootReason')||'ok'),
   'Channels on this TV: '+catalogue.length+' ('+kindCounts().live+' live · '+
    kindCounts().movies+' movies · '+kindCounts().series+' series)',
@@ -1776,6 +1878,7 @@ function loadAccountInfo(){
    ?'Catalogue: '+info.catalogue.channelCount.toLocaleString()+' channels · last sync '+fmtDate(info.catalogue.lastSyncAt)
    :'Catalogue: none synced yet');
   lines.push(prefsDiagLine());
+  lines.push(startCacheDiagLine());
   lines.push(logoDiagnostics());
   lines.push('App version: '+APP_VERSION+
    (pong&&pong.version?' · TV service: '+pong.version:''));
@@ -1796,9 +1899,11 @@ $('saveApi').onclick=function(){
  $('apiStatus').textContent=v?'Advanced override saved.':'Using built-in server.';};
 $('resetPairBtn').onclick=function(){
  ['kanalisto.deviceId','kanalisto.deviceToken','kanalisto.ready','kanalisto.catalogue',
+  'kanalisto.startCache.v1','kanalisto.prefs','kanalisto.prefsUpdatedAt',
   'kanalisto.providerBase','kanalisto.username','kanalisto.password','kanalisto.tvKeyJwk','kanalisto.localLogos','kanalisto.recent']
   .forEach(function(k){localStorage.removeItem(k);});
  deviceId='';deviceToken='';providerBase='';tvUsername='';tvPassword='';hasPairCode=false;$('pairQr').innerHTML='';
+ startCacheSnapshot=null;instantStart=false;
  if(window.KanalistoTvService)KanalistoTvService.clear();
  catalogueIndex=window.KanalistoCatalogueIndex.create({});
  catalogue=catalogueIndex.list();
@@ -2047,6 +2152,7 @@ function mergeCatalogueBehind(rows){
  enforceCountrySelection();
  try{localStorage.setItem('kanalisto.catalogueCount',String(rows.length));}
  catch(e){}
+ persistStartCacheSoon();preloadRelevantIconsSoon();
  if(playerOpen()||!browseActive)return;
  renderCountries();renderGroups();search();
  if(keepFocus)refreshNav(keepFocus);}
@@ -2090,6 +2196,12 @@ function bootFail(gen,reason){
  refreshNav('bootRetryBtn');}
 function bootRestore(){
  var gen=++bootGen;bootSettled=false;bootPartialRows=[];
+ /* Instant start: snapshot rows already rendered above — paint
+    Home now, no splash, and refresh catalogue/prefs/logos behind. */
+ if(instantStart&&catalogue.length){
+  finishBoot();showView('browse','heroPlay');
+  if(deviceId){pollCommands();pollOnboarding();pollPreferences();}
+  preloadRelevantIcons();refreshCatalogueBehind();loadLogosBehind();return;}
  document.body.classList.add('booting');
  $('bootSplash').classList.remove('hidden');
  $('bootError').classList.add('hidden');

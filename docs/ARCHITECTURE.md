@@ -295,11 +295,28 @@ credentials stay on the TV.
 
 ## Restore, countries, customization (webOS 0.5.3, PWA 2026.12.25.8)
 
-- **Restore before pairing:** TV boot tries the JS-service store
-  (`getCredentials` + paged `getChannels`), then the backend catalogue
-  cache, and only then shows pairing. Large catalogues are never written
-  to `localStorage` (38k channels overflow it — the original
-  died-back-to-pairing bug); only small catalogues persist there.
+- **Instant start (webOS 0.6.29):** a small TV-only snapshot
+  (`kanalisto.startCache.v1`, `apps/webos/js/start-cache.js`) persists
+  the relevant-country live first page (≤600 combined rows with
+  variants), the saved preferences, and just those rows' logo URLs in
+  `localStorage`. Boot renders it immediately with no splash, then
+  refreshes the full catalogue, preferences and logos behind Home.
+  Stream entries are path templates with `{username}/{password}`
+  placeholders (scheme/host stripped); no credentials are stored.
+  The snapshot is rewritten (coalesced) on catalogue set/merge,
+  preferences apply and logo merge, and cleared on unpair/reset.
+  All relevant-country live icons are preloaded behind Home
+  (queued, 3 concurrent, paused during playback) into the TV
+  service disk image cache plus the browser image cache; cards
+  swap to the localhost disk-cache proxy URL as each icon lands,
+  so scrolling and the next launch paint artwork instantly.
+  Only a proven non-image marks an icon permanently broken.
+- **Restore before pairing:** without a snapshot, TV boot tries the
+  JS-service store (`getCredentials` + paged `getChannels`), then the
+  backend catalogue cache, and only then shows pairing. Large
+  catalogues are never written to `localStorage` (38k channels
+  overflow it — the original died-back-to-pairing bug); only the
+  instant-start slice and other small catalogues persist there.
   A backend restart (in-memory free tier) no longer kicks a working TV
   to the pairing screen: it keeps browsing locally and re-pairs in the
   background (new code in the Pair tab).

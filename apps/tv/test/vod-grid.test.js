@@ -51,7 +51,7 @@ test('0.6.24 VOD chrome: no country, centred search, hero Home only', () => {
   assert.match(app, /var hero=section==='home'/);
   assert.match(app, /quality \/ source/);
   const appinfo = JSON.parse(read('apps/webos/appinfo.json'));
-  assert.equal(appinfo.version, '0.6.28');
+  assert.equal(appinfo.version, '0.6.29');
 });
 
 test('0.6.24 shared modules verbatim across clients', () => {

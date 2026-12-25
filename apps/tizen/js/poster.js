@@ -88,12 +88,29 @@
       (global.KanalistoDisplay ? global.KanalistoDisplay.cleanName(channel && channel.name)
         : String((channel && channel.name) || ''));
   }
+  function isLiveLogoCard(channel, opts) {
+    if (opts && opts.portrait) return false;
+    if (channel && (channel.kind === 'movie' || channel.kind === 'series'))
+      return false;
+    var t = String((channel &&
+      (channel.streamUrlTemplate || channel.url)) || '');
+    return t.indexOf('/movie/') < 0 && t.indexOf('/series/') < 0;
+  }
   function artHtml(channel, opts) {
+    opts = opts || {};
     var p = palette(displayName(channel));
+    /* Live channel logos are often dark-on-transparent and vanish
+       on the dark card: light/white gradient behind logo cards.
+       Movie/series posters keep the cinematic palette unchanged. */
+    var logoCard = isLiveLogoCard(channel, opts);
     var url = logoUrl(channel, opts);
     if (url && opts.brokenLogos && opts.brokenLogos[url]) url = '';
+    /* Disk-cache proxy URL (TV service) paints instantly; the
+       original stays in data-logo-url for error handling. */
+    var displayUrl = url && opts.logoProxyUrls && opts.logoProxyUrls[url]
+      ? opts.logoProxyUrls[url] : url;
     var img = url
-      ? '<img class="posterImg" src="' + esc(url) + '" data-logo-url="' +
+      ? '<img class="posterImg" src="' + esc(displayUrl) + '" data-logo-url="' +
         esc(url) + '" alt="" decoding="async" ' +
         'onload="this.classList.add(\'loaded\');' +
         'this.previousElementSibling.style.display=\'none\'" ' +
@@ -102,7 +119,10 @@
         'this.previousElementSibling.style.display=\'\';this.remove()">'
       : '';
     return '<span class="posterArt' + (url ? ' hasLogo' : '') +
-      '" style="background:linear-gradient(150deg,' + p[0] + ',' + p[1] + ')">' +
+      (logoCard ? ' logoCard' : '') +
+      '" style="background:' + (logoCard
+        ? 'linear-gradient(150deg,#ffffff 0%,#eef2f7 55%,#d7e0ec 100%)'
+        : 'linear-gradient(150deg,' + p[0] + ',' + p[1] + ')') + '">' +
       '<span class="posterInitials">' +
       esc(initials(displayName(channel))) + '</span>' + img + '</span>';
   }
@@ -130,7 +150,7 @@
     return String(Math.round(n));
   }
   var api = { palette: palette, initials: initials, logoUrl: logoUrl,
-    artHtml: artHtml, cardHtml: cardHtml, displayName: displayName, formatPlays: formatPlays, esc: esc };
+    artHtml: artHtml, cardHtml: cardHtml, isLiveLogoCard: isLiveLogoCard, displayName: displayName, formatPlays: formatPlays, esc: esc };
   global.KanalistoPoster = api;
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
 })(typeof window !== 'undefined' ? window : globalThis);
