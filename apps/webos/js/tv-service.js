@@ -182,6 +182,21 @@
         durationSeconds: Number(durationSeconds) || 0,
         maxMs: Number(maxMs) || 20000 }, 120000);
   }
+  function getPipelineSubtitles(mediaId) {
+    return call('getPipelineSubtitles',
+      { mediaId: String(mediaId || '') }, 12000);
+  }
+  function selectPipelineSubtitle(mediaId, index, demuxTracks, chosen) {
+    return call('selectPipelineSubtitle',
+      { mediaId: String(mediaId || ''), index: Number(index),
+        demuxTracks: demuxTracks || undefined,
+        chosen: chosen || undefined }, 12000);
+  }
+  function disablePipelineSubtitles(mediaId) {
+    return call('disablePipelineSubtitles',
+      { mediaId: String(mediaId || '') }, 6000)
+      .catch(function () { return null; });
+  }
   var api = {
     available: available, call: call, ping: ping,
     loadPlaylist: loadPlaylist, search: search,
@@ -195,6 +210,9 @@
     getSubtitles: getSubtitles, getSubtitleText: getSubtitleText,
     getEmbeddedSubtitles: getEmbeddedSubtitles,
     getEmbeddedSubtitleText: getEmbeddedSubtitleText,
+    getPipelineSubtitles: getPipelineSubtitles,
+    selectPipelineSubtitle: selectPipelineSubtitle,
+    disablePipelineSubtitles: disablePipelineSubtitles,
     SERVICE: SERVICE
   };
   global.KanalistoTvService = api;

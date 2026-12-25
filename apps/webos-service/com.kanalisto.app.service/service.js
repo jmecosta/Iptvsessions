@@ -12,9 +12,10 @@ var Store = require('./lib/store').Store;
 var StreamProxy = require('./lib/stream-proxy').StreamProxy;
 var StreamProbe = require('./lib/stream-probe').StreamProbe;
 var ProviderQueue = require('./lib/provider-queue').ProviderQueue;
+var MediaSubtitles = require('./lib/media-subtitles').MediaSubtitles;
 
 var SERVICE_ID = 'com.kanalisto.app.service';
-var VERSION = '0.6.52';
+var VERSION = '0.6.53';
 
 var store = new Store();
 var job = new PlaylistJob({ store: store });
@@ -23,6 +24,9 @@ var streamProbe = new StreamProbe({ store: store });
 /* Sequential provider access (0.6.50): probe + subtitle scan/
    extraction never hold provider connections concurrently. */
 var providerQueue = new ProviderQueue();
+/* Service-side pipeline subtitles (0.6.53, CleanYourTV pattern):
+   this service switches com.webos.media tracks for the app. */
+var mediaSubtitles = new MediaSubtitles(null);
 try { job.restore(); } catch (e) { /* fresh start */ }
 
 var subscriptions = {};
@@ -38,6 +42,7 @@ function trackSubscription(message) {
 }
 
 function register(service) {
+  mediaSubtitles.attach(service);
   service.register('ping', function (message) {
     message.respond({
       returnValue: true, service: SERVICE_ID, version: VERSION,
@@ -250,6 +255,40 @@ function register(service) {
       });
   });
 
+  /* Pipeline subtitles via com.webos.media, service-side. */
+  service.register('getPipelineSubtitles', function (message) {
+    var p = message.payload || {};
+    mediaSubtitles.discover(p.mediaId, 8000).then(function (tracks) {
+      message.respond({ returnValue: true, subtitles: tracks,
+        diag: tracks.length ? 'found ' + tracks.length : 'no_tracks' });
+    }).catch(function () {
+      message.respond({ returnValue: true, subtitles: [],
+        diag: 'luna_error' });
+    });
+  });
+  service.register('selectPipelineSubtitle', function (message) {
+    var p = message.payload || {};
+    var done = function (r) {
+      message.respond(Object.assign({ returnValue: true }, r));
+    };
+    if (Array.isArray(p.demuxTracks) && p.demuxTracks.length) {
+      mediaSubtitles.selectDemux(p.mediaId, p.demuxTracks,
+        p.chosen || {}).then(done).catch(function () {
+          done({ ok: false, index: -1, pipelineTracks: 0 });
+        });
+    } else {
+      mediaSubtitles.select(p.mediaId, p.index).then(function (ok) {
+        done({ ok: ok, index: Number(p.index), pipelineTracks: 0 });
+      });
+    }
+  });
+  service.register('disablePipelineSubtitles', function (message) {
+    var p = message.payload || {};
+    mediaSubtitles.disable(p.mediaId).then(function (ok) {
+      message.respond({ returnValue: true, ok: ok });
+    });
+  });
+
   service.register('clear', function (message) {
     streamProxy.stop();
     streamProxy.imageCache.clear();
@@ -271,5 +310,6 @@ try {
 module.exports = {
   register: register, job: job, streamProxy: streamProxy,
   streamProbe: streamProbe, providerQueue: providerQueue,
+  mediaSubtitles: mediaSubtitles,
   SERVICE_ID: SERVICE_ID, VERSION: VERSION
 };

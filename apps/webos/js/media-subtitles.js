@@ -1,4 +1,4 @@
-/* Embedded subtitles via luna://com.webos.media (0.6.48).
+/* Embedded subtitles via luna://com.webos.media (0.6.53 service-side).
    Primary path, as Velvo/Lampa do: the TV pipeline itself demuxes
    and draws embedded tracks; the page only enumerates/selects.
    Pattern: poll video.mediaId (assigned by the pipeline), subscribe
@@ -100,6 +100,23 @@
      fire more than once as sourceInfo updates; resolves final. */
   function discover(video, onTracks, timeoutMs) {
     return waitMediaId(video, timeoutMs).then(function (mediaId) {
+      /* Service-side first (0.6.53): our JS service switches the
+         pipeline, as CleanYourTV's service does; the page bridge
+         may be ACL-denied for com.webos.media. */
+      if (mediaId && global.KanalistoTvService &&
+          KanalistoTvService.getPipelineSubtitles) {
+        return KanalistoTvService.getPipelineSubtitles(mediaId)
+          .then(function (r) {
+            var tracks = (r && r.subtitles) || [];
+            if (onTracks) onTracks(tracks,
+              tracks.length ? 'found ' + tracks.length
+                : (r && r.diag) || 'no_tracks');
+            return tracks;
+          }).catch(function () {
+            if (onTracks) onTracks([], 'luna_error');
+            return [];
+          });
+      }
       if (!mediaId) {
         if (onTracks) onTracks([], 'no_media_id');
         return [];
@@ -145,9 +162,16 @@
       });
     }).catch(function () { return []; });
   }
-  function select(video, index) {
+  function select(video, index, demuxTracks, chosen) {
     return waitMediaId(video, 8000).then(function (mediaId) {
       if (!mediaId) return false;
+      if (global.KanalistoTvService &&
+          KanalistoTvService.selectPipelineSubtitle) {
+        return KanalistoTvService.selectPipelineSubtitle(
+          mediaId, index, demuxTracks, chosen)
+          .then(function (r) { return !!(r && r.ok); })
+          .catch(function () { return false; });
+      }
       /* Enable, select, enable again (0.6.51 instant: 50ms mediaId poll, 2s calls): some firmwares only
          honour selectTrack once subtitles are enabled, others reset
          enable on select. Sequential calls, no provider network. */
@@ -168,6 +192,12 @@
   function disable(video) {
     var mediaId = mediaIdOf(video);
     if (!mediaId) return Promise.resolve(false);
+    if (global.KanalistoTvService &&
+        KanalistoTvService.disablePipelineSubtitles) {
+      return KanalistoTvService.disablePipelineSubtitles(mediaId)
+        .then(function (r) { return !!(r && r.ok); })
+        .catch(function () { return false; });
+    }
     return call('setSubtitleEnable',
       { mediaId: mediaId, enable: false }, 5000)
       .then(function () { return true; })

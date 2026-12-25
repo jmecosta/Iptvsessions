@@ -1925,6 +1925,10 @@ function subtitleTracks(){
  all=all.filter(function(t){
   return !t.demux||!window.KanalistoSubtitles||
    !lunaLangs[KanalistoSubtitles.langOf(t.language||t.label)];});
+ /* Synthetic pipeline tracks keep their demux fallback visible. */
+ if(all.some(function(t){return t.lunaSynthetic;}))
+  all=embeddedSubtitleTracks().concat(externalSubs).map(function(t){
+   return Object.assign({},t,{active:subKey(t)===activeSubKey});});
  all.sort(function(a,b){
   return (a.luna?0:a.external?1:2)-(b.luna?0:b.external?1:2);});
  return window.KanalistoSubtitles?
@@ -1991,7 +1995,7 @@ function applySubtitle(t,remember){
   stopSubtitleRenderer();
   $('playNote').textContent='Subtitles: '+subLabel+' (TV)';
   var lunaKey=activeSubKey;
-  KanalistoMediaSubs.select(v,t.lunaIndex).then(function(ok){
+  KanalistoMediaSubs.select(v,t.lunaIndex,externalSubs.filter(function(x){return x.demux;}),{trackNumber:t.trackNumber,ordinal:t.ordinal,lunaIndex:t.lunaIndex}).then(function(ok){
    if(activeSubKey!==lunaKey||!playerOpen())return;
    if(ok){subtitleDiag.error='';
     startSubtitleRenderer([],subLabel);
@@ -2100,7 +2104,7 @@ function autoApplySubtitles(){
      KanalistoMediaSubs.mediaIdOf($('video'))&&
      KanalistoMediaSubs.mediaIdOf($('video'))!==lastLunaMediaId){
    lastLunaMediaId=KanalistoMediaSubs.mediaIdOf($('video'));
-   KanalistoMediaSubs.select($('video'),cur.lunaIndex);}
+   KanalistoMediaSubs.select($('video'),cur.lunaIndex,externalSubs.filter(function(x){return x.demux;}),{trackNumber:cur.trackNumber,ordinal:cur.ordinal,lunaIndex:cur.lunaIndex});}
   else if(cur&&(cur.external||cur.demux)&&cachedVttFor(subKey(cur))&&
      !$('video').querySelector('track[data-kanalisto-external]'))
    showExternalTrack(cur,externalVtt[subKey(cur)]);
@@ -2117,6 +2121,17 @@ function mergeSubtitleTracks(found,forChannel){
   var k=subKey(t);
   if(k&&!seen[k]){seen[k]=1;merged.push(t);}});
  externalSubs=merged;
+ /* Index mapping (0.6.53): demux list read while the film loads
+    maps onto pipeline text order, so the service can switch the
+    TV-drawn track even when sourceInfo never arrived. Demux
+    copies stay in the picker as fallback (synthetic flag). */
+ if(!externalSubs.some(function(t){return t.luna;})&&
+    externalSubs.some(function(t){return t.demux;})){
+  var demuxList=externalSubs.filter(function(t){return t.demux;});
+  externalSubs=externalSubs.concat(demuxList.map(function(t,i){
+   return Object.assign({},t,{luna:true,demux:false,
+    lunaSynthetic:true,ordinal:i,lunaIndex:i});}));
+  lunaFoundTracks=true;}
  if(externalSubs.length)markSubtitlesKnown(forChannel);
  /* Luna takeover (0.6.51): prefetched demux cues paint instantly
     at Play; when the pipeline then reports its own tracks, select
@@ -2258,7 +2273,7 @@ function openSubtitlePicker(){
   b.innerHTML='<span class="qLabel">'+escHtml(t.off?'Off':
     (window.KanalistoSubtitles?KanalistoSubtitles.labelOf(t):t.label))+
     '</span><span class="qGroup">'+
-    (t.off?'No subtitles':t.external?'External':'Embedded')+'</span>';
+    (t.off?'No subtitles':t.luna?'TV':t.external?'External':'Embedded')+'</span>';
   b.onclick=function(){
    applySubtitle(t.off?null:t,true);closeQualityPicker();};
   box.appendChild(b);});
@@ -3005,7 +3020,7 @@ if(diagnosticsToggle)diagnosticsToggle.onclick=function(){
 renderDiagnosticsToggle();
 /* Settings > Account: paired account email, device, catalogue, versions,
    storage mode. No credentials are ever shown. */
-var APP_VERSION='0.6.52';
+var APP_VERSION='0.6.53';
 /* Installed version visible everywhere: header (home/browse), side rail,
    pairing screen, settings About. Service version appended when it answers. */
 function renderVersionBadges(serviceVersion){
