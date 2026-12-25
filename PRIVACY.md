@@ -10,6 +10,10 @@ Data controller: [TODO: legal name / business ID / address / contact email]
 
 - **Account email** — to identify your account and contact you about the
   service. Lawful basis: [TODO: consent / contract].
+- **Social login identity** (if you use Google/Facebook sign-in): provider
+  name, provider account id, and the email the provider shares. Provider
+  access tokens are used once to read your profile and then discarded —
+  never stored. Unlink any time in your account page.
 - **Account password hash** (scrypt, salted) and **session token hashes**
   with expiry — to authenticate you. Plaintext passwords and raw session
   tokens are never stored.

@@ -1,0 +1,219 @@
+'use strict';
+// Single responsibility: social-login use-cases (begin/complete OAuth,
+// account creation/linking, unlink, one-time session exchange).
+// Depends on injected provider implementations, IdentityRepository,
+// AuthService (session issuance), HTTP client, and clock.
+//
+// Security: state (hashed at rest, single-use, 10-min expiry) + nonce +
+// PKCE S256 where the provider supports it. Provider access tokens are
+// used once for userinfo and discarded — never stored or logged. Session
+// tokens never travel in URLs: the callback mints a one-time exchange
+// code (hashed, 2-min expiry) that the PWA swaps for the session via POST.
+const crypto = require('node:crypto');
+const { sha256, newToken } = require('../tokens');
+const { defaultHttpClient } = require('./oauth-providers');
+
+const STATE_TTL_MS = 10 * 60 * 1000;
+const EXCHANGE_TTL_MS = 2 * 60 * 1000;
+
+function httpError(status, message) { return Object.assign(new Error(message), { status }); }
+
+class OAuthService {
+  constructor({
+    providers = [], // provider interface implementations
+    identityRepository,
+    authService,
+    redirectBase = '', // public backend base, e.g. https://kanalisto.onrender.com
+    frontendUrl = '', // where the browser lands after callback
+    httpClient = defaultHttpClient,
+    now = () => Date.now(),
+  } = {}) {
+    if (!identityRepository) throw new Error('OAuthService requires an identityRepository');
+    if (!authService) throw new Error('OAuthService requires an authService');
+    this.providers = new Map(providers.map((p) => [p.name, p]));
+    this.identities = identityRepository;
+    this.auth = authService;
+    this.redirectBase = String(redirectBase || '').replace(/\/+$/, '');
+    this.frontendUrl = String(frontendUrl || redirectBase || '').replace(/\/+$/, '');
+    this.http = httpClient;
+    this.now = now;
+    this.pendingStates = new Map(); // sha256(state) -> pending flow
+    this.pendingExchanges = new Map(); // sha256(code) -> {session, expiresAt}
+  }
+
+  listProviders() {
+    return [...this.providers.values()].map((p) => ({
+      name: p.name,
+      enabled: p.isConfigured() && !!this.redirectBase,
+    }));
+  }
+
+  _provider(name) {
+    const provider = this.providers.get(name);
+    if (!provider) throw httpError(404, 'Unknown sign-in provider');
+    if (!provider.isConfigured() || !this.redirectBase) {
+      throw httpError(503, `${name} sign-in is not configured yet`);
+    }
+    return provider;
+  }
+
+  _redirectUri(providerName) {
+    return `${this.redirectBase}/auth/oauth/${providerName}/callback`;
+  }
+
+  // Begin a flow. linkUserId set = signed-in user linking a provider to
+  // their existing account; null = sign-in / sign-up.
+  begin(providerName, { linkUserId = null } = {}) {
+    const provider = this._provider(providerName);
+    const state = newToken();
+    const nonce = newToken();
+    const codeVerifier = provider.supportsPkce ? newToken() : null;
+    const codeChallenge = codeVerifier
+      ? crypto.createHash('sha256').update(codeVerifier).digest('base64url')
+      : null;
+    this._prune();
+    this.pendingStates.set(sha256(state), {
+      provider: providerName,
+      nonce,
+      codeVerifier,
+      linkUserId,
+      expiresAt: this.now() + STATE_TTL_MS,
+    });
+    return {
+      authorizationUrl: provider.authorizationUrl({
+        state, nonce, codeChallenge, redirectUri: this._redirectUri(providerName),
+      }),
+    };
+  }
+
+  // Provider callback. Returns {exchangeCode, provider} for the frontend
+  // redirect; the session itself is only released via exchange().
+  async complete(providerName, { code, state, error } = {}) {
+    const provider = this._provider(providerName);
+    if (error) throw httpError(401, 'Sign-in was cancelled or denied');
+    if (!code || !state) throw httpError(400, 'Missing authorization code or state');
+    const pending = this.pendingStates.get(sha256(state));
+    this.pendingStates.delete(sha256(state)); // single-use, even on failure
+    if (!pending || pending.provider !== providerName || this.now() > pending.expiresAt) {
+      throw httpError(400, 'Sign-in state expired or invalid. Try again.');
+    }
+    const accessToken = await provider.exchangeCode({
+      code,
+      codeVerifier: pending.codeVerifier,
+      redirectUri: this._redirectUri(providerName),
+    }, this.http);
+    const profile = await provider.fetchProfile(accessToken, this.http);
+    // accessToken goes out of scope here; never stored or logged.
+    const user = this._resolveUser(providerName, profile, pending.linkUserId);
+    const session = this.auth.issueSessionForUser(user);
+    const exchangeCode = newToken();
+    this.pendingExchanges.set(sha256(exchangeCode), {
+      session, provider: providerName, expiresAt: this.now() + EXCHANGE_TTL_MS,
+    });
+    return { exchangeCode, provider: providerName };
+  }
+
+  _resolveUser(providerName, profile, linkUserId) {
+    if (!profile.subject) throw httpError(401, 'Provider did not return an account id');
+    const existingIdentity = this.identities.getIdentity(providerName, profile.subject);
+    if (existingIdentity) {
+      if (linkUserId && existingIdentity.userId !== linkUserId) {
+        throw httpError(409, 'This provider account is already linked to another Kanalisto account');
+      }
+      existingIdentity.lastLoginAt = new Date(this.now()).toISOString();
+      this.identities.saveIdentity(existingIdentity);
+      const user = this.auth.getAccountById(existingIdentity.userId);
+      if (!user) throw httpError(401, 'Linked account no longer exists');
+      return user;
+    }
+    let user = null;
+    if (linkUserId) {
+      user = this.auth.getAccountById(linkUserId);
+      if (!user) throw httpError(401, 'Sign in required');
+    } else if (profile.email) {
+      const byEmail = this.auth.getAccountByEmail(profile.email);
+      if (byEmail && profile.emailVerified) {
+        user = byEmail; // verified-email linking
+        if (!user.emailVerified) user.emailVerified = true;
+      } else if (byEmail) {
+        // Unverified provider email must not hijack a password account.
+        throw httpError(409, 'An account with this email already exists. Sign in with your password, then link the provider from your account page.');
+      } else {
+        user = this.auth.createSocialAccount({
+          email: profile.email, emailVerified: profile.emailVerified,
+        });
+      }
+    } else {
+      throw httpError(400, 'Provider did not share an email address. Allow email access and try again, or use email + password.');
+    }
+    this.identities.saveIdentity({
+      id: crypto.randomUUID(),
+      provider: providerName,
+      subject: profile.subject,
+      userId: user.id,
+      email: profile.email || user.email,
+      createdAt: new Date(this.now()).toISOString(),
+      lastLoginAt: new Date(this.now()).toISOString(),
+    });
+    return user;
+  }
+
+  // One-time swap: exchange code -> session (same shape as password login).
+  exchange(exchangeCode) {
+    if (!exchangeCode) throw httpError(400, 'Missing exchange code');
+    const pending = this.pendingExchanges.get(sha256(exchangeCode));
+    this.pendingExchanges.delete(sha256(exchangeCode));
+    if (!pending || this.now() > pending.expiresAt) {
+      throw httpError(400, 'Sign-in code expired or invalid. Try again.');
+    }
+    return pending.session;
+  }
+
+  // Frontend redirect target after callback (success or error). Only the
+  // one-time exchange code / a generic error marker goes in the URL.
+  frontendRedirect({ exchangeCode, provider, errorMessage } = {}) {
+    const base = this.frontendUrl || '/';
+    const params = new URLSearchParams();
+    if (exchangeCode) {
+      params.set('oauth_code', exchangeCode);
+      params.set('oauth_provider', provider || '');
+    } else {
+      params.set('oauth_error', errorMessage || 'Sign-in failed');
+    }
+    return `${base}/?${params}`;
+  }
+
+  listLinked(userId) {
+    return this.identities.listIdentitiesForUser(userId).map((i) => ({
+      provider: i.provider, email: i.email, linkedAt: i.createdAt,
+    }));
+  }
+
+  unlink(userId, providerName) {
+    const linked = this.identities.listIdentitiesForUser(userId);
+    if (!linked.some((i) => i.provider === providerName)) {
+      throw httpError(404, 'Provider not linked');
+    }
+    if (linked.length === 1 && !this.auth.hasPassword(userId)) {
+      throw httpError(400, 'Cannot unlink your only sign-in method. Set a password first.');
+    }
+    this.identities.deleteIdentity(userId, providerName);
+    return { unlinked: providerName };
+  }
+
+  deleteForUser(userId) {
+    return this.identities.deleteIdentitiesForUser(userId);
+  }
+
+  _prune() {
+    const now = this.now();
+    for (const [key, pending] of this.pendingStates) {
+      if (now > pending.expiresAt) this.pendingStates.delete(key);
+    }
+    for (const [key, pending] of this.pendingExchanges) {
+      if (now > pending.expiresAt) this.pendingExchanges.delete(key);
+    }
+  }
+}
+
+module.exports = { OAuthService, STATE_TTL_MS, EXCHANGE_TTL_MS };

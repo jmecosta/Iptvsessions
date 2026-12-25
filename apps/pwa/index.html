@@ -146,9 +146,15 @@ video{width:100%;aspect-ratio:16/9;background:#000;border-radius:14px}
         <input id="authPassword" type="password" autocomplete="current-password" placeholder="Password">
         <button class="btn" id="loginBtn">Sign in</button>
         <button class="btn secondary" id="registerBtn">Create account</button>
+        <button class="btn secondary" id="googleLoginBtn" disabled>Continue with Google</button>
+        <button class="btn secondary" id="facebookLoginBtn" disabled>Continue with Facebook</button>
+        <p class="meta" id="socialStatus"></p>
       </div>
       <div id="authLoggedIn" class="hidden">
         <p>Signed in as <b id="authWho"></b></p>
+        <div id="linkedProviders" class="meta"></div>
+        <button class="btn secondary hidden" id="linkGoogleBtn">Link Google</button>
+        <button class="btn secondary hidden" id="linkFacebookBtn">Link Facebook</button>
         <div id="myDevices" class="meta"></div>
         <button class="btn secondary" id="logoutBtn">Sign out</button>
         <button class="btn secondary" id="deleteAccountBtn">Delete account</button>
@@ -408,7 +414,7 @@ function clearSession(){
 function showAuth(){
   $("authLoggedOut").classList.toggle("hidden", !!session);
   $("authLoggedIn").classList.toggle("hidden", !session);
-  if(session){ $("authWho").textContent = session.email; refreshMyDevices(); }
+  if(session){ $("authWho").textContent = session.email; refreshMyDevices(); refreshLinkedProviders(); }
 }
 async function refreshMyDevices(){
   if(!session) return;
@@ -439,6 +445,60 @@ async function authSubmit(path){
     $("authStatus").textContent = "";
     showAuth(); showRemote();
   } catch(e){ $("authStatus").className = "status err"; $("authStatus").textContent = e.message; }
+}
+// ---- Social login (Google/Facebook OAuth via backend; see docs/AUTH-SOCIAL.md) ----
+let socialProviders = [];
+async function refreshSocialProviders(){
+  try {
+    const data = await apiCall("/auth/providers", {}, null);
+    socialProviders = data.providers || [];
+  } catch(e){ socialProviders = []; }
+  const enabled = (name) => socialProviders.some(p => p.name === name && p.enabled);
+  $("googleLoginBtn").disabled = !enabled("google");
+  $("facebookLoginBtn").disabled = !enabled("facebook");
+  $("linkGoogleBtn").classList.toggle("hidden", !enabled("google"));
+  $("linkFacebookBtn").classList.toggle("hidden", !enabled("facebook"));
+  const anyEnabled = enabled("google") || enabled("facebook");
+  $("socialStatus").textContent = anyEnabled ? "" : "Google/Facebook sign-in not configured yet.";
+}
+async function startSocialLogin(provider){
+  try {
+    const data = await apiCall("/auth/oauth/" + provider + "/start", {}, session && session.token);
+    location.href = data.authorizationUrl;
+  } catch(e){ $("authStatus").textContent = e.message; $("authStatus").className = "status err"; }
+}
+$("googleLoginBtn").onclick = () => startSocialLogin("google");
+$("facebookLoginBtn").onclick = () => startSocialLogin("facebook");
+$("linkGoogleBtn").onclick = () => startSocialLogin("google");
+$("linkFacebookBtn").onclick = () => startSocialLogin("facebook");
+async function refreshLinkedProviders(){
+  if(!session) return;
+  try {
+    const data = await apiCall("/auth/identities");
+    $("linkedProviders").innerHTML = data.identities.length
+      ? data.identities.map(i => esc(i.provider) + " linked (" + esc(i.email || "") + ")" +
+          ' <button class="favBtn" data-unlink="' + esc(i.provider) + '" aria-label="Unlink provider">✕</button>').join("<br>")
+      : "No Google/Facebook linked.";
+    document.querySelectorAll("[data-unlink]").forEach(b => b.onclick = async () => {
+      try { await apiCall("/auth/identities/" + b.dataset.unlink, { method: "DELETE" }); refreshLinkedProviders(); }
+      catch(e){ $("authStatus").textContent = e.message; $("authStatus").className = "status err"; }
+    });
+  } catch(e){ $("linkedProviders").textContent = ""; }
+}
+// OAuth callback lands here with a one-time code (never a session token).
+async function handleOAuthCallback(){
+  const params = new URLSearchParams(location.search);
+  const code = params.get("oauth_code"), error = params.get("oauth_error");
+  if(!code && !error) return;
+  history.replaceState({}, "", location.pathname + location.hash);
+  if(error){ $("authStatus").textContent = error; $("authStatus").className = "status err"; return; }
+  try {
+    const data = await apiCall("/auth/oauth/exchange", { method: "POST", body: JSON.stringify({ code }) }, null);
+    session = { token: data.token, email: data.user.email, expiresAt: data.expiresAt };
+    localStorage.setItem("kanalisto_session", JSON.stringify(session));
+    $("authStatus").textContent = ""; $("authStatus").className = "status";
+    showAuth(); showRemote();
+  } catch(e){ $("authStatus").textContent = e.message; $("authStatus").className = "status err"; }
 }
 $("loginBtn").onclick = () => authSubmit("/auth/login");
 $("registerBtn").onclick = () => authSubmit("/auth/register");
@@ -517,6 +577,7 @@ $("pairBtn").onclick = async () => {
 $("unpairBtn").onclick = () => { paired = null; localStorage.removeItem("kanalisto_paired"); showRemote(); };
 document.querySelectorAll("[data-cmd]").forEach(b => b.onclick = () => sendCommand(b.dataset.cmd));
 $("remoteSearch").addEventListener("input", renderRemote);
+refreshSocialProviders(); handleOAuthCallback();
 setInterval(() => { if(session && paired && $("view-remote").classList.contains("on")) refreshTvState(); }, 3000);
 showAuth();
 showRemote();

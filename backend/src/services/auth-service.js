@@ -104,7 +104,8 @@ class AuthService {
       throw httpError(429, 'Too many attempts; try again later');
     }
     const user = EMAIL_RE.test(normalized) ? this.users.getUserByEmail(normalized) : null;
-    const ok = verifyPassword(String(password || ''), user ? user.passwordHash : this._dummyHash);
+    const ok = verifyPassword(String(password || ''), user && user.passwordHash ? user.passwordHash : this._dummyHash);
+    // Social-only accounts have passwordHash=null: password login always fails.
     if (!user || !ok) {
       this.loginLimiter.record(limitKey);
       throw httpError(401, 'Invalid email or password');
@@ -136,13 +137,42 @@ class AuthService {
   deleteAccount(userId, password) {
     const user = this.users.getUserById(userId);
     if (!user) throw httpError(404, 'Account not found');
-    if (!verifyPassword(String(password || ''), user.passwordHash)) {
-      throw httpError(401, 'Invalid email or password');
-    }
+    // Social-only accounts confirm by typing DELETE instead of a password.
+    const confirmed = user.passwordHash
+      ? verifyPassword(String(password || ''), user.passwordHash)
+      : String(password || '') === 'DELETE';
+    if (!confirmed) throw httpError(401, 'Invalid email or password');
     this.onDeleteAccount(user.id);
     this.sessions.deleteSessionsForUser(user.id);
     this.users.deleteUser(user.id);
     return { deleted: true };
+  }
+
+  // --- Social login support (OAuthService) ---
+  // Issue a normal session for an already-authenticated user (social login
+  // gets exactly the same session semantics as password login).
+  issueSessionForUser(user) {
+    return { user: publicUser(user), ...this._issueSession(user) };
+  }
+  getAccountByEmail(email) { return this.users.getUserByEmail(normalizeEmail(email)); }
+  getAccountById(id) { return this.users.getUserById(id); }
+  hasPassword(userId) {
+    const user = this.users.getUserById(userId);
+    return !!(user && user.passwordHash);
+  }
+  createSocialAccount({ email, emailVerified }) {
+    const normalized = normalizeEmail(email);
+    if (!EMAIL_RE.test(normalized)) throw httpError(400, 'Provider did not share a valid email');
+    if (this.users.getUserByEmail(normalized)) {
+      throw httpError(409, 'An account with this email already exists. Sign in, then link the provider.');
+    }
+    return this.users.saveUser({
+      id: crypto.randomUUID(),
+      email: normalized,
+      passwordHash: null, // social-only until a password is set
+      emailVerified: !!emailVerified,
+      createdAt: new Date(this.now()).toISOString(),
+    });
   }
 
   // Always the same response, account or not (no enumeration). Real reset

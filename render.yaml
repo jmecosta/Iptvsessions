@@ -21,3 +21,17 @@ services:
       # (dev default; bearer tokens are not cookies).
       - key: ALLOWED_ORIGINS
         sync: false
+      # Social login (docs/AUTH-SOCIAL.md). Set values in Render dashboard;
+      # buttons stay disabled until all of a provider's vars exist.
+      - key: GOOGLE_CLIENT_ID
+        sync: false
+      - key: GOOGLE_CLIENT_SECRET
+        sync: false
+      - key: FACEBOOK_CLIENT_ID
+        sync: false
+      - key: FACEBOOK_CLIENT_SECRET
+        sync: false
+      - key: OAUTH_REDIRECT_BASE
+        sync: false
+      - key: OAUTH_FRONTEND_URL
+        sync: false

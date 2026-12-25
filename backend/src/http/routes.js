@@ -19,6 +19,12 @@ const ENDPOINTS = [
   'GET /auth/me (session token)',
   'DELETE /auth/me (session token) {password} — deletes account, devices, private catalogues',
   'POST /auth/password-reset/request {email} (generic response; email TODO)',
+  'GET /auth/providers -> {providers:[{name, enabled}]}',
+  'GET /auth/oauth/:provider/start (optional session = link mode) -> {authorizationUrl}',
+  'GET /auth/oauth/:provider/callback?code&state -> redirect to frontend with one-time oauth_code',
+  'POST /auth/oauth/exchange {code} -> {user, token, expiresAt}',
+  'GET /auth/identities (session) — linked social providers',
+  'DELETE /auth/identities/:provider (session) — unlink',
   'POST /catalogues/metadata (session) {name, providerHash, channels:[{name,group,tvgId,streamUrlTemplate}]}',
   'POST /catalogues (session, raw M3U demo-only, stripped before storage)',
   'GET /catalogues (public demo + own private when signed in)',
@@ -66,7 +72,7 @@ function bearer(req) {
   return m ? m[1].trim() : '';
 }
 
-function createRouter({ authService, pairingService, remoteService, catalogueService, allowedOrigins }) {
+function createRouter({ authService, oauthService, pairingService, remoteService, catalogueService, allowedOrigins }) {
   const origins = Array.isArray(allowedOrigins) ? allowedOrigins : parseAllowedOrigins(allowedOrigins);
   function corsHeaders(req) {
     const origin = req.headers.origin;
@@ -168,6 +174,51 @@ function createRouter({ authService, pairingService, remoteService, catalogueSer
       }
       if (req.method === 'POST' && url.pathname === '/auth/password-reset/request') {
         return sendJson(req, res, 202, await authService.requestPasswordReset(await readJson(req)));
+      }
+
+      // Social login (Google/Facebook OAuth; disabled gracefully when env
+      // config is missing). Session tokens never travel in URLs: callback
+      // redirects with a one-time exchange code only.
+      if (oauthService && req.method === 'GET' && url.pathname === '/auth/providers') {
+        return sendJson(req, res, 200, { providers: oauthService.listProviders() });
+      }
+      if (oauthService && req.method === 'POST' && url.pathname === '/auth/oauth/exchange') {
+        const data = await readJson(req);
+        return sendJson(req, res, 200, oauthService.exchange(data.code));
+      }
+      if (oauthService && parts[0] === 'auth' && parts[1] === 'oauth' && parts[2]) {
+        const provider = parts[2];
+        if (req.method === 'GET' && parts[3] === 'start') {
+          const user = optionalUser(req); // signed-in = link mode
+          return sendJson(req, res, 200, oauthService.begin(provider, { linkUserId: user && user.id }));
+        }
+        if (req.method === 'GET' && parts[3] === 'callback') {
+          try {
+            const result = await oauthService.complete(provider, {
+              code: url.searchParams.get('code'),
+              state: url.searchParams.get('state'),
+              error: url.searchParams.get('error'),
+            });
+            res.writeHead(302, { Location: oauthService.frontendRedirect(result), ...corsHeaders(req) });
+            return res.end();
+          } catch (err) {
+            res.writeHead(302, {
+              Location: oauthService.frontendRedirect({ errorMessage: err.message }),
+              ...corsHeaders(req),
+            });
+            return res.end();
+          }
+        }
+      }
+      if (oauthService && req.method === 'GET' && url.pathname === '/auth/identities') {
+        const user = requireUser(req, res);
+        if (!user) return;
+        return sendJson(req, res, 200, { identities: oauthService.listLinked(user.id) });
+      }
+      if (oauthService && req.method === 'DELETE' && parts[0] === 'auth' && parts[1] === 'identities' && parts[2]) {
+        const user = requireUser(req, res);
+        if (!user) return;
+        return sendJson(req, res, 200, oauthService.unlink(user.id, parts[2]));
       }
 
       // Pairing + remote control

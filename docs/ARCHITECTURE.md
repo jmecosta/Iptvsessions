@@ -110,7 +110,7 @@ remains demo-only and is stripped to path templates before storage.
 ```
 backend/server.js                 composition root only (DI wiring + listen)
 backend/src/http/routes.js        thin HTTP layer, no business logic
-backend/src/services/             AuthService, PairingService, RemoteService, CatalogueService, mailer stub
+backend/src/services/             AuthService, OAuthService + providers, PairingService, RemoteService, CatalogueService, mailer stub
 backend/src/repositories/         storage interfaces + in-memory implementations
 backend/src/catalogue.js          domain: indexing/ranking, template storage
 backend/src/parser.js             M3U parsing, templating, provider hashing

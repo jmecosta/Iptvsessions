@@ -13,6 +13,9 @@ const { InMemoryCatalogueRepository } = require('./src/repositories/in-memory-ca
 const { InMemoryUserRepository } = require('./src/repositories/in-memory-user-repository');
 const { InMemorySessionRepository } = require('./src/repositories/in-memory-session-repository');
 const { AuthService } = require('./src/services/auth-service');
+const { OAuthService } = require('./src/services/oauth-service');
+const { GoogleOAuthProvider, FacebookOAuthProvider } = require('./src/services/oauth-providers');
+const { InMemoryIdentityRepository } = require('./src/repositories/in-memory-identity-repository');
 const { PairingService } = require('./src/services/pairing-service');
 const { RemoteService } = require('./src/services/remote-service');
 const { CatalogueService } = require('./src/services/catalogue-service');
@@ -27,6 +30,8 @@ function buildServer(opts = {}) {
   });
   const pairingService = new PairingService({ deviceRepository, now: opts.now });
   const remoteService = new RemoteService({ deviceRepository, now: opts.now });
+  const identityRepository = new InMemoryIdentityRepository();
+  let oauthService; // assigned below; delete cascade references it lazily
   const authService = new AuthService({
     userRepository,
     sessionRepository,
@@ -36,20 +41,43 @@ function buildServer(opts = {}) {
     onDeleteAccount: (userId) => {
       pairingService.deleteDevicesForUser(userId);
       catalogueService.deleteForUser(userId);
+      if (oauthService) oauthService.deleteForUser(userId);
     },
+  });
+  // Social login: env-only config, providers disabled when unset.
+  // See docs/AUTH-SOCIAL.md for creating the provider apps.
+  const oauthConfig = opts.oauth || {
+    googleClientId: process.env.GOOGLE_CLIENT_ID,
+    googleClientSecret: process.env.GOOGLE_CLIENT_SECRET,
+    facebookClientId: process.env.FACEBOOK_CLIENT_ID,
+    facebookClientSecret: process.env.FACEBOOK_CLIENT_SECRET,
+    redirectBase: process.env.OAUTH_REDIRECT_BASE,
+    frontendUrl: process.env.OAUTH_FRONTEND_URL,
+  };
+  oauthService = new OAuthService({
+    providers: [
+      new GoogleOAuthProvider({ clientId: oauthConfig.googleClientId, clientSecret: oauthConfig.googleClientSecret }),
+      new FacebookOAuthProvider({ clientId: oauthConfig.facebookClientId, clientSecret: oauthConfig.facebookClientSecret }),
+    ],
+    identityRepository,
+    authService,
+    redirectBase: oauthConfig.redirectBase,
+    frontendUrl: oauthConfig.frontendUrl,
+    httpClient: opts.oauthHttpClient,
+    now: opts.now,
   });
   try {
     const sample = fs.readFileSync(path.join(__dirname, 'sample.m3u'), 'utf8');
     catalogueService.addFromM3U('Sample (fake data)', sample, 'sample');
   } catch { /* sample.m3u missing: run node generate-sample.js */ }
   const handle = createRouter({
-    authService, pairingService, remoteService, catalogueService,
+    authService, oauthService, pairingService, remoteService, catalogueService,
     allowedOrigins: opts.allowedOrigins ?? process.env.ALLOWED_ORIGINS,
   });
   return {
     server: http.createServer(handle),
-    authService, pairingService, remoteService, catalogueService,
-    userRepository, sessionRepository, deviceRepository,
+    authService, oauthService, pairingService, remoteService, catalogueService,
+    userRepository, sessionRepository, deviceRepository, identityRepository,
   };
 }
 
