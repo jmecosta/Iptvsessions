@@ -9,11 +9,11 @@
 <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
 <meta name="apple-mobile-web-app-title" content="Kanalisto">
 <meta name="description" content="Kanalisto — bring-your-own-playlist IPTV catalogue accelerator. No channels included.">
-<meta name="kanalisto-build" content="2026.12.25.12">
+<meta name="kanalisto-build" content="2026.12.25.13">
 <title>Kanalisto</title>
-<link rel="manifest" href="manifest.webmanifest?v=2026.12.25.12">
-<link rel="icon" href="icon-192.png?v=2026.12.25.12">
-<link rel="apple-touch-icon" href="icon-192.png?v=2026.12.25.12">
+<link rel="manifest" href="manifest.webmanifest?v=2026.12.25.13">
+<link rel="icon" href="icon-192.png?v=2026.12.25.13">
+<link rel="apple-touch-icon" href="icon-192.png?v=2026.12.25.13">
 <style>
 :root{--bg:#070b14;--card:#141b24;--card2:#1a2431;--text:#f2f6fb;--muted:#9fb0c3;--accent:#e50914;--accent2:#ff4d4d;--line:#263244;--danger:#f87171}
 *{box-sizing:border-box}html,body{margin:0;background:var(--bg);color:var(--text);font-family:system-ui,-apple-system,Segoe UI,Roboto,Helvetica,Arial,sans-serif}
@@ -372,7 +372,7 @@ nav button.on{color:#ff4d4d}
       <details><summary>How do I install this app?</summary><p>Use <b>Install app</b> on the App tab. Android/desktop Chrome or Edge: install prompt or address-bar install icon. iPhone/iPad: Safari Share → <b>Add to Home Screen</b>. TV browsers generally cannot install web apps — bookmark the page, or use the native TV app (Developer Mode). Full guide: docs/INSTALL.md in the repo.</p></details>
     </div>
   </section>
-  <footer class="buildFooter">Kanalisto build 2026.12.25.12</footer>
+  <footer class="buildFooter">Kanalisto build 2026.12.25.13</footer>
 </main>
 
 <div id="totpGate" class="totpGate hidden" role="dialog" aria-modal="true" aria-labelledby="totpGateTitle">
@@ -384,14 +384,16 @@ nav button.on{color:#ff4d4d}
       <button class="btn secondary" id="totpGateLogoutBtn">Sign out</button>
     </div>
     <div id="totpGateSetup" class="hidden">
-      <p>1 · Scan this QR with your authenticator app, or enter the secret manually.</p>
+      <p>1 · Scan this QR with your authenticator app, or enter the secret manually. Delete any older Kanalisto entry in the authenticator first — only the newest secret works.</p>
       <div class="totpQr" id="totpGateQr"></div>
       <div class="totpSecret" id="totpGateSecret" tabindex="0" aria-label="Manual two-factor secret, tap to select"></div>
       <button class="btn secondary" id="totpCopySecretBtn">Copy secret</button>
       <a class="btn secondary" id="totpOpenAuthBtn" href="#" style="text-decoration:none">Open in authenticator app</a>
       <label for="totpGateCode">2 · Enter the 6-digit code</label>
-      <input id="totpGateCode" class="totpCode" inputmode="numeric" autocomplete="one-time-code" maxlength="6" placeholder="123456">
+      <input id="totpGateCode" class="totpCode" inputmode="numeric" autocomplete="one-time-code" maxlength="9" placeholder="123 456">
       <button class="btn" id="totpGateConfirmBtn">Confirm &amp; enable</button>
+      <button class="btn secondary" id="totpGateRestartBtn">Start again — new secret</button>
+      <p>Code rejected? Use the newest code, check your phone time is set automatically, delete older Kanalisto entries, then Start again and re-scan.</p>
     </div>
     <div id="totpGateRecovery" class="hidden">
       <p><b>Save these recovery codes now — shown once.</b> Each works once if you lose your authenticator.</p>
@@ -411,14 +413,14 @@ nav button.on{color:#ff4d4d}
   <button data-tab="pricing"><span>€</span>Pricing</button>
 </nav>
 
-<script src="js/config.js?v=2026.12.25.12"></script>
-<script src="js/crypto-relay.js?v=2026.12.25.12"></script>
-<script src="js/country.js?v=2026.12.25.12"></script>
-<script src="js/channel-display.js?v=2026.12.25.12"></script>
-<script src="js/poster.js?v=2026.12.25.12"></script>
-<script src="js/qr.js?v=2026.12.25.12"></script>
-<script src="js/pairing-state.js?v=2026.12.25.12"></script>
-<script src="js/playlist-progress.js?v=2026.12.25.12"></script>
+<script src="js/config.js?v=2026.12.25.13"></script>
+<script src="js/crypto-relay.js?v=2026.12.25.13"></script>
+<script src="js/country.js?v=2026.12.25.13"></script>
+<script src="js/channel-display.js?v=2026.12.25.13"></script>
+<script src="js/poster.js?v=2026.12.25.13"></script>
+<script src="js/qr.js?v=2026.12.25.13"></script>
+<script src="js/pairing-state.js?v=2026.12.25.13"></script>
+<script src="js/playlist-progress.js?v=2026.12.25.13"></script>
 <script>
 "use strict";
 const BASES = {
@@ -779,7 +781,7 @@ async function copyText(text, statusEl, okMsg){
     ta.remove();
   }
 }
-$("totpGateStartBtn").onclick = async () => {
+async function startTotpSetup(){
   const st = $("totpGateStatus"); st.className = "status"; st.textContent = "…";
   try {
     totpSetupData = await apiCall("/auth/totp/setup", { method: "POST", body: "{}" });
@@ -791,10 +793,17 @@ $("totpGateStartBtn").onclick = async () => {
     catch(e) { $("totpGateQr").innerHTML = ""; }
     $("totpGateSecret").textContent = totpSetupData.secret;
     $("totpOpenAuthBtn").href = totpSetupData.otpauthUrl;
-    st.textContent = "";
+    $("totpGateCode").value = "";
+    st.textContent = "New secret issued — any older Kanalisto authenticator entry no longer works. Delete it and use this one.";
     $("totpGateCode").focus();
   } catch(e) { st.className = "status err"; st.textContent = e.message; }
-};
+}
+$("totpGateStartBtn").onclick = startTotpSetup;
+$("totpGateRestartBtn").onclick = startTotpSetup;
+// Authenticator codes are shown as "123 456": strip spaces as typed.
+$("totpGateCode").addEventListener("input", (e) => {
+  e.target.value = e.target.value.replace(/[^0-9]/g, "").slice(0, 6);
+});
 $("totpGateSecret").onclick = () => {
   const range = document.createRange();
   range.selectNodeContents($("totpGateSecret"));
@@ -807,7 +816,7 @@ $("totpGateConfirmBtn").onclick = async () => {
   const st = $("totpGateStatus"); st.className = "status"; st.textContent = "…";
   try {
     const data = await apiCall("/auth/totp/confirm",
-      { method: "POST", body: JSON.stringify({ code: $("totpGateCode").value.trim() }) });
+      { method: "POST", body: JSON.stringify({ code: $("totpGateCode").value.replace(/[^0-9]/g, "") }) });
     $("totpGateSetup").classList.add("hidden");
     $("totpGateRecovery").classList.remove("hidden");
     $("totpRecoveryCodes").value = (data.recoveryCodes || []).join("\n");
@@ -885,8 +894,9 @@ async function authSubmit(path){
       if(e.errorCode !== "totp_required") throw e;
       const totpCode = prompt("Enter your 6-digit two-factor code (or a recovery code):");
       if(!totpCode) throw e;
-      const body = /^\d{6}$/.test(totpCode.trim())
-        ? { email, password, totpCode: totpCode.trim() }
+      const cleanTotp = totpCode.replace(/[\s-]/g, "");
+      const body = /^\d{6}$/.test(cleanTotp)
+        ? { email, password, totpCode: cleanTotp }
         : { email, password, recoveryCode: totpCode.trim() };
       data = await apiCall(path, { method: "POST", body: JSON.stringify(body) }, null);
     }
@@ -952,8 +962,9 @@ async function handleOAuthCallback(){
       if(e.errorCode !== "totp_required") throw e;
       const totpCode = prompt("Enter your 6-digit two-factor code (or a recovery code):");
       if(!totpCode) throw e;
-      const body = /^\d{6}$/.test(totpCode.trim())
-        ? { code, totpCode: totpCode.trim() } : { code, recoveryCode: totpCode.trim() };
+      const cleanTotp = totpCode.replace(/[\s-]/g, "");
+      const body = /^\d{6}$/.test(cleanTotp)
+        ? { code, totpCode: cleanTotp } : { code, recoveryCode: totpCode.trim() };
       data = await apiCall("/auth/oauth/exchange", { method: "POST", body: JSON.stringify(body) }, null);
     }
     session = { token: data.token, email: data.user.email, expiresAt: data.expiresAt,
@@ -1623,7 +1634,7 @@ $("saveCustomizeBtn").onclick=async()=>{
 <script>
 (function registerKanalistoServiceWorker(){
   if(!("serviceWorker" in navigator)) return;
-  var build = "2026.12.25.12";
+  var build = "2026.12.25.13";
   var hadController = !!navigator.serviceWorker.controller;
   var reloadKey = "kanalisto_sw_reloaded_" + build;
   navigator.serviceWorker.addEventListener("controllerchange", function() {
@@ -1642,6 +1653,6 @@ $("saveCustomizeBtn").onclick=async()=>{
     .catch(function() {});
 })();
 </script>
-<script src="install.js?v=2026.12.25.12" defer></script>
+<script src="install.js?v=2026.12.25.13" defer></script>
 </body>
 </html>

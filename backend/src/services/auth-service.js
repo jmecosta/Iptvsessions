@@ -278,6 +278,9 @@ class AuthService {
     const user = this.users.getUserById(userId);
     if (!user) throw httpError(404, 'Account not found');
     if (user.totpEnabled) throw httpError(400, 'Two-factor already enabled');
+    // Every setup call ROTATES the pending secret: any previously shown
+    // secret/QR (e.g. screenshotted) and any authenticator entry made
+    // from it immediately stop working. User must delete the old entry.
     const secret = totp.generateSecret();
     user.totpPendingSecretEnc = this.protector.encryptString(secret);
     if (!user.totpPendingSecretEnc) {
@@ -287,14 +290,14 @@ class AuthService {
     // Generic label: no email in the otpauth URL/QR, and short enough
     // for the PWA's on-device QR encoder.
     const label = encodeURIComponent('account');
-    return { secret, otpauthUrl: `otpauth://totp/Kanalisto:${label}?secret=${secret}&issuer=Kanalisto` };
+    return { secret, otpauthUrl: `otpauth://totp/Kanalisto:${label}?secret=${secret}&algorithm=SHA1&digits=6&period=30` };
   }
   confirmTotp(userId, code) {
     const user = this.users.getUserById(userId);
     if (!user) throw httpError(404, 'Account not found');
     const secret = this.protector.decryptString(user.totpPendingSecretEnc);
     if (!secret || !totp.verifyCode(secret, code, this.now())) {
-      throw httpError(400, 'Invalid two-factor code');
+      throw httpError(400, 'Invalid two-factor code. Use the newest code from the latest Kanalisto entry in your authenticator (delete older Kanalisto entries), check your phone time is set automatically, or tap Start again for a new secret.');
     }
     const recoveryCodes = totp.generateRecoveryCodes();
     user.totpSecretEnc = user.totpPendingSecretEnc;

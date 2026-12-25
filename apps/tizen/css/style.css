@@ -134,3 +134,14 @@ main{padding-left:0}
 .poster.focused,.poster:focus{transform:scale(1.045)}
 .posterArt.hasLogo{background:#0b1220!important}
 .posterArt.hasLogo .posterInitials{display:none!important}
+
+/* Fixed card geometry (same giant-logo guard as webOS 0.6.0). */
+.poster{width:242px;min-width:242px;max-width:242px;flex:0 0 242px;overflow:hidden}
+.posterArt{width:242px;height:136px;min-height:136px;max-height:136px;aspect-ratio:auto}
+.posterImg{max-width:100%;max-height:100%}
+.posterTitle,.posterMeta{width:242px;max-width:242px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.railRow .poster{flex:0 0 242px}
+.results{grid-template-columns:repeat(6,242px);justify-content:start}
+.results .poster{width:242px;min-width:242px;max-width:242px}
+.results .posterArt{width:242px;height:136px;min-height:136px;max-height:136px}
+.hero .posterArt{width:auto;height:auto;min-height:0;max-height:none;max-width:none}

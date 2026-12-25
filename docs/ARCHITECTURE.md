@@ -343,3 +343,29 @@ credentials stay on the TV.
   no billing, single active session per account (login rotates), rate
   limits keyed on socket address (needs trusted-proxy handling in prod).
 - Sample catalogue is fake (`example.com` path templates) and will not play.
+
+## Playback + card geometry (webOS 0.6.0)
+
+- Cards are fixed 242x136px art everywhere (home rails + results):
+  older webOS Chromium ignores `aspect-ratio`, and flex/grid
+  min-content sizing let large logo images blow cards up to half the
+  screen. Titles/meta are single-line ellipsised at card width.
+- Variant order is strict: all non-HEVC variants before any HEVC
+  variant, regardless of remembered quality; only an explicit
+  quality-picker selection may put HEVC first. HEVC-only channels
+  still play HEVC.
+- Native playback uses the LG Starfish pipeline correctly: HLS
+  `<source>` type is `application/vnd.apple.mpegurl;mediaOption=` +
+  `encodeURI(JSON.stringify({mediaTransportType:"HLS",option:{...}}))`
+  (LG mediaOption guide). No DRM/Widevine block is set for clear
+  bring-your-own streams. Chain per variant: proxy HLS native ->
+  proxy HLS hls.js/MSE (bundled `hls.light.min.js` 1.5.18,
+  Apache-2.0, license in `apps/webos/js/vendor/`) -> direct HLS
+  native -> direct HLS MSE -> proxy TS -> direct TS/bare.
+- Proxy diagnostics reset on every `prepareStream`, are polled live
+  during proxy attempts, and always render status/code/content-type/
+  request/playlist/segment/byte counters (or "player has not
+  requested proxy yet"). Proxy answers HEAD/OPTIONS and sends
+  Content-Length for playlists.
+- Settings has "Play test stream" (public Mux H.264 HLS) to verify
+  the player independently of any provider.

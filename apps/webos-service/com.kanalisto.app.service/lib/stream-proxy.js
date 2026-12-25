@@ -129,7 +129,11 @@ StreamProxy.prototype.stop = function () {
 /* App entry point: register a provider stream URL, get a localhost URL. */
 StreamProxy.prototype.prepare = function (target, mode) {
   var url = String(target || '').trim();
-  this.note({ kind: mode === 'ts' ? 'proxy-ts' : 'proxy-hls', code: 'prepared' });
+  /* Fresh diagnostics per prepare: overlay must show this attempt's
+     status/code/counters, never a previous channel's. */
+  this.diagnostics = { status: null, contentType: '', code: 'prepared',
+    bytes: 0, at: Date.now(), kind: mode === 'ts' ? 'proxy-ts' : 'proxy-hls',
+    codec: '', requests: 0, segments: 0, playlists: 0 };
   if (!/^https?:\/\//i.test(url)) {
     return Promise.reject(fail('invalid_url', 'Stream link is not a valid http(s) URL.'));
   }
@@ -157,6 +161,17 @@ StreamProxy.prototype.rewritePlaylist = function (text, baseUrl) {
 };
 StreamProxy.prototype.handle = function (req, res) {
   var self = this;
+  /* Starfish/hls.js may preflight or HEAD the localhost URL first. */
+  if (req.method === 'OPTIONS') {
+    res.writeHead(204, {
+      'Access-Control-Allow-Origin': '*',
+      'Access-Control-Allow-Methods': 'GET, HEAD, OPTIONS',
+      'Access-Control-Allow-Headers': 'Range, Content-Type',
+      'Access-Control-Expose-Headers':
+        'Content-Length, Content-Range, X-Kanalisto-Error'
+    });
+    return res.end();
+  }
   var m = /^\/p\/([a-f0-9]+)(?:\.[a-z0-9]+)?\?u=([^&]+)/i.exec(req.url || '');
   var target = '';
   try { target = m ? b64urlDecode(decodeURIComponent(m[2])) : ''; } catch (e) { target = ''; }
@@ -299,10 +314,13 @@ StreamProxy.prototype.serve = function (req, res, target, up) {
         code: 'ok', codec: codecMatch ? codecMatch[1] : self.diagnostics.codec });
       res.writeHead(200, {
         'Content-Type': 'application/vnd.apple.mpegurl',
+        'Content-Length': Buffer.byteLength(rewritten),
         'Cache-Control': 'no-cache',
-        'Access-Control-Allow-Origin': '*'
+        'Access-Control-Allow-Origin': '*',
+        'Access-Control-Expose-Headers':
+          'Content-Length, Content-Range, X-Kanalisto-Error'
       });
-      return res.end(rewritten);
+      return res.end(req.method === 'HEAD' ? undefined : rewritten);
     }
     self.sendHeaders(res, contentType || 'video/mp2t', up.status, upstream.headers);
     res.end(Buffer.concat(chunks));
@@ -322,6 +340,11 @@ StreamProxy.prototype.sendHeaders = function (res, contentType, status, upstream
   };
   if (upstreamHeaders['content-range']) headers['Content-Range'] = upstreamHeaders['content-range'];
   if (upstreamHeaders['accept-ranges']) headers['Accept-Ranges'] = upstreamHeaders['accept-ranges'];
+  if (upstreamHeaders['content-length']) {
+    headers['Content-Length'] = upstreamHeaders['content-length'];
+  }
+  headers['Access-Control-Expose-Headers'] =
+    'Content-Length, Content-Range, X-Kanalisto-Error';
   res.writeHead(status === 206 ? 206 : 200, headers);
 };
 StreamProxy.prototype.pipeSegment = function (req, res, upstream, contentType, status) {

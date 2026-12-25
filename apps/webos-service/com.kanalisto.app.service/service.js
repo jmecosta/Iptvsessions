@@ -12,7 +12,7 @@ var Store = require('./lib/store').Store;
 var StreamProxy = require('./lib/stream-proxy').StreamProxy;
 
 var SERVICE_ID = 'com.kanalisto.app.service';
-var VERSION = '0.5.9';
+var VERSION = '0.6.0';
 
 var job = new PlaylistJob({ store: new Store() });
 var streamProxy = new StreamProxy();

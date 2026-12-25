@@ -33,8 +33,11 @@ function codeAt(secret, timeMs) {
     | (digest[offset + 2] << 8) | digest[offset + 3];
   return String(binary % 1000000).padStart(6, '0');
 }
-function verifyCode(secret, code, timeMs = Date.now(), window = 1) {
-  const given = String(code || '').replace(/\s/g, '');
+function normalizeCode(code) { return String(code || '').replace(/[\s-]/g, ''); }
+function verifyCode(secret, code, timeMs = Date.now(), window = 2) {
+  // Authenticator apps display codes as "123 456"; accept spaces/dashes.
+  // Window +-2 steps (60s) tolerates phone clock drift.
+  const given = normalizeCode(code);
   if (!/^\d{6}$/.test(given) || !secret) return false;
   for (let i = -window; i <= window; i++) {
     const expected = codeAt(secret, timeMs + i * 30000);
@@ -48,4 +51,4 @@ function generateRecoveryCodes(count = 8) {
     return `${raw.slice(0, 5)}-${raw.slice(5)}`;
   });
 }
-module.exports = { generateSecret, codeAt, verifyCode, generateRecoveryCodes, base32Encode, base32Decode };
+module.exports = { generateSecret, codeAt, verifyCode, normalizeCode, generateRecoveryCodes, base32Encode, base32Decode };

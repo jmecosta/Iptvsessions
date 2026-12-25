@@ -78,3 +78,57 @@ test('TV Settings + phone account show account/device/catalogue/storage, no cred
   assert.ok(pwa.includes('refreshAccountInfo'));
   assert.ok(pwa.includes('Server storage:'));
 });
+
+test('0.6.0 player: strict non-HEVC first, Starfish mediaOption, diag', () => {
+  const P = require(path.join(root, 'apps/webos/js/player.js'));
+  const channel = { variantIndex: 0, variants: [
+    { name: 'CANAL 11 HEVC', qualityLabel: 'HEVC', hevc: true, playbackRank: 5 },
+    { name: 'CANAL 11', qualityLabel: 'SD', hevc: false, playbackRank: 35 },
+    { name: 'CANAL 11 HD', qualityLabel: 'HD', hevc: false, playbackRank: 45 },
+  ] };
+  // Remembered/current HEVC must not jump the queue.
+  assert.deepEqual(P.orderVariants(channel, false).map((v) => v.qualityLabel),
+    ['HD', 'SD', 'HEVC']);
+  // Explicit picker choice may.
+  assert.equal(P.orderVariants(channel, true)[0].qualityLabel, 'HEVC');
+  // Only-HEVC channel still plays HEVC.
+  assert.equal(P.orderVariants({ variants: [channel.variants[0]] }, false)
+    .length, 1);
+  const type = P.sourceType('http://127.0.0.1:9/p/abc.m3u8?u=x');
+  assert.ok(type.startsWith('application/vnd.apple.mpegurl;mediaOption='));
+  const opt = JSON.parse(decodeURI(type.split('mediaOption=')[1]));
+  assert.equal(opt.mediaTransportType, 'HLS');
+  assert.equal(opt.option.adaptiveStreaming.maxWidth, 1920);
+  assert.ok(!('drm' in opt.option)); // clear streams: no Widevine block
+  assert.match(P.sourceType('http://h/live/u/p/1.ts'), /^video\/mp2t;mediaOption=/);
+  assert.match(P.formatProxyDiag(null), /unavailable/);
+  assert.match(P.formatProxyDiag({ requests: 0, code: 'prepared' }),
+    /not requested proxy yet/);
+  assert.match(P.formatProxyDiag({ status: 403, code: 'http_status_403',
+    contentType: 'text/plain', requests: 1, playlists: 0, segments: 0,
+    bytes: 0 }), /HTTP 403.*http_status_403/);
+  assert.match(P.TEST_STREAM_URL, /^https:\/\/test-streams\.mux\.dev\/.+\.m3u8$/);
+  const html = fs.readFileSync(path.join(root, 'apps/webos/index.html'), 'utf8');
+  const js = fs.readFileSync(path.join(root, 'apps/webos/js/app.js'), 'utf8');
+  assert.ok(html.includes('js/player.js'));
+  assert.ok(html.includes('js/vendor/hls.light.min.js'));
+  assert.ok(html.includes('id="testStreamBtn"'));
+  assert.ok(fs.existsSync(path.join(root,
+    'apps/webos/js/vendor/LICENSE-hls.js.txt')));
+  assert.match(js, /proxy HLS native/);
+  assert.match(js, /proxy HLS MSE/);
+  assert.match(js, /new Hls\(/);
+  assert.match(js, /formatProxyDiag/);
+  assert.match(js, /orderVariants\(channel,!!explicitQuality\)/);
+});
+
+test('0.6.0 cards: fixed 242x136 geometry home + results, ellipsis', () => {
+  for (const cssPath of ['apps/webos/css/style.css', 'apps/tizen/css/style.css']) {
+    const css = fs.readFileSync(path.join(root, cssPath), 'utf8');
+    assert.ok(css.includes('.poster{width:242px;min-width:242px;max-width:242px'), cssPath);
+    assert.ok(css.includes('.posterArt{width:242px;height:136px'), cssPath);
+    assert.ok(css.includes('.results{grid-template-columns:repeat(6,242px)'), cssPath);
+    assert.ok(css.includes('.results .posterArt{width:242px;height:136px'), cssPath);
+    assert.match(css, /\.posterTitle,\.posterMeta\{width:242px[^}]*text-overflow:ellipsis/);
+  }
+});

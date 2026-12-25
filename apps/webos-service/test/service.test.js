@@ -138,7 +138,7 @@ test('packaging files: service id begins with app id, commands match', () => {
   assert.equal(pkg.main, 'service.js');
   assert.equal(services.id, pkg.name);
   assert.ok(pkg.name.startsWith(appinfo.id + '.'));
-  assert.equal(appinfo.version, '0.5.9');
+  assert.equal(appinfo.version, '0.6.0');
   const names = services.services[0].commands.map((c) => c.name);
   for (const n of ['ping', 'loadPlaylist', 'getStatus', 'search', 'getChannels', 'clear'])
     assert.ok(names.includes(n), n);
@@ -306,7 +306,19 @@ test('stream proxy: HLS rewrite, segment pipe, headers, diagnostics, signature',
     assert.ok(tsBody.includes('/p/')); // segment rewritten through proxy
     assert.equal(proxy.getDiagnostics().kind, 'proxy-ts');
     assert.match(proxy.getDiagnostics().codec, /avc1/);
-    assert.ok(proxy.getDiagnostics().playlists >= 2);
+    assert.ok(proxy.getDiagnostics().playlists >= 1);
+    // Diagnostics reset per prepare (no stale status), HEAD/OPTIONS ok.
+    const fresh = await proxy.prepare(
+      `http://127.0.0.1:${port}/live/demo-user/demo-pass/101.m3u8`);
+    assert.equal(proxy.getDiagnostics().status, null);
+    assert.equal(proxy.getDiagnostics().requests, 0);
+    assert.equal(proxy.getDiagnostics().code, 'prepared');
+    const head = await fetch(fresh.proxyUrl, { method: 'HEAD' });
+    assert.equal(head.status, 200);
+    assert.match(head.headers.get('content-type'), /mpegurl/);
+    assert.ok(Number(head.headers.get('content-length')) > 0);
+    const opt = await fetch(fresh.proxyUrl, { method: 'OPTIONS' });
+    assert.equal(opt.status, 204);
     // Tampered signature is refused.
     const tampered = prep.proxyUrl.replace(/\/p\/[a-f0-9]+/, '/p/00000000000000000000000000000000');
     assert.equal((await fetch(tampered)).status, 403);

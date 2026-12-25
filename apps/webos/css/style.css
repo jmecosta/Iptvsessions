@@ -209,3 +209,17 @@ header{height:72px}
  padding:14px 18px;font-size:21px;line-height:1.45;color:#dbe7ff;white-space:pre-line;pointer-events:none}
 .streamDiag:empty{display:none}
 .playerbar{gap:18px}.playerbar span{flex:1}
+
+/* ---- 0.6.0: fixed card geometry. Older webOS Chromium ignores
+   aspect-ratio and flex/grid min-content sizing let huge logo images
+   blow cards up to half the screen (giant DAZN cards). Every card is
+   now exactly 242x136 art + ellipsised title/meta, home and results. */
+.poster{width:242px;min-width:242px;max-width:242px;flex:0 0 242px;overflow:hidden}
+.posterArt{width:242px;height:136px;min-height:136px;max-height:136px;aspect-ratio:auto}
+.posterImg{max-width:100%;max-height:100%}
+.posterTitle,.posterMeta{width:242px;max-width:242px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.railRow .poster{flex:0 0 242px}
+.results{grid-template-columns:repeat(6,242px);justify-content:start}
+.results .poster{width:242px;min-width:242px;max-width:242px}
+.results .posterArt{width:242px;height:136px;min-height:136px;max-height:136px}
+.hero .posterArt{width:auto;height:auto;min-height:0;max-height:none;max-width:none}
