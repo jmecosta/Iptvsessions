@@ -137,6 +137,12 @@ test("QR scanner is an in-frame modal; playlist fallback is guided, not duplicat
   assert.match(html, /id="openM3uBtn"/);
   assert.match(html, /id="m3uGuide"/);
   assert.doesNotMatch(html, /sendPlaylistViaTvFetch/);
+  // Browser-only add: URL goes to the backend transient-fetch endpoint,
+  // one button, no second-app requirement.
+  assert.match(html, /\/playlist\/fetch/);
+  assert.match(html, /id="addToTvBtn">Add playlist</);
+  assert.doesNotMatch(html, /use the Android app/i);
+  assert.match(html, /never stored or logged/);
   assert.doesNotMatch(html, /Download the \.m3u file and upload\/paste it here instead\." : ""/);
 });
 

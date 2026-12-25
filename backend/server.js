@@ -44,6 +44,9 @@ function buildServer(opts = {}) {
   });
   const onboardingService = new OnboardingService({
     deviceRepository, catalogueService, credentialRelayService, now: opts.now,
+    playlistFetcher: opts.playlistFetcher,
+    credentialEncryptor: opts.credentialEncryptor,
+    fetchRateLimiter: opts.fetchRateLimiter,
   });
   const remoteService = new RemoteService({ deviceRepository, now: opts.now });
   const trendingRepository = new InMemoryTrendingRepository();

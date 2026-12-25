@@ -38,10 +38,19 @@ Data controller: [TODO: legal name / business ID / address / contact email]
 
 ## What we do not collect
 
-- **Playlist credentials are never sent to or stored by Kanalisto.** They
-  stay on your TV/device; the backend stores only path templates with
-  `{username}/{password}` placeholders and a hashed provider identity.
-  Provider hostnames and raw playlists are not stored either.
+- **Playlist credentials, provider hostnames, and raw playlists are never
+  stored or logged by Kanalisto.** The backend stores only path templates
+  with `{username}/{password}` placeholders and a hashed provider
+  identity; your login stays on your TV.
+- **One transient exception, honestly:** if you add a playlist by pasting
+  its URL in the browser (the default one-button path), our server
+  downloads that playlist once, so it sees the URL — which may contain
+  your provider login — in memory during the download. It then keeps
+  only channel metadata/templates, encrypts your login to your TV, and
+  discards the URL and login. They are not written to storage or logs.
+  If you prefer we never see the link at all, upload or paste the .m3u
+  file instead: your phone parses it locally and only encrypted login +
+  metadata reach the server.
 - We do not sell personal data. We do not provide channels or streams.
 
 ## Sharing and processors

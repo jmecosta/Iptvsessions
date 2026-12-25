@@ -236,22 +236,21 @@ nav button.on{color:#ff4d4d}
     <div class="card" id="addPlaylistCard">
       <h2>2 · Add / sync playlist</h2>
       <p id="addPlaylistHint"></p>
-      <p>Paste your M3U URL, upload the file, or paste its text — here on the phone, never on the TV.
-      Kanalisto parses it on this phone, sends only channel names + templates to the backend, and encrypts
-      your provider login to your TV. The backend never sees it in plaintext. If your provider blocks
-      this phone's browser, download the .m3u file and upload it here — or use the Android app,
-      which downloads natively with no browser block.</p>
+      <p>Paste your M3U URL and tap Add — done, right here in the browser, never on the TV.
+      Kanalisto downloads the playlist once, keeps only channel names + templates, encrypts your
+      provider login to your TV, and discards the link — it is never stored or logged.
+      Prefer zero-see? Upload/paste the .m3u instead: then this phone parses it and the backend
+      never sees your link at all.</p>
       <label for="tvM3uUrl">M3U URL</label>
       <input id="tvM3uUrl" type="url" placeholder="https://provider.example/get.php?username=…&amp;password=…&amp;type=m3u_plus" autocomplete="off">
       <label for="tvM3uFile">…or upload .m3u file</label>
       <input id="tvM3uFile" type="file" accept=".m3u,.m3u8,text/plain">
       <label for="tvM3uText">…or paste M3U text</label>
       <textarea id="tvM3uText" placeholder="#EXTM3U&#10;#EXTINF:-1 group-title=&quot;Finland&quot;,Channel&#10;https://…"></textarea>
-      <button class="btn" id="addToTvBtn">Add / sync playlist to TV</button>
+      <button class="btn" id="addToTvBtn">Add playlist</button>
       <button class="btn secondary hidden" id="openM3uBtn">1 · Open playlist link to download .m3u</button>
-      <p id="m3uGuide" class="meta hidden">Provider blocks browsers. Do this: <b>1</b> tap the button above — the .m3u file downloads.
-      <b>2</b> come back here, choose that file under “upload .m3u file” above. <b>3</b> tap Add / sync again.
-      Easiest of all: use the Kanalisto Android app — it downloads natively, no browser block.</p>
+      <p id="m3uGuide" class="meta hidden">That link could not be downloaded. Fallback: <b>1</b> tap the button above — the .m3u file downloads.
+      <b>2</b> come back here, choose that file under “upload .m3u file” above. <b>3</b> tap Add playlist again.</p>
       <div id="addToTvStatus" class="status" role="status"></div>
     </div>
     <div class="card hidden" id="remoteCard">
@@ -927,17 +926,24 @@ $("addToTvBtn").onclick = async () => {
     const file = $("tvM3uFile").files && $("tvM3uFile").files[0];
     if(file){ st.textContent = "Reading file…"; text = await file.text(); $("tvM3uText").value = text; }
     if(!text && m3uUrl){
-      st.textContent = "Fetching playlist on this phone…";
+      // Browser-only add: backend downloads the playlist transiently
+      // (providers CORS-block phone/TV browsers), stores metadata only,
+      // encrypts the login to the TV, discards the link. One button.
+      st.textContent = "Downloading playlist…";
       try {
-        const res = await fetch(m3uUrl);
-        if(!res.ok) throw new Error("Playlist fetch failed: HTTP " + res.status);
-        text = await res.text(); $("tvM3uText").value = text;
+        const added = await apiCall("/devices/" + paired.deviceId + "/playlist/fetch", {
+          method: "POST",
+          body: JSON.stringify({ name: "My playlist", playlistUrl: m3uUrl })
+        });
+        $("tvM3uUrl").value = "";
+        playlistReady = true; localStorage.setItem("kanalisto_playlist_ready", "1"); renderSetup();
+        st.textContent = "Sent " + added.catalogue.channelCount + " channels. Your TV is loading them now.";
+        return;
       } catch(fetchError) {
-        // Provider blocks browsers (phone + TV both CORS-blocked in real
-        // tests): guided download-then-upload instead of a doomed retry.
+        if(KanalistoPairing.isStaleDeviceError(fetchError, !!session)) throw fetchError;
         $("openM3uBtn").classList.remove("hidden");
         $("m3uGuide").classList.remove("hidden");
-        throw new Error("Provider blocks this browser. Tap “Open playlist link” below to download the .m3u, then upload it here — or use the Android app (native download, no block).");
+        throw fetchError;
       }
     }
     if(!text) throw new Error("Paste an M3U URL, upload a file, or paste M3U text.");

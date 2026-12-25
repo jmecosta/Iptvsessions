@@ -36,6 +36,7 @@ const ENDPOINTS = [
   'PUT /devices/:id/public-key (device token) {publicKeyJwk}',
   'GET /devices/:id/onboarding (device token or session owner) -> onboarding status',
   'POST /devices/:id/playlist (session owner) {name, providerHash, channels, encryptedCredentials} — phone adds playlist, ciphertext only; or {mode:"tv-fetch", encryptedCredentials} — TV downloads M3U itself (playlistUrl inside ciphertext only)',
+  'POST /devices/:id/playlist/fetch (session owner, rate limited) {playlistUrl, name?} — browser-only add: backend fetches transiently (SSRF-hardened), stores metadata/templates only, encrypts credentials to TV, discards plaintext, never logs it',
   'POST /devices/:id/catalogue (device token) {name, providerHash, channels} — TV uploads metadata/templates it parsed locally (tv-fetch)',
   'POST /devices/:id/onboarding/error (device token) {message} — TV reports tv-fetch failure for the phone',
   'POST /devices/:id/credential-relay (session owner) {algorithm, wrappedKey|ephemeralPublicKeyJwk, iv, ciphertext}',
@@ -315,6 +316,13 @@ function createRouter({ authService, oauthService, pairingService, remoteService
           if (!user) return;
           return sendJson(req, res, 201, onboardingService.addPlaylist(deviceId, user.id, await readJson(req)));
         }
+        if (req.method === 'POST' && parts[2] === 'playlist' && parts[3] === 'fetch' && parts.length === 4) {
+          const user = requireDeviceOwner(req, res, deviceId);
+          if (!user) return;
+          const data = await readJson(req);
+          return sendJson(req, res, 201, await onboardingService.addPlaylistFromUrl(
+            deviceId, user.id, { playlistUrl: data.playlistUrl, name: data.name }, { sourceKey }));
+        }
         if (req.method === 'POST' && parts[2] === 'credential-relay' && parts.length === 3) {
           const user = requireDeviceOwner(req, res, deviceId);
           if (!user) return;
@@ -443,7 +451,11 @@ function createRouter({ authService, oauthService, pairingService, remoteService
       }
       return sendJson(req, res, 404, { error: 'Not found', endpoints: ENDPOINTS });
     } catch (err) {
-      return sendJson(req, res, err.status || 500, { error: err.message });
+      // Redact URLs from every error: a playlist URL can embed credentials
+      // and must never reach a response body or log via an error path.
+      const message = String((err && err.message) || 'Internal error')
+        .replace(/https?:\/\/\S+/gi, '[url]');
+      return sendJson(req, res, err.status || 500, { error: message });
     }
   };
 }

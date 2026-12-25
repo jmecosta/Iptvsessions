@@ -6,22 +6,58 @@
 // CredentialRelayService. The TV polls status, decrypts locally, loads the
 // assigned catalogue, and reports ready. No typing on the TV, ever.
 //
-// TV-fetch fallback (provider blocks browser CORS on the phone): the phone
-// encrypts {playlistUrl, providerBase, username, password} to the TV
-// (relay purpose 'tv-fetch', mode 'tv-fetch' below). The TV downloads the
-// M3U directly from the provider, parses locally, and uploads only
-// credential-free metadata/templates via submitDeviceCatalogue(). The
-// backend never sees the playlist URL, hostname, or credentials.
+// Browser-only add (Jorge: no second app): the phone pastes the M3U URL
+// and the backend fetches it transiently (SafePlaylistFetcher, SSRF-
+// hardened), parses + strips credentials/host in memory, stores only
+// metadata/templates/providerHash, encrypts the credentials to the TV
+// public key for the relay, and discards the plaintext URL/credentials.
+// They are never stored or logged. Upload/paste stays the zero-see option
+// (phone parses locally, backend only ever sees ciphertext + templates).
+// Legacy tv-fetch mode remains for TVs that can fetch directly.
 //
 // Device onboardingStatus lifecycle:
 //   waiting_pair -> paired_waiting_playlist -> loading_catalogue -> ready
 // (loading_catalogue = playlist uploaded, TV has not confirmed ready yet;
 //  re-adding a playlist from the phone returns the device to that state.)
 
+const { parseM3U, toPathTemplate, providerHash } = require('../parser');
+const { SafePlaylistFetcher } = require('./safe-playlist-fetcher');
+const { TvCredentialEncryptor } = require('./tv-credential-encryptor');
+const { InMemoryRateLimiter } = require('../rate-limiter');
+
 const STATUSES = ['waiting_pair', 'paired_waiting_playlist', 'loading_catalogue', 'ready'];
+const MAX_CHANNELS = 60000;
+
+// Extract {providerBase, username, password} from candidate URLs in
+// memory only. Stream URLs win for providerBase; credentials may live in
+// the playlist URL query/userinfo/path or in the stream URLs.
+function extractCredentials(urls) {
+  let providerBase = '';
+  let username = '';
+  let password = '';
+  for (const raw of urls) {
+    if (!raw) continue;
+    let u;
+    try { u = new URL(String(raw)); } catch { continue; }
+    if (!providerBase) providerBase = u.origin;
+    username = username || u.searchParams.get('username') || u.searchParams.get('user') || '';
+    password = password || u.searchParams.get('password') || u.searchParams.get('pass') || '';
+    if (u.username) username = username || decodeURIComponent(u.username);
+    if (u.password) password = password || decodeURIComponent(u.password);
+    const m = /\/(?:live|movie|series)\/([^/]+)\/([^/]+)\//i.exec(u.pathname);
+    if (m && m[1] !== '{username}') {
+      username = username || decodeURIComponent(m[1]);
+      password = password || decodeURIComponent(m[2]);
+    }
+  }
+  return { providerBase, username, password };
+}
 
 class OnboardingService {
-  constructor({ deviceRepository, catalogueService, credentialRelayService, now = () => Date.now() }) {
+  constructor({
+    deviceRepository, catalogueService, credentialRelayService, now = () => Date.now(),
+    playlistFetcher, credentialEncryptor, fetchRateLimiter,
+  }) {
     if (!deviceRepository) throw new Error('OnboardingService requires a deviceRepository');
     if (!catalogueService) throw new Error('OnboardingService requires a catalogueService');
     if (!credentialRelayService) throw new Error('OnboardingService requires a credentialRelayService');
@@ -29,6 +65,11 @@ class OnboardingService {
     this.catalogues = catalogueService;
     this.relay = credentialRelayService;
     this.now = now;
+    this.playlistFetcher = playlistFetcher || new SafePlaylistFetcher({ now });
+    this.credentialEncryptor = credentialEncryptor || new TvCredentialEncryptor();
+    this.fetchRateLimiter = fetchRateLimiter || new InMemoryRateLimiter({
+      maxAttempts: 10, windowMs: 60 * 60 * 1000, now,
+    });
   }
 
   _device(deviceId) {
@@ -118,6 +159,95 @@ class OnboardingService {
       relayExpiresAt: relay.expiresAt,
       onboardingStatus: device.onboardingStatus,
     };
+  }
+
+  // Phone (session owner): browser-only add by playlist URL. The backend
+  // fetches the playlist transiently (SSRF-hardened), strips it to
+  // metadata/templates, encrypts credentials to the TV, and discards all
+  // plaintext. Errors are generic: the URL/host/credentials never appear
+  // in messages, storage, or logs.
+  async addPlaylistFromUrl(deviceId, userId, input = {}, { sourceKey = '' } = {}) {
+    const device = this._ownedDevice(deviceId, userId);
+    if (!device.publicKeyJwk) {
+      throw Object.assign(
+        new Error('TV has no encryption key registered; update/re-pair the TV app first'),
+        { status: 409 });
+    }
+    const limitKey = `playlist-fetch:${userId}:${sourceKey}`;
+    if (this.fetchRateLimiter.isLimited(limitKey)) {
+      throw Object.assign(
+        new Error('Too many playlist downloads. Wait a while, or upload/paste the .m3u file instead.'),
+        { status: 429 });
+    }
+    this.fetchRateLimiter.record(limitKey);
+    let fetched = null;
+    let credentials = null;
+    try {
+      fetched = await this.playlistFetcher.fetch(input.playlistUrl);
+      const parsed = parseM3U(fetched.text).slice(0, MAX_CHANNELS);
+      if (!parsed.length) {
+        throw Object.assign(
+          new Error('No channels found in that playlist. Check the link, or upload/paste the .m3u file instead.'),
+          { status: 422 });
+      }
+      credentials = extractCredentials([
+        parsed.find((c) => c.streamUrl)?.streamUrl,
+        input.playlistUrl,
+        fetched.finalUrl?.toString(),
+        ...parsed.slice(0, 20).map((c) => c.streamUrl),
+      ]);
+      if (!credentials.providerBase) {
+        throw Object.assign(
+          new Error('Could not find a provider address in that playlist. Upload/paste the .m3u file instead.'),
+          { status: 422 });
+      }
+      const channels = parsed.map((c) => ({
+        name: c.name,
+        group: c.group || 'Other',
+        tvgId: c.tvgId || '',
+        streamUrlTemplate: toPathTemplate(c.streamUrl || ''),
+        logoPathTemplate: c.logo ? toPathTemplate(c.logo) : '',
+      })).filter((c) => c.streamUrlTemplate.startsWith('/'));
+      if (!channels.length) {
+        throw Object.assign(
+          new Error('No usable channel URLs in that playlist. Upload/paste the .m3u file instead.'),
+          { status: 422 });
+      }
+      const encryptedCredentials = this.credentialEncryptor.encrypt(device.publicKeyJwk, credentials);
+      const catalogue = this.catalogues.addFromMetadata(
+        input.name || 'My playlist', channels, providerHash(credentials.providerBase), userId);
+      let relay;
+      try {
+        relay = this.relay.upload(deviceId, userId, {
+          ...encryptedCredentials, catalogueId: catalogue.id,
+        });
+      } catch (err) {
+        this.catalogues.deleteById(catalogue.id);
+        throw err;
+      }
+      device.catalogueId = catalogue.id;
+      device.onboardingStatus = 'loading_catalogue';
+      device.onboardingError = null;
+      device.onboardingUpdatedAt = new Date(this.now()).toISOString();
+      this.devices.saveDevice(device);
+      return {
+        mode: 'backend-fetch',
+        catalogue: catalogue.summary(),
+        relayId: relay.relayId,
+        relayExpiresAt: relay.expiresAt,
+        onboardingStatus: device.onboardingStatus,
+      };
+    } catch (err) {
+      // Fetcher/validation errors are already generic; anything unexpected
+      // is replaced so no URL/host/credential can leak via an error path.
+      if (err && err.status) throw err;
+      throw Object.assign(
+        new Error('Could not download the playlist from that link. Check the link, or upload/paste the .m3u file instead.'),
+        { status: 502 });
+    } finally {
+      fetched = null;
+      credentials = null;
+    }
   }
 
   // TV (device token, enforced by caller): after a tv-fetch, the TV uploads

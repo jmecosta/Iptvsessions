@@ -20,9 +20,12 @@ This file repeats the mandate for human contributors.
 
 ## Credential-free rule
 
-Backend never sees/stores/logs playlist credentials, provider hostnames, raw
+Backend never stores/logs playlist credentials, provider hostnames, raw
 playlists, or video — metadata + path templates + hashed provider identity
-only. Credentials live only on the user's TV and are injected locally.
+only. Sole exception: the browser-only playlist-URL fetch sees the URL
+transiently in memory (SSRF-hardened, rate limited), encrypts credentials
+to the TV, and discards plaintext; upload/paste is the zero-see path.
+Credentials live only on the user's TV and are injected locally.
 Bring-your-own-playlist only: no channels, no shared accounts, no proxying.
 
 ## Private code

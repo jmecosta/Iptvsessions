@@ -30,10 +30,16 @@ in an HTTP route/UI handler, stop and refactor instead.
 
 ## Credential-free rule — non-negotiable
 
-- Backend **never** receives, stores, logs, or proxies playlist credentials,
-  provider hostnames, raw M3U playlists, or video. Only channel metadata,
-  stream path templates (`/live/{username}/{password}/…`), and hashed
-  provider identity (`providerHash`) may be stored server-side.
+- Backend **never stores or logs** playlist credentials, provider
+  hostnames, raw M3U playlists, or video, and never proxies video. Only
+  channel metadata, stream path templates
+  (`/live/{username}/{password}/…`), and hashed provider identity
+  (`providerHash`) may be stored server-side. Sole exception (product
+  decision 2026-12-25, browser-only add): `POST /devices/:id/playlist/fetch`
+  may receive a playlist URL and fetch it transiently in memory
+  (SSRF-hardened, rate limited, auth required), then must encrypt
+  credentials to the TV and discard all plaintext; upload/paste remains
+  the zero-see path. Any other plaintext credential path is forbidden.
 - Credentials + provider base URL live **only on the user's TV/device** and
   are injected locally at play time. Clients strip credentials/hostname
   before any upload; backend validation rejects credential fields, absolute

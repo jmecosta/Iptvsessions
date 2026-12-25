@@ -1,13 +1,20 @@
-# Kanalisto architecture — phone-first onboarding, credential-free pairing + phone remote
+# Kanalisto architecture — phone-first onboarding, pairing + phone remote
 
 ## Principle
 
-**The backend never sees playlist credentials or provider hostnames.**
-Credentials and the provider base URL live only on the user's TV. The backend
-stores catalogue metadata (channel names/groups), stream *path templates*
-(`/live/{username}/{password}/42.m3u8`), and a hashed provider identity for
-shared-cache matching. If the backend leaks, attackers get channel names and
-useless templates — no playable URLs, no logins, no provider list.
+**The backend never stores or logs playlist credentials or provider
+hostnames.** One honest exception: when the user adds a playlist by URL in
+the browser (the default, one-button path — providers CORS-block phone/TV
+browsers, and requiring a second app is a non-starter), the backend sees
+the playlist URL transiently in memory while it downloads the playlist,
+then discards it. Upload/paste remains the zero-see option: the phone
+parses locally and the backend only ever sees ciphertext + templates.
+Either way the backend stores only catalogue metadata (channel
+names/groups), stream *path templates*
+(`/live/{username}/{password}/42.m3u8`), and a hashed provider identity.
+Credentials and the provider base URL live only on the user's TV. If the
+backend storage leaks, attackers get channel names and useless templates
+— no playable URLs, no logins, no provider list.
 
 ## Data stored / not stored
 
@@ -15,10 +22,10 @@ useless templates — no playable URLs, no logins, no provider list.
 |---|---|---|---|
 | Channel names, groups, tvg-id | ✅ metadata | cached | cached |
 | Stream path templates `{username}/{password}` | ✅ | ✅ | sent in play commands |
-| Provider hostname | ❌ (SHA-256 hash only) | ✅ local only | transient on import |
-| Playlist username/password | ❌ ciphertext relay only, TTL + single delivery | ✅ local only | transient on add, never stored |
+| Provider hostname | ❌ stored (SHA-256 hash only); transient in memory during URL fetch | ✅ local only | transient on import |
+| Playlist username/password | ❌ stored (ciphertext relay only, TTL + single delivery); transient in memory during URL fetch, then encrypted to TV + discarded | ✅ local only | transient on add, never stored |
 | TV private key | ❌ never (public key JWK only) | ✅ local only | ❌ |
-| Raw M3U playlist | ❌ | ❌ never | transient parse on phone |
+| Raw M3U playlist | ❌ stored; transient in memory during URL fetch | ❌ never | transient parse on upload/paste |
 | Logo URLs (can reveal provider host) | ❌ dropped | local only | local only |
 | Kanalisto account email | ✅ | ❌ | sign-in form |
 | Kanalisto account password | scrypt hash only | ❌ never typed on TV | sign-in form |
@@ -135,26 +142,34 @@ uploaded. If the TV has no WebCrypto, onboarding stops with a clear error —
 there is deliberately **no plaintext fallback** (documented fallback:
 newer TV/firmware, or demo channels only).
 
-### TV-fetch fallback (provider blocks phone-browser CORS)
+### Browser-only add: backend transient fetch (default) + zero-see upload/paste
 
-Many providers serve the M3U without CORS headers, so the phone PWA's
-`fetch(playlistUrl)` fails even though the URL is valid. The phone then
-automatically falls back: it encrypts
-`{playlistUrl, providerBase, username, password}` to the TV public key and
-posts `POST /devices/:id/playlist {mode:"tv-fetch", encryptedCredentials}`
-(relay `purpose:"tv-fetch"`). The TV decrypts, downloads the M3U directly
-from the provider (`js/playlist-fetch.js`), parses locally, uploads only
-metadata + path templates + `providerHash` via
-`POST /devices/:id/catalogue` (device token), then loads channels and
-reports ready. The phone polls onboarding status and shows progress.
-On TV fetch/parse failure the TV posts `POST /devices/:id/onboarding/error`
-(sanitized message, URLs stripped server-side), status returns to
-`paired_waiting_playlist`, and the phone offers upload/paste instead.
-Backend invariants unchanged: plaintext `playlistUrl`/hostname/credential
-fields are rejected 400; stored relay/device/catalogue JSON contains none
-of them (asserted in tests). Whether `fetch()` from a packaged webOS/Tizen
-app bypasses provider CORS is platform/version dependent and **unverified
-on real hardware** — upload/paste remains the guaranteed path.
+Providers serve the M3U without CORS headers, so phone- and TV-browser
+`fetch(playlistUrl)` both fail on real hardware (verified 2026-12-25), and
+requiring a second native app to add a playlist is a non-starter. Default
+flow is therefore browser-only, one button: the phone posts
+`POST /devices/:id/playlist/fetch {playlistUrl}` (session owner, rate
+limited 10/hour). `SafePlaylistFetcher` downloads the playlist
+server-side with SSRF hardening (http/https only; localhost/.local/
+.internal blocked; every DNS answer must be a public IP — private,
+loopback, link-local incl. cloud metadata, CGNAT, documentation,
+multicast and reserved ranges blocked for IPv4 and IPv6 incl. v4-mapped;
+connection pinned to a validated address with original Host/SNI so DNS
+cannot rebind; ≤3 redirects, each revalidated; 30 s / 32 MB caps; M3U
+content check). The backend parses + strips credentials/host in memory,
+stores only metadata + path templates + `providerHash`, encrypts
+`{providerBase, username, password}` to the TV public key
+(`TvCredentialEncryptor`, same hybrid envelope as the phone) for the
+one-time relay, and discards the plaintext URL/credentials. They are
+never stored or logged; errors are generic and URLs are redacted from
+every error response. Tests assert stored JSON + logs contain no
+username/password/hostname and that the relay decrypts only on the TV.
+
+Zero-see alternative: upload/paste the .m3u in the browser — the phone
+parses locally, uploads metadata/templates, and encrypts credentials to
+the TV itself; the backend never sees the playlist URL at all. Legacy
+`{mode:"tv-fetch"}` (TV downloads M3U itself from ciphertext) remains for
+TVs whose packaged-app fetch bypasses CORS, but is not the default.
 
 ## Remote protocol
 
@@ -169,7 +184,8 @@ on real hardware** — upload/paste remains the guaranteed path.
 | `GET /devices/:id` | session (owner) | device + `publicKeyJwk` + onboarding status |
 | `PUT /devices/:id/public-key` | device | register/rotate TV public key |
 | `GET /devices/:id/onboarding` | device or session (owner) | onboarding status poll |
-| `POST /devices/:id/playlist` | session (owner) | phone adds playlist: metadata + encrypted credentials, or `{mode:"tv-fetch"}` ciphertext-only TV download |
+| `POST /devices/:id/playlist` | session (owner) | phone adds playlist: metadata + encrypted credentials (upload/paste zero-see), or legacy `{mode:"tv-fetch"}` |
+| `POST /devices/:id/playlist/fetch` | session (owner, rate limited) | browser-only add by URL: transient SSRF-hardened backend fetch, metadata-only storage, credentials encrypted to TV, plaintext discarded/never logged |
 | `POST /devices/:id/catalogue` | device | TV uploads metadata/templates it parsed locally (tv-fetch) |
 | `POST /devices/:id/onboarding/error` | device | TV reports tv-fetch failure (sanitized) for the phone |
 | `POST /devices/:id/credential-relay` | session (owner) | upload ciphertext relay |
