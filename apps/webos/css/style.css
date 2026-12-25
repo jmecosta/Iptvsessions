@@ -310,7 +310,7 @@ body.booting .sideNav,body.booting header,body.booting main{visibility:hidden}
 .flatGrid{max-height:none;overflow:visible;margin-top:0}
 .loadMoreBtn{display:block;margin:8px auto 24px;padding:16px 42px;border-radius:999px;font-size:26px;grid-column:1/-1}
 
-/* 0.6.20 Movies/Series: no country selector, centred search,
+/* 0.6.21 Movies/Series: no country selector, centred search,
    big portrait posters that fill the card (no tiny contained art). */
 .toolbar.vodToolbar{justify-content:center;position:relative}
 .toolbar.vodToolbar .timing{position:absolute;right:0}
@@ -320,7 +320,7 @@ body.booting .sideNav,body.booting header,body.booting main{visibility:hidden}
 .posterPortrait .posterInitials{font-size:92px}
 .hero.hidden{display:none}
 
-/* 0.6.20 artwork cache: broken/loading images never show an outline
+/* 0.6.21 artwork cache: broken/loading images never show an outline
    or broken icon — initials tile shows until the logo truly loads. */
 .posterImg{opacity:0;border:0;outline:0}
 .posterImg.loaded{opacity:1}

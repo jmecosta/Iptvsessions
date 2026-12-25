@@ -13,7 +13,7 @@ const { PlaylistJob } = require(path.join(root,
   'apps/webos-service/com.kanalisto.app.service/lib/job.js'));
 const app = fs.readFileSync(path.join(root, 'apps/webos/js/app.js'), 'utf8');
 
-test('0.6.20 logo paging: service cap aligns with 5000 request', () => {
+test('0.6.21 logo paging: service cap aligns with 5000 request', () => {
   const job = new PlaylistJob({});
   job.localLogos = {};
   for (let i = 0; i < 12000; i++) job.localLogos['ch' + i + '|g'] = 'https://cdn.example/' + i + '.png';
@@ -26,7 +26,7 @@ test('0.6.20 logo paging: service cap aligns with 5000 request', () => {
   assert.equal(job.snapshot().logos, 12000);
 });
 
-test('0.6.20 absolutize relative/protocol-relative logos', () => {
+test('0.6.21 absolutize relative/protocol-relative logos', () => {
   const base = 'http://provider.example:8080';
   assert.equal(playlist.absolutizeLogo('//cdn.example/a.png', base),
     'http://cdn.example/a.png');
@@ -39,7 +39,7 @@ test('0.6.20 absolutize relative/protocol-relative logos', () => {
   assert.equal(playlist.absolutizeLogo('', base), '');
 });
 
-test('0.6.20 xtream covers: relative live, TMDB movie, backdrop series', async () => {
+test('0.6.21 xtream covers: relative live, TMDB movie, backdrop series', async () => {
   const rows = {
     '': { user_info: { auth: 1 } },
     get_live_categories: [{ category_id: 1, category_name: 'PT| GENERALISTAS' }],
@@ -68,7 +68,7 @@ test('0.6.20 xtream covers: relative live, TMDB movie, backdrop series', async (
   assert.doesNotMatch(JSON.stringify(out.channels), /demo-user|demo-pass|provider\.example/);
 });
 
-test('0.6.20 poster: relative logo, variant template, proxy retry hook', () => {
+test('0.6.21 poster: relative logo, variant template, proxy retry hook', () => {
   assert.equal(Poster.logoUrl({ name: 'RTP 1', logo: 'images/rtp.png' },
     { providerBase: 'http://provider.example' }),
     'http://provider.example/images/rtp.png');

@@ -222,7 +222,7 @@ test('0.6.3 player overlay icons auto-hide, no bottom bar/native controls', () =
   assert.match(css, /video\{position:absolute;inset:0;width:100vw;height:100vh/);
   const appinfo = JSON.parse(fs.readFileSync(
     path.join(root, 'apps/webos/appinfo.json'), 'utf8'));
-  assert.equal(appinfo.version, '0.6.20');
+  assert.equal(appinfo.version, '0.6.21');
 });
 
 test('0.6.5 stream watchdog: stall detect, backoff, next variant', () => {
@@ -240,16 +240,16 @@ test('0.6.5 stream watchdog: stall detect, backoff, next variant', () => {
   assert.equal(P.stallReason({ error: true, lastAdvanceAt: now }, now),
     'media error');
   assert.equal(P.stallReason(
-    { bufferingSince: now - 8001, lastAdvanceAt: now }, now),
-    'buffering >8s');
+    { bufferingSince: now - 6001, lastAdvanceAt: now }, now),
+    'buffering >6s');
   assert.equal(P.stallReason(
-    { bufferingSince: now - 8000, lastAdvanceAt: now }, now), null);
-  assert.equal(P.stallReason({ lastAdvanceAt: now - 8001 }, now),
-    'currentTime frozen >8s');
+    { bufferingSince: now - 6000, lastAdvanceAt: now }, now), null);
+  assert.equal(P.stallReason({ lastAdvanceAt: now - 6001 }, now),
+    'currentTime frozen >6s');
   // Exponential backoff, capped.
   assert.deepEqual([1, 2, 3, 4, 5, 9].map(P.backoffDelay),
-    [1000, 2000, 4000, 8000, 15000, 15000]);
-  assert.equal(P.MAX_RECOVERIES, 5);
+    [500, 1000, 2000, 4000, 4000, 4000]);
+  assert.equal(P.MAX_RECOVERIES, 2);
   // Exhausted variant: skip its remaining engines, next quality wins.
   const list = [{ variantKey: 'a' }, { variantKey: 'a' },
     { variantKey: 'b' }, { variantKey: 'b' }];
@@ -272,7 +272,7 @@ test('0.6.5 stream watchdog: stall detect, backoff, next variant', () => {
   assert.match(js, /if\(ev==='pause'&&userPaused\)showPlayerOverlay\(\)/);
   const appinfo = JSON.parse(fs.readFileSync(
     path.join(root, 'apps/webos/appinfo.json'), 'utf8'));
-  assert.equal(appinfo.version, '0.6.20');
+  assert.equal(appinfo.version, '0.6.21');
 });
 
 test('0.6.5 movies/series + topics + nav perf guards', () => {

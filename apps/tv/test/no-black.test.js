@@ -8,19 +8,24 @@ test('freeze+poster inside player above video below overlay',()=>{
  assert.ok(html.indexOf('id="freezeFrame"')<html.indexOf('id="playerOverlay"'));
  assert.match(css,/\.freezeFrame\{[^}]*z-index:2/);
  assert.match(css,/\.playerPoster\{[^}]*z-index:1/);
- assert.match(html,/0\.6\.20/);});
+ assert.match(html,/0\.6\.21/);});
 test('snapshot while playing, luminance-validated, cover delayed hide',()=>{
  assert.match(app,/snapTimer=setInterval\(snapshot,4000\)/);
  assert.match(app,/black frame: keep old\/poster/);
  assert.match(app,/hideCoverSoon/);
  assert.match(app,/playerPosterTitle/);});
-test('soft recovery no seek; MSE first live, larger buffer',()=>{
+test('0.6.21 native-first proven profile, MSE fallback only',()=>{
  assert.doesNotMatch(app,/seamless resume'\);\n\s+seekLiveEdge/);
  assert.match(app,/activeHls\.startLoad/);
- assert.match(app,/maxBufferLength:90/);
- assert.match(app,/liveSyncDurationCount:6/);
- assert.ok(app.indexOf("engine:'mse',proxy:true,\n      label:'proxy MSE")<app.indexOf("engine:'native',proxy:true,"));});
-test('proxy coalesces prefetch, 48MB cache, last 3',()=>{
+ assert.match(app,/maxBufferLength:30/);
+ assert.match(app,/liveSyncDurationCount:3/);
+ const prof=app.slice(app.indexOf('function profileCandidates'));
+ assert.ok(prof.indexOf("engine:'native',proxy:true,")<prof.indexOf("engine:'mse',"));
+ assert.equal((prof.match(/label:'proxy MSE/g)||[]).length,1);
+ assert.match(app,/coverDelayTimer=setTimeout/);
+ assert.doesNotMatch(app+html,/Reconnecting\\\\u2026/);});
+test('0.6.21 no prefetch competing for connection limit',()=>{
+ assert.doesNotMatch(proxy,/self\.prefetchSegments\(text/);
  assert.match(proxy,/prefetchWaiters/);
  assert.match(proxy,/finishPrefetch/);
  assert.match(proxy,/48 \* 1024 \* 1024/);

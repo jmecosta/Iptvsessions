@@ -212,9 +212,9 @@
      (provider drops the connection, segment 403s, pipeline wedges)
      must reconnect by itself instead of sitting on a frozen/black
      frame. Pure decision logic; app.js owns timers/DOM. */
-  var STALL_MS = 8000, MAX_RECOVERIES = 5;
+  var STALL_MS = 6000, MAX_RECOVERIES = 2;
   function backoffDelay(attempt) {
-    return Math.min(1000 * Math.pow(2, Math.max(0, attempt - 1)), 15000);
+    return Math.min(500 * Math.pow(2, Math.max(0, attempt - 1)), 4000);
   }
   /* state: {userPaused, recovering, ended, error, paused,
      bufferingSince, lastAdvanceAt}; returns reason or null. */
@@ -223,11 +223,11 @@
     if (state.ended) return 'ended';
     if (state.error) return 'media error';
     if (state.bufferingSince && now - state.bufferingSince > STALL_MS) {
-      return 'buffering >8s';
+      return 'buffering >6s';
     }
     if (!state.paused && state.lastAdvanceAt != null &&
         now - state.lastAdvanceAt > STALL_MS) {
-      return 'currentTime frozen >8s';
+      return 'currentTime frozen >6s';
     }
     return null;
   }

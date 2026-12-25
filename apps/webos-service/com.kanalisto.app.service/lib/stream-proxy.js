@@ -551,7 +551,9 @@ StreamProxy.prototype.serve = function (req, res, target, up) {
     var text = Buffer.concat(chunks).toString('utf8');
     if (text.indexOf('#EXTM3U') === 0 || isPlaylist(contentType, up.finalUrl, text)) {
       var rewritten = self.rewritePlaylist(text, up.finalUrl);
-      self.prefetchSegments(text, up.finalUrl);
+      /* No segment prefetch (0.6.21): it competed with the player
+         for the provider connection limit and stalled both. The
+         native pipeline buffers ahead itself. */
       var codecMatch = /CODECS="([^"]+)"/i.exec(text);
       self.diagnostics.playlists += 1;
       self.note({ status: up.status, contentType: 'application/vnd.apple.mpegurl',

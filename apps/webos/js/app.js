@@ -741,7 +741,7 @@ function startPlayback(channel,explicitQuality){
   /* Mid-stream death: reload the same variant/proxy (fresh proxy
      session for the same upstream) with exponential backoff; after
      MAX_RECOVERIES give up on this variant, try the next one. */
-  var coverTimer=null,snapTimer=null,lastSnapAt=0;
+  var coverTimer=null,coverDelayTimer=null,snapTimer=null,lastSnapAt=0;
   function showCover(){
    /* Poster always under freeze (z1<z2, both inside player above
       video): even if canvas capture is black/blocked on Starfish,
@@ -809,7 +809,7 @@ function startPlayback(channel,explicitQuality){
    var delay=KanalistoPlayer.backoffDelay(consecutive);
    diag(cand,'Stalled ('+reason+') \u2014 reconnecting in '+
     (delay/1000)+'s (recovery '+recoveries+')');
-   if(!sample)$('playNote').textContent='Reconnecting\u2026';
+   if(!sample)$('playNote').textContent='Reconnecting…';
    stopWatchdog();destroyHls();
    recoverTimer=setTimeout(function(){
     if(token!==playAttempt||userPaused){recovering=false;return;}
@@ -839,7 +839,8 @@ function startPlayback(channel,explicitQuality){
   pollTimer=pollProxy(cand);
   timer=setTimeout(function(){fail('timed out after 15s');},15000);
   v.onplaying=function(){if(token!==playAttempt)return;done();
-   started=true;hideCoverSoon();snapshot();
+   started=true;if(coverDelayTimer){clearTimeout(coverDelayTimer);
+    coverDelayTimer=null;}hideCoverSoon();snapshot();
    if(snapTimer)clearInterval(snapTimer);
    snapTimer=setInterval(snapshot,4000);
    diag(cand,'Playing');
@@ -848,11 +849,17 @@ function startPlayback(channel,explicitQuality){
    startWatchdog(cand,recover,function(){consecutive=0;});};
   v.oncanplay=function(){if(isRecovery)seekLiveEdge();};
   v.onwaiting=function(){if(token!==playAttempt)return;
-   if(started)freezeFrame();
+   /* Brief segment-boundary buffering must not flash the poster
+      cover (0.6.21: Reconnecting showed constantly). Only a
+      sustained stall (>2.5s) earns the cover; watchdog/recovery
+      still shows it immediately via freezeFrame in recover(). */
+   if(started&&!coverDelayTimer)coverDelayTimer=setTimeout(function(){
+    coverDelayTimer=null;
+    if(token===playAttempt&&v.readyState<3)freezeFrame();},2500);
    if(started&&!wdBufferingSince)wdBufferingSince=Date.now();
    diag(cand,'Buffering…');};
   if(!sample)$('playNote').textContent=
-   isRecovery?'Reconnecting\u2026':'Loading…';
+   isRecovery?'Reconnecting…':'Loading…';
   diag(cand,isRecovery?'Reconnecting…':'Connecting…');
   if(isRecovery||started)showCover();
   v.pause();v.removeAttribute('src');v.innerHTML='';
@@ -864,9 +871,9 @@ function startPlayback(channel,explicitQuality){
    if(!window.Hls||!Hls.isSupported()){fail('MSE/hls.js unsupported');return;}
    try{
     activeHls=new Hls({enableWorker:false,lowLatencyMode:false,
-     maxBufferLength:90,maxMaxBufferLength:180,backBufferLength:30,
-     maxBufferSize:120*1000*1000,liveSyncDurationCount:6,
-     liveMaxLatencyDurationCount:16,
+     maxBufferLength:30,maxMaxBufferLength:60,backBufferLength:30,
+     maxBufferSize:60*1000*1000,liveSyncDurationCount:3,
+     liveMaxLatencyDurationCount:8,
      manifestLoadingTimeOut:10000,levelLoadingTimeOut:10000,
      fragLoadingTimeOut:15000});
     activeHls.on(Hls.Events.ERROR,function(event,data){
@@ -925,10 +932,6 @@ function startPlayback(channel,explicitQuality){
   return prep(url,profile).then(function(proxyUrl){
    var out=[];
    if(proxyUrl){
-    if(isPlaylist&&!KanalistoPlayer.isVod(channel))
-     out.push(Object.assign({},m,{url:proxyUrl,upstream:url,
-      profile:profile,engine:'mse',proxy:true,
-      label:'proxy MSE ('+label+')'}));
     out.push(Object.assign({},m,{url:proxyUrl,upstream:url,
      profile:profile,engine:'native',proxy:true,
      type:isPlaylist?KanalistoPlayer.sourceType('x.m3u8')
@@ -1536,7 +1539,7 @@ if(diagnosticsToggle)diagnosticsToggle.onclick=function(){
 renderDiagnosticsToggle();
 /* Settings > Account: paired account email, device, catalogue, versions,
    storage mode. No credentials are ever shown. */
-var APP_VERSION='0.6.20';
+var APP_VERSION='0.6.21';
 /* Installed version visible everywhere: header (home/browse), side rail,
    pairing screen, settings About. Service version appended when it answers. */
 function renderVersionBadges(serviceVersion){
