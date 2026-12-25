@@ -128,8 +128,8 @@ test('0.6.31 instant boot wiring: render first, refresh behind', () => {
   assert.match(js, /'kanalisto\.startCache\.v1'/);
   const appinfo = JSON.parse(fs.readFileSync(
     path.join(root, 'apps/webos/appinfo.json'), 'utf8'));
-  assert.equal(appinfo.version, '0.6.35');
-  assert.match(js, /APP_VERSION='0\.6\.35'/);
+  assert.equal(appinfo.version, '0.6.36');
+  assert.match(js, /APP_VERSION='0\.6\.36'/);
 });
 
 test('0.6.31 preload queues ALL PT live icons, disk+browser, instant paint', () => {

@@ -175,6 +175,11 @@ function updateBrowseChrome(){
  var vod=isVodSection(),home=section==='home';
  $('countryBtn').classList.toggle('hidden',vod);
  if(vod||home)$('countryRow').classList.add('hidden');
+ /* Hard-hide Home chrome in JS too (0.6.36): CSS-only hiding let
+    country/filters show on Home on the real TV. */
+ var tb=$('browseToolbar'),gb=$('browseGroupBar');
+ if(tb)tb.classList.toggle('hidden',home);
+ if(gb)gb.classList.toggle('hidden',home);
  document.querySelector('.toolbar').classList.toggle('vodToolbar',vod);
  /* Home is rails only: no country/search/chips chrome there. */
  $('view-browse').classList.toggle('homeOnly',home);}
@@ -865,6 +870,7 @@ function teardownVideo(v){
  try{v.pause();v.removeAttribute('src');v.innerHTML='';v.load();}catch(e){}}
 function streamDiag(lines,forceShow){var el=$('streamDiag');if(!el)return;
  el.textContent=lines.filter(Boolean).join('\n');
+ el.classList.toggle('prominent',!!forceShow);
  el.classList.toggle('hidden',!(showDiagnostics||forceShow)&&!!el.textContent);}
 function codecGuess(cand){
  if(cand.codec)return cand.codec;
@@ -936,8 +942,13 @@ function startPlayback(channel,explicitQuality){
    if(reason)recover(reason);
   },1000);}
  function diag(cand,extra,forceShow){
+  /* Timing prominent while loading (0.6.36): always visible until
+     playing, even with diagnostics off, so slow starts are visible
+     and photographable. Hides shortly after Playing. */
+  var loading=timing.playingMs===null;
   streamDiag([
    'Kanalisto stream diagnostics',
+   timingLine(),
    'Channel: '+(channel.displayName||channel.name)+
     ' · '+(cand.qualityLabel||'SD')+' · '+(cand.group||''),
    'Attempt '+idx+'/'+list.length+': '+cand.label,
@@ -951,9 +962,9 @@ function startPlayback(channel,explicitQuality){
     (v.error.message?' '+v.error.message:''):'',
    'Watchdog recoveries: '+recoveries+
     (lastRecovery?' \u00b7 last: '+lastRecovery:''),
-   timingLine(),
    extra||''
-  ].concat(probeLines).concat(proxyAttemptLines),forceShow);}
+  ].concat(probeLines).concat(proxyAttemptLines),
+  forceShow||loading);}
  function pollProxy(cand){
   if(!cand.proxy||!window.KanalistoTvService)return null;
   function tick(){
@@ -1128,6 +1139,9 @@ function startPlayback(channel,explicitQuality){
    if(snapTimer)clearInterval(snapTimer);
    snapTimer=setInterval(snapshot,4000);
    diag(cand,'Playing');
+   if(!showDiagnostics)setTimeout(function(){
+    if(token===playAttempt&&timing.playingMs!==null)
+     $('streamDiag').classList.add('hidden');},5000);
    if(!sample)$('playNote').textContent='';
    reportState('playing');
    startWatchdog(cand,recover,function(){consecutive=0;});};
@@ -1214,13 +1228,15 @@ function startPlayback(channel,explicitQuality){
     :KanalistoPlayer.sourceType(url,vodPlay),label:lab});}
   var out=[];
   if(!isPlaylist){
-   out.push(direct(rawUrl,'direct file native (original)'));
-   if(url!==rawUrl)out.push(direct(url,'direct file native ('+label+')'));
+   /* Transformed (probe winner) first: original scheme/ext is the
+     known-bad combo, trying it first burned a full start timeout. */
+   out.push(direct(url,'direct file native ('+label+')'));
    out.push(proxy('proxy file native ('+label+')'));
+   if(url!==rawUrl)out.push(direct(rawUrl,'direct file native (original)'));
    return out;}
-  out.push(direct(rawUrl,'direct original native ('+label+')'));
+  out.push(direct(url,'direct native ('+label+')'));
   out.push(proxy('proxy native ('+label+')'));
-  if(url!==rawUrl)out.push(direct(url,'direct native ('+label+')'));
+  if(url!==rawUrl)out.push(direct(rawUrl,'direct original native ('+label+')'));
   return out;}
  function fallbackCandidates(variant){
   var m=meta(variant),out=[];
@@ -1270,7 +1286,7 @@ function startPlayback(channel,explicitQuality){
   return 'kanalisto.profile.'+(vodPlay?'vod':'live')+'.'+(h>>>0);}
  function readLocalProfile(){
   try{var r=JSON.parse(localStorage.getItem(localProfileKey())||'null');
-   if(r&&r.profile&&Date.now()-r.at<86400000)return r.profile;}catch(e){}
+   if(r&&r.profile&&Date.now()-r.at<2592000000)return r.profile;}catch(e){}
   return null;}
  function saveLocalProfile(profile){
   if(!profile)return;
@@ -2041,7 +2057,7 @@ if(diagnosticsToggle)diagnosticsToggle.onclick=function(){
 renderDiagnosticsToggle();
 /* Settings > Account: paired account email, device, catalogue, versions,
    storage mode. No credentials are ever shown. */
-var APP_VERSION='0.6.35';
+var APP_VERSION='0.6.36';
 /* Installed version visible everywhere: header (home/browse), side rail,
    pairing screen, settings About. Service version appended when it answers. */
 function renderVersionBadges(serviceVersion){

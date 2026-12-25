@@ -32,9 +32,9 @@ var USER_AGENTS = {
 };
 var UA_ORDER = ['smartone', 'vlc', 'smarters', 'browser'];
 var SAMPLE_BYTES = 32768;
-var TIMEOUT_MS = 3000;
+var TIMEOUT_MS = 1800;
 var MAX_ATTEMPTS = 28;
-var CACHE_TTL_MS = 24 * 60 * 60 * 1000;
+var CACHE_TTL_MS = 30 * 24 * 60 * 60 * 1000;
 
 function headersFor(uaId, headerProfile, url, range) {
   var headers = {
@@ -310,17 +310,27 @@ function candidateCombos(parts, userInfo) {
     });
     return combos;
   }
-  exts.forEach(function (e) { add(scheme, 'live', e, 'smartone', 'referer'); });
-  UA_ORDER.slice(1).forEach(function (ua) {
-    exts.forEach(function (e) { add(scheme, 'live', e, ua, 'referer'); });
+  /* Flipped scheme EARLY (0.6.36): many providers only answer on
+     http while the playlist says https (or vice versa). Flipped
+     used to be ~25th, so first play burned ~25 sequential probe
+     timeouts = almost a minute. Winner is usually in stage 1. */
+  [scheme, flipped].forEach(function (s) {
+    exts.forEach(function (e) { add(s, 'live', e, 'smartone', 'referer'); });
   });
-  exts.forEach(function (e) { add(scheme, 'live', e, 'smartone', 'minimal'); });
-  exts.forEach(function (e) { add(scheme, 'live', e, 'vlc', 'minimal'); });
+  UA_ORDER.slice(1).forEach(function (ua) {
+    [scheme, flipped].forEach(function (s) {
+      exts.forEach(function (e) { add(s, 'live', e, ua, 'referer'); });
+    });
+  });
+  [scheme, flipped].forEach(function (s) {
+    exts.forEach(function (e) { add(s, 'live', e, 'smartone', 'minimal'); });
+    exts.forEach(function (e) { add(s, 'live', e, 'vlc', 'minimal'); });
+  });
   exts.forEach(function (e) { add(scheme, 'live', e, 'browser', 'minimal'); });
-  exts.forEach(function (e) { add(scheme, 'bare', e, 'smartone', 'referer'); });
-  exts.forEach(function (e) { add(scheme, 'bare', e, 'vlc', 'referer'); });
-  exts.forEach(function (e) { add(flipped, 'live', e, 'smartone', 'referer'); });
-  exts.forEach(function (e) { add(flipped, 'live', e, 'vlc', 'referer'); });
+  [scheme, flipped].forEach(function (s) {
+    exts.forEach(function (e) { add(s, 'bare', e, 'smartone', 'referer'); });
+    exts.forEach(function (e) { add(s, 'bare', e, 'vlc', 'referer'); });
+  });
   return combos;
 }
 

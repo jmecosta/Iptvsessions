@@ -1,5 +1,5 @@
 'use strict';
-/* 0.6.35: channel list overlay while a live stream loads/plays —
+/* 0.6.36: channel list overlay while a live stream loads/plays —
    recent channels first (overlay + Home/Live), zap from the list,
    Back closes the list only. */
 const test=require('node:test'),assert=require('node:assert/strict'),
@@ -39,7 +39,7 @@ test('panel + Channels button in player, script loaded',()=>{
  assert.match(html,/id="channelListRows"/);
  assert.match(html,/id="playerChannels"/);
  assert.match(html,/js\/channel-list\.js/);
- assert.match(css,/\.channelList\{position:absolute;left:0/);
+ assert.match(css,/\.channelList\{position:absolute;right:0;top:0;bottom:0;width:420px/);
  assert.match(css,/\.channelRow\.current/);});
 
 test('list auto-opens on live play, zap keeps it, dismissed stays shut',()=>{
@@ -70,10 +70,10 @@ test('recent first in overlay and Home/Live, search keeps relevance',()=>{
  // Stable: non-recent channels keep provider order.
  assert.match(app,/\(a\.r-b\.r\)\|\|\(a\.i-b\.i\)/);});
 
-test('version 0.6.35',()=>{
- assert.equal(JSON.parse(read('apps/webos/appinfo.json')).version,'0.6.35');
- assert.match(html,/0\.6\.35/);
- assert.match(app,/APP_VERSION='0\.6\.35'/);});
+test('version 0.6.36',()=>{
+ assert.equal(JSON.parse(read('apps/webos/appinfo.json')).version,'0.6.36');
+ assert.match(html,/0\.6\.36/);
+ assert.match(app,/APP_VERSION='0\.6\.36'/);});
 
 test('Home rails only: Recent, Favourites, Continue, Trending',()=>{
  const order=[app.indexOf("['Recent',recentItems('live')]"),
@@ -92,3 +92,28 @@ test('Home rails only: Recent, Favourites, Continue, Trending',()=>{
   app.indexOf('/* Live/Movies/Series: flat combined grid'));
  assert.doesNotMatch(home,/flatGrid|heroPlay/);
  assert.match(app,/Live\/Movies\/Series: flat combined grid/);});
+
+test('0.6.36 compact right list, smaller controls, Home hard-hide',()=>{
+ assert.match(css,/\.playerBtn\{width:72px;height:72px/);
+ assert.match(css,/\.playerBtnMain\{width:88px;height:88px/);
+ assert.match(html,/id="view-browse" class="view homeOnly"/);
+ assert.match(html,/id="browseToolbar" class="toolbar hidden"/);
+ assert.match(html,/id="browseGroupBar" class="groupBar hidden"/);
+ assert.match(app,/tb\.classList\.toggle\('hidden',home\)/);
+ assert.match(app,/gb\.classList\.toggle\('hidden',home\)/);
+ assert.match(css,/homeOnly \.countryRow\{display:none!important\}/);});
+
+test('0.6.36 fast first load: flipped probe early, winner first, Timing prominent',()=>{
+ const probe=read('apps/webos-service/com.kanalisto.app.service/lib/stream-probe.js');
+ const stage=probe.indexOf('[scheme, flipped].forEach');
+ assert.ok(stage>=0&&stage<probe.indexOf("UA_ORDER.slice(1)"));
+ assert.match(probe,/TIMEOUT_MS = 1800/);
+ assert.match(probe,/CACHE_TTL_MS = 30 \*/);
+ assert.match(app,/2592000000/);
+ // Transformed winner before known-bad original.
+ assert.ok(app.indexOf("direct(url,'direct native ('+label+')')")<
+  app.indexOf("direct(rawUrl,'direct original native ('+label+')')"));
+ assert.match(app,/forceShow\|\|loading/);
+ assert.match(css,/\.streamDiag\.prominent/);
+ const diag=app.slice(app.indexOf('function diag(cand'));
+ assert.ok(diag.indexOf('timingLine(),')<diag.indexOf("'Channel: '"));});

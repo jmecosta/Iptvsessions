@@ -339,30 +339,30 @@ body.booting .sideNav,body.booting header,body.booting main{visibility:hidden}
 .hero .posterArt.logoCard{background:linear-gradient(150deg,#172554,#0b1220)!important}
 .hero .posterArt.logoCard .posterInitials{color:rgba(255,255,255,.92)}
 
-/* 0.6.35 in-player channel list: left panel over the stream while it
-   loads/plays; OK zaps, Back closes the list only. */
-.channelList{position:absolute;left:0;top:0;bottom:0;width:580px;z-index:12;
- display:flex;flex-direction:column;padding:44px 34px 30px;box-sizing:border-box;
- background:linear-gradient(90deg,rgba(3,6,14,.94) 78%,rgba(3,6,14,0));
+/* 0.6.36 in-player channel list: compact right panel over the
+   stream while it loads/plays; OK zaps, Back closes list only. */
+.channelList{position:absolute;right:0;top:0;bottom:0;width:420px;z-index:12;
+ display:flex;flex-direction:column;padding:30px 22px 20px;box-sizing:border-box;
+ background:linear-gradient(270deg,rgba(3,6,14,.94) 78%,rgba(3,6,14,0));
  color:#fff}
 .channelList.hidden{display:none}
-.channelListHead{display:flex;align-items:baseline;gap:18px;margin:0 4px 20px}
-.channelListHead strong{font-size:38px;font-weight:900}
-.channelListHead span{color:#aebdd6;font-size:23px;font-weight:700}
-.channelListRows{display:flex;flex-direction:column;gap:6px;overflow:hidden}
-.channelRow{display:flex;align-items:center;gap:18px;width:100%;box-sizing:border-box;
- padding:10px 16px;border:2px solid transparent;border-radius:14px;
+.channelListHead{display:flex;align-items:baseline;gap:12px;margin:0 2px 12px}
+.channelListHead strong{font-size:28px;font-weight:900}
+.channelListHead span{color:#aebdd6;font-size:18px;font-weight:700}
+.channelListRows{display:flex;flex-direction:column;gap:3px;overflow:hidden}
+.channelRow{display:flex;align-items:center;gap:12px;width:100%;box-sizing:border-box;
+ padding:6px 10px;border:2px solid transparent;border-radius:10px;
  background:transparent;color:#e8eefb;text-align:left}
-.channelRow .channelThumb{flex:0 0 92px;width:92px;height:52px;border-radius:9px;
+.channelRow .channelThumb{flex:0 0 64px;width:64px;height:36px;border-radius:7px;
  background:linear-gradient(150deg,#ffffff,#d7e0ec);display:flex;align-items:center;
- justify-content:center;overflow:hidden;color:#334155;font-size:22px;font-weight:900}
-.channelRow .channelThumb img{max-width:86px;max-height:48px;object-fit:contain}
-.channelRow .channelName{flex:1;min-width:0;font-size:27px;font-weight:800;
+ justify-content:center;overflow:hidden;color:#334155;font-size:16px;font-weight:900}
+.channelRow .channelThumb img{max-width:60px;max-height:33px;object-fit:contain}
+.channelRow .channelName{flex:1;min-width:0;font-size:21px;font-weight:800;
  white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
-.channelRow .channelMeta{color:#93a5c4;font-size:20px;font-weight:700;white-space:nowrap}
+.channelRow .channelMeta{color:#93a5c4;font-size:15px;font-weight:700;white-space:nowrap}
 .channelRow.current{background:rgba(229,9,20,.18)}
 .channelRow.current .channelName{color:#fff}
-.channelRow .channelNow{flex:0 0 auto;color:#ff5964;font-size:19px;font-weight:900;
+.channelRow .channelNow{flex:0 0 auto;color:#ff5964;font-size:14px;font-weight:900;
  letter-spacing:1px}
 .channelRow.focused,.channelRow:focus{outline:none;border-color:#fff;
  background:rgba(255,255,255,.16)}
@@ -371,4 +371,24 @@ body.booting .sideNav,body.booting header,body.booting main{visibility:hidden}
 
 /* 0.6.35 Home rails only: no country/search/chips chrome on Home. */
 #view-browse.homeOnly .toolbar,#view-browse.homeOnly .groupBar,
-#view-browse.homeOnly .countryRow{display:none}
+#view-browse.homeOnly .countryRow{display:none!important}
+#view-browse.homeOnly .home{height:calc(100vh - 150px)}
+
+/* 0.6.36 compact player controls + prominent loading Timing. */
+.playerOverlay{padding:56px 40px 26px}
+.playerMeta{gap:14px;margin:0 4px 12px;min-height:34px}
+.playerMeta strong{font-size:30px}
+.playerMeta span{font-size:19px}
+.playerBtns{gap:12px}
+.playerBtn{width:72px;height:72px;gap:3px}
+.playerBtn .icon{width:28px;height:28px}
+.playerBtnMain{width:88px;height:88px}
+.playerBtnMain .icon{width:36px;height:36px}
+.playerBtnLabel{font-size:13px;max-width:66px}
+.playerTimeline{gap:14px;margin:0 4px 16px;font-size:19px}
+.playerTimeline span{min-width:70px}
+.seekBar{height:10px;border-radius:5px}
+.seekKnob{width:22px;height:22px}
+.streamDiag.prominent{left:24px;top:20px;max-width:900px;
+ background:rgba(3,6,12,.88);border:2px solid rgba(255,255,255,.35);
+ font-size:24px;font-weight:700;line-height:1.5;z-index:13}

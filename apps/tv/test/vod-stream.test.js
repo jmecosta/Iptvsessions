@@ -36,12 +36,12 @@ test('0.6.24 VOD direct native first, proxy fallback, resume position', () => {
   const js = read('apps/webos/js/app.js');
   const profile = js.slice(js.indexOf('function profileCandidates'),
     js.indexOf('function fallbackCandidates'));
-  const directAt = profile.indexOf("direct file native (original)");
+  const directAt = profile.indexOf("direct file native (");
   const proxyAt = profile.indexOf("proxy file native (");
   assert.ok(directAt >= 0 && proxyAt > directAt,
-    'original direct file before proxy file');
-  // Live playlist order (0.6.26): direct original first, proxy fallback.
-  assert.ok(profile.indexOf("direct original native (") <
+    'winner direct file before proxy file');
+  // Live playlist order (0.6.36): probe winner first, proxy fallback.
+  assert.ok(profile.indexOf("direct native (") <
     profile.indexOf("proxy native ("));
   const fb = js.slice(js.indexOf('function fallbackCandidates'),
     js.indexOf('function buildAndPlay'));
@@ -72,7 +72,7 @@ test('0.6.24 proxy file: identity encoding, long inactivity, abort EOF', () => {
   assert.match(proxy, /status === 206 && upstreamHeaders\['content-range'\]/);
   assert.match(proxy, /req\.method === 'HEAD' && isFileTarget\(target\)/);
   const appinfo = JSON.parse(read('apps/webos/appinfo.json'));
-  assert.equal(appinfo.version, '0.6.35');
+  assert.equal(appinfo.version, '0.6.36');
 });
 
 test('0.6.24 country flags dropdown/chips, code badge fallback', () => {

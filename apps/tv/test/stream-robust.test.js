@@ -26,16 +26,16 @@ test('0.6.26 recovery: live never reloads same candidate, never skips channel', 
   assert.match(js, /action==='next-candidate'/);
 });
 
-test('0.6.26 candidate order: direct original first, proxy fallback', () => {
+test('0.6.36 candidate order: probe winner first, proxy fallback', () => {
   const js = read('apps/webos/js/app.js');
   const profile = js.slice(js.indexOf('function profileCandidates'),
     js.indexOf('function fallbackCandidates'));
-  const order = ['direct original native (', 'proxy native (',
-    'direct native (']
+  const order = ['direct native (', 'proxy native (',
+    'direct original native (']
     .map((s) => profile.indexOf(s));
   assert.ok(order.every((i) => i >= 0), 'all live candidates present');
   assert.deepEqual(order, order.slice().sort((a, b) => a - b),
-    'direct original -> proxy -> direct transformed, native only');
+    'direct transformed -> proxy -> direct original, native only');
   const fb = js.slice(js.indexOf('function fallbackCandidates'),
     js.indexOf('function buildAndPlay'));
   assert.ok(fb.indexOf("c.engine==='native'") >= 0 &&
@@ -90,7 +90,7 @@ test('0.6.26 proxy: 2 upstream sockets, playlist rewrite variants', async () => 
   assert.equal(opt.option.adaptiveStreaming.seamlessPlay, true);
   assert.equal(opt.option.adaptiveStreaming.adaptiveResolution, true);
   const appinfo = JSON.parse(read('apps/webos/appinfo.json'));
-  assert.equal(appinfo.version, '0.6.35');
+  assert.equal(appinfo.version, '0.6.36');
 });
 
 test('0.6.26 prefs sync: enforce before search, content-change poll, counters', () => {

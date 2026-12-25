@@ -41,7 +41,7 @@ test('0.6.24 portrait poster card with sources label', () => {
   assert.match(css, /\.posterPortrait \.posterImg\{padding:0;object-fit:cover\}/);
 });
 
-test('0.6.35 VOD chrome: no country, centred search, Home rails only', () => {
+test('0.6.36 VOD chrome: no country, centred search, Home rails only', () => {
   const app = read('apps/webos/js/app.js');
   const css = read('apps/webos/css/style.css');
   assert.match(app, /countryBtn'\)\.classList\.toggle\('hidden',vod\)/);
@@ -51,7 +51,7 @@ test('0.6.35 VOD chrome: no country, centred search, Home rails only', () => {
   assert.match(app, /homeOnly/);
   assert.match(app, /quality \/ source/);
   const appinfo = JSON.parse(read('apps/webos/appinfo.json'));
-  assert.equal(appinfo.version, '0.6.35');
+  assert.equal(appinfo.version, '0.6.36');
 });
 
 test('0.6.24 shared modules verbatim across clients', () => {
