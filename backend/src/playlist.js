@@ -12,7 +12,7 @@ function generatePlaylist(channels, credentials = {}) {
   const lines = ['#EXTM3U'];
   for (const ch of channels) {
     lines.push(
-      `#EXTINF:-1 tvg-id="${escapeAttr(ch.tvgId)}" tvg-logo="${escapeAttr(ch.logo)}" ` +
+      `#EXTINF:-1 tvg-id="${escapeAttr(ch.tvgId)}" tvg-logo="${escapeAttr(ch.logoPathTemplate || ch.logo || '')}" ` +
       `group-title="${escapeAttr(ch.group)}",${ch.name}`
     );
     lines.push(credentials.username || credentials.password

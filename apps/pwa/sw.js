@@ -3,21 +3,22 @@
    Caches ONLY the static shell allowlist below. Auth/API responses,
    playlists, credentials, tokens, and video are never cached: anything
    not on the allowlist goes straight to the network untouched. */
-const CACHE = "kanalisto-shell-v4";
+const CACHE = "kanalisto-shell-v5";
 const SHELL = [
   "./",
   "./index.html",
   "./install.js",
   "./js/config.js",
   "./js/crypto-relay.js",
+  "./js/poster.js",
   "./manifest.webmanifest",
   "./icon-192.png",
   "./icon-512.png"
 ];
 // Path suffixes that make up the shell; everything else bypasses the cache.
-const SHELL_PATHS = ["/", "/index.html", "/install.js", "/js/config.js", "/js/crypto-relay.js", "/manifest.webmanifest", "/icon-192.png", "/icon-512.png"];
+const SHELL_PATHS = ["/", "/index.html", "/install.js", "/js/config.js", "/js/crypto-relay.js", "/js/poster.js", "/manifest.webmanifest", "/icon-192.png", "/icon-512.png"];
 // Defence in depth: never intercept API/auth traffic even if same-origin.
-const NEVER_CACHE = /\/(auth|devices|pairing|catalogues|health)(\/|$)/;
+const NEVER_CACHE = /\/(auth|devices|pairing|catalogues|health|trending)(\/|$)/;
 
 function isShellRequest(url) {
   if (NEVER_CACHE.test(url.pathname)) return false;

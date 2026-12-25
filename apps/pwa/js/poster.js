@@ -1,0 +1,81 @@
+/* Kanalisto poster tiles (single responsibility, shared verbatim by
+   webOS / Tizen / PWA). Cinematic poster card art without copyrighted
+   artwork: the user's own tvg-logo when available, otherwise a generated
+   gradient + initial-letter tile (pure CSS, deterministic per title).
+   Logo privacy: full logo URLs (which may reveal a provider/CDN host)
+   live only on the device. The backend stores logoPathTemplate only
+   (path, no host); clients reconstruct providerBase + template locally. */
+(function (global) {
+  'use strict';
+  var PALETTES = [
+    ['#7c2d12', '#dc2626'], ['#1e3a8a', '#38bdf8'], ['#14532d', '#22c55e'],
+    ['#581c87', '#d946ef'], ['#713f12', '#f59e0b'], ['#134e4a', '#2dd4bf'],
+    ['#500724', '#ec4899'], ['#172554', '#818cf8'], ['#3b0764', '#a78bfa'],
+    ['#052e16', '#84cc16'], ['#431407', '#fb923c'], ['#082f49', '#22d3ee']
+  ];
+  function hash(s) {
+    var h = 0, str = String(s || '');
+    for (var i = 0; i < str.length; i++) h = ((h << 5) - h + str.charCodeAt(i)) | 0;
+    return Math.abs(h);
+  }
+  function palette(name) { return PALETTES[hash(name) % PALETTES.length]; }
+  function initials(name) {
+    var words = String(name || '?').replace(/[^a-zA-Z0-9 ]/g, ' ').trim().split(/\s+/).filter(Boolean);
+    if (!words.length) return '?';
+    if (words.length === 1) return words[0].slice(0, 2).toUpperCase();
+    return (words[0][0] + words[1][0]).toUpperCase();
+  }
+  function esc(s) {
+    return String(s == null ? '' : s).replace(/[&<>"']/g, function (c) {
+      return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c];
+    });
+  }
+  /* Resolve a displayable logo URL locally. opts: {providerBase,
+     username, password, localLogos} where localLogos maps
+     "fold(name)|fold(group)" -> full logo URL kept on this device only. */
+  function logoUrl(channel, opts) {
+    opts = opts || {};
+    if (!channel) return '';
+    if (channel.logo && /^https?:\/\//i.test(channel.logo)
+        && channel.logo.indexOf('example.com') === -1) return channel.logo;
+    var key = String(channel.name || '').toLowerCase() + '|' + String(channel.group || '').toLowerCase();
+    if (opts.localLogos && opts.localLogos[key]) return opts.localLogos[key];
+    var tpl = channel.logoPathTemplate || '';
+    if (tpl.charAt(0) === '/' && opts.providerBase) {
+      return String(opts.providerBase).replace(/\/$/, '') + tpl
+        .split('{username}').join(encodeURIComponent(opts.username || ''))
+        .split('{password}').join(encodeURIComponent(opts.password || ''));
+    }
+    return '';
+  }
+  /* Poster art HTML: gradient tile always rendered; logo img overlays it
+     and removes itself on error so the tile shows through. */
+  function artHtml(channel, opts) {
+    var p = palette(channel && channel.name);
+    var url = logoUrl(channel, opts);
+    var img = url
+      ? '<img class="posterImg" src="' + esc(url) + '" alt="" loading="lazy" onerror="this.remove()">'
+      : '';
+    return '<span class="posterArt" style="background:linear-gradient(150deg,' + p[0] + ',' + p[1] + ')">' +
+      '<span class="posterInitials">' + esc(initials(channel && channel.name)) + '</span>' + img + '</span>';
+  }
+  /* Full poster card button. extra: small badge text (e.g. "▶ 1.2k"). */
+  function cardHtml(channel, opts) {
+    opts = opts || {};
+    return '<button class="poster focusable" data-name="' + esc(channel.name) + '"' +
+      (opts.index != null ? ' data-i="' + opts.index + '"' : '') + '>' +
+      artHtml(channel, opts) +
+      '<span class="posterTitle">' + esc(channel.name) + '</span>' +
+      '<span class="posterMeta">' + esc(opts.meta || channel.group || '') +
+      (opts.badge ? ' <b class="posterBadge">' + esc(opts.badge) + '</b>' : '') + '</span></button>';
+  }
+  function formatPlays(n) {
+    n = Number(n) || 0;
+    if (n >= 1000) return (n / 1000).toFixed(1).replace(/\.0$/, '') + 'k';
+    return String(Math.round(n));
+  }
+  var api = { palette: palette, initials: initials, logoUrl: logoUrl,
+    artHtml: artHtml, cardHtml: cardHtml, formatPlays: formatPlays, esc: esc };
+  global.KanalistoPoster = api;
+  if (typeof module !== 'undefined' && module.exports) module.exports = api;
+})(typeof window !== 'undefined' ? window : globalThis);

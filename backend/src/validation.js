@@ -21,12 +21,12 @@ function assertNoCredentials(value, path = '') {
 // A stream template must be a path (no scheme/host) with placeholders only.
 function assertPathTemplate(template) {
   if (typeof template !== 'string' || !template.startsWith('/') || template.startsWith('//')) {
-    throw badRequest('streamUrlTemplate must be a path template like /live/{username}/{password}/123.m3u8 (no host, no credentials)');
+    throw badRequest('URL template must be a path template like /live/{username}/{password}/123.m3u8 (no host, no credentials)');
   }
   const xtream = /\/(?:live|movie|series)\/([^/]+)\/([^/]+)\//i.exec(template);
   if (/[?&](username|user|password|pass)=(?!{)/i.test(template)
       || (xtream && (xtream[1] !== '{username}' || xtream[2] !== '{password}'))) {
-    throw badRequest('streamUrlTemplate contains non-placeholder credentials');
+    throw badRequest('URL template contains non-placeholder credentials');
   }
   return template;
 }
@@ -41,6 +41,9 @@ function sanitizeChannel(channel) {
   };
   if (channel.streamUrlTemplate) {
     out.streamUrlTemplate = assertPathTemplate(String(channel.streamUrlTemplate).slice(0, 2000));
+  }
+  if (channel.logoPathTemplate) {
+    out.logoPathTemplate = assertPathTemplate(String(channel.logoPathTemplate).slice(0, 2000));
   }
   if (!out.id && !out.name && !out.streamUrlTemplate) {
     throw badRequest('play/favourite command needs a channel id, name or streamUrlTemplate');

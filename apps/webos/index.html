@@ -29,12 +29,15 @@
 
 <main id="view-browse" class="view">
  <section class="toolbar">
-  <input id="search" class="focusable" type="text" placeholder="Search channels…" autocomplete="off">
+  <input id="search" class="focusable" type="text" placeholder="Search…" autocomplete="off">
   <div id="groups" class="groups"></div>
   <div id="timing" class="timing"></div>
  </section>
- <section id="results" class="results" aria-label="Channels"></section>
- <p class="hint">Magic Remote pointer or D-pad · OK = play · Back = return · Add/change playlist on your phone (Remote → Add playlist).</p>
+ <section id="home" class="home" aria-label="Home">
+  <div id="hero" class="hero"></div>
+  <div id="rails"></div>
+ </section>
+ <section id="results" class="results hidden" aria-label="Channels"></section>
 </main>
 
 <main id="view-settings" class="view">
@@ -42,8 +45,10 @@
  <div id="settingsStatus" class="status"></div>
  <div class="row">
   <button id="sampleBtn" class="focusable">Browse demo channels</button>
+  <button id="trendingToggle" class="focusable">Share trending: on</button>
   <button id="resetPairBtn" class="focusable">Unpair / reset this TV</button>
  </div>
+ <p>Trending shares only anonymous counts (title + group) so everyone sees what's popular. No account, credentials, provider or stream address is ever sent. Turn it off any time.</p>
  <details>
   <summary>Advanced (development only)</summary>
   <label>Backend API override — leave empty; the built-in server is used automatically</label>
@@ -52,7 +57,7 @@
   <div id="apiStatus" class="status"></div>
  </details>
  <h2>About</h2>
- <p>Kanalisto is a bring-your-own-playlist accelerator. No channels included, no shared accounts, no video proxying. Playlist credentials live only on this TV. Version 0.3.0.</p>
+ <p>Kanalisto is a bring-your-own-playlist accelerator. No channels included, no shared accounts, no video proxying. Playlist credentials live only on this TV. Version 0.4.0.</p>
 </main>
 
 <section id="player" class="player hidden">
@@ -64,6 +69,7 @@
 <script src="js/config.js"></script>
 <script src="js/crypto-relay.js"></script>
 <script src="js/playlist-fetch.js"></script>
+<script src="js/poster.js"></script>
 <script src="js/sample-data.js"></script>
 <script src="js/app.js"></script>
 </body></html>

@@ -76,6 +76,8 @@ templates before storage. SOLID layering is mandatory — see `../AGENTS.md`:
 | `GET /devices/:id/commands?wait=` | TV long-poll for commands |
 | `POST /devices/:id/commands/:id/ack` | TV acknowledges command |
 | `POST`/`GET /devices/:id/state` | TV reports / phone reads now-playing state |
+| `GET /trending?limit=` | Anonymous aggregate play counts (public, title+group only) |
+| `POST /trending/play`, `POST /devices/:id/trending/play` | Anonymous play event (session/device, rate-limited, client opt-out) |
 
 ## How it works
 

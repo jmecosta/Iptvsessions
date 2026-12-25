@@ -165,6 +165,18 @@ on real hardware** — upload/paste remains the guaranteed path.
 | `GET /devices/:id/catalogue?offset=&limit=` | device | assigned catalogue metadata page |
 | `POST /devices/:id/onboarding/ready` | device | TV confirms loaded + ready |
 | `POST /auth/register` / `login` / `logout`, `GET`/`DELETE /auth/me` | session for me/logout/delete | account auth (see above) |
+| `GET /trending?limit=` | public | anonymous aggregate play counts (title+group, 7-day decay) |
+| `POST /trending/play` / `POST /devices/:id/trending/play` | session / device | anonymous play event, rate-limited, opt-out in client Settings |
+
+Trending + posters: clients are cinematic (hero, Trending / Continue
+watching / My List / group rails, poster cards). Poster art is the user's
+own `tvg-logo` when available, else a generated gradient initial tile —
+no copyrighted artwork. Logo privacy: backend stores `logoPathTemplate`
+only (path, no host); TV/phone reconstructs `providerBase + template`
+locally, and full logo URLs (external CDNs) are kept device-local only
+(`kanalisto.localLogos`), never uploaded. Trending aggregate stores
+normalized title+group day-bucket counts only; actor keys are hashed for
+rate limiting and never persisted in the aggregate. No video over API.
 
 `play`/`favourite` channel payload: `{id, name, group, streamUrlTemplate}`
 (path template only — backend rejects credential fields, absolute URLs, and
@@ -184,13 +196,13 @@ remains demo-only and is stripped to path templates before storage.
 ```
 backend/server.js                 composition root only (DI wiring + listen)
 backend/src/http/routes.js        thin HTTP layer, no business logic
-backend/src/services/             AuthService, OAuthService + providers, PairingService, RemoteService, CatalogueService, OnboardingService, CredentialRelayService, mailer stub
+backend/src/services/             AuthService, OAuthService + providers, PairingService, RemoteService, CatalogueService, OnboardingService, CredentialRelayService, TrendingService, mailer stub
 backend/src/repositories/         storage interfaces + in-memory implementations
 backend/src/catalogue.js          domain: indexing/ranking, template storage
 backend/src/parser.js             M3U parsing, templating, provider hashing
 backend/src/validation.js         credential-free payload validation
 backend/src/tokens.js             token generation/hashing
-apps/tizen, apps/webos            pair screen first, onboarding poll, decrypt relay, TV-fetch M3U + local parse, local injection (js/config.js, js/crypto-relay.js, js/playlist-fetch.js)
+apps/tizen, apps/webos            pair screen first, onboarding poll, decrypt relay, TV-fetch M3U + local parse, local injection (js/config.js, js/crypto-relay.js, js/playlist-fetch.js, js/poster.js)
 apps/pwa                          phone companion: sign in, pair, add playlist, search, tap-to-play, controls
 apps/android                      CredentialTemplates extracted; UI in MainActivity
 ```

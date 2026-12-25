@@ -22,6 +22,10 @@ var state = {
   username: localStorage.getItem('kanalisto.username') || '',
   password: localStorage.getItem('kanalisto.password') || '',
   favourites: JSON.parse(localStorage.getItem('kanalisto.favourites') || '[]'),
+  recent: JSON.parse(localStorage.getItem('kanalisto.recent') || '[]'),
+  localLogos: JSON.parse(localStorage.getItem('kanalisto.localLogos') || '{}'),
+  trending: [],
+  shareTrending: localStorage.getItem('kanalisto.shareTrending') !== '0',
   current: null,
   polling: false
 };
@@ -64,9 +68,10 @@ function search(){
   scored.sort(function(a,b){ return b.score-a.score || a.c.name.localeCompare(b.c.name); });
   state.results=scored.slice(0,48).map(function(s){return s.c;});
   var ms=performance.now()-t0;
-  $('searchMs').textContent=state.results.length+' hits · '+ms.toFixed(1)+' ms';
-  $('stats').innerHTML=esc(state.source)+'<br>'+state.channels.length+' channels cached';
-  renderResults();
+  $('searchMs').textContent=state.results.length+' · '+ms.toFixed(1)+' ms';
+  $('stats').textContent=state.channels.length+' channels';
+  if(!q && state.group==='All') renderHome();
+  else { $('home').classList.add('hidden'); $('results').classList.remove('hidden'); renderResults(); }
 }
 
 function groups(){
@@ -83,14 +88,66 @@ function renderGroups(){
     el.addEventListener('click',function(){ state.group=el.getAttribute('data-group'); search(); renderGroups(); setFocus(1); });
   });
 }
+function posterOpts(extra){ var o={providerBase:state.providerBase,username:state.username,
+  password:state.password,localLogos:state.localLogos}; for(var k in extra) o[k]=extra[k]; return o; }
+function findChannel(name,grp){ var found=null;
+  state.channels.forEach(function(c){ if(fold(c.name)===fold(name)&&(!grp||fold(c.group)===fold(grp))) found=c; });
+  if(!found) state.channels.forEach(function(c){ if(fold(c.name)===fold(name)) found=c; });
+  return found; }
+function railHtml(title,items){
+  if(!items.length) return '';
+  return '<section class="rail"><h2 class="railTitle">'+esc(title)+'</h2><div class="railRow">'+
+    items.map(function(it){ return KanalistoPoster.cardHtml(it.channel,
+      posterOpts({meta:it.meta,badge:it.badge})); }).join('')+'</div></section>'; }
+function bindPosters(root){
+  Array.prototype.forEach.call(root.querySelectorAll('.poster'),function(el){
+    el.addEventListener('click',function(){
+      var c=findChannel(el.getAttribute('data-name'));
+      if(c) play(c); else $('stats').textContent='Not in your playlist';
+    });
+  }); }
+function toggleFavourite(c){ var key=channelKey(c), at=state.favourites.indexOf(key);
+  if(at>=0) state.favourites.splice(at,1); else state.favourites.push(key);
+  localStorage.setItem('kanalisto.favourites',JSON.stringify(state.favourites));
+  reportState(state.view==='player'?'playing':'idle'); }
+function renderHome(){
+  $('results').classList.add('hidden'); $('home').classList.remove('hidden');
+  var trendItems=state.trending.map(function(t){ var c=findChannel(t.title,t.group);
+    return {channel:c||{name:t.title,group:t.group},meta:t.group,
+      badge:'\u25b6 '+KanalistoPoster.formatPlays(t.plays)}; }).slice(0,20);
+  var hero=(state.trending[0]&&findChannel(state.trending[0].title,state.trending[0].group))||
+    (state.recent[0]&&findChannel(state.recent[0].name,state.recent[0].group))||state.channels[0];
+  if(hero){ var isFav=(state.favourites.indexOf(channelKey(hero))>=0||state.favourites.indexOf(fold(hero.name))>=0);
+    $('hero').innerHTML=KanalistoPoster.artHtml(hero,posterOpts())+
+      '<div class="heroShade"></div><div class="heroBody">'+
+      '<div class="heroKicker">'+(state.trending.length?'#1 Trending':'Featured')+'</div>'+
+      '<div class="heroTitle">'+esc(hero.name)+'</div>'+
+      '<div class="heroMeta">'+esc(hero.group||'')+
+      (state.trending[0]?' · \u25b6 '+KanalistoPoster.formatPlays(state.trending[0].plays)+' plays':'')+'</div>'+
+      '<div class="heroBtns"><button id="heroPlay" class="focusable heroPlay">\u25b6 Play</button>'+
+      '<button id="heroFav" class="focusable heroFav">'+(isFav?'\u2605 My List':'\u2606 My List')+'</button></div></div>';
+    $('heroPlay').addEventListener('click',function(){ play(hero); });
+    $('heroFav').addEventListener('click',function(){ toggleFavourite(hero); renderHome(); applyFocus(); }); }
+  var rails='';
+  rails+=railHtml('Trending now',trendItems);
+  rails+=railHtml('Continue watching',state.recent.map(function(r){
+    var c=findChannel(r.name,r.group); return c?{channel:c,meta:c.group}:null; })
+    .filter(Boolean).slice(0,20));
+  rails+=railHtml('My List',state.channels.filter(function(c){
+    return (state.favourites.indexOf(channelKey(c))>=0||state.favourites.indexOf(fold(c.name))>=0); })
+    .map(function(c){ return {channel:c,meta:c.group}; }).slice(0,20));
+  var byGroup={}; state.channels.forEach(function(c){ (byGroup[c.group]=byGroup[c.group]||[]).push(c); });
+  Object.keys(byGroup).sort(function(a,b){ return byGroup[b].length-byGroup[a].length; })
+    .slice(0,6).forEach(function(g){
+      rails+=railHtml(g,byGroup[g].slice(0,20).map(function(c){
+        return {channel:c,meta:c.group}; })); });
+  $('rails').innerHTML=rails; bindPosters($('rails')); applyFocus();
+}
 function renderResults(){
-  $('results').innerHTML=state.results.length ? state.results.map(function(c,i){
-    return '<article class="card focusable" data-i="'+i+'" tabindex="0"><div class="name">'+esc(c.name)+'</div>'+
-           '<div class="group">'+esc(c.group)+'</div><div class="play">▶ OK to play</div></article>';
-  }).join('') : '<p style="font-size:30px;color:#9fb0c3">No channels match. Try another search or group.</p>';
-  Array.prototype.forEach.call(document.querySelectorAll('.card'),function(el){
-    el.addEventListener('click',function(){ play(state.results[Number(el.getAttribute('data-i'))]); });
-  });
+  $('results').innerHTML=state.results.length ? state.results.map(function(c){
+    return KanalistoPoster.cardHtml(c,posterOpts({meta:c.group}));
+  }).join('') : '<p style="font-size:30px;color:#9fb0c3">No channels match.</p>';
+  bindPosters($('results'));
   applyFocus();
 }
 
@@ -103,7 +160,7 @@ function focusables(){
 function applyFocus(){
   var els=focusables();
   els.forEach(function(el,i){ el.classList.toggle('focused', i===state.focusIndex); });
-  if(els[state.focusIndex]) els[state.focusIndex].scrollIntoView({block:'nearest'});
+  if(els[state.focusIndex]) els[state.focusIndex].scrollIntoView({block:'nearest',inline:'nearest'});
 }
 function setFocus(i){
   var els=focusables(); if(!els.length) return;
@@ -148,10 +205,16 @@ function play(channel){
      production should use Samsung AVPlay (webapis.avplay) for full codec/DRM-free stream support. See README. */
   v.src=buildStreamUrl(channel);
   reportState('playing');
+  state.recent=[{name:channel.name,group:channel.group||'',at:Date.now()}].concat(
+    state.recent.filter(function(r){ return fold(r.name)!==fold(channel.name); })).slice(0,20);
+  localStorage.setItem('kanalisto.recent',JSON.stringify(state.recent));
+  if(state.shareTrending && state.deviceId && v.src.indexOf('example.com')===-1){
+    api('/devices/'+state.deviceId+'/trending/play',{method:'POST',
+      body:JSON.stringify({title:channel.name,group:channel.group||'Other'})}).catch(function(){}); }
   var p=v.play(); if(p&&p.catch) p.catch(function(){ $('playerError').textContent='Stream did not start. Sample channels are fake; add your playlist on your phone to play real streams.'; });
   v.onerror=function(){ $('playerError').textContent='Playback error. Sample channels are fake (example.com); add your playlist on your phone to play.'; };
 }
-function stopPlayer(){ var v=$('video'); v.pause(); v.removeAttribute('src'); v.load(); reportState('stopped'); show('main'); }
+function stopPlayer(){ var v=$('video'); v.pause(); v.removeAttribute('src'); v.load(); reportState('stopped'); search(); show('main'); }
 
 
 /* ---- credential-free pairing + phone remote ----
@@ -201,11 +264,7 @@ function executeCommand(cmd){
     i = (i + (cmd.type === 'channel_up' ? 1 : -1) + list.length) % list.length;
     play(list[i]);
   } else if(cmd.type === 'favourite' && cmd.channel){
-    var key = cmd.channel.id || fold(cmd.channel.name);
-    var at = state.favourites.indexOf(key);
-    if(at >= 0) state.favourites.splice(at, 1); else state.favourites.push(key);
-    localStorage.setItem('kanalisto.favourites', JSON.stringify(state.favourites));
-    reportState(state.view === 'player' ? 'playing' : 'idle');
+    toggleFavourite({id:cmd.channel.id,name:cmd.channel.name,group:cmd.channel.group});
   }
 }
 function pollCommands(){
@@ -270,6 +329,8 @@ function processPlaylist(){
         setPairStatus('Downloading playlist on this TV…');
         return KanalistoPlaylistFetch.fetchAndParse(payload).then(function(result){
           storeCredentials(result.providerBase, result.username, result.password);
+          if(result.localLogos){ state.localLogos=result.localLogos;
+            try{ localStorage.setItem('kanalisto.localLogos',JSON.stringify(state.localLogos)); }catch(e){} }
           setPairStatus('Sending ' + result.channels.length + ' channels to catalogue…');
           return apiRetry('/devices/' + state.deviceId + '/catalogue', { method: 'POST',
             body: JSON.stringify({ name: 'My playlist', providerHash: result.providerHash,
@@ -328,15 +389,22 @@ function settingsPanel(){
   panel('Settings',
     '<p>Add or change your playlist on your phone: Remote → Add playlist. Nothing to type here.</p>' +
     '<button class="btn focusable" id="demoBtn">Browse demo channels</button>' +
+    '<button class="btn focusable" id="trendingToggle">Share trending: ' + (state.shareTrending?'on':'off') + '</button>' +
+    '<p>Trending shares only anonymous counts (title + group). No account, credentials, provider or stream address is ever sent.</p>' +
     '<button class="btn focusable" id="resetPair">Unpair / reset this TV</button>' +
     '<p style="margin-top:24px">Advanced (development only): backend API override. Leave empty — the built-in server is used automatically.</p>' +
     '<input class="field focusable" id="apiBase" type="text" value="' + esc(state.apiBase) + '" placeholder="Built-in server">' +
     '<button class="btn focusable" id="saveApi">Save override</button>' +
     '<p style="margin-top:18px">Bring-your-own-playlist accelerator. No channels included, no shared accounts, no video proxying. Playlist credentials live only on this TV.</p>');
   $('demoBtn').addEventListener('click', showDemo);
+  $('trendingToggle').addEventListener('click', function(){
+    state.shareTrending=!state.shareTrending;
+    localStorage.setItem('kanalisto.shareTrending', state.shareTrending?'1':'0');
+    settingsPanel();
+  });
   $('resetPair').addEventListener('click', function(){
     ['kanalisto.deviceId','kanalisto.deviceToken','kanalisto.ready','kanalisto.catalogue',
-     'kanalisto.providerBase','kanalisto.username','kanalisto.password','kanalisto.tvKeyJwk']
+     'kanalisto.providerBase','kanalisto.username','kanalisto.password','kanalisto.tvKeyJwk','kanalisto.localLogos','kanalisto.recent']
      .forEach(function(k){ localStorage.removeItem(k); });
     state.deviceId = ''; state.deviceToken = '';
     state.providerBase = ''; state.username = ''; state.password = '';
@@ -403,6 +471,11 @@ try {
   }
 } catch(e) {}
 renderGroups(); search();
+function fetchTrending(){ api('/trending?limit=20').then(function(d){
+  state.trending=d.trending||[];
+  if(!state.query && state.group==='All' && state.view==='main') renderHome();
+}).catch(function(){}); }
+fetchTrending(); setInterval(fetchTrending, 5*60*1000);
 if(localStorage.getItem('kanalisto.ready') === '1' && state.deviceId){
   show('main'); setFocus(0); pollCommands(); pollOnboarding();
 } else {

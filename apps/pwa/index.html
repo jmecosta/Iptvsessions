@@ -14,7 +14,7 @@
 <link rel="icon" href="icon-192.png">
 <link rel="apple-touch-icon" href="icon-192.png">
 <style>
-:root{--bg:#0b0f14;--card:#141b24;--card2:#1a2431;--text:#f2f6fb;--muted:#9fb0c3;--accent:#22c55e;--accent2:#38bdf8;--line:#263244;--danger:#f87171}
+:root{--bg:#070b14;--card:#141b24;--card2:#1a2431;--text:#f2f6fb;--muted:#9fb0c3;--accent:#e50914;--accent2:#ff4d4d;--line:#263244;--danger:#f87171}
 *{box-sizing:border-box}html,body{margin:0;background:var(--bg);color:var(--text);font-family:system-ui,-apple-system,Segoe UI,Roboto,Helvetica,Arial,sans-serif}
 body{padding-bottom:calc(72px + env(safe-area-inset-bottom))}
 header{position:sticky;top:0;z-index:5;background:rgba(11,15,20,.96);backdrop-filter:blur(8px);border-bottom:1px solid var(--line);padding:14px 16px 10px}
@@ -61,10 +61,45 @@ video{width:100%;aspect-ratio:16/9;background:#000;border-radius:14px}
 .codeInput{text-transform:uppercase;letter-spacing:6px;font-size:24px;text-align:center;font-weight:800}
 .favBtn{margin-left:8px;background:none;border:0;color:var(--muted);font-size:20px;cursor:pointer;padding:6px}
 .hidden{display:none!important}.mono{font-family:ui-monospace,Menlo,Consolas,monospace;font-size:12px;word-break:break-all;color:var(--muted)}
+
+/* Cinematic home: hero + rails + posters */
+body{background:radial-gradient(900px 500px at 85% -10%,#1b1035 0%,var(--bg) 55%)}
+main{max-width:1100px}
+.hero{position:relative;height:340px;border-radius:20px;overflow:hidden;margin:8px 0 6px;background:#101827}
+.hero .posterArt{position:absolute;inset:0}
+.hero .posterInitials{font-size:170px;opacity:.16;position:absolute;right:10px;bottom:-40px}
+.hero .posterImg{position:absolute;inset:0;width:100%;height:100%;object-fit:cover;opacity:.85}
+.heroShade{position:absolute;inset:0;background:linear-gradient(90deg,rgba(5,8,15,.94),rgba(5,8,15,.5) 60%,rgba(5,8,15,.05)),linear-gradient(0deg,rgba(5,8,15,.92),transparent 45%)}
+.heroBody{position:absolute;left:22px;bottom:20px;right:22px}
+.heroKicker{font-size:12px;font-weight:800;letter-spacing:3px;color:#ff4d4d;text-transform:uppercase}
+.heroTitle{font-size:40px;font-weight:900;line-height:1.05;margin:6px 0 4px}
+.heroMeta{color:#c7d4ee;font-size:14px;margin-bottom:14px}
+.heroBtns{display:flex;gap:10px}
+.heroPlay{background:#fff;color:#000;border:0;font-weight:900;font-size:16px;padding:12px 28px;border-radius:10px;cursor:pointer}
+.heroFav{background:rgba(80,90,110,.55);color:#fff;border:0;font-size:16px;padding:12px 20px;border-radius:10px;cursor:pointer}
+.rail{margin:20px 0 2px}
+.railTitle{font-size:20px;font-weight:800;margin:0 0 10px}
+.railRow{display:flex;gap:12px;overflow-x:auto;padding:6px 2px 14px;scrollbar-width:none}
+.railRow::-webkit-scrollbar{display:none}
+.poster{flex:0 0 150px;background:transparent;border:0;padding:0;text-align:left;color:var(--text);cursor:pointer;font-family:inherit;transition:transform .15s ease}
+.poster:active{transform:scale(.97)}
+.posterArt{position:relative;display:block;height:200px;border-radius:14px;overflow:hidden;box-shadow:0 10px 26px rgba(0,0,0,.5)}
+.posterInitials{position:absolute;inset:0;display:grid;place-items:center;font-size:56px;font-weight:900;color:rgba(255,255,255,.92)}
+.posterImg{position:absolute;inset:0;width:100%;height:100%;object-fit:cover}
+.posterTitle{display:block;font-size:14px;font-weight:700;margin:8px 2px 1px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.posterMeta{display:block;font-size:12px;color:var(--muted);margin:0 2px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.posterBadge{color:#ff4d4d}
+.posterGrid{display:grid;grid-template-columns:repeat(auto-fill,minmax(140px,1fr));gap:18px 12px;padding:8px 0 20px}
+.posterGrid .poster{flex:none}
+.chan .posterArt{flex:0 0 54px;width:54px;height:72px;border-radius:10px}
+.chan .posterInitials{font-size:22px}
+.chip.on{background:var(--accent);color:#fff;border-color:var(--accent)}
+.btn{background:var(--accent);color:#fff}
+nav button.on{color:#ff4d4d}
 </style>
 </head>
 <body>
-<header><h1>Kanali<span>sto</span></h1><div class="sub">Bring your own playlist · No channels included · No video proxying</div></header>
+<header><h1>Kanali<span>sto</span></h1></header>
 <main>
   <!-- APP -->
   <section id="view-app" class="view on">
@@ -83,7 +118,8 @@ video{width:100%;aspect-ratio:16/9;background:#000;border-radius:14px}
       </div>
       <div id="chips" class="chips" role="tablist" aria-label="Groups"></div>
       <div id="meta" class="meta"></div>
-      <div id="list" class="list"></div>
+      <div id="home"><div id="hero" class="hero"></div><div id="rails"></div></div>
+      <div id="list" class="posterGrid hidden"></div>
     </div>
     <div id="player" class="hidden">
       <button class="btn secondary" id="backBtn" style="margin:0 0 12px">← Back</button>
@@ -128,6 +164,8 @@ video{width:100%;aspect-ratio:16/9;background:#000;border-radius:14px}
       <p>Server is built in — nothing to set up. Override below is for development only; leave empty.</p>
       <label for="apiBase">Backend API override (optional, saved on this device)</label>
       <input id="apiBase" type="url" placeholder="Built-in server" autocomplete="off">
+      <button class="btn secondary" id="trendingToggle">Share trending: on</button>
+      <p style="font-size:13px">Trending shares only anonymous counts (title + group) so everyone sees what's popular. No account, credentials, provider or stream address is sent.</p>
       <button class="btn" id="saveApiBtn">Save</button>
       <button class="btn secondary" id="pingBtn">Ping /health</button>
       <div id="apiStatus" class="status" role="status"></div>
@@ -233,6 +271,7 @@ video{width:100%;aspect-ratio:16/9;background:#000;border-radius:14px}
 
 <script src="js/config.js"></script>
 <script src="js/crypto-relay.js"></script>
+<script src="js/poster.js"></script>
 <script>
 "use strict";
 const BASES = {
@@ -256,6 +295,10 @@ function sampleChannels(){
 }
 let channels = sampleChannels();
 let activeGroup = "All", query = "", sourceLabel = "200 fake sample channels (example.com)";
+let recent = JSON.parse(localStorage.getItem("kanalisto_recent") || "[]");
+let favourites = JSON.parse(localStorage.getItem("kanalisto_favourites") || "[]");
+let trending = [];
+let shareTrending = localStorage.getItem("kanalisto_share_trending") !== "0";
 const $ = id => document.getElementById(id);
 const esc = s => String(s).replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
 
@@ -268,17 +311,67 @@ function renderChips(){
   $("chips").innerHTML = groups().map(g=>'<button class="chip'+(g===activeGroup?" on":"")+'" data-group="'+esc(g)+'">'+esc(g)+'</button>').join("");
   document.querySelectorAll(".chip").forEach(b=>b.onclick=()=>{activeGroup=b.dataset.group;render();});
 }
+function findChannel(name, group){
+  return channels.find(c=>c.name.toLowerCase()===String(name).toLowerCase() &&
+      (!group || (c.group||"").toLowerCase()===String(group).toLowerCase()))
+    || channels.find(c=>c.name.toLowerCase()===String(name).toLowerCase()) || null;
+}
+function railHtml(title, items){
+  if(!items.length) return "";
+  return '<section class="rail"><h2 class="railTitle">'+esc(title)+'</h2><div class="railRow">'+
+    items.map(it=>KanalistoPoster.cardHtml(it.channel,{meta:it.meta,badge:it.badge})).join("")+'</div></section>';
+}
+function bindPosters(root){
+  root.querySelectorAll(".poster").forEach(b=>b.onclick=()=>{
+    const c=findChannel(b.dataset.name);
+    if(c) openPlayer(c); else $("meta").textContent="Not in your playlist";
+  });
+}
+function toggleFavourite(c){
+  const key=c.name.toLowerCase(), at=favourites.indexOf(key);
+  if(at>=0) favourites.splice(at,1); else favourites.push(key);
+  localStorage.setItem("kanalisto_favourites", JSON.stringify(favourites));
+}
+function renderHome(){
+  $("list").classList.add("hidden"); $("home").classList.remove("hidden");
+  const trendItems=trending.map(t=>({channel:findChannel(t.title,t.group)||{name:t.title,group:t.group},
+    meta:t.group, badge:"▶ "+KanalistoPoster.formatPlays(t.plays)})).slice(0,20);
+  const hero=(trending[0]&&findChannel(trending[0].title,trending[0].group))||
+    (recent[0]&&findChannel(recent[0].name,recent[0].group))||channels[0];
+  if(hero){
+    const isFav=favourites.includes(hero.name.toLowerCase());
+    $("hero").innerHTML=KanalistoPoster.artHtml(hero,{})+'<div class="heroShade"></div><div class="heroBody">'+
+      '<div class="heroKicker">'+(trending.length?"#1 Trending":"Featured")+'</div>'+
+      '<div class="heroTitle">'+esc(hero.name)+'</div>'+
+      '<div class="heroMeta">'+esc(hero.group||"")+(trending[0]?" · ▶ "+KanalistoPoster.formatPlays(trending[0].plays)+" plays":"")+'</div>'+
+      '<div class="heroBtns"><button id="heroPlay" class="heroPlay">▶ Play</button>'+
+      '<button id="heroFav" class="heroFav">'+(isFav?"★ My List":"☆ My List")+'</button></div></div>';
+    $("heroPlay").onclick=()=>openPlayer(hero);
+    $("heroFav").onclick=()=>{toggleFavourite(hero);renderHome();};
+  }
+  let rails=railHtml("Trending now", trendItems);
+  rails+=railHtml("Continue watching", recent.map(r=>{const c=findChannel(r.name,r.group);
+    return c?{channel:c,meta:c.group}:null;}).filter(Boolean).slice(0,20));
+  rails+=railHtml("My List", channels.filter(c=>favourites.includes(c.name.toLowerCase()))
+    .map(c=>({channel:c,meta:c.group})).slice(0,20));
+  const byGroup={}; channels.forEach(c=>{(byGroup[c.group||"Other"]=byGroup[c.group||"Other"]||[]).push(c);});
+  Object.keys(byGroup).sort((a,b)=>byGroup[b].length-byGroup[a].length).slice(0,6)
+    .forEach(g=>{rails+=railHtml(g, byGroup[g].slice(0,20).map(c=>({channel:c,meta:c.group})));});
+  $("rails").innerHTML=rails; bindPosters($("rails"));
+}
 function render(){
   const t0=performance.now();
   const rows=filtered();
-  $("list").innerHTML = rows.slice(0,300).map((c,i)=>
-    '<button class="chan" data-i="'+channels.indexOf(c)+'"><span class="avatar">'+esc(c.name.slice(0,1))+'</span>'+
-    '<span><b>'+esc(c.name)+'</b><small>'+esc(c.group||"Other")+(c.sample?" · sample":"")+'</small></span><span class="play">▶</span></button>').join("")
-    || '<p class="meta">No channels match. Try another search or group.</p>';
-  document.querySelectorAll(".chan").forEach(b=>b.onclick=()=>openPlayer(channels[+b.dataset.i]));
+  if(!query.trim() && activeGroup==="All"){ renderHome(); }
+  else{
+    $("home").classList.add("hidden"); $("list").classList.remove("hidden");
+    $("list").innerHTML = rows.slice(0,120).map(c=>KanalistoPoster.cardHtml(c,{meta:c.group||"Other"})).join("")
+      || '<p class="meta">No channels match.</p>';
+    bindPosters($("list"));
+  }
   const ms=performance.now()-t0;
   $("timing").textContent=ms.toFixed(1)+" ms";
-  $("meta").textContent=rows.length+" of "+channels.length+" channels · "+sourceLabel+(rows.length>300?" · showing first 300":"");
+  $("meta").textContent=rows.length+" of "+channels.length+" · "+sourceLabel;
   renderChips();
 }
 function fillCreds(url){
@@ -290,6 +383,11 @@ function fillCreds(url){
 }
 function openPlayer(c){
   if(!c) return;
+  recent=[{name:c.name,group:c.group||"",at:Date.now()}]
+    .concat(recent.filter(r=>r.name.toLowerCase()!==c.name.toLowerCase())).slice(0,20);
+  localStorage.setItem("kanalisto_recent", JSON.stringify(recent));
+  if(shareTrending && !c.sample && typeof session!=="undefined" && session)
+    apiCall("/trending/play",{method:"POST",body:JSON.stringify({title:c.name,group:c.group||"Other"})}).catch(()=>{});
   $("browse").classList.add("hidden"); $("player").classList.remove("hidden");
   $("playerTitle").textContent=c.name;
   $("playerGroup").textContent=(c.group||"Other")+(c.sample?" · fake sample":"");
@@ -542,6 +640,12 @@ $("deleteAccountBtn").onclick = async () => {
     $("authStatus").textContent = "Account deleted.";
   } catch(e){ $("authStatus").className = "status err"; $("authStatus").textContent = e.message; }
 };
+function logoTemplate(c){
+  // Path only, no host: backend never learns the logo/provider host.
+  let url = stripCredentials(c.logo || c.logoPathTemplate || "", $("username").value.trim(), $("password").value);
+  try { const u = new URL(url); url = u.pathname + u.search; } catch(e) { if(!url.startsWith("/")) url=""; }
+  return url.replace(/%7Busername%7D/gi,"{username}").replace(/%7Bpassword%7D/gi,"{password}");
+}
 function channelTemplate(c){
   // Strip host + credentials client-side; send path template only.
   let url = stripCredentials(c.url || c.streamUrlTemplate || "", $("username").value.trim(), $("password").value);
@@ -562,12 +666,13 @@ function renderRemote(){
   const rows = channels.filter(c => !q || c.name.toLowerCase().includes(q) || (c.group||"").toLowerCase().includes(q)).slice(0, 100);
   $("remoteMeta").textContent = rows.length + " channels · tap = play on TV";
   $("remoteList").innerHTML = rows.map(c =>
-    '<div class="chan" data-name="'+esc(c.name)+'"><span class="avatar">'+esc(c.name.slice(0,1))+'</span>'+
+    '<div class="chan" data-name="'+esc(c.name)+'">'+KanalistoPoster.artHtml(c,{})+
     '<span><b>'+esc(c.name)+'</b><small>'+esc(c.group||"Other")+'</small></span>'+
     '<button class="favBtn" data-fav="'+esc(c.name)+'" aria-label="Favourite">☆</button><span class="play">▶</span></div>').join("");
   document.querySelectorAll("#remoteList .chan").forEach(el => el.onclick = () => {
     const c = channels.find(x => x.name === el.dataset.name);
-    if(c) sendCommand("play", { id: c.id || "", name: c.name, group: c.group || "", streamUrlTemplate: channelTemplate(c) });
+    if(c){ sendCommand("play", { id: c.id || "", name: c.name, group: c.group || "", streamUrlTemplate: channelTemplate(c), logoPathTemplate: logoTemplate(c) });
+      if(shareTrending && !c.sample) apiCall("/trending/play",{method:"POST",body:JSON.stringify({title:c.name,group:c.group||"Other"})}).catch(()=>{}); }
   });
   document.querySelectorAll("#remoteList .favBtn").forEach(b => b.onclick = e => {
     e.stopPropagation();
@@ -611,6 +716,15 @@ refreshSocialProviders(); handleOAuthCallback();
 setInterval(() => { if(session && paired && $("view-remote").classList.contains("on")) refreshTvState(); }, 3000);
 showAuth();
 showRemote();
+async function fetchTrending(){
+  try{ const d=await apiCall("/trending?limit=20",{},null); trending=d.trending||[]; render(); }
+  catch(e){}
+}
+function renderTrendingToggle(){ $("trendingToggle").textContent="Share trending: "+(shareTrending?"on":"off"); }
+$("trendingToggle").onclick=()=>{ shareTrending=!shareTrending;
+  localStorage.setItem("kanalisto_share_trending", shareTrending?"1":"0"); renderTrendingToggle(); };
+renderTrendingToggle();
+fetchTrending(); setInterval(fetchTrending, 5*60*1000);
 
 
 // ---- Add playlist to TV (phone-first onboarding) ----
@@ -714,7 +828,7 @@ $("addToTvBtn").onclick = async () => {
       let tpl = stripCredentials(c.url || "", full.username, full.password);
       try { const u = new URL(tpl); tpl = u.pathname + u.search; } catch(e) {}
       tpl = tpl.replace(/%7Busername%7D/gi, "{username}").replace(/%7Bpassword%7D/gi, "{password}");
-      return { name: c.name, group: c.group || "Other", tvgId: c.tvgId || "", streamUrlTemplate: tpl };
+      return { name: c.name, group: c.group || "Other", tvgId: c.tvgId || "", streamUrlTemplate: tpl, logoPathTemplate: logoTemplate(c) };
     }).filter(c => c.streamUrlTemplate.startsWith("/"));
     if(!channelsMeta.length) throw new Error("No usable channel URLs in that playlist.");
     st.textContent = "Encrypting login to your TV…";

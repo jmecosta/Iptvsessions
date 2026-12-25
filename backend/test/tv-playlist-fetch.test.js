@@ -31,15 +31,19 @@ test('webOS and Tizen playlist-fetch copies are identical', () => {
   assert.equal(fs.readFileSync(webosPath, 'utf8'), fs.readFileSync(tizenPath, 'utf8'));
 });
 
-test('parseToMetadata strips host, credentials and logos', () => {
+test('parseToMetadata strips host + credentials; logo is path template only', () => {
   const channels = PlaylistFetch.parseToMetadata(M3U, 'fake-user-1', 'fake-pass-1');
   assert.equal(channels.length, 3);
   assert.equal(channels[0].streamUrlTemplate, '/live/{username}/{password}/1.m3u8');
   assert.equal(channels[2].streamUrlTemplate, '/get.php?username={username}&password={password}&stream=3');
+  assert.equal(channels[0].logoPathTemplate, '/logo.png');
   const stored = JSON.stringify(channels);
-  for (const secret of ['fake-user-1', 'fake-pass-1', 'provider.invalid', 'logo.png']) {
+  for (const secret of ['fake-user-1', 'fake-pass-1', 'provider.invalid']) {
     assert.ok(!stored.includes(secret), `metadata leaked ${secret}`);
   }
+  // Full logo URL is device-local only, never part of uploaded channels.
+  assert.equal(PlaylistFetch.parseToMetadata.lastLocalLogos['finland one|finland'],
+    'https://provider.invalid/logo.png');
 });
 
 test('fetchAndParse: TV downloads M3U, returns metadata + local credentials', async () => {

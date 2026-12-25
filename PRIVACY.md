@@ -19,9 +19,21 @@ Data controller: [TODO: legal name / business ID / address / contact email]
   tokens are never stored.
 - **Paired devices** (TV name/platform, pairing/controller token hashes,
   now-playing/favourites channel names) — to remote-control your own TVs.
-- **Imported playlist metadata** (channel names, groups, stream path
-  templates, hashed provider identity) — to provide search and filtered
-  playlists. Your catalogue is private to your account.
+- **Imported playlist metadata** (channel names, groups, stream and logo
+  path templates, hashed provider identity) — to provide search and
+  filtered playlists. Your catalogue is private to your account. Logo
+  hosts are never stored: only the logo path, which your TV/phone
+  completes locally. Full logo URLs stay on your device.
+- **Anonymous trending counts** (only if "Share trending" is on, the
+  default; turn it off in Settings on TV or phone): when you play
+  something, the app sends only the title + group. The backend stores
+  an aggregate count per normalized title + group per day (7-day
+  window) so everyone sees what's popular. No account/device identity,
+  credentials, provider hostname, or stream address is stored in the
+  aggregate, and counts cannot be traced back to you. Play events are
+  rate-limited using a hashed actor key that is never written into the
+  aggregate. "Continue watching" and favourites stay on your device /
+  your own account and are never shared.
 - **Technical logs** — [TODO: what, why, retention].
 
 ## What we do not collect

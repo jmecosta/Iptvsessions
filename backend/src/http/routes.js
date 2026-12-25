@@ -49,6 +49,9 @@ const ENDPOINTS = [
   'GET /devices/:id/commands?wait=20000 (device token, long-poll)',
   'POST /devices/:id/commands/:commandId/ack (device token)',
   'POST /devices/:id/state (device token) {status, nowPlaying, favourites}',
+  'GET /trending?limit=20 — anonymous aggregate play counts (title+group only, no identity/host/URL)',
+  'POST /trending/play (session) {title, group} — anonymous aggregate play event, rate limited',
+  'POST /devices/:id/trending/play (device token) {title, group} — same, from TV',
   'GET /devices/:id/state (session owner or device token)',
 ];
 
@@ -84,7 +87,7 @@ function bearer(req) {
   return m ? m[1].trim() : '';
 }
 
-function createRouter({ authService, oauthService, pairingService, remoteService, catalogueService, onboardingService, credentialRelayService, allowedOrigins, staticFileService }) {
+function createRouter({ authService, oauthService, pairingService, remoteService, catalogueService, onboardingService, credentialRelayService, trendingService, allowedOrigins, staticFileService }) {
   const origins = Array.isArray(allowedOrigins) ? allowedOrigins : parseAllowedOrigins(allowedOrigins);
   function corsHeaders(req) {
     const origin = req.headers.origin;
@@ -157,7 +160,7 @@ function createRouter({ authService, oauthService, pairingService, remoteService
       // (/) and landing (/landing) statically. API prefixes are reserved
       // first so auth/API responses are never served from disk or cached
       // as static assets.
-      const API_PREFIXES = ['health', 'auth', 'devices', 'pairing', 'catalogues'];
+      const API_PREFIXES = ['health', 'auth', 'devices', 'pairing', 'catalogues', 'trending'];
       if (staticFileService && (req.method === 'GET' || req.method === 'HEAD')
         && !API_PREFIXES.includes(parts[0])) {
         if (await staticFileService.serve(req, res, url.pathname)) return;
@@ -341,6 +344,12 @@ function createRouter({ authService, oauthService, pairingService, remoteService
           return page ? sendJson(req, res, 200, page)
             : sendJson(req, res, 404, { error: 'No catalogue assigned to this TV yet' });
         }
+        if (trendingService && req.method === 'POST' && parts[2] === 'trending' && parts[3] === 'play') {
+          if (!pairingService.deviceExists(deviceId)) return sendJson(req, res, 404, { error: 'Device not found' });
+          if (!requireDeviceRole(req, res, deviceId, ['device'])) return;
+          const data = await readJson(req);
+          return sendJson(req, res, 201, trendingService.recordPlay(data, `device:${deviceId}`));
+        }
         if (req.method === 'POST' && parts[2] === 'commands' && parts.length === 3) {
           if (!requireDeviceOwner(req, res, deviceId)) return;
           return sendJson(req, res, 201, remoteService.enqueueCommand(deviceId, await readJson(req)));
@@ -373,6 +382,17 @@ function createRouter({ authService, oauthService, pairingService, remoteService
           }
           return sendJson(req, res, 200, remoteService.publicState(deviceId));
         }
+      }
+
+      // Trending: anonymous aggregate counts. Reads are public (counts
+      // only); writes need a session or a paired TV device token.
+      if (trendingService && req.method === 'GET' && url.pathname === '/trending') {
+        return sendJson(req, res, 200, { trending: trendingService.trending(url.searchParams.get('limit')) });
+      }
+      if (trendingService && req.method === 'POST' && url.pathname === '/trending/play') {
+        const user = requireUser(req, res);
+        if (!user) return;
+        return sendJson(req, res, 201, trendingService.recordPlay(await readJson(req), `user:${user.id}`));
       }
 
       // Catalogues: ingest + private catalogues require sign-in; the public

@@ -9,7 +9,7 @@
 <body>
 <header>
   <div class="logo">Kana<span>listo</span></div>
-  <div class="tagline">Your playlist, loading in seconds. Bring your own playlist — no channels included.</div>
+  <div class="tagline"></div>
   <div id="stats" class="stats"></div>
 </header>
 
@@ -27,8 +27,11 @@
       <button class="btn focusable" id="btnSettings">Settings</button>
     </nav>
   </section>
-  <section id="results" class="results" aria-label="Channels"></section>
-  <footer class="hint">▲▼◀▶ move &nbsp;·&nbsp; OK select/play &nbsp;·&nbsp; Return back &nbsp;·&nbsp; Add/change playlist on your phone · Demo channels are fake</footer>
+  <section id="home" class="home" aria-label="Home">
+    <div id="hero" class="hero"></div>
+    <div id="rails"></div>
+  </section>
+  <section id="results" class="results hidden" aria-label="Channels"></section>
 </main>
 
 <!-- First launch: pair screen only. No typing on the TV, ever. -->
@@ -64,6 +67,7 @@
 <script src="js/config.js"></script>
 <script src="js/crypto-relay.js"></script>
 <script src="js/playlist-fetch.js"></script>
+<script src="js/poster.js"></script>
 <script src="js/sample-data.js"></script>
 <script src="js/app.js"></script>
 </body>

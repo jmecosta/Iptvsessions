@@ -22,6 +22,8 @@ const { CatalogueService } = require('./src/services/catalogue-service');
 const { CredentialRelayService } = require('./src/services/credential-relay-service');
 const { OnboardingService } = require('./src/services/onboarding-service');
 const { InMemoryRelayRepository } = require('./src/repositories/in-memory-relay-repository');
+const { InMemoryTrendingRepository } = require('./src/repositories/in-memory-trending-repository');
+const { TrendingService } = require('./src/services/trending-service');
 const { createRouter } = require('./src/http/routes');
 const { StaticFileService } = require('./src/services/static-file-service');
 
@@ -44,6 +46,8 @@ function buildServer(opts = {}) {
     deviceRepository, catalogueService, credentialRelayService, now: opts.now,
   });
   const remoteService = new RemoteService({ deviceRepository, now: opts.now });
+  const trendingRepository = new InMemoryTrendingRepository();
+  const trendingService = new TrendingService({ trendingRepository, now: opts.now });
   const identityRepository = new InMemoryIdentityRepository();
   let oauthService; // assigned below; delete cascade references it lazily
   const authService = new AuthService({
@@ -101,13 +105,13 @@ function buildServer(opts = {}) {
   });
   const handle = createRouter({
     authService, oauthService, pairingService, remoteService, catalogueService,
-    onboardingService, credentialRelayService, staticFileService,
+    onboardingService, credentialRelayService, trendingService, staticFileService,
     allowedOrigins: opts.allowedOrigins ?? process.env.ALLOWED_ORIGINS,
   });
   return {
     server: http.createServer(handle),
     authService, oauthService, pairingService, remoteService, catalogueService,
-    onboardingService, credentialRelayService, relayRepository,
+    onboardingService, credentialRelayService, trendingService, trendingRepository, relayRepository,
     userRepository, sessionRepository, deviceRepository, identityRepository, staticFileService,
   };
 }

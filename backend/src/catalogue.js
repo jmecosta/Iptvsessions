@@ -2,6 +2,9 @@
 
 const crypto = require('node:crypto');
 const { parseM3U, toPathTemplate, providerHash } = require('./parser');
+function logoToPathTemplate(logo) {
+  try { return assertPathTemplate(toPathTemplate(logo)); } catch { return ''; }
+}
 const { assertNoCredentials, assertPathTemplate } = require('./validation');
 
 function normalizeText(s) {
@@ -36,8 +39,13 @@ class Catalogue {
         name: normalizeText(raw.name) || 'Unnamed channel',
         group: normalizeText(raw.group) || 'Ungrouped',
         tvgId: normalizeText(raw.tvgId),
-        // Logo URLs can reveal the provider host; never store them server-side.
-        logo: '',
+        // Logo URLs can reveal the provider host: store only the path
+        // template (host dropped); the TV/phone reconstructs the logo URL
+        // locally from its own provider base. Full logo URLs for external
+        // CDNs stay device-local only, never uploaded.
+        logoPathTemplate: raw.logoPathTemplate
+          ? assertPathTemplate(raw.logoPathTemplate)
+          : (raw.logo ? logoToPathTemplate(raw.logo) : ''),
         // Shared catalogue stores only a path template: no host, no credentials.
         streamUrlTemplate: raw.streamUrlTemplate
           ? assertPathTemplate(raw.streamUrlTemplate)
@@ -80,7 +88,8 @@ class Catalogue {
       throw Object.assign(new Error('providerHash must be a sha256 hex digest'), { status: 400 });
     }
     return new Catalogue(id, name, channels.map((c) => ({
-      name: c.name, group: c.group, tvgId: c.tvgId, streamUrlTemplate: c.streamUrlTemplate,
+      name: c.name, group: c.group, tvgId: c.tvgId,
+      streamUrlTemplate: c.streamUrlTemplate, logoPathTemplate: c.logoPathTemplate,
     })), providerHashValue || '', ownerUserId);
   }
 
@@ -143,7 +152,7 @@ class Catalogue {
     scored.sort((a, b) => b.score - a.score || a.channel.name.localeCompare(b.channel.name));
     return scored.slice(0, max).map(({ channel, score }) => ({
       id: channel.id, name: channel.name, group: channel.group,
-      tvgId: channel.tvgId, logo: channel.logo, score,
+      tvgId: channel.tvgId, logoPathTemplate: channel.logoPathTemplate, score,
       // Path template only: TV adds its local provider base + credentials.
       streamUrlTemplate: channel.streamUrlTemplate,
     }));
@@ -158,7 +167,7 @@ class Catalogue {
       total: this.channels.length,
       channels: this.channels.slice(start, start + max).map((c) => ({
         id: c.id, name: c.name, group: c.group, tvgId: c.tvgId,
-        streamUrlTemplate: c.streamUrlTemplate,
+        streamUrlTemplate: c.streamUrlTemplate, logoPathTemplate: c.logoPathTemplate,
       })),
     };
   }

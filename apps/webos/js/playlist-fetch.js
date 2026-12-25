@@ -39,10 +39,13 @@
     }
   }
 
-  /* Parse M3U text into backend-safe metadata (templates only, no logos:
-     logo URLs can reveal the provider host). */
+  /* Parse M3U text into backend-safe metadata. Logo URLs can reveal the
+     provider/CDN host, so only logoPathTemplate (path, no host) is
+     uploaded; full logo URLs are returned separately as localLogos and
+     must stay on this TV (never uploaded). */
   function parseToMetadata(text, knownUser, knownPass) {
-    var lines = String(text || '').split(/\r?\n/), out = [], pending = null, group = '';
+    var lines = String(text || '').split(/\r?\n/), out = [], pending = null, group = '', localLogos = {};
+    parseToMetadata.lastLocalLogos = localLogos;
     for (var i = 0; i < lines.length && out.length < MAX_CHANNELS; i++) {
       var line = lines[i].trim();
       if (!line) continue;
@@ -54,7 +57,8 @@
         pending = {
           name: (comma >= 0 ? line.slice(comma + 1).trim() : '') || 'Unknown',
           group: attr('group-title') || group || 'Other',
-          tvgId: attr('tvg-id')
+          tvgId: attr('tvg-id'),
+          logo: attr('tvg-logo')
         };
       } else if (line.indexOf('#EXTGRP:') === 0) {
         group = line.slice('#EXTGRP:'.length).trim();
@@ -64,8 +68,18 @@
       } else if (pending) {
         var tpl = toPathTemplate(line, knownUser, knownPass);
         if (tpl.charAt(0) === '/') {
-          pending.streamUrlTemplate = tpl;
-          out.push(pending);
+          var logoTpl = pending.logo ? toPathTemplate(pending.logo, knownUser, knownPass) : '';
+          if (pending.logo && /^https?:\/\//i.test(pending.logo)) {
+            localLogos[pending.name.toLowerCase() + '|' + pending.group.toLowerCase()] =
+              stripCredentials(pending.logo, knownUser, knownPass)
+                .split('{username}').join(encodeURIComponent(knownUser || ''))
+                .split('{password}').join(encodeURIComponent(knownPass || ''));
+          }
+          out.push({
+            name: pending.name, group: pending.group, tvgId: pending.tvgId,
+            streamUrlTemplate: tpl,
+            logoPathTemplate: logoTpl.charAt(0) === '/' ? logoTpl : ''
+          });
         }
         pending = null;
       }
@@ -160,7 +174,8 @@
       return providerHashHex(host).then(function (providerHash) {
         return {
           channels: channels, providerBase: providerBase,
-          username: username, password: password, providerHash: providerHash
+          username: username, password: password, providerHash: providerHash,
+          localLogos: parseToMetadata.lastLocalLogos || {}
         };
       });
     });

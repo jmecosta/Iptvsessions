@@ -21,3 +21,45 @@ video{width:1920px;height:960px;background:#000}.playerbar{height:120px;display:
 .pairCode{font-size:130px;font-weight:800;letter-spacing:20px;color:#38e1c6;margin:36px 0}
 .pairView{text-align:center;padding-top:70px}.pairView p{font-size:32px}.pairView .row{justify-content:center}.pairView .status{font-size:30px}
 details{margin-top:36px}summary{font-size:26px;color:#9fb2d8;cursor:pointer}
+
+/* ---- Cinematic home: hero + rails + poster cards (Netflix/HBO style) ---- */
+body{background:radial-gradient(1200px 600px at 80% -10%,#1b1035 0%,#070b14 55%)}
+header{background:linear-gradient(180deg,rgba(7,11,20,.92),rgba(7,11,20,.55));border-bottom:0;position:relative;z-index:3}
+.logo span{color:#e50914}
+main{padding:6px 0 0 64px}
+.toolbar{padding-right:64px}
+.toolbar #search{width:460px;background:rgba(20,28,45,.85);border-color:#33415e;border-radius:999px}
+.chip{background:rgba(20,28,45,.85)}
+.chip.on{background:#e50914;color:#fff;border-color:#e50914}
+.home{overflow-y:auto;height:872px;padding:10px 0 60px;scrollbar-width:none}
+.home::-webkit-scrollbar{display:none}
+.hero{position:relative;height:430px;margin:6px 64px 8px 0;border-radius:24px;overflow:hidden;background:#101827}
+.hero .posterArt{position:absolute;inset:0}
+.hero .posterInitials{font-size:300px;opacity:.16;position:absolute;right:40px;bottom:-70px}
+.hero .posterImg{position:absolute;inset:0;width:100%;height:100%;object-fit:cover;opacity:.85}
+.heroShade{position:absolute;inset:0;background:linear-gradient(90deg,rgba(5,8,15,.94) 0%,rgba(5,8,15,.55) 55%,rgba(5,8,15,.05) 100%),linear-gradient(0deg,rgba(5,8,15,.9),transparent 45%)}
+.heroBody{position:absolute;left:56px;bottom:44px;max-width:1050px}
+.heroKicker{font-size:22px;font-weight:800;letter-spacing:4px;color:#ff4d4d;text-transform:uppercase}
+.heroTitle{font-size:84px;font-weight:900;line-height:1.02;margin:10px 0 8px;text-shadow:0 4px 30px rgba(0,0,0,.7)}
+.heroMeta{font-size:26px;color:#c7d4ee;margin-bottom:24px}
+.heroBtns{display:flex;gap:16px}
+.heroPlay{background:#fff;color:#000;border-color:#fff;font-size:30px;font-weight:900;padding:18px 44px;border-radius:12px}
+.heroFav{background:rgba(80,90,110,.55);border-color:transparent;font-size:30px;padding:18px 34px;border-radius:12px}
+.rail{margin:26px 0 4px}
+.railTitle{font-size:34px;font-weight:800;margin:0 0 14px}
+.railRow{display:flex;gap:18px;overflow-x:auto;padding:16px 64px 20px 6px;scrollbar-width:none}
+.railRow::-webkit-scrollbar{display:none}
+.poster{flex:0 0 300px;background:transparent;border:0;padding:0;text-align:left;border-radius:16px;transition:transform .18s ease}
+.posterArt{position:relative;display:block;height:300px;border-radius:16px;overflow:hidden;box-shadow:0 14px 34px rgba(0,0,0,.55)}
+.posterInitials{position:absolute;inset:0;display:grid;place-items:center;font-size:104px;font-weight:900;color:rgba(255,255,255,.92);text-shadow:0 6px 30px rgba(0,0,0,.45)}
+.posterImg{position:absolute;inset:0;width:100%;height:100%;object-fit:cover}
+.posterTitle{display:block;font-size:27px;font-weight:700;margin:12px 4px 2px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.posterMeta{display:block;font-size:22px;color:#9fb2d8;margin:0 4px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.posterBadge{color:#ff4d4d}
+.results{display:grid;grid-template-columns:repeat(5,1fr);gap:26px 20px;padding:18px 64px 60px 6px;max-height:872px;overflow-y:auto;scrollbar-width:none}
+.results .poster{flex:none;width:auto}
+.results .posterArt{height:270px}
+.poster:focus,.heroPlay:focus,.heroFav:focus{outline:4px solid #fff;outline-offset:2px;background:transparent;transform:scale(1.07);z-index:2}
+button:focus,input:focus{outline-color:#fff}
+.primary{background:#e50914;border-color:#e50914}
+.pairCode{color:#ff4d4d}

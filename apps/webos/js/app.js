@@ -15,7 +15,10 @@ var providerBase=localStorage.getItem('kanalisto.providerBase')||'',
 var deviceId=localStorage.getItem('kanalisto.deviceId')||'',
  deviceToken=localStorage.getItem('kanalisto.deviceToken')||'',
  current=null, polling=false,
- favourites=JSON.parse(localStorage.getItem('kanalisto.favourites')||'[]');
+ favourites=JSON.parse(localStorage.getItem('kanalisto.favourites')||'[]'),
+ recent=JSON.parse(localStorage.getItem('kanalisto.recent')||'[]'),
+ localLogos=JSON.parse(localStorage.getItem('kanalisto.localLogos')||'{}'),
+ trending=[], shareTrending=localStorage.getItem('kanalisto.shareTrending')!=='0';
 
 
 function fold(s){return (s||'').toLowerCase().normalize? (s||'').toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g,''):(s||'').toLowerCase();}
@@ -33,22 +36,78 @@ function search(){var t0=performance.now(),q=fold($('search').value.trim());
   .sort(function(a,b){return b.s-a.s||a.c.name.localeCompare(b.c.name);})
   .map(function(x){return x.c;});
  var ms=(performance.now()-t0).toFixed(1);
- $('timing').textContent=filtered.length+' channels · '+ms+' ms';
- $('stats').textContent=source+' · '+catalogue.length+' channels cached';
- renderResults();}
-function renderResults(){var box=$('results');box.innerHTML='';
- filtered.slice(0,48).forEach(function(c){var b=document.createElement('button');
-  b.className='focusable card';b.innerHTML='<b></b><small></small>';
-  b.querySelector('b').textContent=c.name;
-  b.querySelector('small').textContent=c.group+(c.url&&c.url.indexOf('example.com')>-1?' · sample':'');
-  b.onclick=function(){play(c);};box.appendChild(b);});
- if(!filtered.length)box.innerHTML='<p>No channels match. Try another search or group.</p>';}
+ $('timing').textContent=filtered.length+' · '+ms+' ms';
+ $('stats').textContent=catalogue.length+' channels';
+ if(!q&&group==='All'){renderHome();}
+ else{$('home').classList.add('hidden');$('results').classList.remove('hidden');renderResults();}}
+function posterOpts(extra){var o={providerBase:providerBase,username:tvUsername,
+ password:tvPassword,localLogos:localLogos};for(var k in extra)o[k]=extra[k];return o;}
+function channelKey(c){return c.id||fold(c.name)+'|'+fold(c.group);}
+function findChannel(name,grp){var found=null;
+ catalogue.forEach(function(c){if(fold(c.name)===fold(name)&&(!grp||fold(c.group)===fold(grp)))found=c;});
+ if(!found)catalogue.forEach(function(c){if(fold(c.name)===fold(name))found=c;});
+ return found;}
+function railHtml(title,items){ /* items: [{channel,meta,badge}] */
+ if(!items.length)return '';
+ return '<section class="rail"><h2 class="railTitle">'+KanalistoPoster.esc(title)+'</h2><div class="railRow">'+
+  items.map(function(it){return KanalistoPoster.cardHtml(it.channel,
+   posterOpts({meta:it.meta,badge:it.badge}));}).join('')+'</div></section>';}
+function bindPosters(root){root.querySelectorAll('.poster').forEach(function(b){
+ b.onclick=function(){var c=findChannel(b.getAttribute('data-name'));
+  if(c)play(c);else $('stats').textContent='Not in your playlist';};});}
+function renderHome(){
+ $('results').classList.add('hidden');$('home').classList.remove('hidden');
+ var trendItems=trending.map(function(t){var c=findChannel(t.title,t.group);
+   return {channel:c||{name:t.title,group:t.group},meta:t.group,
+    badge:'\u25b6 '+KanalistoPoster.formatPlays(t.plays)};}).slice(0,20);
+ var hero=(trendItems[0]&&findChannel(trending[0].title,trending[0].group))||
+  (recent[0]&&findChannel(recent[0].name,recent[0].group))||catalogue[0];
+ if(hero){var isFav=(favourites.indexOf(channelKey(hero))>=0||favourites.indexOf(fold(hero.name))>=0);
+  $('hero').innerHTML=KanalistoPoster.artHtml(hero,posterOpts())+
+   '<div class="heroShade"></div><div class="heroBody">'+
+   '<div class="heroKicker">'+(trending.length?'#1 Trending':'Featured')+'</div>'+
+   '<div class="heroTitle">'+KanalistoPoster.esc(hero.name)+'</div>'+
+   '<div class="heroMeta">'+KanalistoPoster.esc(hero.group||'')+
+   (trending[0]?' · \u25b6 '+KanalistoPoster.formatPlays(trending[0].plays)+' plays':'')+'</div>'+
+   '<div class="heroBtns"><button id="heroPlay" class="focusable heroPlay">\u25b6 Play</button>'+
+   '<button id="heroFav" class="focusable heroFav">'+(isFav?'\u2605 My List':'\u2606 My List')+'</button></div></div>';
+  $('heroPlay').onclick=function(){play(hero);};
+  $('heroFav').onclick=function(){toggleFavourite(hero);renderHome();};}
+ var rails='';
+ rails+=railHtml('Trending now',trendItems);
+ rails+=railHtml('Continue watching',recent.map(function(r){
+   var c=findChannel(r.name,r.group);return c?{channel:c,meta:c.group}:null;})
+   .filter(Boolean).slice(0,20));
+ rails+=railHtml('My List',catalogue.filter(function(c){
+   return (favourites.indexOf(channelKey(c))>=0||favourites.indexOf(fold(c.name))>=0);})
+   .map(function(c){return {channel:c,meta:c.group};}).slice(0,20));
+ var byGroup={};catalogue.forEach(function(c){(byGroup[c.group]=byGroup[c.group]||[]).push(c);});
+ Object.keys(byGroup).sort(function(a,b){return byGroup[b].length-byGroup[a].length;})
+  .slice(0,6).forEach(function(g){
+   rails+=railHtml(g,byGroup[g].slice(0,20).map(function(c){
+    return {channel:c,meta:c.group};}));});
+ $('rails').innerHTML=rails;bindPosters($('rails'));}
+function toggleFavourite(c){var key=channelKey(c),at=favourites.indexOf(key);
+ if(at>=0)favourites.splice(at,1);else favourites.push(key);
+ localStorage.setItem('kanalisto.favourites',JSON.stringify(favourites));
+ reportState(current?'playing':'idle');}
+function renderResults(){var box=$('results');
+ box.innerHTML=filtered.slice(0,60).map(function(c){
+  return KanalistoPoster.cardHtml(c,posterOpts({meta:c.group}));}).join('')||
+  '<p>No channels match.</p>';
+ bindPosters(box);}
 function inject(url,u,p){return (url||'').split('{username}').join(encodeURIComponent(u||''))
  .split('{password}').join(encodeURIComponent(p||''));}
 function buildStreamUrl(c){var tpl=c.streamUrlTemplate||c.url||'';
  var url=tpl.charAt(0)==='/'?providerBase.replace(/\/$/,'')+tpl:tpl;
  return inject(url,tvUsername,tvPassword);}
 function play(c){current=c;var url=buildStreamUrl(c);reportState('playing');
+ recent=[{name:c.name,group:c.group||'',at:Date.now()}].concat(
+  recent.filter(function(r){return fold(r.name)!==fold(c.name);})).slice(0,20);
+ localStorage.setItem('kanalisto.recent',JSON.stringify(recent));
+ if(shareTrending&&deviceId&&url.indexOf('example.com')===-1){
+  api('/devices/'+deviceId+'/trending/play',{method:'POST',
+   body:JSON.stringify({title:c.name,group:c.group||'Other'})}).catch(function(){});}
  $('player').classList.remove('hidden');$('nowPlaying').textContent=c.name;
  $('playNote').textContent=(url.indexOf('example.com')>-1)
   ?'Sample stream (example.com) — add your playlist on your phone for real playback.'
@@ -57,7 +116,7 @@ function play(c){current=c;var url=buildStreamUrl(c);reportState('playing');
   $('playNote').textContent='Playback failed. Check stream format/credentials. webOS plays HLS (.m3u8) natively; some providers/codecs may not be supported.';});
  $('closePlayer').focus();}
 function closePlayer(){var v=$('video');v.pause();v.removeAttribute('src');v.load();reportState('stopped');
- $('player').classList.add('hidden');var f=document.querySelector('#results .card');if(f)f.focus();}
+ $('player').classList.add('hidden');search();var f=document.querySelector('#heroPlay,.poster');if(f)f.focus();}
 $('closePlayer').onclick=closePlayer;
 $('video').addEventListener('error',function(){
  $('playNote').textContent='Stream error. Sample URLs do not play; real HLS should play natively on webOS.';});
@@ -101,10 +160,8 @@ function executeCommand(cmd){var v=$('video');
  else if(cmd.type==='channel_up'||cmd.type==='channel_down'){
   var list=filtered.length?filtered:catalogue,i=current?list.indexOf(current):-1;
   i=(i+(cmd.type==='channel_up'?1:-1)+list.length)%list.length;play(list[i]);}
- else if(cmd.type==='favourite'&&cmd.channel){var key=cmd.channel.id||fold(cmd.channel.name);
-  var at=favourites.indexOf(key);if(at>=0)favourites.splice(at,1);else favourites.push(key);
-  localStorage.setItem('kanalisto.favourites',JSON.stringify(favourites));
-  reportState(current?'playing':'idle');}}
+ else if(cmd.type==='favourite'&&cmd.channel){
+  toggleFavourite({id:cmd.channel.id,name:cmd.channel.name,group:cmd.channel.group});}}
 function pollCommands(){if(polling||!deviceId)return;polling=true;
  api('/devices/'+deviceId+'/commands?wait=10000').then(function(data){
   (data.commands||[]).forEach(function(cmd){executeCommand(cmd);
@@ -159,6 +216,8 @@ function processPlaylist(){
     setPairStatus('Downloading playlist on this TV…');
     return KanalistoPlaylistFetch.fetchAndParse(payload).then(function(result){
      storeCredentials(result.providerBase,result.username,result.password);
+     if(result.localLogos){localLogos=result.localLogos;
+      try{localStorage.setItem('kanalisto.localLogos',JSON.stringify(localLogos));}catch(e){}}
      setPairStatus('Sending '+result.channels.length+' channels to catalogue…');
      return apiRetry('/devices/'+deviceId+'/catalogue',{method:'POST',body:JSON.stringify({
       name:'My playlist',providerHash:result.providerHash,channels:result.channels})});
@@ -199,13 +258,22 @@ function pollOnboarding(){
  }).catch(function(){setPairStatus('Connecting… waking server if needed.');})
  .then(function(){setTimeout(pollOnboarding,3000);});
 }
+function fetchTrending(){api('/trending?limit=20').then(function(d){
+ trending=d.trending||[];if(!$('search').value&&group==='All')renderHome();
+}).catch(function(){});}
+function renderTrendingToggle(){$('trendingToggle').textContent=
+ 'Share trending: '+(shareTrending?'on':'off');}
+$('trendingToggle').onclick=function(){shareTrending=!shareTrending;
+ localStorage.setItem('kanalisto.shareTrending',shareTrending?'1':'0');
+ renderTrendingToggle();};
+renderTrendingToggle();
 $('saveApi').onclick=function(){
  var v=$('apiBase').value.trim();
  if(v)localStorage.setItem('kanalisto.apiBase',v);else localStorage.removeItem('kanalisto.apiBase');
  $('apiStatus').textContent=v?'Advanced override saved.':'Using built-in server.';};
 $('resetPairBtn').onclick=function(){
  ['kanalisto.deviceId','kanalisto.deviceToken','kanalisto.ready','kanalisto.catalogue',
-  'kanalisto.providerBase','kanalisto.username','kanalisto.password','kanalisto.tvKeyJwk']
+  'kanalisto.providerBase','kanalisto.username','kanalisto.password','kanalisto.tvKeyJwk','kanalisto.localLogos','kanalisto.recent']
   .forEach(function(k){localStorage.removeItem(k);});
  deviceId='';deviceToken='';providerBase='';tvUsername='';tvPassword='';
  catalogue=(window.KANALISTO_SAMPLE||[]).slice();source='Demo catalogue (fake channels)';
@@ -231,7 +299,7 @@ function move(dir){var els=focusables(),cur=document.activeElement,i=els.indexOf
   if(!ok)return;var primary=(dir==='left'||dir==='right')?Math.abs(dx):Math.abs(dy);
   var secondary=(dir==='left'||dir==='right')?Math.abs(dy):Math.abs(dx);
   var s=primary+secondary*2.5;if(s<bestScore){bestScore=s;best=el;}});
- if(best){best.focus();if(best.scrollIntoView)best.scrollIntoView({block:'nearest'});}}
+ if(best){best.focus();if(best.scrollIntoView)best.scrollIntoView({block:'nearest',inline:'nearest'});}}
 document.addEventListener('keydown',function(e){
  var inText=/INPUT|TEXTAREA/.test(document.activeElement.tagName);
  if(e.keyCode===461||e.keyCode===27||e.key==='GoBack'){ /* webOS Back */
@@ -247,9 +315,9 @@ document.addEventListener('keydown',function(e){
 document.addEventListener('mouseover',function(e){
  if(e.target.classList&&e.target.classList.contains('focusable'))e.target.focus();});
 
-renderGroups();search();
+renderGroups();search();fetchTrending();setInterval(fetchTrending,5*60*1000);
 if(localStorage.getItem('kanalisto.ready')==='1'&&deviceId){
- showView('browse');$('search').focus();pollCommands();pollOnboarding();
+ showView('browse');var hp=$('heroPlay');if(hp)hp.focus();pollCommands();pollOnboarding();
 }else{
  showView('pair');
  if(deviceId&&deviceToken){pollCommands();pollOnboarding();}
