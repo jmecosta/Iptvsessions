@@ -8,13 +8,13 @@ test('freeze+poster inside player above video below overlay',()=>{
  assert.ok(html.indexOf('id="freezeFrame"')<html.indexOf('id="playerOverlay"'));
  assert.match(css,/\.freezeFrame\{[^}]*z-index:2/);
  assert.match(css,/\.playerPoster\{[^}]*z-index:1/);
- assert.match(html,/0\.6\.21/);});
+ assert.match(html,/0\.6\.22/);});
 test('snapshot while playing, luminance-validated, cover delayed hide',()=>{
  assert.match(app,/snapTimer=setInterval\(snapshot,4000\)/);
  assert.match(app,/black frame: keep old\/poster/);
  assert.match(app,/hideCoverSoon/);
  assert.match(app,/playerPosterTitle/);});
-test('0.6.21 native-first proven profile, MSE fallback only',()=>{
+test('0.6.22 native-first proven profile, MSE fallback only',()=>{
  assert.doesNotMatch(app,/seamless resume'\);\n\s+seekLiveEdge/);
  assert.match(app,/activeHls\.startLoad/);
  assert.match(app,/maxBufferLength:30/);
@@ -24,7 +24,7 @@ test('0.6.21 native-first proven profile, MSE fallback only',()=>{
  assert.equal((prof.match(/label:'proxy MSE/g)||[]).length,1);
  assert.match(app,/coverDelayTimer=setTimeout/);
  assert.doesNotMatch(app+html,/Reconnecting\\\\u2026/);});
-test('0.6.21 no prefetch competing for connection limit',()=>{
+test('0.6.22 no prefetch competing for connection limit',()=>{
  assert.doesNotMatch(proxy,/self\.prefetchSegments\(text/);
  assert.match(proxy,/prefetchWaiters/);
  assert.match(proxy,/finishPrefetch/);

@@ -16,7 +16,7 @@ function invalidateCaches(){cache={kindCounts:null,countryList:null,
 /* Phone customization (synced via backend preferences): visible
    countries/groups, order, hide-other, default country, favourites. */
 var prefs={visibleCountries:null,countryOrder:[],hiddenGroups:[],groupOrder:[],
- hideOtherCountries:false,defaultCountry:'FI',favourites:[]};
+ hideOtherCountries:false,defaultCountry:null,favourites:[]};
 try{var savedPrefs=JSON.parse(localStorage.getItem('kanalisto.prefs')||'null');
  if(savedPrefs)prefs=savedPrefs;}catch(e){}
 var prefsUpdatedAt=localStorage.getItem('kanalisto.prefsUpdatedAt')||'';
@@ -101,7 +101,7 @@ function countryList(){
  if(prefs.visibleCountries)list=list.filter(function(c){
   return prefs.visibleCountries.indexOf(c.code)>=0;});
  if(prefs.hideOtherCountries)list=list.filter(function(c){
-  return c.code===(prefs.defaultCountry||'FI');});
+  return c.code===prefs.defaultCountry;});
  if(prefs.countryOrder&&prefs.countryOrder.length){
   var order={};prefs.countryOrder.forEach(function(c,i){order[c]=i;});
   list.sort(function(a,b){return (order[a.code]==null?999:order[a.code])-
@@ -137,13 +137,13 @@ function visibleChannel(c){
  if(channelKind(c)!=='live')return true;
  var code=c.country||'OTHER';
  if(prefs.visibleCountries&&prefs.visibleCountries.indexOf(code)<0)return false;
- if(prefs.hideOtherCountries&&code!==(prefs.defaultCountry||'FI'))return false;
+ if(prefs.hideOtherCountries&&code!==prefs.defaultCountry)return false;
  return true;}
 function countryRestricted(){
  return !!prefs.hideOtherCountries||
   (Array.isArray(prefs.visibleCountries)&&prefs.visibleCountries.length>0);}
 function preferredCountry(){
- var def=prefs.defaultCountry||'FI';
+ var def=prefs.defaultCountry||null;
  if(Array.isArray(prefs.visibleCountries)&&prefs.visibleCountries.length&&
   prefs.visibleCountries.indexOf(def)<0)def=prefs.visibleCountries[0];
  return def;}
@@ -153,12 +153,15 @@ function catalogueHasCountry(code){
    boot may contain no PT rows yet, so this runs again on merge and
    on every preferences apply: "All countries" must not survive a
    Portugal-only/default-PT configuration. */
-function enforceCountrySelection(){
+function enforceCountrySelection(forceDefault){
  var def=preferredCountry();
  var hidden=country!=='All'&&
   ((prefs.visibleCountries&&prefs.visibleCountries.indexOf(country)<0)||
    (prefs.hideOtherCountries&&country!==def));
- if((country==='All'||hidden)&&catalogueHasCountry(def))country=def;
+ /* Saved country wins immediately, even before its rows merge in:
+    waiting for catalogueHasCountry(def) left country='All' and the
+    label fell back to the first summarized country (Finland). */
+ if(def&&(hidden||(country==='All'&&(forceDefault||countryRestricted()))))country=def;
  else if(hidden)country='All';
  return country;}
 function kindCounts(){if(cache.kindCounts)return cache.kindCounts;
@@ -205,8 +208,11 @@ function renderCountries(){var box=$('countryRow');if(!box)return;box.innerHTML=
    $('countryRow').classList.add('hidden');
    renderCountries();renderGroups();search();refreshNav('countryBtn');};
   box.appendChild(b);});
- if(!current&&list.length)current=list[0];
- if(current)$('countryLabel').innerHTML=countryBadge(current.code)+escHtml(current.name);}
+ if(!current)current=country==='All'
+  ?{code:'All',name:'All countries'}
+  :{code:country,name:(window.KanalistoCountry&&
+     KanalistoCountry.NAMES[country])||country};
+ $('countryLabel').innerHTML=countryBadge(current.code)+escHtml(current.name);}
 function renderGroups(){var box=$('groups');box.innerHTML='';
  groups().forEach(function(g){var b=document.createElement('button');b.className='focusable chip'+(g===group?' on':'');b.textContent=g;
   b.setAttribute('data-nav-row','toolbar');b.setAttribute('data-nav-order','10');
@@ -1207,7 +1213,7 @@ if(testStreamBtn)testStreamBtn.onclick=function(){
 function setCatalogue(list,label){if(!list.length)throw new Error('No channels found.');
  invalidateCaches();catalogue=list;source=label;group='All';
 annotateAll();
- country='All';enforceCountrySelection();
+ country='All';enforceCountrySelection(true);
  /* 38k channels overflow localStorage: persist only small catalogues.
     The TV service store + backend cache are the restore sources. */
  try{/* Never JSON.stringify 35-40k rows on the TV main thread: that
@@ -1473,7 +1479,7 @@ function fetchServiceCataloguePages(offset,acc,onProgress){
    return fetchServiceCataloguePages(pg.nextOffset,rows,onProgress);});
   return rows;});}
 function applyPreferences(next,updatedAt){
- var prevDefault=prefs.defaultCountry||'FI';
+ var prevDefault=prefs.defaultCountry||null;
  invalidateCaches();prefs=next;prefsUpdatedAt=updatedAt||prefsUpdatedAt;
  try{localStorage.setItem('kanalisto.prefs',JSON.stringify(prefs));
   localStorage.setItem('kanalisto.prefsUpdatedAt',prefsUpdatedAt);}catch(e){}
@@ -1484,7 +1490,7 @@ function applyPreferences(next,updatedAt){
     default PT switches the TV to PT even if it was on All, and a
     now-hidden current country falls back to the default. */
  if(preferredCountry()!==prevDefault)country='All';
- enforceCountrySelection();
+ enforceCountrySelection(true);
  if(group!=='All'&&((prefs.hiddenTopics||[]).indexOf(group)>=0||
   (prefs.hiddenGroups||[]).indexOf(group)>=0))group='All';
  renderCountries();renderGroups();search();
@@ -1539,7 +1545,7 @@ if(diagnosticsToggle)diagnosticsToggle.onclick=function(){
 renderDiagnosticsToggle();
 /* Settings > Account: paired account email, device, catalogue, versions,
    storage mode. No credentials are ever shown. */
-var APP_VERSION='0.6.21';
+var APP_VERSION='0.6.22';
 /* Installed version visible everywhere: header (home/browse), side rail,
    pairing screen, settings About. Service version appended when it answers. */
 function renderVersionBadges(serviceVersion){
@@ -1556,7 +1562,7 @@ function loadAccountInfo(){
  var box=$('accountInfo');if(!box)return;
  var local=['App version: '+APP_VERSION,
   'Country config: '+(countryRestricted()?
-   preferredCountry()+' only':'default '+preferredCountry())+
+   preferredCountry()+' only':'default '+(preferredCountry()||'All'))+
    ' · showing '+country,
   'Last boot: '+(lastBootReason||localStorage.getItem('kanalisto.lastBootReason')||'ok'),
   'Channels on this TV: '+catalogue.length+' ('+kindCounts().live+' live · '+
@@ -1768,8 +1774,11 @@ document.addEventListener('mouseover',function(e){
     e.target.getAttribute('data-nav-row'))nav.focusElement(e.target);});
 
 renderVersionBadges();refreshServiceVersion();
+/* Fetch saved country config immediately at boot (not after catalogue
+   restore): Portugal must apply before Home paints, not seconds later. */
+if(deviceId&&deviceToken)pollPreferences();
 annotateAll();
-enforceCountrySelection();
+enforceCountrySelection(true);
 updateBrowseChrome();renderCountries();renderGroups();search();fetchTrending();setInterval(fetchTrending,5*60*1000);
 /* Restore first, pair only if truly unpaired: TV service store ->
    backend catalogue cache -> pairing screen. */

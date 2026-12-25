@@ -7,7 +7,7 @@ const { PreferencesService, sanitize } = require('../src/services/preferences-se
 const { InMemoryPreferencesRepository } = require('../src/repositories/in-memory-preferences-repository');
 const { buildServer } = require('../server');
 
-test('country detection: prefixes, brackets, names, flags, FI first', () => {
+test('country detection: prefixes, brackets, names, flags, count order', () => {
   assert.equal(Country.detect({ group: 'FI: Yle' }), 'FI');
   assert.equal(Country.detect({ group: '|UK| Sports' }), 'GB');
   assert.equal(Country.detect({ name: '[PT] RTP' }), 'PT');
@@ -18,7 +18,7 @@ test('country detection: prefixes, brackets, names, flags, FI first', () => {
   const summary = Country.summarize([
     { group: 'UK: a' }, { group: 'UK: b' }, { group: 'FI: c' }, { group: 'Movies' },
   ]);
-  assert.equal(summary[0].code, 'FI');
+  assert.equal(summary[0].code, 'GB'); // count order, no FI-first override
   assert.equal(summary[summary.length - 1].code, 'OTHER');
 });
 
@@ -44,7 +44,7 @@ test('preferences sanitize: caps, dedupe, no credentials', () => {
   assert.equal(prefs.defaultCountry, 'FI');
   assert.throws(() => sanitize({ password: 'x' }), /Credential field/);
   const svc = new PreferencesService({ preferencesRepository: new InMemoryPreferencesRepository() });
-  assert.equal(svc.get('d1').preferences.defaultCountry, 'FI');
+  assert.equal(svc.get('d1').preferences.defaultCountry, null); // no invented FI
   svc.update('d1', prefs);
   assert.equal(svc.get('d1').preferences.hideOtherCountries, true);
 });
@@ -95,4 +95,17 @@ test('HTTP preferences + summary/search are owner/device scoped', async (t) => {
   assert.deepEqual(got.body.preferences.visibleCountries, ['FI']);
   const anon = await call(`/devices/${deviceId}/preferences`);
   assert.equal(anon.status, 401);
+});
+
+test('preferences are account-level across duplicate devices', () => {
+  const svc = new PreferencesService({ preferencesRepository: new InMemoryPreferencesRepository() });
+  svc.update('stale-tv', { visibleCountries: ['PT'], hideOtherCountries: true, defaultCountry: 'PT' }, ['stale-tv', 'real-tv']);
+  // Real TV polling its own record sees Portugal, not defaults/FI.
+  assert.equal(svc.get('real-tv', ['stale-tv']).preferences.defaultCountry, 'PT');
+  // Even without propagation, newest sibling record wins on GET.
+  const svc2 = new PreferencesService({ preferencesRepository: new InMemoryPreferencesRepository() });
+  svc2.update('stale-tv', { visibleCountries: ['PT'], defaultCountry: 'PT' });
+  assert.equal(svc2.get('real-tv', ['stale-tv']).preferences.defaultCountry, 'PT');
+  assert.equal(sanitize({}).defaultCountry, null);
+  assert.equal(sanitize({ hideOtherCountries: true }).hideOtherCountries, false);
 });

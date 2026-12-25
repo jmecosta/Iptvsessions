@@ -86,8 +86,6 @@
       return { code: code, name: code === 'OTHER' ? 'Other' : NAMES[code],
         flag: flag(code === 'OTHER' ? null : code), count: counts[code] };
     }).sort(function (a, b) {
-      if (a.code === 'FI') return -1;
-      if (b.code === 'FI') return 1;
       if (a.code === 'OTHER') return 1;
       if (b.code === 'OTHER') return -1;
       return b.count - a.count || a.name.localeCompare(b.name);

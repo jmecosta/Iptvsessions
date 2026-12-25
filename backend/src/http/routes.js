@@ -538,13 +538,20 @@ function createRouter({ authService, oauthService, pairingService, remoteService
           if (!isDevice && !(user && pairingService.isOwner(deviceId, user.id))) {
             return sendJson(req, res, user ? 404 : 401, { error: user ? 'Device not found' : 'Sign in required' });
           }
-          return sendJson(req, res, 200, preferencesService.get(deviceId));
+          const ownerId = pairingService.infoForDevice(deviceId)?.ownerUserId;
+          const siblings = ownerId
+            ? pairingService.listDevicesForUser(ownerId).map((d) => d.deviceId)
+            : [];
+          return sendJson(req, res, 200, preferencesService.get(deviceId, siblings));
         }
         if (preferencesService && req.method === 'PUT' && parts[2] === 'preferences' && parts.length === 3) {
           const user = requireDeviceOwner(req, res, deviceId);
           if (!user || !requireTotp(req, res, user)) return;
           const data = await readJson(req);
-          return sendJson(req, res, 200, preferencesService.update(deviceId, data.preferences || data));
+          const siblings = pairingService.listDevicesForUser(user.id)
+            .map((d) => d.deviceId);
+          return sendJson(req, res, 200,
+            preferencesService.update(deviceId, data.preferences || data, siblings));
         }
         if (trendingService && req.method === 'POST' && parts[2] === 'trending' && parts[3] === 'play') {
           if (!pairingService.deviceExists(deviceId)) return sendJson(req, res, 404, { error: 'Device not found' });

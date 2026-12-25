@@ -13,7 +13,7 @@ const DEFAULTS = {
   hiddenTopics: [],
   topicOrder: [],
   hideOtherCountries: false,
-  defaultCountry: 'FI',
+  defaultCountry: null, // no invented country: All until user picks one
   favourites: [],
 };
 
@@ -43,7 +43,7 @@ function sanitize(input = {}) {
       .filter((t) => TOPICS.includes(t)),
     hideOtherCountries: input.hideOtherCountries === true,
     defaultCountry: /^[A-Za-z]{2}$/.test(input.defaultCountry || '')
-      ? input.defaultCountry.toUpperCase() : 'FI',
+      ? input.defaultCountry.toUpperCase() : null,
     favourites: strings(input.favourites, 500, 200),
   };
   /* Country config must be internally consistent, or the TV shows
@@ -51,8 +51,14 @@ function sanitize(input = {}) {
      means visibleCountries is exactly [defaultCountry]; a visible
      list that excludes the default moves the default into the list;
      a single visible country is "only" that country. */
-  if (prefs.hideOtherCountries) {
+  if (prefs.hideOtherCountries && prefs.defaultCountry) {
     prefs.visibleCountries = [prefs.defaultCountry];
+  } else if (prefs.hideOtherCountries &&
+      Array.isArray(prefs.visibleCountries) && prefs.visibleCountries.length) {
+    prefs.defaultCountry = prefs.visibleCountries[0];
+    prefs.visibleCountries = [prefs.defaultCountry];
+  } else if (prefs.hideOtherCountries) {
+    prefs.hideOtherCountries = false; // nothing to restrict to
   } else if (Array.isArray(prefs.visibleCountries) &&
       prefs.visibleCountries.length === 1) {
     prefs.defaultCountry = prefs.visibleCountries[0];
@@ -74,16 +80,28 @@ class PreferencesService {
     this.now = now;
   }
 
-  get(deviceId) {
-    const saved = this.repo.get(deviceId);
+  /* Preferences are account-level in effect: duplicate device records
+     (TV reinstall/re-pair) must not strand the saved Portugal config
+     on a stale device while the real TV polls its own record and
+     falls back to defaults. GET returns the newest record among the
+     owner's devices; PUT writes every owner's device. */
+  get(deviceId, siblingDeviceIds = []) {
+    let saved = null;
+    for (const id of [deviceId, ...siblingDeviceIds]) {
+      const row = this.repo.get(id);
+      if (row && (!saved || String(row.updatedAt || '') >
+          String(saved.updatedAt || ''))) saved = row;
+    }
     return { deviceId, preferences: saved ? saved.preferences : { ...DEFAULTS },
       updatedAt: saved ? saved.updatedAt : null };
   }
 
-  update(deviceId, input) {
+  update(deviceId, input, siblingDeviceIds = []) {
     const preferences = sanitize(input || {});
     const record = { preferences, updatedAt: new Date(this.now()).toISOString() };
-    this.repo.save(deviceId, record);
+    for (const id of new Set([deviceId, ...siblingDeviceIds])) {
+      this.repo.save(id, record);
+    }
     return { deviceId, preferences, updatedAt: record.updatedAt };
   }
 
