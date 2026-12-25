@@ -99,6 +99,7 @@ function StreamProxy(options) {
   this.segmentCache = {};
   this.segmentCacheBytes = 0;
   this.prefetching = {};
+  this.prefetchWaiters = {};
 }
 StreamProxy.prototype.sign = function (target) {
   return crypto.createHmac('sha256', this.secret).update(String(target))
@@ -241,21 +242,20 @@ StreamProxy.prototype.prefetchSegments = function (text, baseUrl) {
     var t = line.trim();
     if (t && t.charAt(0) !== '#') uris.push(resolveUrl(baseUrl, t));
   });
-  uris.slice(-2).forEach(function (uri) {
+  uris.slice(-3).forEach(function (uri) {
     if (self.segmentCache[uri] || self.prefetching[uri]) return;
     self.prefetching[uri] = 1;
     self.fetchUpstream(uri, undefined, MAX_REDIRECTS, function (err, up) {
-      delete self.prefetching[uri];
-      if (err || !up) return;
+      if (err || !up) { self.finishPrefetch(uri); return; }
       var chunks = [], size = 0;
       up.res.on('data', function (c) {
         chunks.push(c); size += c.length;
         if (size > 12 * 1024 * 1024) { try { up.res.destroy(); } catch (e) {} }
       });
       up.res.on('end', function () {
-        if (size > 12 * 1024 * 1024) return;
+        if (size > 12 * 1024 * 1024) { self.finishPrefetch(uri); return; }
         var body = Buffer.concat(chunks);
-        if (body.indexOf('#EXTM3U') === 0) return; /* variant playlist */
+        if (body.indexOf('#EXTM3U') === 0) { self.finishPrefetch(uri); return; }
         self.segmentCache[uri] = {
           body: body,
           contentType: String(up.res.headers['content-type'] || 'video/mp2t'),
@@ -268,14 +268,22 @@ StreamProxy.prototype.prefetchSegments = function (text, baseUrl) {
             return self.segmentCache[a].at - self.segmentCache[b].at;
           })
           .forEach(function (k) {
-            if (self.segmentCacheBytes <= 24 * 1024 * 1024) return;
+            if (self.segmentCacheBytes <= 48 * 1024 * 1024) return;
             self.segmentCacheBytes -= self.segmentCache[k].body.length;
             delete self.segmentCache[k];
           });
+        self.finishPrefetch(uri);
       });
-      up.res.on('error', function () {});
+      up.res.on('error', function () { self.finishPrefetch(uri); });
     });
   });
+};
+StreamProxy.prototype.finishPrefetch = function (uri) {
+  delete this.prefetching[uri];
+  var waiters = this.prefetchWaiters[uri] || [];
+  delete this.prefetchWaiters[uri];
+  var cached = this.segmentCache[uri] || null;
+  waiters.forEach(function (w) { try { w(cached); } catch (e) {} });
 };
 StreamProxy.prototype.handle = function (req, res) {
   var self = this;
@@ -322,6 +330,32 @@ StreamProxy.prototype.handle = function (req, res) {
     this.diagnostics.bytes += cached.body.length;
     this.diagnostics.segments += 1;
     return res.end(req.method === 'HEAD' ? undefined : cached.body);
+  }
+  if (!range && this.prefetching[target]) {
+    /* Coalesce: a duplicate fetch competes for the provider's
+       connection limit and stalls both. Wait for the prefetch. */
+    var waiter = function (cached) {
+      if (cached) {
+        res.writeHead(200, { 'Content-Type': cached.contentType,
+          'Content-Length': cached.body.length,
+          'Cache-Control': 'no-cache',
+          'Access-Control-Allow-Origin': '*',
+          'Access-Control-Expose-Headers':
+            'Content-Length, Content-Range, X-Kanalisto-Error' });
+        self.diagnostics.bytes += cached.body.length;
+        self.diagnostics.segments += 1;
+        return res.end(req.method === 'HEAD' ? undefined : cached.body);
+      }
+      self.handle(req, res); /* prefetch failed: normal fetch */
+    };
+    (this.prefetchWaiters[target] = this.prefetchWaiters[target] || [])
+      .push(waiter);
+    setTimeout(function () {
+      var arr = self.prefetchWaiters[target] || [];
+      var i = arr.indexOf(waiter);
+      if (i >= 0) { arr.splice(i, 1); waiter(self.segmentCache[target] || null); }
+    }, 10000);
+    return;
   }
   this.fetchUpstream(target, range, MAX_REDIRECTS, function (err, up) {
     if (err) {

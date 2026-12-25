@@ -627,18 +627,49 @@ function startPlayback(channel,explicitQuality){
   /* Mid-stream death: reload the same variant/proxy (fresh proxy
      session for the same upstream) with exponential backoff; after
      MAX_RECOVERIES give up on this variant, try the next one. */
-  function freezeFrame(){
-   /* Keep last frame on screen during recovery: no black flash. */
+  var coverTimer=null,snapTimer=null,lastSnapAt=0;
+  function showCover(){
+   /* Poster always under freeze (z1<z2, both inside player above
+      video): even if canvas capture is black/blocked on Starfish,
+      the channel artwork + Reconnecting shows, never bare black. */
    try{
-    if(!v.videoWidth)return;
+    $('playerPosterTitle').textContent=channel.displayName||channel.name||'';
+    var logo=window.KanalistoPoster?KanalistoPoster.logoUrl(channel,posterOpts()):'';
+    var pi=$('playerPosterImg');
+    if(logo&&pi.getAttribute('src')!==logo)pi.src=logo;
+    pi.classList.toggle('hidden',!logo);
+    $('playerPoster').classList.remove('hidden');
+    if($('freezeFrame').getAttribute('src'))
+     $('freezeFrame').classList.remove('hidden');
+   }catch(e){}}
+  function hideCoverSoon(){
+   /* onplaying fires before frames actually paint; keep cover until
+      playback has advanced, else the gap is a black flash. */
+   if(coverTimer)clearTimeout(coverTimer);
+   var t0=v.currentTime;
+   coverTimer=setTimeout(function(){
+    if(token!==playAttempt)return;
+    if(v.currentTime>t0+0.5&&v.readyState>=3){
+     $('freezeFrame').classList.add('hidden');
+     $('playerPoster').classList.add('hidden');}
+    else hideCoverSoon();},1200);}
+  function snapshot(){
+   /* Capture while playing (not after black): validate luminance so
+      a protected/black canvas never replaces a good frame. */
+   try{
+    if(!v.videoWidth||v.readyState<3||v.paused)return;
+    if(Date.now()-lastSnapAt<4000)return;
     var c=document.createElement('canvas');
     c.width=Math.min(960,v.videoWidth);
     c.height=Math.round(c.width*v.videoHeight/v.videoWidth);
-    c.getContext('2d').drawImage(v,0,0,c.width,c.height);
-    var img=$('freezeFrame');
-    img.src=c.toDataURL('image/jpeg',0.7);
-    img.classList.remove('hidden');
+    var ctx=c.getContext('2d');ctx.drawImage(v,0,0,c.width,c.height);
+    var d=ctx.getImageData(0,0,Math.min(64,c.width),Math.min(36,c.height)).data,sum=0;
+    for(var i=0;i<d.length;i+=16)sum+=d[i]+d[i+1]+d[i+2];
+    if(sum/(d.length/16)<24)return; /* black frame: keep old/poster */
+    lastSnapAt=Date.now();
+    $('freezeFrame').src=c.toDataURL('image/jpeg',0.7);
    }catch(e){}}
+  function freezeFrame(){snapshot();showCover();}
   function recover(reason){
    if(userPaused||recovering||token!==playAttempt)return;
    freezeFrame();
@@ -647,7 +678,9 @@ function startPlayback(channel,explicitQuality){
        Watchdog re-fires if still frozen, then full reload. */
     consecutive++;recoveries++;lastRecovery=reason+' soft';
     diag(cand,'Stalled ('+reason+') — seamless resume');
-    seekLiveEdge();
+    if(activeHls&&activeHls.startLoad)try{activeHls.startLoad();}catch(e){}
+    /* No seekLiveEdge here: seeking is itself a black gap. Only the
+       full-reload path seeks, under the freeze/poster cover. */
     var pr=v.play();if(pr&&pr.catch)pr.catch(function(){});
     wdLastAdvanceAt=Date.now();wdBufferingSince=0;
     return;}
@@ -692,7 +725,9 @@ function startPlayback(channel,explicitQuality){
   pollTimer=pollProxy(cand);
   timer=setTimeout(function(){fail('timed out after 15s');},15000);
   v.onplaying=function(){if(token!==playAttempt)return;done();
-   started=true;$('freezeFrame').classList.add('hidden');
+   started=true;hideCoverSoon();snapshot();
+   if(snapTimer)clearInterval(snapTimer);
+   snapTimer=setInterval(snapshot,4000);
    diag(cand,'Playing');
    if(!sample)$('playNote').textContent='';
    reportState('playing');
@@ -705,6 +740,7 @@ function startPlayback(channel,explicitQuality){
   if(!sample)$('playNote').textContent=
    isRecovery?'Reconnecting\u2026':'Loading…';
   diag(cand,isRecovery?'Reconnecting…':'Connecting…');
+  if(isRecovery||started)showCover();
   v.pause();v.removeAttribute('src');v.innerHTML='';
   function playPromise(){
    var pr=v.play();
@@ -714,8 +750,9 @@ function startPlayback(channel,explicitQuality){
    if(!window.Hls||!Hls.isSupported()){fail('MSE/hls.js unsupported');return;}
    try{
     activeHls=new Hls({enableWorker:false,lowLatencyMode:false,
-     maxBufferLength:60,maxMaxBufferLength:120,backBufferLength:30,
-     liveSyncDurationCount:4,liveMaxLatencyDurationCount:10,
+     maxBufferLength:90,maxMaxBufferLength:180,backBufferLength:30,
+     maxBufferSize:120*1000*1000,liveSyncDurationCount:6,
+     liveMaxLatencyDurationCount:16,
      manifestLoadingTimeOut:10000,levelLoadingTimeOut:10000,
      fragLoadingTimeOut:15000});
     activeHls.on(Hls.Events.ERROR,function(event,data){
@@ -774,6 +811,10 @@ function startPlayback(channel,explicitQuality){
   return prep(url,profile).then(function(proxyUrl){
    var out=[];
    if(proxyUrl){
+    if(isPlaylist&&!KanalistoPlayer.isVod(channel))
+     out.push(Object.assign({},m,{url:proxyUrl,upstream:url,
+      profile:profile,engine:'mse',proxy:true,
+      label:'proxy MSE ('+label+')'}));
     out.push(Object.assign({},m,{url:proxyUrl,upstream:url,
      profile:profile,engine:'native',proxy:true,
      type:isPlaylist?KanalistoPlayer.sourceType('x.m3u8')
@@ -994,7 +1035,8 @@ function togglePlayPause(){
  showPlayerOverlay('playerPlayPause');}
 function closePlayer(){playAttempt++;userPaused=false;destroyHls();streamDiag([]);$('freezeFrame').classList.add('hidden');
  hidePlayerOverlay();
- var v=$('video');v.pause();v.removeAttribute('src');v.innerHTML='';v.load();reportState('stopped');
+ var v=$('video');$('playerPoster').classList.add('hidden');
+  v.pause();v.removeAttribute('src');v.innerHTML='';v.load();reportState('stopped');
  $('player').classList.add('hidden');search();
  refreshNav(document.querySelector('#heroPlay')?'heroPlay':'result-0');}
 $('closePlayer').onclick=closePlayer;
@@ -1380,7 +1422,7 @@ if(diagnosticsToggle)diagnosticsToggle.onclick=function(){
 renderDiagnosticsToggle();
 /* Settings > Account: paired account email, device, catalogue, versions,
    storage mode. No credentials are ever shown. */
-var APP_VERSION='0.6.16';
+var APP_VERSION='0.6.17';
 /* Installed version visible everywhere: header (home/browse), side rail,
    pairing screen, settings About. Service version appended when it answers. */
 function renderVersionBadges(serviceVersion){
