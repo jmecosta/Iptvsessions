@@ -116,10 +116,15 @@ assert_installing "$(run)" "com.kanalisto.app_0.10.0_all.ipk"
 : > "$SSH_LOG"
 out=$(run)
 case "$out" in
-  *"TV: ipk verifying"*"TV: installed"*"TV reports Kanalisto v0.10.0 installed"*"Installed. Launching..."*"Done. Kanalisto launched"*)
-    echo "ok: install awaited + launched" ;;
-  *) echo "FAIL: install/launch flow:"; echo "$out"; exit 1 ;;
+  *"TV: ipk verifying"*"TV: installed"*"Installed v0.10.0. Open Kanalisto from the TV app row."*)
+    echo "ok: install awaited, install only" ;;
+  *) echo "FAIL: install-only flow:"; echo "$out"; exit 1 ;;
 esac
+# Install only: no version verify, no launch retries.
+if grep -q "applicationManager/listApps\|applicationManager/launch" "$SSH_LOG"; then
+  echo "FAIL: verify/launch still runs"; cat "$SSH_LOG"; exit 1
+fi
+echo "ok: no listApps verify, no launch"
 case "$out" in
   *'"statusValue"'*|*'"details"'*)
     echo "FAIL: full JSON leaked into output:"; echo "$out"; exit 1 ;;
@@ -132,33 +137,19 @@ grep -q "LogLevel=ERROR" "$SSH_LOG" \
 echo "ok: -n 50 install + LogLevel=ERROR"
 grep -q "^timeout 90$" "$SSH_LOG" \
   || { echo "FAIL: install timeout is not 90s"; cat "$SSH_LOG"; exit 1; }
-grep -q "applicationManager/listApps" "$SSH_LOG" \
-  || { echo "FAIL: installed version not verified via listApps"; cat "$SSH_LOG"; exit 1; }
-echo "ok: 90s timeout + listApps version verify"
+echo "ok: 90s timeout"
 
-# Installed then disconnected: SSH drops mid-subscription, but listApps
-# shows the expected version -> success + launch, not a hang/failure.
+# Installed then disconnected: SSH drops mid-subscription -> still
+# success (install only, no verify/launch hang).
 : > "$SSH_LOG"
 out=$(STUB_INSTALL_DISCONNECT=1 run)
 case "$out" in
-  *"TV disconnected during install, but v0.10.0 is installed"*"Done. Kanalisto launched"*)
+  *"Installed v0.10.0. Open Kanalisto from the TV app row."*)
     echo "ok: installed-then-disconnected is success" ;;
   *) echo "FAIL: disconnect flow:"; echo "$out"; exit 1 ;;
 esac
-grep -q "applicationManager/launch" "$SSH_LOG" \
-  || { echo "FAIL: no launch after disconnect-success"; cat "$SSH_LOG"; exit 1; }
 
-# Disconnect with only the old build present is still a loud failure.
-: > "$SSH_LOG"
-if out=$(STUB_INSTALL_DISCONNECT=1 STUB_INSTALLED_VERSION=0.9.0 run); then
-  echo "FAIL: expected stale-version failure, got: $out"; exit 1
-fi
-case "$out" in
-  *"TV still has v0.9.0, expected v0.10.0"*) echo "ok: stale version fails loudly" ;;
-  *) echo "FAIL: unclear stale-version failure:"; echo "$out"; exit 1 ;;
-esac
-
-# TV-reported install failure fails loudly, non-zero, no launch attempt.
+# TV-reported install failure fails loudly, non-zero.
 : > "$SSH_LOG"
 if out=$(STUB_INSTALL_FAIL=1 STUB_INSTALLED_VERSION=0.9.0 run); then echo "FAIL: expected install failure, got: $out"; exit 1; fi
 case "$out" in

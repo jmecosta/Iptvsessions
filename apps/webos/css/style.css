@@ -291,3 +291,5 @@ body.booting .sideNav,body.booting header,body.booting main{visibility:hidden}
 .bootError{margin-top:30px;width:900px;max-width:86vw;padding:0 40px;box-sizing:border-box}
 .bootError p{font-size:28px;line-height:1.35;color:#ffb4b4;overflow-wrap:break-word}
 .bootActions{justify-content:center;gap:24px}
+
+.flatGrid{max-height:none;overflow:visible;margin-top:0}

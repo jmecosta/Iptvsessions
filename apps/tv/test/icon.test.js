@@ -6,7 +6,7 @@ const path = require('node:path');
 const root = path.join(__dirname, '..', '..', '..');
 const Icon = require(path.join(root, 'backend/scripts/generate-icons.js'));
 
-test('0.6.12 icon is vector geometry, navy corners, no white fringe', () => {
+test('0.6.13 icon is vector geometry, navy corners, no white fringe', () => {
   for (const [x, y] of [[2, 2], [510, 2], [2, 510], [510, 510]]) {
     assert.deepEqual(Icon.sample(x, y), [7, 11, 20, 255]);
   }
@@ -21,16 +21,16 @@ test('0.6.12 icon is vector geometry, navy corners, no white fringe', () => {
   assert.match(gen, /supersampl/);
 });
 
-test('0.6.12 splash uses inline SVG, not scaled 80px bitmap', () => {
+test('0.6.13 splash uses inline SVG, not scaled 80px bitmap', () => {
   const html = fs.readFileSync(path.join(root, 'apps/webos/index.html'), 'utf8');
   assert.match(html, /<svg class="loadingIcon"[^>]*viewBox="0 0 512 512"/);
   assert.doesNotMatch(html, /<img class="loadingIcon"/);
   const appinfo = JSON.parse(fs.readFileSync(
     path.join(root, 'apps/webos/appinfo.json'), 'utf8'));
-  assert.equal(appinfo.version, '0.6.12');
+  assert.equal(appinfo.version, '0.6.13');
 });
 
-test('0.6.12 rendered PNG antialiased (intermediate edge values)', () => {
+test('0.6.13 rendered PNG antialiased (intermediate edge values)', () => {
   const png = Icon.renderIcon(80);
   assert.equal(png.subarray(1, 4).toString(), 'PNG');
   assert.equal(png.readUInt32BE(16), 80);

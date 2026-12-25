@@ -144,10 +144,12 @@
         qualityLabel: best.qualityLabel,
         qualityRank: best.qualityRank, playbackRank: best.playbackRank,
         codec: best.codec, hevc: best.hevc };
+      var keepLogo = existing.logo || c.logo || best.logo;
+      var keepTpl = existing.logoPathTemplate || c.logoPathTemplate ||
+        best.logoPathTemplate;
       Object.assign(existing, best, keep);
-      if (!existing.logo && c.logo) existing.logo = c.logo;
-      if (!existing.logoPathTemplate && c.logoPathTemplate)
-        existing.logoPathTemplate = c.logoPathTemplate;
+      if (keepLogo) existing.logo = keepLogo;
+      if (keepTpl) existing.logoPathTemplate = keepTpl;
     });
     out.forEach(function (c) {
       if (c.variants.length === 1 && !qualityOf(c.name).label)
@@ -165,7 +167,12 @@
       variantIndex: i, qualityLabel: v.qualityLabel,
       qualityRank: v.qualityRank, playbackRank: v.playbackRank,
       codec: v.codec, hevc: v.hevc };
-    return Object.assign(channel, v, keep);
+    var keepLogo = channel.logo || v.logo;
+    var keepTpl = channel.logoPathTemplate || v.logoPathTemplate;
+    var out = Object.assign(channel, v, keep);
+    if (keepLogo) out.logo = keepLogo;
+    if (keepTpl) out.logoPathTemplate = keepTpl;
+    return out;
   }
   function cycleVariant(channel) {
     if (!channel || !channel.variants || channel.variants.length < 2)

@@ -40,6 +40,21 @@
         && channel.logo.indexOf('example.com') === -1) return channel.logo;
     var key = String(channel.name || '').toLowerCase() + '|' + String(channel.group || '').toLowerCase();
     if (opts.localLogos && opts.localLogos[key]) return opts.localLogos[key];
+    /* Combined cards carry one variant's name/group; the logo may be
+       keyed under another variant. Name-only index catches it. */
+    var byName = opts.localLogosByName;
+    if (byName && byName[String(channel.name || '').toLowerCase()])
+      return byName[String(channel.name || '').toLowerCase()];
+    if (byName && channel.variants) {
+      for (var i = 0; i < channel.variants.length; i++) {
+        var v = channel.variants[i];
+        var vk = String(v.name || '').toLowerCase() + '|' +
+          String(v.group || '').toLowerCase();
+        if (opts.localLogos && opts.localLogos[vk]) return opts.localLogos[vk];
+        if (byName[String(v.name || '').toLowerCase()])
+          return byName[String(v.name || '').toLowerCase()];
+      }
+    }
     var tpl = channel.logoPathTemplate || '';
     if (tpl.charAt(0) === '/' && opts.providerBase) {
       return String(opts.providerBase).replace(/\/$/, '') + tpl
@@ -60,7 +75,7 @@
     var p = palette(displayName(channel));
     var url = logoUrl(channel, opts);
     var img = url
-      ? '<img class="posterImg" src="' + esc(url) + '" alt="" loading="lazy" decoding="async" ' +
+      ? '<img class="posterImg" src="' + esc(url) + '" alt="" decoding="async" ' +
         'onerror="this.parentNode.classList.remove(\'hasLogo\');' +
         'this.previousElementSibling.style.display=\'\';this.remove()">'
       : '';

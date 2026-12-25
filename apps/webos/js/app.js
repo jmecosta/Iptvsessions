@@ -195,8 +195,15 @@ function search(){var t0=performance.now(),q=fold($('search').value.trim());
  if(!q&&group==='All'){renderHome();}
  else{$('home').classList.add('hidden');$('results').classList.remove('hidden');renderResults();}
  refreshNav();}
+var localLogosByName={};
+function rebuildLogoIndex(){localLogosByName={};
+ Object.keys(localLogos||{}).forEach(function(k){
+  var at=k.indexOf('|');var name=at>=0?k.slice(0,at):k;
+  if(name&&!localLogosByName[name])localLogosByName[name]=localLogos[k];});}
+rebuildLogoIndex();
 function posterOpts(extra){var o={providerBase:providerBase,username:tvUsername,
- password:tvPassword,localLogos:localLogos};for(var k in extra)o[k]=extra[k];return o;}
+ password:tvPassword,localLogos:localLogos,
+ localLogosByName:localLogosByName};for(var k in extra)o[k]=extra[k];return o;}
 function channelKey(c){return c.id||fold(c.name)+'|'+fold(c.group);}
 function findChannel(name,grp,key){var found=null;
  if(key){if(!cache.byKey){cache.byKey={};
@@ -266,58 +273,25 @@ function renderHome(){
  if(section==='home'){
   railDefs.push(['Trending now',trendItems.slice(0,12),true]);
   railDefs.push(['Continue watching',migrateRecent().map(function(r){
-   var c=findChannel(r.name,r.group,r.key);return c?{channel:c,meta:c.group}:null;})
+   var c=findChannel(r.name,r.group,r.key);return c?{channel:c,meta:topicOf(c)}:null;})
    .filter(Boolean).slice(0,12),true]);}
- railDefs.push(['My List',catalogue.filter(function(c){
-   return inSection(c)&&(favourites.indexOf(channelKey(c))>=0||
-    favourites.indexOf(fold(c.name))>=0);})
-   .map(function(c){return {channel:c,meta:c.group};}).slice(0,20)]);
- var byCountry={},byGroup={};
- catalogue.forEach(function(c){if(!visibleChannel(c)||!inSection(c))return;
-  if(countryApplies()&&country!=='All'&&channelKind(c)==='live'&&
-   (c.country||'OTHER')!==country)return;
-  var code=c.country||'OTHER';(byCountry[code]=byCountry[code]||[]).push(c);
-  /* Combined card appears once on home: primary group rail only. */
-  (byGroup[c.group]=byGroup[c.group]||[]).push(c);});
- (section==='home'||section==='live'?countryList().slice(0,4):[]).forEach(function(c){
-  if(country!=='All'&&c.code!==country)return;
-  var items=(byCountry[c.code]||[]).slice(0,20);
-  if(items.length)railDefs.push([c.code+' \u00b7 '+c.name,
-   items.map(function(ch){return {channel:ch,meta:ch.group};})]);});
- Object.keys(byGroup).sort(function(a,b){
-  var order={};(prefs.groupOrder||[]).forEach(function(g,i){order[g]=i;});
-  return (order[a]==null?999:order[a])-(order[b]==null?999:order[b])||
-   byGroup[b].length-byGroup[a].length;})
-  .slice(0,3).forEach(function(g){
-   railDefs.push([g,byGroup[g].slice(0,20).map(function(c){
-    return {channel:c,meta:c.group};})]);});
- /* Topic rails (Customize TV order), live/home only. */
- if(section==='home'||section==='live'){
-  var byTopic={};
-  catalogue.forEach(function(c){
-   if(!visibleChannel(c)||!inSection(c))return;
-   if(country!=='All'&&channelKind(c)==='live'&&
-    (c.country||'OTHER')!==country)return;
-   (byTopic[topicOf(c)]=byTopic[topicOf(c)]||[]).push(c);});
-  var topics=Object.keys(byTopic);
-  var tOrder={};(prefs.topicOrder||[]).forEach(function(t,i){tOrder[t]=i;});
-  topics.sort(function(a,b){
-   return (tOrder[a]==null?999:tOrder[a])-(tOrder[b]==null?999:tOrder[b])||
-    byTopic[b].length-byTopic[a].length;});
-  topics.slice(0,4).forEach(function(t){
-   railDefs.push([t,byTopic[t].slice(0,14).map(function(c){
-    return {channel:c,meta:c.group};})]);});}
- var row=0,rails='',seenRail={};
+ var row=0,rails='';
  railDefs.forEach(function(def){
-  var items=def[1];
-  if(!def[2]&&def[0]!=='My List'){
-   /* No group-rail duplicates: a combined channel appears in one
-      country/group/topic rail only, however many provider lists
-      carry it. */
-   items=items.filter(function(it){
-    var k=it.channel.displayKey||fold(it.channel.displayName||it.channel.name);
-    if(seenRail[k])return false;seenRail[k]=1;return true;});}
-  if(items.length)rails+=railHtml(def[0],items.slice(0,12),row++,def[2]);});
+  if(def[1].length)rails+=railHtml(def[0],def[1].slice(0,12),row++,def[2]);});
+ /* Flat combined grid only: one card per channel (dedupe already
+    merged every provider list), filtered by the country dropdown +
+    topic chips + Customize prefs. No group/provider rails
+    (Vodafone/Generalistas/... are gone from the UI). */
+ var grid=filtered.slice(0,60);
+ if(grid.length){
+  rails+='<section class="rail"><h2 class="railTitle">'+
+   KanalistoPoster.esc(section==='home'?'Channels':
+    section==='live'?'Live TV':section==='movies'?'Movies':'Series')+
+   '</h2><div class="results flatGrid">'+
+   grid.map(function(c,i){return KanalistoPoster.cardHtml(c,
+    posterOpts({meta:topicOf(c),navRow:'grid-'+Math.floor(i/6),
+     navOrder:40+Math.floor(i/6),focusId:'grid-'+i}));}).join('')+
+   '</div></section>';}
  if((section==='movies'||section==='series')&&kindCounts()[section]===0){
   rails='<div class="emptyState"><h2>No '+(section==='movies'?'movies':'series')+
    ' in this catalogue yet</h2><p>Refresh the playlist on this TV to load '+
@@ -332,7 +306,7 @@ function toggleFavourite(c){var key=channelKey(c),at=favourites.indexOf(key);
  reportState(current?'playing':'idle');}
 function renderResults(){var box=$('results');
  box.innerHTML=filtered.slice(0,36).map(function(c,i){
-  return KanalistoPoster.cardHtml(c,posterOpts({meta:c.group,
+  return KanalistoPoster.cardHtml(c,posterOpts({meta:topicOf(c),
    navRow:'results-'+Math.floor(i/6),navOrder:30+Math.floor(i/6),
    focusId:'result-'+i}));}).join('')||
   '<p>No channels match.</p>';
@@ -1038,14 +1012,42 @@ function storeCredentials(base,user,pass){
  localStorage.setItem('kanalisto.username',tvUsername);
  localStorage.setItem('kanalisto.password',tvPassword);}
 function fetchServiceLogos(offset,acc){
- return KanalistoTvService.getLocalLogosPage(offset,500).then(function(page){
+ return KanalistoTvService.getLocalLogosPage(offset,5000).then(function(page){
   var keys=Object.keys(page.entries||{});
   keys.forEach(function(k){acc[k]=page.entries[k];});
-  var pg=KanalistoBoot.paging(offset,keys.length,500,page.total,offset+keys.length);
+  var pg=KanalistoBoot.paging(offset,keys.length,5000,page.total,offset+keys.length);
   if(!pg.done)return yieldPage(function(){
    return fetchServiceLogos(pg.nextOffset,acc);});
   return acc;}).catch(function(){return acc;});
 }
+var logosLoading=false;
+function mergeLogos(logos){
+ if(!logos||!Object.keys(logos).length)return false;
+ var added=0;Object.keys(logos).forEach(function(k){
+  if(localLogos[k]!==logos[k]){localLogos[k]=logos[k];added++;}});
+ if(!added)return false;
+ rebuildLogoIndex();persistLocalLogos();return true;}
+/* Thumbnails: full logo URLs live only in the TV service store.
+   Boot restore never fetched them (only playlist sync did), and
+   localStorage drops >3000 entries, so after reinstall/boot every
+   card fell back to initials. Load behind Home, merge, re-render. */
+function loadLogosBehind(){
+ if(logosLoading||!window.KanalistoTvService||
+  !KanalistoTvService.available())return;
+ logosLoading=true;
+ (function retry(attempt){
+  return KanalistoTvService.ping(KanalistoBoot.TIMEOUTS.pingMs)
+   .then(function(pong){
+    if(pong)return fetchServiceLogos(0,{});
+    if(attempt<6)return new Promise(function(r){setTimeout(r,3000);})
+     .then(function(){return retry(attempt+1);});
+    return null;});})(0)
+ .then(function(logos){
+  if(mergeLogos(logos)&&document.querySelector('#view-browse.active')&&
+   !playerOpen()){var keep=nav.currentId();search();
+   if(keep)refreshNav(keep);}})
+ .catch(function(){})
+ .then(function(){logosLoading=false;});}
 function persistLocalLogos(){
  /* 40k logo entries stringified = another main-thread freeze. */
  try{if(Object.keys(localLogos).length<=3000)
@@ -1090,8 +1092,7 @@ function processPlaylist(){
           var creds=result.credentials||payload;
           storeCredentials(creds.providerBase,creds.username,creds.password);
           return fetchServiceLogos(0,{}).then(function(logos){
-           if(Object.keys(logos).length){localLogos=logos;
-            persistLocalLogos();}
+           mergeLogos(logos);
            return null; /* catalogue already synced by the service */
           });
          });
@@ -1102,8 +1103,7 @@ function processPlaylist(){
      setPairStatus('Downloading playlist on this TV…');
      return KanalistoPlaylistFetch.fetchAndParse(payload).then(function(result){
      storeCredentials(result.providerBase,result.username,result.password);
-     if(result.localLogos){localLogos=result.localLogos;
-      persistLocalLogos();}
+     if(result.localLogos)mergeLogos(result.localLogos);
      setPairStatus('Sending '+result.channels.length+' channels to catalogue…');
      return apiRetry('/devices/'+deviceId+'/catalogue',{method:'POST',body:JSON.stringify({
       name:'My playlist',providerHash:result.providerHash,channels:result.channels})});
@@ -1148,6 +1148,7 @@ function fetchServiceCataloguePages(offset,acc,onProgress){
    return fetchServiceCataloguePages(pg.nextOffset,rows,onProgress);});
   return rows;});}
 function applyPreferences(next,updatedAt){
+ var prevDefault=prefs.defaultCountry||'FI';
  invalidateCaches();prefs=next;prefsUpdatedAt=updatedAt||prefsUpdatedAt;
  try{localStorage.setItem('kanalisto.prefs',JSON.stringify(prefs));
   localStorage.setItem('kanalisto.prefsUpdatedAt',prefsUpdatedAt);}catch(e){}
@@ -1155,15 +1156,30 @@ function applyPreferences(next,updatedAt){
   favourites=prefs.favourites.slice();
   try{localStorage.setItem('kanalisto.favourites',JSON.stringify(favourites));}catch(e){}}
  var def=prefs.defaultCountry||'FI';
- if(country==='All'&&catalogue.some(function(c){return c.country===def;}))country=def;
- renderCountries();renderGroups();search();}
+ /* Browser config must visibly propagate: a changed default country
+    switches the TV to it, and a now-hidden current country falls
+    back to the default instead of staying selected. */
+ var countryHidden=country!=='All'&&
+  ((prefs.visibleCountries&&prefs.visibleCountries.indexOf(country)<0)||
+   (prefs.hideOtherCountries&&country!==def));
+ if((def!==prevDefault||country==='All'||countryHidden)&&
+  catalogue.some(function(c){return c.country===def;}))country=def;
+ else if(countryHidden)country='All';
+ if(group!=='All'&&((prefs.hiddenTopics||[]).indexOf(group)>=0||
+  (prefs.hiddenGroups||[]).indexOf(group)>=0))group='All';
+ renderCountries();renderGroups();search();
+ var keep=nav.currentId();if(keep)refreshNav(keep);}
+var prefsPolling=false;
 function pollPreferences(){
- if(!deviceId)return;
- api('/devices/'+deviceId+'/preferences').then(function(data){
-  if(data.preferences&&data.updatedAt&&data.updatedAt!==prefsUpdatedAt)
-   applyPreferences(data.preferences,data.updatedAt);
- }).catch(function(){})
- .then(function(){setTimeout(pollPreferences,20000);});}
+ if(!deviceId||prefsPolling)return;prefsPolling=true;
+ (function tick(){
+  api('/devices/'+deviceId+'/preferences').then(function(data){
+   if(!data.preferences)return;
+   var changed=data.updatedAt?data.updatedAt!==prefsUpdatedAt:
+    JSON.stringify(data.preferences)!==JSON.stringify(prefs);
+   if(changed)applyPreferences(data.preferences,data.updatedAt);
+  }).catch(function(){})
+  .then(function(){setTimeout(tick,5000);});})();}
 function pollOnboarding(){
  if(!deviceId)return;
  api('/devices/'+deviceId+'/onboarding').then(function(st){
@@ -1203,7 +1219,7 @@ if(diagnosticsToggle)diagnosticsToggle.onclick=function(){
 renderDiagnosticsToggle();
 /* Settings > Account: paired account email, device, catalogue, versions,
    storage mode. No credentials are ever shown. */
-var APP_VERSION='0.6.12';
+var APP_VERSION='0.6.13';
 /* Installed version visible everywhere: header (home/browse), side rail,
    pairing screen, settings About. Service version appended when it answers. */
 function renderVersionBadges(serviceVersion){
@@ -1413,7 +1429,7 @@ renderCountries();renderGroups();search();fetchTrending();setInterval(fetchTrend
    backend catalogue cache -> pairing screen. */
 /* Configured = paired/ready/credentials/catalogue count on this TV.
    A configured TV must NEVER land on the boot error splash: partial
-   or demo Home + background re-pair/refresh instead. (0.6.12: these
+   or demo Home + background re-pair/refresh instead. (0.6.13: these
    helpers were called but never defined, so backendOrPair threw
    ReferenceError and the deadline showed the error splash.) */
 var lastBootReason='';
@@ -1434,12 +1450,13 @@ function bootHomeUnavailable(reason){
   ' — refresh playlist in Settings or re-pair phone.';
  if(deviceId&&deviceToken){pollCommands();pollOnboarding();pollPreferences();}
  else createPairing();
- refreshCatalogueBehind();}
+ loadLogosBehind();refreshCatalogueBehind();}
 function bootPairing(){
  showView('pair');
  if(deviceId&&deviceToken){pollCommands();pollOnboarding();pollPreferences();}
  else createPairing();}
 function bootBrowse(rows){
+ loadLogosBehind();
  setCatalogue(rows,'Your catalogue');
  localStorage.setItem('kanalisto.ready','1');
  showView('browse','heroPlay');
@@ -1460,7 +1477,7 @@ function mergeCatalogueBehind(rows){
  if(playerOpen()||!browseActive)return;
  renderCountries();renderGroups();search();
  if(keepFocus)refreshNav(keepFocus);}
-/* ---- Boot splash: staged, time-boxed, never infinite (0.6.12) ----
+/* ---- Boot splash: staged, time-boxed, never infinite (0.6.13) ----
    Full-screen splash first; main UI hidden until boot settles at
    Home (cached/service/backend catalogue), Pair (truly unpaired),
    or an error state with Retry / Open Home. Hard deadline +
@@ -1603,7 +1620,7 @@ function refreshCatalogueBehind(){
      if(attempt<6)return new Promise(function(r){setTimeout(r,3000);})
       .then(function(){return retry(attempt+1);});
      return null;});})(0)
- .then(function(rows){mergeCatalogueBehind(rows);})
+ .then(function(rows){mergeCatalogueBehind(rows);loadLogosBehind();})
  .catch(function(){});}
 $('bootRetryBtn').onclick=function(){bootRestore();};
 $('bootHomeBtn').onclick=function(){

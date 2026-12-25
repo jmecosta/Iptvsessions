@@ -69,7 +69,7 @@ test('poster card: clean title, quality badge, contained logo CSS', () => {
   assert.match(pwa, /channel-display\.js\?v=2026\.12\.25\.\d+/);
   const appinfo = JSON.parse(fs.readFileSync(
     path.join(root, 'apps/webos/appinfo.json'), 'utf8'));
-  assert.equal(appinfo.version, '0.6.12');
+  assert.equal(appinfo.version, '0.6.13');
   /* Shared modules verbatim across clients. */
   for (const f of ['channel-display.js', 'poster.js']) {
     const webos = fs.readFileSync(path.join(root, 'apps/webos/js', f), 'utf8');
@@ -133,7 +133,7 @@ test('0.6.7 Continue Watching dedupes by combined key + migrates', () => {
   assert.equal(rows.length, 1);
 });
 
-test('0.6.12 dedupe 40k rows is indexed, not O(n^2) main-thread freeze', () => {
+test('0.6.13 dedupe 40k rows is indexed, not O(n^2) main-thread freeze', () => {
   const rows = [];
   for (let i = 0; i < 40000; i++)
     rows.push({ name: 'CH ' + i + (i % 3 ? ' HD' : ''), group: 'G' + (i % 50),
