@@ -5,6 +5,7 @@ const test = require('node:test');
 const assert = require('node:assert/strict');
 const { webcrypto } = require('node:crypto');
 const { buildServer } = require('../server');
+const { enableTotp } = require('./totp-helper');
 
 const subtle = webcrypto.subtle;
 const enc = new TextEncoder();
@@ -202,6 +203,7 @@ test('HTTP flow: pairing, claim, playlist, relay fetch/ack, catalogue, ready', a
     const reg = await call('/auth/register', {
       method: 'POST', body: { email: 'http@example.fi', password: 'correct horse battery' },
     });
+    await enableTotp(base, reg.json.token);
     const claim = await call('/pairing/claim', {
       method: 'POST', token: reg.json.token, body: { code: pairingCode },
     });
@@ -343,6 +345,7 @@ test('HTTP tv-fetch flow: playlist mode, relay, catalogue submit auth, error, re
     const reg = await call('/auth/register', {
       method: 'POST', body: { email: 'tvfetch@example.fi', password: 'correct horse battery' },
     });
+    await enableTotp(base, reg.json.token);
     const claim = await call('/pairing/claim', {
       method: 'POST', token: reg.json.token, body: { code: pairingCode },
     });

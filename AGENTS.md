@@ -59,7 +59,10 @@ in an HTTP route/UI handler, stop and refactor instead.
 - Trending sharing is opt-in, default off, anonymous aggregates only.
 - Payment card data must never reach Kanalisto: hosted checkout only
   (Stripe/Paddle), store only customer/subscription IDs (docs/PAYMENTS.md).
-- Admin = `ADMIN_EMAILS` allowlist + mandatory TOTP, pseudonymous
+- TOTP 2FA is mandatory for **every** account (email + Google):
+  sessions without confirmed TOTP are blocked from pair/playlist/
+  admin (`403 totp_setup_required`) until setup + recovery codes.
+  Admin = `ADMIN_EMAILS` allowlist, pseudonymous
   lists, audited actions. Facebook login stays disabled/hidden until
   explicitly re-enabled.
 

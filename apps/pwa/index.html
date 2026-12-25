@@ -9,11 +9,11 @@
 <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
 <meta name="apple-mobile-web-app-title" content="Kanalisto">
 <meta name="description" content="Kanalisto — bring-your-own-playlist IPTV catalogue accelerator. No channels included.">
-<meta name="kanalisto-build" content="2026.12.25.11">
+<meta name="kanalisto-build" content="2026.12.25.12">
 <title>Kanalisto</title>
-<link rel="manifest" href="manifest.webmanifest?v=2026.12.25.11">
-<link rel="icon" href="icon-192.png?v=2026.12.25.11">
-<link rel="apple-touch-icon" href="icon-192.png?v=2026.12.25.11">
+<link rel="manifest" href="manifest.webmanifest?v=2026.12.25.12">
+<link rel="icon" href="icon-192.png?v=2026.12.25.12">
+<link rel="apple-touch-icon" href="icon-192.png?v=2026.12.25.12">
 <style>
 :root{--bg:#070b14;--card:#141b24;--card2:#1a2431;--text:#f2f6fb;--muted:#9fb0c3;--accent:#e50914;--accent2:#ff4d4d;--line:#263244;--danger:#f87171}
 *{box-sizing:border-box}html,body{margin:0;background:var(--bg);color:var(--text);font-family:system-ui,-apple-system,Segoe UI,Roboto,Helvetica,Arial,sans-serif}
@@ -139,6 +139,13 @@ nav button.on{color:#ff4d4d}
 .customList{display:grid;gap:8px;margin:10px 0;max-height:320px;overflow:auto}
 .customRow{display:flex;gap:10px;align-items:center;background:rgba(255,255,255,.04);border-radius:12px;padding:10px 12px}
 .customRow .grow{flex:1}.customRow button{padding:6px 10px}
+.totpGate{position:fixed;inset:0;z-index:60;background:rgba(3,6,12,.92);overflow:auto;padding:18px 14px calc(18px + env(safe-area-inset-bottom))}
+.totpGateCard{max-width:520px;margin:4vh auto;background:var(--card);border:1px solid var(--line);border-radius:20px;padding:22px}
+.totpGateCard h2{margin:0 0 8px;font-size:24px}
+.totpQr{display:grid;place-items:center;background:#fff;border-radius:16px;padding:14px;margin:14px 0}
+.totpSecret{font-family:ui-monospace,Menlo,Consolas,monospace;word-break:break-all;background:var(--card2);border:1px solid var(--line);border-radius:12px;padding:12px;user-select:all;-webkit-user-select:all;cursor:text}
+.totpCode{letter-spacing:8px;font-size:26px;text-align:center;font-weight:800}
+.recoveryCodes{font-family:ui-monospace,Menlo,Consolas,monospace;line-height:1.9}
 </style>
 </head>
 <body>
@@ -365,8 +372,37 @@ nav button.on{color:#ff4d4d}
       <details><summary>How do I install this app?</summary><p>Use <b>Install app</b> on the App tab. Android/desktop Chrome or Edge: install prompt or address-bar install icon. iPhone/iPad: Safari Share → <b>Add to Home Screen</b>. TV browsers generally cannot install web apps — bookmark the page, or use the native TV app (Developer Mode). Full guide: docs/INSTALL.md in the repo.</p></details>
     </div>
   </section>
-  <footer class="buildFooter">Kanalisto build 2026.12.25.11</footer>
+  <footer class="buildFooter">Kanalisto build 2026.12.25.12</footer>
 </main>
+
+<div id="totpGate" class="totpGate hidden" role="dialog" aria-modal="true" aria-labelledby="totpGateTitle">
+  <div class="totpGateCard">
+    <h2 id="totpGateTitle">Set up two-factor</h2>
+    <p>Two-factor is required for every Kanalisto account. Pairing, playlists and admin stay blocked until this is done. Use any authenticator app (Google Authenticator, Authy, 1Password…).</p>
+    <div id="totpGateIntro">
+      <button class="btn" id="totpGateStartBtn">Start setup</button>
+      <button class="btn secondary" id="totpGateLogoutBtn">Sign out</button>
+    </div>
+    <div id="totpGateSetup" class="hidden">
+      <p>1 · Scan this QR with your authenticator app, or enter the secret manually.</p>
+      <div class="totpQr" id="totpGateQr"></div>
+      <div class="totpSecret" id="totpGateSecret" tabindex="0" aria-label="Manual two-factor secret, tap to select"></div>
+      <button class="btn secondary" id="totpCopySecretBtn">Copy secret</button>
+      <a class="btn secondary" id="totpOpenAuthBtn" href="#" style="text-decoration:none">Open in authenticator app</a>
+      <label for="totpGateCode">2 · Enter the 6-digit code</label>
+      <input id="totpGateCode" class="totpCode" inputmode="numeric" autocomplete="one-time-code" maxlength="6" placeholder="123456">
+      <button class="btn" id="totpGateConfirmBtn">Confirm &amp; enable</button>
+    </div>
+    <div id="totpGateRecovery" class="hidden">
+      <p><b>Save these recovery codes now — shown once.</b> Each works once if you lose your authenticator.</p>
+      <textarea id="totpRecoveryCodes" class="recoveryCodes" readonly rows="4"></textarea>
+      <button class="btn secondary" id="totpCopyRecoveryBtn">Copy recovery codes</button>
+      <label class="checkRow"><input type="checkbox" id="totpSavedCheck"> I saved my recovery codes</label>
+      <button class="btn" id="totpGateDoneBtn" disabled>Done — continue</button>
+    </div>
+    <div id="totpGateStatus" class="status" role="status"></div>
+  </div>
+</div>
 
 <nav aria-label="Main">
   <button data-tab="app" class="on"><span>▶</span>App</button>
@@ -375,14 +411,14 @@ nav button.on{color:#ff4d4d}
   <button data-tab="pricing"><span>€</span>Pricing</button>
 </nav>
 
-<script src="js/config.js?v=2026.12.25.11"></script>
-<script src="js/crypto-relay.js?v=2026.12.25.11"></script>
-<script src="js/country.js?v=2026.12.25.11"></script>
-<script src="js/channel-display.js?v=2026.12.25.11"></script>
-<script src="js/poster.js?v=2026.12.25.11"></script>
-<script src="js/qr.js?v=2026.12.25.11"></script>
-<script src="js/pairing-state.js?v=2026.12.25.11"></script>
-<script src="js/playlist-progress.js?v=2026.12.25.11"></script>
+<script src="js/config.js?v=2026.12.25.12"></script>
+<script src="js/crypto-relay.js?v=2026.12.25.12"></script>
+<script src="js/country.js?v=2026.12.25.12"></script>
+<script src="js/channel-display.js?v=2026.12.25.12"></script>
+<script src="js/poster.js?v=2026.12.25.12"></script>
+<script src="js/qr.js?v=2026.12.25.12"></script>
+<script src="js/pairing-state.js?v=2026.12.25.12"></script>
+<script src="js/playlist-progress.js?v=2026.12.25.12"></script>
 <script>
 "use strict";
 const BASES = {
@@ -685,19 +721,115 @@ async function apiCall(path, opts = {}, token = session && session.token, attemp
   if(res.status === 401 && session){ clearSession();
     const err = new Error("Session expired — sign in again."); err.status = 401; throw err; }
   if(!res.ok){ const err = new Error(data.error || ("HTTP " + res.status)); err.status = res.status;
-    if(data.errorCode) err.errorCode = data.errorCode; throw err; }
+    if(data.errorCode) err.errorCode = data.errorCode;
+    if(err.errorCode === "totp_setup_required" && session) openTotpGate();
+    throw err; }
   return data;
 }
 // ---- Account auth (Kanalisto account only; playlist credentials never sent) ----
 function clearSession(){
   session = null; localStorage.removeItem("kanalisto_session");
+  closeTotpGate();
   showAuth(); showRemote();
 }
 function showAuth(){
   $("authLoggedOut").classList.toggle("hidden", !!session);
   $("authLoggedIn").classList.toggle("hidden", !session);
-  if(session){ $("authWho").textContent = session.email; refreshMyDevices(); refreshLinkedProviders(); refreshAdminButton(); }
+  if(session){ $("authWho").textContent = session.email; refreshMyDevices(); refreshLinkedProviders(); refreshAdminButton(); checkTotpGate(); }
 }
+
+// ---- Mandatory 2FA gate (all accounts: email + Google) ----
+// A session without confirmed TOTP is blocked by the backend from
+// pairing/playlist/admin (403 totp_setup_required); this overlay is the
+// forced setup flow, also shown to existing sessions on load (grace
+// prompt) via GET /auth/me -> user.totpSetupRequired.
+let totpGateChecking = false, totpSetupData = null;
+function openTotpGate(){
+  if(!session) return;
+  $("totpGate").classList.remove("hidden");
+  document.body.style.overflow = "hidden";
+}
+function closeTotpGate(){
+  $("totpGate").classList.add("hidden");
+  document.body.style.overflow = "";
+}
+function noteTotpState(user){
+  if(!session || !user) return false;
+  session.totpEnabled = !!user.totpEnabled;
+  session.totpSetupRequired = !!user.totpSetupRequired;
+  localStorage.setItem("kanalisto_session", JSON.stringify(session));
+  $("totpBtn").textContent = session.totpEnabled ? "Two-factor: on (required)" : "Two-factor (2FA) — set up";
+  if(session.totpSetupRequired) openTotpGate();
+  return session.totpSetupRequired;
+}
+async function checkTotpGate(){
+  if(!session || totpGateChecking || !$("totpGate").classList.contains("hidden")) return;
+  totpGateChecking = true;
+  try { const data = await apiCall("/auth/me"); noteTotpState(data.user); }
+  catch(e) { /* session expiry handled in apiCall */ }
+  finally { totpGateChecking = false; }
+}
+async function copyText(text, statusEl, okMsg){
+  try { await navigator.clipboard.writeText(text); statusEl.textContent = okMsg; }
+  catch(e) {
+    const ta = document.createElement("textarea");
+    ta.value = text; document.body.appendChild(ta); ta.select();
+    try { document.execCommand("copy"); statusEl.textContent = okMsg; }
+    catch(e2) { statusEl.textContent = "Copy failed — long-press the text to copy it manually."; }
+    ta.remove();
+  }
+}
+$("totpGateStartBtn").onclick = async () => {
+  const st = $("totpGateStatus"); st.className = "status"; st.textContent = "…";
+  try {
+    totpSetupData = await apiCall("/auth/totp/setup", { method: "POST", body: "{}" });
+    $("totpGateIntro").classList.add("hidden");
+    $("totpGateSetup").classList.remove("hidden");
+    // QR generated on-device; the secret never goes to a QR service.
+    try { $("totpGateQr").innerHTML = KanalistoQr.svg(totpSetupData.otpauthUrl,
+      { size: 220, label: "QR code for authenticator app" }); }
+    catch(e) { $("totpGateQr").innerHTML = ""; }
+    $("totpGateSecret").textContent = totpSetupData.secret;
+    $("totpOpenAuthBtn").href = totpSetupData.otpauthUrl;
+    st.textContent = "";
+    $("totpGateCode").focus();
+  } catch(e) { st.className = "status err"; st.textContent = e.message; }
+};
+$("totpGateSecret").onclick = () => {
+  const range = document.createRange();
+  range.selectNodeContents($("totpGateSecret"));
+  const sel = getSelection(); sel.removeAllRanges(); sel.addRange(range);
+};
+$("totpCopySecretBtn").onclick = () => {
+  if(totpSetupData) copyText(totpSetupData.secret, $("totpGateStatus"), "Secret copied.");
+};
+$("totpGateConfirmBtn").onclick = async () => {
+  const st = $("totpGateStatus"); st.className = "status"; st.textContent = "…";
+  try {
+    const data = await apiCall("/auth/totp/confirm",
+      { method: "POST", body: JSON.stringify({ code: $("totpGateCode").value.trim() }) });
+    $("totpGateSetup").classList.add("hidden");
+    $("totpGateRecovery").classList.remove("hidden");
+    $("totpRecoveryCodes").value = (data.recoveryCodes || []).join("\n");
+    if(session){ session.totpEnabled = true; session.totpSetupRequired = false;
+      localStorage.setItem("kanalisto_session", JSON.stringify(session)); }
+    $("totpBtn").textContent = "Two-factor: on (required)";
+    st.textContent = "Two-factor enabled.";
+  } catch(e) { st.className = "status err"; st.textContent = e.message; }
+};
+$("totpCopyRecoveryBtn").onclick = () =>
+  copyText($("totpRecoveryCodes").value, $("totpGateStatus"), "Recovery codes copied.");
+$("totpSavedCheck").onchange = () => { $("totpGateDoneBtn").disabled = !$("totpSavedCheck").checked; };
+$("totpGateDoneBtn").onclick = () => {
+  closeTotpGate();
+  $("authStatus").className = "status"; $("authStatus").textContent = "Two-factor enabled.";
+  showAuth(); showRemote(true);
+  if(typeof pendingPairCode !== "undefined" && pendingPairCode) pairWithCode(pendingPairCode);
+};
+$("totpGateLogoutBtn").onclick = async () => {
+  try { await apiCall("/auth/logout", { method: "POST", body: "{}" }); } catch(e) {}
+  clearSession();
+};
 async function refreshMyDevices(){
   if(!session) return;
   try {
@@ -760,11 +892,13 @@ async function authSubmit(path){
     }
     if(data.user && data.user.emailVerified === false)
       $("authStatus").textContent = "Confirm your email to pair TVs and add playlists.";
-    session = { token: data.token, email: data.user.email, expiresAt: data.expiresAt };
+    session = { token: data.token, email: data.user.email, expiresAt: data.expiresAt,
+      totpEnabled: !!data.user.totpEnabled, totpSetupRequired: !!data.user.totpSetupRequired };
     localStorage.setItem("kanalisto_session", JSON.stringify(session));
     $("authPassword").value = "";
     if(!(data.user && data.user.emailVerified === false)) $("authStatus").textContent = "";
     showAuth(); showRemote(true);
+    if(noteTotpState(data.user)) return; // forced 2FA setup first
     if(pendingPairCode) pairWithCode(pendingPairCode);
   } catch(e){ $("authStatus").className = "status err"; $("authStatus").textContent = e.message; }
 }
@@ -822,10 +956,12 @@ async function handleOAuthCallback(){
         ? { code, totpCode: totpCode.trim() } : { code, recoveryCode: totpCode.trim() };
       data = await apiCall("/auth/oauth/exchange", { method: "POST", body: JSON.stringify(body) }, null);
     }
-    session = { token: data.token, email: data.user.email, expiresAt: data.expiresAt };
+    session = { token: data.token, email: data.user.email, expiresAt: data.expiresAt,
+      totpEnabled: !!data.user.totpEnabled, totpSetupRequired: !!data.user.totpSetupRequired };
     localStorage.setItem("kanalisto_session", JSON.stringify(session));
     $("authStatus").textContent = ""; $("authStatus").className = "status";
     showAuth(); showRemote(true);
+    if(noteTotpState(data.user)) return; // forced 2FA setup first
     if(pendingPairCode) pairWithCode(pendingPairCode);
   } catch(e){ $("authStatus").textContent = e.message; $("authStatus").className = "status err"; }
 }
@@ -851,16 +987,13 @@ $("resendVerifyBtn").onclick = async () => {
     $("authStatus").textContent = data.alreadyVerified ? "Email already confirmed." : "Confirmation email sent.";
   } catch(e){ $("authStatus").className = "status err"; $("authStatus").textContent = e.message; }
 };
-$("totpBtn").onclick = async () => {
-  try {
-    const setup = await apiCall("/auth/totp/setup", { method: "POST", body: "{}" });
-    const code = prompt("Add this secret to your authenticator app, then enter the 6-digit code:\n" + setup.secret);
-    if(!code) return;
-    const data = await apiCall("/auth/totp/confirm",
-      { method: "POST", body: JSON.stringify({ code: code.trim() }) });
-    prompt("Two-factor on. Save these recovery codes (shown once):", data.recoveryCodes.join(" "));
-    $("authStatus").className = "status"; $("authStatus").textContent = "Two-factor enabled.";
-  } catch(e){ $("authStatus").className = "status err"; $("authStatus").textContent = e.message; }
+$("totpBtn").onclick = () => {
+  if(session && session.totpEnabled){
+    $("authStatus").className = "status";
+    $("authStatus").textContent = "Two-factor is on and required for every account.";
+    return;
+  }
+  openTotpGate();
 };
 $("adminBtn").onclick = async () => {
   try {
@@ -886,12 +1019,13 @@ $("adminBtn").onclick = async () => {
     });
   } catch(e){ $("authStatus").className = "status err"; $("authStatus").textContent = e.message; }
 };
-// Show Admin button only when the API says this account is an admin
-// (403 admin_totp_required also reveals it: setup 2FA first).
+// Show Admin button only when the API says this account is an admin.
+// Probe only after mandatory 2FA setup (before that every account gets
+// 403 totp_setup_required, admin or not).
 async function refreshAdminButton(){
-  if(!session){ $("adminBtn").classList.add("hidden"); return; }
+  if(!session || session.totpSetupRequired){ $("adminBtn").classList.add("hidden"); return; }
   try { await apiCall("/admin/users"); $("adminBtn").classList.remove("hidden"); }
-  catch(e){ $("adminBtn").classList.toggle("hidden", e.errorCode !== "admin_totp_required"); }
+  catch(e){ $("adminBtn").classList.add("hidden"); }
 }
 // Email confirmation link: /?verify=TOKEN
 async function handleVerifyCallback(){
@@ -1489,7 +1623,7 @@ $("saveCustomizeBtn").onclick=async()=>{
 <script>
 (function registerKanalistoServiceWorker(){
   if(!("serviceWorker" in navigator)) return;
-  var build = "2026.12.25.11";
+  var build = "2026.12.25.12";
   var hadController = !!navigator.serviceWorker.controller;
   var reloadKey = "kanalisto_sw_reloaded_" + build;
   navigator.serviceWorker.addEventListener("controllerchange", function() {
@@ -1508,6 +1642,6 @@ $("saveCustomizeBtn").onclick=async()=>{
     .catch(function() {});
 })();
 </script>
-<script src="install.js?v=2026.12.25.11" defer></script>
+<script src="install.js?v=2026.12.25.12" defer></script>
 </body>
 </html>

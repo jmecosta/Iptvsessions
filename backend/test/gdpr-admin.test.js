@@ -88,6 +88,7 @@ test('email confirmation: hashed token, unverified limits with mailer', async ()
     assert.equal(sent.length, 1);
     const stored = JSON.stringify([...app.userRepository.users.values()]);
     assert.ok(!stored.includes(sent[0].token), 'verify token hashed at rest');
+    await require('./totp-helper').enableTotp(app.base, reg.json.token);
     // Unverified cannot pair.
     const pair = await call(app.base, '/pairing', { method: 'POST', body: { deviceName: 'TV' } });
     const claim = await call(app.base, '/pairing/claim', {
@@ -168,7 +169,7 @@ test('admin: allowlist + mandatory 2FA, pseudonymous list, disable/delete audite
     assert.equal((await call(app.base, '/admin/users', { token: user.json.token })).status, 403);
     const blocked = await call(app.base, '/admin/users', { token: admin.json.token });
     assert.equal(blocked.status, 403);
-    assert.equal(blocked.json.errorCode, 'admin_totp_required');
+    assert.equal(blocked.json.errorCode, 'totp_setup_required');
     // Enable admin 2FA, re-login with code.
     const setup = await call(app.base, '/auth/totp/setup', { method: 'POST', token: admin.json.token, body: {} });
     await call(app.base, '/auth/totp/confirm', {
@@ -236,4 +237,61 @@ test('production refuses boot without pepper/encryption key; card fields rejecte
   });
   assert.deepEqual(after.decryptJson(envelope), { hello: 'world' });
   assert.ok(crypto.randomBytes(1));
+});
+
+test('2FA mandatory for all: pair/playlist/admin blocked until setup, no disable', async () => {
+  const app = await start({ adminEmails: ['boss@example.fi'] });
+  try {
+    const reg = await call(app.base, '/auth/register', {
+      method: 'POST', body: { email: 'boss@example.fi', password: 'long-password-1' },
+    });
+    assert.equal(reg.json.user.totpEnabled, false);
+    assert.equal(reg.json.user.totpSetupRequired, true);
+    const me = await call(app.base, '/auth/me', { token: reg.json.token });
+    assert.equal(me.json.user.totpSetupRequired, true); // existing-session prompt
+    const pair = await call(app.base, '/pairing', { method: 'POST', body: { deviceName: 'TV' } });
+    const claim = await call(app.base, '/pairing/claim', {
+      method: 'POST', token: reg.json.token, body: { code: pair.json.pairingCode },
+    });
+    assert.equal(claim.status, 403);
+    assert.equal(claim.json.errorCode, 'totp_setup_required');
+    const admin = await call(app.base, '/admin/users', { token: reg.json.token });
+    assert.equal(admin.status, 403);
+    assert.equal(admin.json.errorCode, 'totp_setup_required');
+    const ingest = await call(app.base, '/catalogues/metadata', {
+      method: 'POST', token: reg.json.token, body: { name: 'x', channels: [] },
+    });
+    assert.equal(ingest.status, 403);
+    assert.equal(ingest.json.errorCode, 'totp_setup_required');
+    // Setup: otpauth URL carries no email and fits the on-device QR.
+    const setup = await call(app.base, '/auth/totp/setup', {
+      method: 'POST', token: reg.json.token, body: {},
+    });
+    assert.ok(setup.json.otpauthUrl.startsWith('otpauth://totp/Kanalisto:account?secret='));
+    assert.ok(!setup.json.otpauthUrl.includes('@'));
+    assert.ok(setup.json.otpauthUrl.length <= 106);
+    const confirm = await call(app.base, '/auth/totp/confirm', {
+      method: 'POST', token: reg.json.token,
+      body: { code: totp.codeAt(setup.json.secret, Date.now()) },
+    });
+    assert.equal(confirm.json.totpSetupRequired, false);
+    assert.equal(confirm.json.recoveryCodes.length, 8);
+    const claim2 = await call(app.base, '/pairing/claim', {
+      method: 'POST', token: reg.json.token, body: { code: pair.json.pairingCode },
+    });
+    assert.equal(claim2.status, 200);
+    assert.equal((await call(app.base, '/admin/users', { token: reg.json.token })).status, 200);
+    // No opt-out, even with password + valid code.
+    const disable = await call(app.base, '/auth/totp/disable', {
+      method: 'POST', token: reg.json.token,
+      body: { password: 'long-password-1', totpCode: totp.codeAt(setup.json.secret, Date.now()) },
+    });
+    assert.equal(disable.status, 400);
+    assert.match(disable.json.error, /required for every/);
+    // Google/social accounts get the same forced-setup flag.
+    const social = app.authService.createSocialAccount(
+      { email: 'google@example.fi', emailVerified: true });
+    const issued = app.authService.issueSessionForUser(social, 'google@example.fi');
+    assert.equal(issued.user.totpSetupRequired, true);
+  } finally { app.server.close(); }
 });

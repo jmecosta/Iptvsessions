@@ -41,7 +41,9 @@ Data controller: [TODO: legal name / business ID / address / privacy email]
   only processor customer/subscription IDs and plan status.
 - **Audit logs contain no PII**: event name, timestamp, peppered
   actor hash, outcome. No email/IP/token/URL/channel titles.
-- **Admin access** is an email allowlist, requires 2FA, shows
+- **Two-factor authentication (TOTP) is required for every
+  account**; recovery codes are stored hash-only. **Admin access**
+  is an email allowlist, shows
   pseudonymous accounts (no plaintext emails), and every admin
   action is audited.
 

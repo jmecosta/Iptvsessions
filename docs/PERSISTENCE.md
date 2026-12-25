@@ -66,7 +66,7 @@ Render → Environment, never commit):
 |---|---|
 | `DATA_PEPPER` | 32+ random chars. Keys email/subject/source HMAC hashes. |
 | `DATA_ENCRYPTION_KEY` | 32-byte base64/hex. AES-256-GCM for all DB documents. Generate: `node -e "console.log(require('crypto').randomBytes(32).toString('base64'))"` |
-| `ADMIN_EMAILS` | Comma-separated admin allowlist (hashed at boot). Admins must enable 2FA. |
+| `ADMIN_EMAILS` | Comma-separated admin allowlist (hashed at boot). 2FA is mandatory for all accounts. |
 | `RESEND_API_KEY` + `MAIL_FROM` | Email confirmation via Resend (or `SMTP_URL` + `MAIL_FROM`). Unverified limits apply once configured. |
 
 **Losing `DATA_ENCRYPTION_KEY` = database is unreadable ciphertext.**

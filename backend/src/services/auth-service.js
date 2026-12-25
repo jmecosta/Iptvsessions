@@ -29,6 +29,10 @@ function publicUser(user, displayEmail = null) {
     createdAt: user.createdAt, plan: user.plan || 'free',
     status: user.disabled ? 'disabled' : 'active',
     totpEnabled: !!user.totpEnabled,
+    // 2FA is mandatory for every account (email + Google): until TOTP
+    // is confirmed the session may only complete setup / account basics,
+    // and pair/playlist/admin routes answer 403 totp_setup_required.
+    totpSetupRequired: !user.totpEnabled,
   };
 }
 
@@ -280,7 +284,9 @@ class AuthService {
       throw httpError(503, 'Encryption key not configured; cannot store 2FA secret safely');
     }
     this.users.saveUser(user);
-    const label = encodeURIComponent(this._displayEmail(user) || 'Kanalisto account');
+    // Generic label: no email in the otpauth URL/QR, and short enough
+    // for the PWA's on-device QR encoder.
+    const label = encodeURIComponent('account');
     return { secret, otpauthUrl: `otpauth://totp/Kanalisto:${label}?secret=${secret}&issuer=Kanalisto` };
   }
   confirmTotp(userId, code) {
@@ -298,23 +304,14 @@ class AuthService {
       this.protector.hmac('recovery-code', c.replace(/[^A-Z0-9]/g, '')));
     this.users.saveUser(user);
     if (this.audit) this.audit.log('account.totp_enabled', { userId: user.id });
-    return { totpEnabled: true, recoveryCodes }; // shown once, never stored plaintext
+    return { totpEnabled: true, totpSetupRequired: false, recoveryCodes }; // shown once, never stored plaintext
   }
   disableTotp(userId, { password, totpCode, recoveryCode } = {}) {
     const user = this.users.getUserById(userId);
     if (!user) throw httpError(404, 'Account not found');
-    if (this.isAdmin(userId)) throw httpError(400, 'Admin accounts must keep two-factor enabled');
-    const passwordOk = user.passwordHash
-      ? verifyPassword(String(password || ''), user.passwordHash) : true;
-    if (!passwordOk || !this._verifySecondFactor(user, totpCode, recoveryCode)) {
-      throw httpError(401, 'Invalid password or two-factor code');
-    }
-    user.totpEnabled = false;
-    user.totpSecretEnc = null;
-    user.recoveryCodeHashes = [];
-    this.users.saveUser(user);
-    if (this.audit) this.audit.log('account.totp_disabled', { userId: user.id });
-    return { totpEnabled: false };
+    // Mandatory for all accounts: there is no opt-out. Lost authenticator
+    // = recovery code at login, then admin-assisted reset (future).
+    throw httpError(400, 'Two-factor is required for every Kanalisto account and cannot be disabled');
   }
   /* Admin actions (AdminService enforces allowlist + admin 2FA). */
   setDisabled(userId, disabled) {

@@ -66,6 +66,7 @@ test('HTTP preferences + summary/search are owner/device scoped', async (t) => {
     body: JSON.stringify({ email: 'a@example.fi', password: 'long-password-1' }) });
   const token = reg.body.token || reg.body.sessionToken;
   assert.ok(token, JSON.stringify(reg.body));
+  await require('./totp-helper').enableTotp(base, token);
   const pairing = await call('/pairing', { method: 'POST',
     body: JSON.stringify({ deviceName: 'LG TV', platform: 'webos' }) });
   const claim = await call('/pairing/claim', { method: 'POST',

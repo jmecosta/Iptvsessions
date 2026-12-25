@@ -1,6 +1,6 @@
 'use strict';
-/* Admin access: ADMIN_EMAILS allowlist (hashed in AuthService), admin
-   2FA mandatory, pseudonymous account list (no plaintext emails by
+/* Admin access: ADMIN_EMAILS allowlist (hashed in AuthService), 2FA
+   mandatory for every account (admins included), pseudonymous account list (no plaintext emails by
    default), every action audited without PII. Disable/delete cascade
    through AuthService (devices/catalogues/identities/sessions). */
 function httpError(status, message, code) {
@@ -16,8 +16,8 @@ class AdminService {
     }
     const admin = this.authService.getAccountById(publicUser.id);
     if (!admin.totpEnabled) {
-      throw httpError(403, 'Admin accounts must enable two-factor first (Account > Two-factor)',
-        'admin_totp_required');
+      throw httpError(403, 'Set up two-factor authentication first — it is required for every account',
+        'totp_setup_required');
     }
     return admin;
   }

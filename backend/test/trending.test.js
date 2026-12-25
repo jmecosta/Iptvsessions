@@ -104,6 +104,7 @@ test('HTTP: trending write needs auth, read is aggregate-only', async (t) => {
   };
   assert.equal((await call('POST', '/trending/play', { title: 'A', group: 'G' })).status, 401);
   const reg = await call('POST', '/auth/register', { email: 'trend@example.fi', password: 'long-password-1' });
+  await require('./totp-helper').enableTotp(base, reg.json.token);
   const play = await call('POST', '/trending/play', { title: 'Finland One HD', group: 'Finland' }, reg.json.token);
   assert.equal(play.status, 201);
   assert.equal(play.json.counted, true);

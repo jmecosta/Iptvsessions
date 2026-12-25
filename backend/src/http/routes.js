@@ -24,7 +24,7 @@ const ENDPOINTS = [
   'GET /auth/me/export (session) — GDPR data export JSON (no secrets, no card data)',
   'POST /auth/verify-email {token} — confirm email (hashed token, 24h)',
   'POST /auth/verify-email/resend (session) {email?}',
-  'POST /auth/totp/setup|confirm|disable (session) — 2FA + recovery codes (shown once)',
+  'POST /auth/totp/setup|confirm (session) — mandatory 2FA for all accounts + recovery codes (shown once); disable is rejected',
   'GET /admin/users (admin session + 2FA) — pseudonymous accounts, no plaintext emails',
   'POST /admin/users/:id/disable|enable, DELETE /admin/users/:id (admin + 2FA, audited)',
   'POST /auth/password-reset/request {email} (generic response; email TODO)',
@@ -135,6 +135,21 @@ function createRouter({ authService, oauthService, pairingService, remoteService
       sendJson(req, res, 403, {
         error: 'Confirm your email first (check your inbox, or resend from Account)',
         errorCode: 'email_unverified',
+      });
+      return false;
+    }
+    return true;
+  }
+  // Mandatory 2FA: a session without confirmed TOTP may only finish
+  // setup and account basics (me/export/verify/logout/delete). Pairing,
+  // playlist, customization, remote commands and admin are blocked.
+  // Existing pre-mandatory sessions hit this on their next such call and
+  // the PWA prompts setup on load via user.totpSetupRequired.
+  function requireTotp(req, res, user) {
+    if (user && user.totpSetupRequired) {
+      sendJson(req, res, 403, {
+        error: 'Set up two-factor authentication first — it is required for every account',
+        errorCode: 'totp_setup_required',
       });
       return false;
     }
@@ -261,7 +276,7 @@ function createRouter({ authService, oauthService, pairingService, remoteService
       }
       if (adminService && parts[0] === 'admin' && parts[1] === 'users') {
         const user = requireUser(req, res);
-        if (!user) return;
+        if (!user || !requireTotp(req, res, user)) return;
         if (req.method === 'GET' && parts.length === 2) {
           return sendJson(req, res, 200, adminService.listUsers(user));
         }
@@ -330,7 +345,7 @@ function createRouter({ authService, oauthService, pairingService, remoteService
       }
       if (req.method === 'POST' && url.pathname === '/pairing/claim') {
         const user = requireUser(req, res);
-        if (!user || !requireVerified(req, res, user)) return;
+        if (!user || !requireTotp(req, res, user) || !requireVerified(req, res, user)) return;
         const data = await readJson(req);
         return sendJson(req, res, 200, pairingService.claimPairing(data.code, {
           controllerName: data.controllerName,
@@ -416,19 +431,19 @@ function createRouter({ authService, oauthService, pairingService, remoteService
         }
         if (req.method === 'POST' && parts[2] === 'playlist' && parts.length === 3) {
           const user = requireDeviceOwner(req, res, deviceId);
-          if (!user || !requireVerified(req, res, user)) return;
+          if (!user || !requireTotp(req, res, user) || !requireVerified(req, res, user)) return;
           return sendJson(req, res, 201, onboardingService.addPlaylist(deviceId, user.id, await readJson(req)));
         }
         if (req.method === 'POST' && parts[2] === 'playlist' && parts[3] === 'fetch' && parts.length === 4) {
           const user = requireDeviceOwner(req, res, deviceId);
-          if (!user || !requireVerified(req, res, user)) return;
+          if (!user || !requireTotp(req, res, user) || !requireVerified(req, res, user)) return;
           const data = await readJson(req);
           return sendJson(req, res, 201, await onboardingService.addPlaylistFromUrl(
             deviceId, user.id, { playlistUrl: data.playlistUrl, name: data.name }, { sourceKey }));
         }
         if (req.method === 'POST' && parts[2] === 'credential-relay' && parts.length === 3) {
           const user = requireDeviceOwner(req, res, deviceId);
-          if (!user) return;
+          if (!user || !requireTotp(req, res, user)) return;
           return sendJson(req, res, 201, credentialRelayService.upload(deviceId, user.id, await readJson(req)));
         }
         if (req.method === 'GET' && parts[2] === 'credential-relay' && parts.length === 3) {
@@ -457,14 +472,14 @@ function createRouter({ authService, oauthService, pairingService, remoteService
         }
         if (req.method === 'GET' && parts[2] === 'catalogue' && parts[3] === 'summary') {
           const user = requireDeviceOwner(req, res, deviceId);
-          if (!user) return;
+          if (!user || !requireTotp(req, res, user)) return;
           const summary = onboardingService.catalogueSummary(deviceId, user.id);
           return summary ? sendJson(req, res, 200, summary)
             : sendJson(req, res, 404, { error: 'No catalogue assigned to this TV yet' });
         }
         if (req.method === 'GET' && parts[2] === 'catalogue' && parts[3] === 'search') {
           const user = requireDeviceOwner(req, res, deviceId);
-          if (!user) return;
+          if (!user || !requireTotp(req, res, user)) return;
           const found = onboardingService.catalogueSearch(deviceId, user.id, {
             q: url.searchParams.get('q') || '', group: url.searchParams.get('group') || '',
             country: url.searchParams.get('country') || '', limit: url.searchParams.get('limit') || 50,
@@ -482,7 +497,7 @@ function createRouter({ authService, oauthService, pairingService, remoteService
         }
         if (preferencesService && req.method === 'PUT' && parts[2] === 'preferences' && parts.length === 3) {
           const user = requireDeviceOwner(req, res, deviceId);
-          if (!user) return;
+          if (!user || !requireTotp(req, res, user)) return;
           const data = await readJson(req);
           return sendJson(req, res, 200, preferencesService.update(deviceId, data.preferences || data));
         }
@@ -493,7 +508,8 @@ function createRouter({ authService, oauthService, pairingService, remoteService
           return sendJson(req, res, 201, trendingService.recordPlay(data, `device:${deviceId}`));
         }
         if (req.method === 'POST' && parts[2] === 'commands' && parts.length === 3) {
-          if (!requireDeviceOwner(req, res, deviceId)) return;
+          const cmdUser = requireDeviceOwner(req, res, deviceId);
+          if (!cmdUser || !requireTotp(req, res, cmdUser)) return;
           return sendJson(req, res, 201, remoteService.enqueueCommand(deviceId, await readJson(req)));
         }
         if (req.method === 'GET' && parts[2] === 'commands' && parts.length === 3) {
@@ -533,7 +549,7 @@ function createRouter({ authService, oauthService, pairingService, remoteService
       }
       if (trendingService && req.method === 'POST' && url.pathname === '/trending/play') {
         const user = requireUser(req, res);
-        if (!user) return;
+        if (!user || !requireTotp(req, res, user)) return;
         return sendJson(req, res, 201, trendingService.recordPlay(await readJson(req), `user:${user.id}`));
       }
 
@@ -541,14 +557,14 @@ function createRouter({ authService, oauthService, pairingService, remoteService
       // generic demo catalogue stays readable without an account.
       if (req.method === 'POST' && url.pathname === '/catalogues/metadata') {
         const user = requireUser(req, res);
-        if (!user || !requireVerified(req, res, user)) return;
+        if (!user || !requireTotp(req, res, user) || !requireVerified(req, res, user)) return;
         const data = await readJson(req);
         return sendJson(req, res, 201,
           catalogueService.addFromMetadata(data.name || 'Untitled catalogue', data.channels, data.providerHash, user.id).summary());
       }
       if (req.method === 'POST' && url.pathname === '/catalogues') {
         const user = requireUser(req, res);
-        if (!user) return;
+        if (!user || !requireTotp(req, res, user)) return;
         return await handleCreateCatalogue(req, res, url, user);
       }
       if (req.method === 'GET' && url.pathname === '/catalogues') {
@@ -591,7 +607,7 @@ function createRouter({ authService, oauthService, pairingService, remoteService
         .replace(/https?:\/\/\S+/gi, '[url]');
       // Safe diagnostic code only (dns/tls/http_status_403/…): whitelisted
       // shape, never a URL/host/credential, so the phone can show it.
-      const KNOWN_CODES = ['totp_required', 'admin_totp_required', 'email_unverified'];
+      const KNOWN_CODES = ['totp_required', 'totp_setup_required', 'admin_totp_required', 'email_unverified'];
       const errorCode = err && (isSafeDiagnosticCode(err.code) || KNOWN_CODES.includes(err.code))
         ? err.code : undefined;
       return sendJson(req, res, err.status || 500,

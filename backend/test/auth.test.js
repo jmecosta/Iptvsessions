@@ -11,6 +11,7 @@ const { InMemoryCatalogueRepository } = require('../src/repositories/in-memory-c
 const { hashPassword, verifyPassword } = require('../src/passwords');
 const { providerHash } = require('../src/parser');
 const { buildServer } = require('../server');
+const { enableTotp } = require('./totp-helper');
 
 // Cheap scrypt params for tests; production default stays strong.
 const FAST = { N: 1024, r: 8, p: 1, keylen: 32 };
@@ -228,6 +229,8 @@ test('HTTP: health + demo search public; claim/commands/ingest require auth; cro
     const alice = await call(base, 'POST', '/auth/register',
       { body: { email: 'alice@example.fi', password: 'long-enough-1' } });
     assert.equal(alice.status, 201);
+    assert.equal(alice.json.user.totpSetupRequired, true); // mandatory 2FA
+    await enableTotp(base, alice.json.token);
     const bob = await call(base, 'POST', '/auth/register',
       { body: { email: 'bob@example.fi', password: 'long-enough-1' } });
 

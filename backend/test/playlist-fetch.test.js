@@ -78,6 +78,10 @@ async function pairedApp(kind, fetcherOpts) {
   const { user, token } = await app.authService.register(
     { email: 'owner@example.fi', password: 'correct horse battery' }, { sourceKey: 'test' });
   app.pairingService.claimPairing(tv.pairingCode, { userId: user.id, sourceKey: 'test' });
+  // Mandatory 2FA: complete setup so playlist/fetch routes unblock.
+  const totpSetup = app.authService.setupTotp(user.id);
+  app.authService.confirmTotp(user.id,
+    require('../src/totp').codeAt(totpSetup.secret, Date.now()));
   return { app, pair, tv, user, token, calls };
 }
 
