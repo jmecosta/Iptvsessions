@@ -36,7 +36,7 @@ main{padding:6px 0 0 64px}
 .hero{position:relative;height:430px;margin:6px 64px 8px 0;border-radius:24px;overflow:hidden;background:#101827}
 .hero .posterArt{position:absolute;inset:0}
 .hero .posterInitials{font-size:300px;opacity:.16;position:absolute;right:40px;bottom:-70px}
-.hero .posterImg{position:absolute;inset:0;width:100%;height:100%;object-fit:cover;opacity:.85}
+.hero .posterImg{position:absolute;inset:0;width:100%;height:100%;object-fit:contain;opacity:.85}
 .heroShade{position:absolute;inset:0;background:linear-gradient(90deg,rgba(5,8,15,.94) 0%,rgba(5,8,15,.55) 55%,rgba(5,8,15,.05) 100%),linear-gradient(0deg,rgba(5,8,15,.9),transparent 45%)}
 .heroBody{position:absolute;left:56px;bottom:44px;max-width:1050px}
 .heroKicker{font-size:22px;font-weight:800;letter-spacing:4px;color:#ff4d4d;text-transform:uppercase}
@@ -52,7 +52,7 @@ main{padding:6px 0 0 64px}
 .poster{flex:0 0 300px;background:transparent;border:0;padding:0;text-align:left;border-radius:16px;transition:transform .18s ease}
 .posterArt{position:relative;display:block;height:300px;border-radius:16px;overflow:hidden;box-shadow:0 14px 34px rgba(0,0,0,.55)}
 .posterInitials{position:absolute;inset:0;display:grid;place-items:center;font-size:104px;font-weight:900;color:rgba(255,255,255,.92);text-shadow:0 6px 30px rgba(0,0,0,.45)}
-.posterImg{position:absolute;inset:0;width:100%;height:100%;object-fit:cover}
+.posterImg{position:absolute;inset:0;width:100%;height:100%;object-fit:contain}
 .posterTitle{display:block;font-size:27px;font-weight:700;margin:12px 4px 2px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .posterMeta{display:block;font-size:22px;color:#9fb2d8;margin:0 4px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .posterBadge{color:#ff4d4d}
@@ -112,3 +112,23 @@ main{padding-left:0}
 .home{height:calc(100vh - 250px)}
 .results{max-height:calc(100vh - 250px)}
 .stats{max-width:34vw}
+
+/* Premium landscape cards: 6-7 visible, logos contained never cropped. */
+.hero{height:340px;border-radius:20px}
+.hero .posterImg{left:auto;right:4%;width:38%;height:100%;object-fit:contain;padding:36px;opacity:.95}
+.hero .posterInitials{font-size:180px;right:6%}
+.heroTitle{font-size:64px}
+.rail{margin:22px 0 2px}
+.railTitle{font-size:28px;font-weight:800;letter-spacing:.2px;margin:0 0 8px}
+.railRow{gap:14px;padding:12px 6px 16px}
+.poster{flex:0 0 242px;border-radius:14px}
+.posterArt{height:auto;aspect-ratio:16/9;border-radius:14px;background:#0b1220;box-shadow:0 10px 28px rgba(0,0,0,.5)}
+.posterImg{inset:0;width:100%;height:100%;object-fit:contain;padding:16px 22px}
+.posterInitials{font-size:54px;letter-spacing:1px}
+.posterTitle{font-size:22px;font-weight:750;margin:9px 2px 1px}
+.posterMeta{font-size:18px;margin:0 2px;color:#8fa3c4}
+.qualityBadge{display:inline-block;color:#fff;background:rgba(255,255,255,.16);border:1px solid rgba(255,255,255,.28);border-radius:5px;padding:0 6px;font-size:15px;line-height:1.35;vertical-align:1px}
+.variantCount{color:#7186a8;font-size:16px}
+.results{grid-template-columns:repeat(6,1fr);gap:22px 14px}
+.results .posterArt{height:auto;aspect-ratio:16/9}
+.poster.focused,.poster:focus{transform:scale(1.045)}

@@ -38,8 +38,10 @@ function refreshNav(preferred){if(searchEditing)return;nav.refresh(preferred||na
 
 function fold(s){return (s||'').toLowerCase().normalize? (s||'').toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g,''):(s||'').toLowerCase();}
 function annotateAll(){catalogue.forEach(function(c){
- if(window.KanalistoCountry)KanalistoCountry.annotate(c);
- c._fold=fold(c.name);c._gfold=fold(c.group);});}
+ if(window.KanalistoCountry)KanalistoCountry.annotate(c);});
+ if(window.KanalistoDisplay)catalogue=KanalistoDisplay.dedupe(catalogue);
+ catalogue.forEach(function(c){
+  c._fold=fold((c.displayName||c.name)+' '+c.name);c._gfold=fold(c.group);});}
 function countryList(){
  var list=window.KanalistoCountry?KanalistoCountry.summarize(catalogue):[];
  if(prefs.visibleCountries)list=list.filter(function(c){
@@ -104,9 +106,12 @@ function search(){var t0=performance.now(),q=fold($('search').value.trim());
 function posterOpts(extra){var o={providerBase:providerBase,username:tvUsername,
  password:tvPassword,localLogos:localLogos};for(var k in extra)o[k]=extra[k];return o;}
 function channelKey(c){return c.id||fold(c.name)+'|'+fold(c.group);}
-function findChannel(name,grp){var found=null;
- catalogue.forEach(function(c){if(fold(c.name)===fold(name)&&(!grp||fold(c.group)===fold(grp)))found=c;});
- if(!found)catalogue.forEach(function(c){if(fold(c.name)===fold(name))found=c;});
+function findChannel(name,grp,key){var found=null;
+ if(key)catalogue.forEach(function(c){if(c.displayKey===key)found=c;});
+ if(found)return found;
+ var clean=window.KanalistoDisplay?KanalistoDisplay.cleanName(name):name;
+ catalogue.forEach(function(c){if(fold(c.displayName||c.name)===fold(clean)&&(!grp||fold(c.group)===fold(grp)))found=c;});
+ if(!found)catalogue.forEach(function(c){if(fold(c.displayName||c.name)===fold(clean))found=c;});
  return found;}
 function railHtml(title,items,row){ /* items: [{channel,meta,badge}] */
  if(!items.length)return '';
@@ -115,7 +120,7 @@ function railHtml(title,items,row){ /* items: [{channel,meta,badge}] */
    posterOpts({meta:it.meta,badge:it.badge,navRow:'rail-'+row,navOrder:30+row,
     focusId:'rail-'+row+'-'+i}));}).join('')+'</div></section>';}
 function bindPosters(root){root.querySelectorAll('.poster').forEach(function(b){
- b.onclick=function(){var c=findChannel(b.getAttribute('data-name'));
+ b.onclick=function(){var c=findChannel(b.getAttribute('data-name'),null,b.getAttribute('data-key'));
   if(c)play(c);else $('stats').textContent='Not in your playlist';};});}
 function renderHome(){
  $('results').classList.add('hidden');$('home').classList.remove('hidden');
@@ -128,7 +133,7 @@ function renderHome(){
   $('hero').innerHTML=KanalistoPoster.artHtml(hero,posterOpts())+
    '<div class="heroShade"></div><div class="heroBody">'+
    '<div class="heroKicker">'+(trending.length?'#1 Trending':'Featured')+'</div>'+
-   '<div class="heroTitle">'+KanalistoPoster.esc(hero.name)+'</div>'+
+   '<div class="heroTitle">'+KanalistoPoster.esc(hero.displayName||hero.name)+'</div>'+
    '<div class="heroMeta">'+KanalistoPoster.esc(hero.group||'')+
    (trending[0]?' · \u25b6 '+KanalistoPoster.formatPlays(trending[0].plays)+' plays':'')+'</div>'+
    '<div class="heroBtns"><button id="heroPlay" class="focusable heroPlay" data-nav-row="hero" data-nav-order="20" data-focus-id="heroPlay">\u25b6 Play</button>'+
@@ -169,7 +174,7 @@ function toggleFavourite(c){var key=channelKey(c),at=favourites.indexOf(key);
 function renderResults(){var box=$('results');
  box.innerHTML=filtered.slice(0,60).map(function(c,i){
   return KanalistoPoster.cardHtml(c,posterOpts({meta:c.group,
-   navRow:'results-'+Math.floor(i/5),navOrder:30+Math.floor(i/5),
+   navRow:'results-'+Math.floor(i/6),navOrder:30+Math.floor(i/6),
    focusId:'result-'+i}));}).join('')||
   '<p>No channels match.</p>';
  bindPosters(box);}
@@ -185,7 +190,7 @@ function play(c){current=c;var url=buildStreamUrl(c);reportState('playing');
  if(shareTrending&&deviceId&&url.indexOf('example.com')===-1){
   api('/devices/'+deviceId+'/trending/play',{method:'POST',
    body:JSON.stringify({title:c.name,group:c.group||'Other'})}).catch(function(){});}
- $('player').classList.remove('hidden');$('nowPlaying').textContent=c.name;
+ $('player').classList.remove('hidden');$('nowPlaying').textContent=(c.displayName||c.name)+(c.qualityLabel?' · '+c.qualityLabel:'');
  $('playNote').textContent=(url.indexOf('example.com')>-1)
   ?'Sample stream (example.com) — add your playlist on your phone for real playback.'
   :'Playing direct from provider. Back returns to channels.';
@@ -513,6 +518,16 @@ document.addEventListener('keydown',function(e){
    showView(localStorage.getItem('kanalisto.ready')==='1'?'browse':'pair');
    e.preventDefault();}
   return;}
+ if(e.keyCode===457||e.keyCode===1017||e.key==='i'||e.key==='I'){
+  var el2=nav.currentElement();
+  if(el2&&el2.classList.contains('poster')){
+   var ch=findChannel(el2.getAttribute('data-name'),null,el2.getAttribute('data-key'));
+   if(ch&&ch.variants&&ch.variants.length>1){
+    KanalistoDisplay.cycleVariant(ch);
+    $('stats').textContent=(ch.displayName||ch.name)+' · '+ch.qualityLabel+
+     ' ('+(ch.variantIndex+1)+'/'+ch.variants.length+') — Play uses this quality';
+    search();refreshNav(el2.getAttribute('data-focus-id'));}
+   e.preventDefault();return;}}
  var map={37:'left',38:'up',39:'right',40:'down'};
  if(map[e.keyCode]){nav.move(map[e.keyCode]);e.preventDefault();}
  else if(e.keyCode===13){var el=nav.currentElement();

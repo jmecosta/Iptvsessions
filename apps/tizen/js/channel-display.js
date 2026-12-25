@@ -1,0 +1,116 @@
+/* Kanalisto channel display (shared verbatim webOS/Tizen/PWA):
+   clean messy provider names, hide separator rows, collapse quality
+   variants (HD/FHD/HEVC/4K) of the same channel into one card. */
+(function (global) {
+  'use strict';
+  var QUALITY = [
+    { re: /\b(4k|uhd|2160p?)\b/i, label: '4K', rank: 50 },
+    { re: /\b(fhd|1080p?|full ?hd)\b/i, label: 'FHD', rank: 42 },
+    { re: /\b(hevc|h\.?265)\b/i, label: 'HEVC', rank: 38 },
+    { re: /\b(hd|720p?)\b/i, label: 'HD', rank: 30 },
+    { re: /\b(sd|576p?|480p?)\b/i, label: 'SD', rank: 12 }
+  ];
+  function qualityOf(name) {
+    var s = String(name || ''), best = null;
+    QUALITY.forEach(function (q) {
+      if (q.re.test(s) && (!best || q.rank > best.rank)) best = q;
+    });
+    /* FHD+HEVC is the best playable combo on modern TVs. */
+    var bonus = /\b(hevc|h\.?265)\b/i.test(s) && best && best.rank >= 38 ? 3 : 0;
+    return best ? { label: best.label, rank: best.rank + bonus }
+      : { label: '', rank: 20 };
+  }
+  function cleanName(name) {
+    var s = String(name || '').trim();
+    s = s.replace(/#{2,}/g, ' ').replace(/\s+/g, ' ').trim();
+    /* Country prefixes: FI| FIN| FI: [FI] |UK| UK - PT: etc. */
+    for (var i = 0; i < 3; i++) {
+      var next = s
+        .replace(/^\|?\s*[A-Z]{2,3}\s*\|\s*/i, '')
+        .replace(/^\[\s*[A-Z]{2,3}\s*\]\s*/i, '')
+        .replace(/^[A-Z]{2,3}\s*[:\-–]\s+/i, '')
+        .replace(/^(FI|FIN|UK|US|USA|PT|SE|NO|DK|DE|ES|FR|IT|NL|PL)\s+/i, '');
+      if (next === s) break; s = next.trim();
+    }
+    /* Quality/codec suffixes belong in the badge, not the title. */
+    s = s.replace(/[\s\-–|:()\[\]]*\b(4k|uhd|2160p?|fhd|1080p?|full ?hd|hevc|h\.?265|hd|720p?|sd|576p?|480p?)\b[\s\-–|:()\[\]]*$/i, '')
+      .replace(/[\s\-–|:]+$/, '').trim();
+    return s || String(name || '').trim();
+  }
+  function isSeparator(channel) {
+    var raw = String((channel && channel.name) || '').trim();
+    if (!raw) return true;
+    if (/#{2,}/.test(raw)) return true; /* ##### FINLAND ##### rows */
+    if (/^[-=_*.\s]+$/.test(raw)) return true;
+    var clean = cleanName(raw);
+    if (!clean || clean.length < 2) return true;
+    if (/^(ppv|event|placeholder|no event|coming soon)$/i.test(clean)) return true;
+    return false;
+  }
+  function fold(s) {
+    return String(s || '').toLowerCase()
+      .normalize ? String(s || '').toLowerCase().normalize('NFD')
+        .replace(/[\u0300-\u036f]/g, '') : String(s || '').toLowerCase();
+  }
+  function baseKey(channel) {
+    return fold(channel.country || '') + '|' + fold(channel.group || '') +
+      '|' + fold(cleanName(channel.name));
+  }
+  /* Collapse variants; keep best-quality channel fields for playback,
+     retain every variant for quality switching. Order preserved. */
+  function dedupe(list) {
+    var byKey = {}, out = [];
+    (list || []).forEach(function (c) {
+      if (!c || isSeparator(c)) return;
+      var key = baseKey(c), q = qualityOf(c.name);
+      if (c.displayKey === key && c.variants && c.variants.length) {
+        if (!byKey[key]) { byKey[key] = c; out.push(c); } return; }
+      var variant = Object.assign({}, c,
+        { qualityLabel: q.label || 'SD', qualityRank: q.rank });
+      var existing = byKey[key];
+      if (!existing) {
+        var display = Object.assign({}, c, {
+          displayName: cleanName(c.name), displayKey: key,
+          qualityLabel: q.label, qualityRank: q.rank,
+          variants: [variant], variantIndex: 0
+        });
+        byKey[key] = display; out.push(display); return;
+      }
+      existing.variants.push(variant);
+      existing.variants.sort(function (a, b) {
+        return b.qualityRank - a.qualityRank; });
+      var best = existing.variants[0];
+      var keep = { displayName: existing.displayName, displayKey: key,
+        variants: existing.variants, variantIndex: 0,
+        qualityLabel: best.qualityLabel === 'SD' && existing.variants.length > 1
+          ? best.qualityLabel : best.qualityLabel,
+        qualityRank: best.qualityRank };
+      Object.assign(existing, best, keep);
+      if (!existing.logo && c.logo) existing.logo = c.logo;
+      if (!existing.logoPathTemplate && c.logoPathTemplate)
+        existing.logoPathTemplate = c.logoPathTemplate;
+    });
+    out.forEach(function (c) {
+      if (c.variants.length === 1 && !qualityOf(c.name).label)
+        c.qualityLabel = '';
+    });
+    return out;
+  }
+  function cycleVariant(channel) {
+    if (!channel || !channel.variants || channel.variants.length < 2)
+      return channel;
+    channel.variantIndex = ((channel.variantIndex || 0) + 1) %
+      channel.variants.length;
+    var v = channel.variants[channel.variantIndex];
+    var keep = { displayName: channel.displayName,
+      displayKey: channel.displayKey, variants: channel.variants,
+      variantIndex: channel.variantIndex,
+      qualityLabel: v.qualityLabel, qualityRank: v.qualityRank };
+    return Object.assign(channel, v, keep);
+  }
+  var api = { cleanName: cleanName, qualityOf: qualityOf,
+    isSeparator: isSeparator, baseKey: baseKey, dedupe: dedupe,
+    cycleVariant: cycleVariant };
+  global.KanalistoDisplay = api;
+  if (typeof module !== 'undefined' && module.exports) module.exports = api;
+})(typeof window !== 'undefined' ? window : globalThis);

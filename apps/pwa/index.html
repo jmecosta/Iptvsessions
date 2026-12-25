@@ -9,11 +9,11 @@
 <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
 <meta name="apple-mobile-web-app-title" content="Kanalisto">
 <meta name="description" content="Kanalisto — bring-your-own-playlist IPTV catalogue accelerator. No channels included.">
-<meta name="kanalisto-build" content="2026.12.25.8">
+<meta name="kanalisto-build" content="2026.12.25.9">
 <title>Kanalisto</title>
-<link rel="manifest" href="manifest.webmanifest?v=2026.12.25.8">
-<link rel="icon" href="icon-192.png?v=2026.12.25.8">
-<link rel="apple-touch-icon" href="icon-192.png?v=2026.12.25.8">
+<link rel="manifest" href="manifest.webmanifest?v=2026.12.25.9">
+<link rel="icon" href="icon-192.png?v=2026.12.25.9">
+<link rel="apple-touch-icon" href="icon-192.png?v=2026.12.25.9">
 <style>
 :root{--bg:#070b14;--card:#141b24;--card2:#1a2431;--text:#f2f6fb;--muted:#9fb0c3;--accent:#e50914;--accent2:#ff4d4d;--line:#263244;--danger:#f87171}
 *{box-sizing:border-box}html,body{margin:0;background:var(--bg);color:var(--text);font-family:system-ui,-apple-system,Segoe UI,Roboto,Helvetica,Arial,sans-serif}
@@ -101,33 +101,35 @@ video{width:100%;aspect-ratio:16/9;background:#000;border-radius:14px}
 /* Cinematic home: hero + rails + posters */
 body{background:radial-gradient(900px 500px at 85% -10%,#1b1035 0%,var(--bg) 55%)}
 main{max-width:1100px}
-.hero{position:relative;height:340px;border-radius:20px;overflow:hidden;margin:8px 0 6px;background:#101827}
+.hero{position:relative;height:300px;border-radius:20px;overflow:hidden;margin:8px 0 6px;background:#101827}
 .hero .posterArt{position:absolute;inset:0}
 .hero .posterInitials{font-size:170px;opacity:.16;position:absolute;right:10px;bottom:-40px}
-.hero .posterImg{position:absolute;inset:0;width:100%;height:100%;object-fit:cover;opacity:.85}
+.hero .posterImg{position:absolute;top:0;right:2%;width:42%;height:100%;object-fit:contain;padding:28px;opacity:.95}
 .heroShade{position:absolute;inset:0;background:linear-gradient(90deg,rgba(5,8,15,.94),rgba(5,8,15,.5) 60%,rgba(5,8,15,.05)),linear-gradient(0deg,rgba(5,8,15,.92),transparent 45%)}
 .heroBody{position:absolute;left:22px;bottom:20px;right:22px}
 .heroKicker{font-size:12px;font-weight:800;letter-spacing:3px;color:#ff4d4d;text-transform:uppercase}
-.heroTitle{font-size:40px;font-weight:900;line-height:1.05;margin:6px 0 4px}
+.heroTitle{font-size:34px;font-weight:900;line-height:1.05;margin:6px 0 4px}
 .heroMeta{color:#c7d4ee;font-size:14px;margin-bottom:14px}
 .heroBtns{display:flex;gap:10px}
 .heroPlay{background:#fff;color:#000;border:0;font-weight:900;font-size:16px;padding:12px 28px;border-radius:10px;cursor:pointer}
 .heroFav{background:rgba(80,90,110,.55);color:#fff;border:0;font-size:16px;padding:12px 20px;border-radius:10px;cursor:pointer}
-.rail{margin:20px 0 2px}
-.railTitle{font-size:20px;font-weight:800;margin:0 0 10px}
-.railRow{display:flex;gap:12px;overflow-x:auto;padding:6px 2px 14px;scrollbar-width:none}
+.rail{margin:18px 0 2px}
+.railTitle{font-size:18px;font-weight:800;margin:0 0 6px}
+.railRow{display:flex;gap:10px;overflow-x:auto;padding:6px 2px 12px;scrollbar-width:none}
 .railRow::-webkit-scrollbar{display:none}
-.poster{flex:0 0 150px;background:transparent;border:0;padding:0;text-align:left;color:var(--text);cursor:pointer;font-family:inherit;transition:transform .15s ease}
+.poster{flex:0 0 156px;background:transparent;border:0;padding:0;text-align:left;color:var(--text);cursor:pointer;font-family:inherit;transition:transform .15s ease}
 .poster:active{transform:scale(.97)}
-.posterArt{position:relative;display:block;height:200px;border-radius:14px;overflow:hidden;box-shadow:0 10px 26px rgba(0,0,0,.5)}
-.posterInitials{position:absolute;inset:0;display:grid;place-items:center;font-size:56px;font-weight:900;color:rgba(255,255,255,.92)}
-.posterImg{position:absolute;inset:0;width:100%;height:100%;object-fit:cover}
+.posterArt{position:relative;display:block;height:auto;aspect-ratio:16/9;border-radius:12px;background:#0b1220;overflow:hidden;box-shadow:0 10px 26px rgba(0,0,0,.5)}
+.posterInitials{position:absolute;inset:0;display:grid;place-items:center;font-size:34px;font-weight:900;color:rgba(255,255,255,.92)}
+.posterImg{position:absolute;inset:0;width:100%;height:100%;object-fit:contain;padding:10px 14px}
 .posterTitle{display:block;font-size:14px;font-weight:700;margin:8px 2px 1px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .posterMeta{display:block;font-size:12px;color:var(--muted);margin:0 2px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .posterBadge{color:#ff4d4d}
-.posterGrid{display:grid;grid-template-columns:repeat(auto-fill,minmax(140px,1fr));gap:18px 12px;padding:8px 0 20px}
+.posterGrid{display:grid;grid-template-columns:repeat(auto-fill,minmax(150px,1fr));gap:16px 10px;padding:8px 0 20px}
 .posterGrid .poster{flex:none}
-.chan .posterArt{flex:0 0 54px;width:54px;height:72px;border-radius:10px}
+.chan .posterArt{flex:0 0 72px;width:72px;height:44px;aspect-ratio:auto;border-radius:8px}
+.qualityBadge{display:inline-block;color:#fff;background:rgba(255,255,255,.16);border:1px solid rgba(255,255,255,.28);border-radius:4px;padding:0 5px;font-size:10px;line-height:1.4}
+.variantCount{color:var(--muted);font-size:11px}
 .chan .posterInitials{font-size:22px}
 .chip.on{background:var(--accent);color:#fff;border-color:var(--accent)}
 .btn{background:var(--accent);color:#fff}
@@ -358,7 +360,7 @@ nav button.on{color:#ff4d4d}
       <details><summary>How do I install this app?</summary><p>Use <b>Install app</b> on the App tab. Android/desktop Chrome or Edge: install prompt or address-bar install icon. iPhone/iPad: Safari Share → <b>Add to Home Screen</b>. TV browsers generally cannot install web apps — bookmark the page, or use the native TV app (Developer Mode). Full guide: docs/INSTALL.md in the repo.</p></details>
     </div>
   </section>
-  <footer class="buildFooter">Kanalisto build 2026.12.25.8</footer>
+  <footer class="buildFooter">Kanalisto build 2026.12.25.9</footer>
 </main>
 
 <nav aria-label="Main">
@@ -368,13 +370,14 @@ nav button.on{color:#ff4d4d}
   <button data-tab="pricing"><span>€</span>Pricing</button>
 </nav>
 
-<script src="js/config.js?v=2026.12.25.8"></script>
-<script src="js/crypto-relay.js?v=2026.12.25.8"></script>
-<script src="js/country.js?v=2026.12.25.8"></script>
-<script src="js/poster.js?v=2026.12.25.8"></script>
-<script src="js/qr.js?v=2026.12.25.8"></script>
-<script src="js/pairing-state.js?v=2026.12.25.8"></script>
-<script src="js/playlist-progress.js?v=2026.12.25.8"></script>
+<script src="js/config.js?v=2026.12.25.9"></script>
+<script src="js/crypto-relay.js?v=2026.12.25.9"></script>
+<script src="js/country.js?v=2026.12.25.9"></script>
+<script src="js/channel-display.js?v=2026.12.25.9"></script>
+<script src="js/poster.js?v=2026.12.25.9"></script>
+<script src="js/qr.js?v=2026.12.25.9"></script>
+<script src="js/pairing-state.js?v=2026.12.25.9"></script>
+<script src="js/playlist-progress.js?v=2026.12.25.9"></script>
 <script>
 "use strict";
 const BASES = {
@@ -396,7 +399,9 @@ function sampleChannels(){
     }
   return out; // 5 groups x 10 bases x 4 variants = 200
 }
-let channels = sampleChannels();
+function setChannels(list){list.forEach(c=>KanalistoCountry.annotate(c));
+  return KanalistoDisplay.dedupe(list);}
+let channels = setChannels(sampleChannels());
 let activeGroup = "All", activeCountry = "FI", query = "", sourceLabel = "200 fake sample channels (example.com)";
 let recent = JSON.parse(localStorage.getItem("kanalisto_recent") || "[]");
 let favourites = JSON.parse(localStorage.getItem("kanalisto_favourites") || "[]");
@@ -412,7 +417,7 @@ function filtered(){
     KanalistoCountry.annotate(c);
     return (activeCountry==="All"||(c.country||"OTHER")===activeCountry)
       &&(activeGroup==="All"||c.group===activeGroup)
-      &&(!q||c.name.toLowerCase().includes(q)||(c.group||"").toLowerCase().includes(q));
+      &&(!q||(c.displayName||c.name).toLowerCase().includes(q)||c.name.toLowerCase().includes(q)||(c.group||"").toLowerCase().includes(q));
   });
 }
 function renderCountryChips(){
@@ -428,10 +433,12 @@ function renderChips(){
   $("chips").innerHTML = groups().map(g=>'<button class="chip'+(g===activeGroup?" on":"")+'" data-group="'+esc(g)+'">'+esc(g)+'</button>').join("");
   document.querySelectorAll(".chip").forEach(b=>b.onclick=()=>{activeGroup=b.dataset.group;render();});
 }
-function findChannel(name, group){
-  return channels.find(c=>c.name.toLowerCase()===String(name).toLowerCase() &&
+function findChannel(name, group, key){
+  if(key){const byKey=channels.find(c=>c.displayKey===key);if(byKey)return byKey;}
+  const clean=KanalistoDisplay.cleanName(name).toLowerCase();
+  return channels.find(c=>(c.displayName||c.name).toLowerCase()===clean &&
       (!group || (c.group||"").toLowerCase()===String(group).toLowerCase()))
-    || channels.find(c=>c.name.toLowerCase()===String(name).toLowerCase()) || null;
+    || channels.find(c=>(c.displayName||c.name).toLowerCase()===clean) || null;
 }
 function railHtml(title, items){
   if(!items.length) return "";
@@ -439,9 +446,24 @@ function railHtml(title, items){
     items.map(it=>KanalistoPoster.cardHtml(it.channel,{meta:it.meta,badge:it.badge})).join("")+'</div></section>';
 }
 function bindPosters(root){
-  root.querySelectorAll(".poster").forEach(b=>b.onclick=()=>{
-    const c=findChannel(b.dataset.name);
-    if(c) openPlayer(c); else $("meta").textContent="Not in your playlist";
+  root.querySelectorAll(".poster").forEach(b=>{
+    let timer=null,longPressed=false;
+    b.addEventListener("pointerdown",()=>{longPressed=false;
+      timer=setTimeout(()=>{longPressed=true;
+        const c=findChannel(b.dataset.name,null,b.dataset.key);
+        if(c&&c.variants&&c.variants.length>1){
+          const labels=c.variants.map((v,i)=>(i+1)+": "+v.qualityLabel).join(", ");
+          const pick=prompt((c.displayName||c.name)+" quality\n"+labels,c.variantIndex+1);
+          const idx=parseInt(pick,10)-1;
+          if(idx>=0&&idx<c.variants.length){
+            while(c.variantIndex!==idx)KanalistoDisplay.cycleVariant(c);
+            render();}
+        }},550);});
+    ["pointerup","pointerleave","pointercancel"].forEach(ev=>
+      b.addEventListener(ev,()=>clearTimeout(timer)));
+    b.onclick=()=>{if(longPressed)return;
+      const c=findChannel(b.dataset.name,null,b.dataset.key);
+      if(c) openPlayer(c); else $("meta").textContent="Not in your playlist";};
   });
 }
 function toggleFavourite(c){
@@ -459,7 +481,7 @@ function renderHome(){
     const isFav=favourites.includes(hero.name.toLowerCase());
     $("hero").innerHTML=KanalistoPoster.artHtml(hero,{})+'<div class="heroShade"></div><div class="heroBody">'+
       '<div class="heroKicker">'+(trending.length?"#1 Trending":"Featured")+'</div>'+
-      '<div class="heroTitle">'+esc(hero.name)+'</div>'+
+      '<div class="heroTitle">'+esc(hero.displayName||hero.name)+'</div>'+
       '<div class="heroMeta">'+esc(hero.group||"")+(trending[0]?" · ▶ "+KanalistoPoster.formatPlays(trending[0].plays)+" plays":"")+'</div>'+
       '<div class="heroBtns"><button id="heroPlay" class="heroPlay">▶ Play</button>'+
       '<button id="heroFav" class="heroFav">'+(isFav?"★ My List":"☆ My List")+'</button></div></div>';
@@ -512,7 +534,7 @@ function openPlayer(c){
   if(shareTrending && !c.sample && typeof session!=="undefined" && session)
     apiCall("/trending/play",{method:"POST",body:JSON.stringify({title:c.name,group:c.group||"Other"})}).catch(()=>{});
   $("browse").classList.add("hidden"); $("player").classList.remove("hidden");
-  $("playerTitle").textContent=c.name;
+  $("playerTitle").textContent=(c.displayName||c.name)+(c.qualityLabel?" · "+c.qualityLabel:"");
   $("playerGroup").textContent=(c.group||"Other")+(c.sample?" · fake sample":"");
   const url=fillCreds(c.url);
   $("playerUrl").textContent=c.url; // show templatized, never filled credentials
@@ -578,7 +600,7 @@ $("importBtn").onclick=async()=>{
     const text=await res.text();
     const parsed=parseM3U(text,$("username").value.trim(),$("password").value);
     if(!parsed.length) throw new Error("No channels found — is that an M3U playlist?");
-    channels=parsed; activeGroup="All"; query=""; $("search").value="";
+    channels=setChannels(parsed); activeGroup="All"; query=""; $("search").value="";
     sourceLabel="imported playlist (credentials templatized)";
     render();
     st.textContent="Imported "+parsed.length+" channels. Credentials stripped to placeholders. Open the App tab to search.";
@@ -587,7 +609,7 @@ $("importBtn").onclick=async()=>{
     st.textContent="Import failed: "+err.message+". Many providers block browser CORS — use the Kanalisto backend catalogue instead, or check the URL.";
   }finally{$("importBtn").disabled=false;}
 };
-$("sampleBtn").onclick=()=>{channels=sampleChannels();activeGroup="All";query="";$("search").value="";
+$("sampleBtn").onclick=()=>{channels=setChannels(sampleChannels());activeGroup="All";query="";$("search").value="";
   sourceLabel="200 fake sample channels (example.com)";render();
   $("importStatus").className="status";$("importStatus").textContent="Back to sample channels.";};
 
@@ -1204,7 +1226,7 @@ $("addToTvBtn").onclick = async () => {
       })
     });
     // Local copy for phone remote search; templates only, no credentials.
-    channels = parsed; activeGroup = "All"; query = ""; $("search").value = "";
+    channels = setChannels(parsed); activeGroup = "All"; query = ""; $("search").value = "";
     sourceLabel = "your playlist (on TV)";
     render(); renderRemote();
     $("tvM3uUrl").value = ""; $("tvM3uText").value = ""; $("tvM3uFile").value = "";
@@ -1350,7 +1372,7 @@ $("saveCustomizeBtn").onclick=async()=>{
 <script>
 (function registerKanalistoServiceWorker(){
   if(!("serviceWorker" in navigator)) return;
-  var build = "2026.12.25.8";
+  var build = "2026.12.25.9";
   var hadController = !!navigator.serviceWorker.controller;
   var reloadKey = "kanalisto_sw_reloaded_" + build;
   navigator.serviceWorker.addEventListener("controllerchange", function() {
@@ -1369,6 +1391,6 @@ $("saveCustomizeBtn").onclick=async()=>{
     .catch(function() {});
 })();
 </script>
-<script src="install.js?v=2026.12.25.8" defer></script>
+<script src="install.js?v=2026.12.25.9" defer></script>
 </body>
 </html>

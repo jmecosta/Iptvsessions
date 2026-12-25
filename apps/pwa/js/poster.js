@@ -50,23 +50,36 @@
   }
   /* Poster art HTML: gradient tile always rendered; logo img overlays it
      and removes itself on error so the tile shows through. */
+  function displayName(channel) {
+    return (channel && channel.displayName) ||
+      (global.KanalistoDisplay ? global.KanalistoDisplay.cleanName(channel && channel.name)
+        : String((channel && channel.name) || ''));
+  }
   function artHtml(channel, opts) {
-    var p = palette(channel && channel.name);
+    var p = palette(displayName(channel));
     var url = logoUrl(channel, opts);
     var img = url
       ? '<img class="posterImg" src="' + esc(url) + '" alt="" loading="lazy" onerror="this.remove()">'
       : '';
     return '<span class="posterArt" style="background:linear-gradient(150deg,' + p[0] + ',' + p[1] + ')">' +
-      '<span class="posterInitials">' + esc(initials(channel && channel.name)) + '</span>' + img + '</span>';
+      '<span class="posterInitials">' + esc(initials(displayName(channel))) + '</span>' + img + '</span>';
   }
   /* Full poster card button. extra: small badge text (e.g. "▶ 1.2k"). */
   function cardHtml(channel, opts) {
     opts = opts || {};
-    return '<button class="poster focusable" data-name="' + esc(channel.name) + '"' +
-      (opts.index != null ? ' data-i="' + opts.index + '"' : '') + '>' +
+    var quality = channel.qualityLabel ||
+      (global.KanalistoDisplay ? global.KanalistoDisplay.qualityOf(channel.name).label : '');
+    return '<button class="poster focusable" data-name="' + esc(displayName(channel)) +
+      '" data-key="' + esc(channel.displayKey || '') + '"' +
+      (opts.index != null ? ' data-i="' + opts.index + '"' : '') +
+      (opts.navRow ? ' data-nav-row="' + esc(opts.navRow) + '" data-nav-order="' +
+        Number(opts.navOrder || 0) + '" data-focus-id="' + esc(opts.focusId || '') + '"' : '') + '>' +
       artHtml(channel, opts) +
-      '<span class="posterTitle">' + esc(channel.name) + '</span>' +
+      '<span class="posterTitle">' + esc(displayName(channel)) + '</span>' +
       '<span class="posterMeta">' + esc(opts.meta || channel.group || '') +
+      (quality ? ' <b class="qualityBadge">' + esc(quality) + '</b>' : '') +
+      (channel.variants && channel.variants.length > 1
+        ? ' <span class="variantCount">' + channel.variants.length + ' qualities</span>' : '') +
       (opts.badge ? ' <b class="posterBadge">' + esc(opts.badge) + '</b>' : '') + '</span></button>';
   }
   function formatPlays(n) {
@@ -75,7 +88,7 @@
     return String(Math.round(n));
   }
   var api = { palette: palette, initials: initials, logoUrl: logoUrl,
-    artHtml: artHtml, cardHtml: cardHtml, formatPlays: formatPlays, esc: esc };
+    artHtml: artHtml, cardHtml: cardHtml, displayName: displayName, formatPlays: formatPlays, esc: esc };
   global.KanalistoPoster = api;
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
 })(typeof window !== 'undefined' ? window : globalThis);

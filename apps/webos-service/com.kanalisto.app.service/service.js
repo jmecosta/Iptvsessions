@@ -11,7 +11,7 @@ var PlaylistJob = require('./lib/job').PlaylistJob;
 var Store = require('./lib/store').Store;
 
 var SERVICE_ID = 'com.kanalisto.app.service';
-var VERSION = '0.5.3';
+var VERSION = '0.5.4';
 
 var job = new PlaylistJob({ store: new Store() });
 try { job.restore(); } catch (e) { /* fresh start */ }
