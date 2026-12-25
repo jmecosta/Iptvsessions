@@ -182,3 +182,43 @@ test('0.6.2 diagnostics off by default, auto-show on failure, clean bar', () => 
   assert.doesNotMatch(js, /Back returns to channels/);
   assert.doesNotMatch(js, /Probing provider…/);
 });
+
+test('0.6.3 player overlay icons auto-hide, no bottom bar/native controls', () => {
+  const js = fs.readFileSync(path.join(root, 'apps/webos/js/app.js'), 'utf8');
+  const html = fs.readFileSync(path.join(root, 'apps/webos/index.html'), 'utf8');
+  const css = fs.readFileSync(path.join(root, 'apps/webos/css/style.css'), 'utf8');
+  // No native controls, no bottom bar; SVG icon overlay instead.
+  assert.doesNotMatch(html, /<video[^>]*\bcontrols\b/);
+  assert.doesNotMatch(html + css, /playerbar/);
+  assert.match(html, /id="playerOverlay" class="playerOverlay"/);
+  for (const id of ['closePlayer', 'playerPrev', 'playerPlayPause',
+    'playerNext', 'playerFav', 'playerQuality']) {
+    assert.match(html, new RegExp('id="' + id +
+      '" class="focusable playerBtn[^"]*" data-nav-row="player"'));
+  }
+  assert.equal((html.match(/<svg class="icon"/g) || []).length >= 13, true);
+  assert.match(html, /id="iconPause"/);
+  assert.match(html, /id="iconPlay" class="hidden"/);
+  // Auto-hide after 4s only while actually playing; wake on key/move.
+  assert.match(js, /overlayTimer=setTimeout\(function\(\)\{[\s\S]*?\},4000\)/);
+  assert.match(js, /!v\.paused&&!v\.ended&&v\.readyState>=3/);
+  assert.match(js, /document\.addEventListener\('mousemove'/);
+  assert.match(js, /wasHidden&&\(e\.keyCode===13/);
+  assert.match(js, /showPlayerOverlay\(focusId\|\|'playerPlayPause'\)/);
+  // Actions: back, zap, play/pause, favourite, quality; remote reuses zap.
+  assert.match(js, /\$\('closePlayer'\)\.onclick=closePlayer;/);
+  assert.match(js, /\$\('playerPrev'\)\.onclick=function\(\)\{zapChannel\(-1/);
+  assert.match(js, /\$\('playerNext'\)\.onclick=function\(\)\{zapChannel\(1/);
+  assert.match(js, /\$\('playerPlayPause'\)\.onclick=togglePlayPause;/);
+  assert.match(js, /toggleFavourite\(current\);showPlayerOverlay\('playerFav'\)/);
+  assert.match(js, /cmd\.type==='channel_up'\)zapChannel\(1\)/);
+  assert.match(js, /e\.keyCode===427/);
+  assert.match(js, /e\.keyCode===10252/);
+  // Overlay CSS: gradient, circular glass buttons, hidden state.
+  assert.match(css, /\.playerOverlay\.overlayHidden\{opacity:0/);
+  assert.match(css, /\.playerBtn\{width:104px;height:104px[^}]*border-radius:50%/);
+  assert.match(css, /video\{position:absolute;inset:0;width:100vw;height:100vh/);
+  const appinfo = JSON.parse(fs.readFileSync(
+    path.join(root, 'apps/webos/appinfo.json'), 'utf8'));
+  assert.equal(appinfo.version, '0.6.3');
+});

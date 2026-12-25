@@ -15,8 +15,7 @@ h1{font-size:52px;margin:8px 0 14px}h2{font-size:36px}p,label{font-size:27px;lin
 .wide{width:1300px}.row{display:flex;gap:16px;margin:22px 0;align-items:center}.small{width:150px}
 textarea{width:100%;font-size:21px;line-height:1.35}.status{font-size:25px;color:#38e1c6;min-height:36px;margin:14px 0}
 .player{position:fixed;inset:0;background:#000;z-index:10}.hidden{display:none!important}
-video{width:1920px;height:960px;background:#000}.playerbar{height:120px;display:flex;gap:28px;align-items:center;padding:0 48px;background:#0b1220;font-size:28px}
-.playerbar strong{font-size:34px}.playerbar span{color:#9fb2d8;flex:1}
+video{position:absolute;inset:0;width:100vw;height:100vh;background:#000;object-fit:contain}
 
 .pairCode{font-size:130px;font-weight:800;letter-spacing:20px;color:#38e1c6;margin:36px 0}
 .pairView{text-align:center;padding-top:70px}.pairView p{font-size:32px}.pairView .row{justify-content:center}.pairView .status{font-size:30px}
@@ -208,9 +207,6 @@ header{height:72px}
  background:rgba(3,6,12,.78);border:1px solid rgba(255,255,255,.22);border-radius:14px;
  padding:14px 18px;font-size:21px;line-height:1.45;color:#dbe7ff;white-space:pre-line;pointer-events:none}
 .streamDiag:empty{display:none}
-.playerbar{gap:18px;background:linear-gradient(transparent,rgba(2,4,9,.88));padding:34px 42px 26px}
-.playerbar strong{font-size:34px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;max-width:55vw}
-.playerbar span{flex:1;color:#c7d3ea;font-size:24px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 
 /* ---- 0.6.2: fixed card geometry. Older webOS Chromium ignores
    aspect-ratio and flex/grid min-content sizing let huge logo images
@@ -225,3 +221,28 @@ header{height:72px}
 .results .poster{width:242px;min-width:242px;max-width:242px}
 .results .posterArt{width:242px;height:136px;min-height:136px;max-height:136px}
 .hero .posterArt{width:auto;height:auto;min-height:0;max-height:none;max-width:none}
+
+/* ---- 0.6.3: auto-hiding player overlay icon buttons (no bottom bar,
+   no native video controls). Shows on key / Magic Remote move / click,
+   hides after 4s of playback; stays while paused, loading or failed. */
+.playerOverlay{position:absolute;left:0;right:0;bottom:0;z-index:11;
+ padding:90px 64px 44px;background:linear-gradient(transparent,rgba(2,4,9,.55) 45%,rgba(2,4,9,.92));
+ opacity:1;transform:translateY(0);transition:opacity .25s ease,transform .25s ease}
+.playerOverlay.overlayHidden{opacity:0;transform:translateY(24px);pointer-events:none}
+.playerMeta{display:flex;align-items:baseline;gap:22px;margin:0 6px 20px;min-height:44px}
+.playerMeta strong{font-size:40px;font-weight:900;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;max-width:62vw;text-shadow:0 2px 14px rgba(0,0,0,.8)}
+.playerMeta span{color:#c7d3ea;font-size:25px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.playerBtns{display:flex;align-items:center;gap:20px}
+.playerBtn{width:104px;height:104px;padding:0;border-radius:50%;display:flex;flex-direction:column;
+ align-items:center;justify-content:center;gap:5px;background:rgba(16,24,39,.72);
+ border:2px solid rgba(255,255,255,.28);color:#fff;backdrop-filter:blur(6px);
+ transition:transform .15s ease,background .15s ease}
+.playerBtn .icon{width:40px;height:40px}
+.playerBtnMain{width:124px;height:124px;background:rgba(255,255,255,.94);color:#000;border-color:#fff}
+.playerBtnMain .icon{width:50px;height:50px}
+.playerBtnLabel{font-size:17px;font-weight:800;letter-spacing:.2px;max-width:96px;
+ white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.playerBtn.focused,.playerBtn:focus{outline:4px solid #fff;outline-offset:3px;
+ background:rgba(255,255,255,.22);transform:scale(1.1)}
+.playerBtnMain.focused,.playerBtnMain:focus{background:#fff}
+.playerBtn.on{color:#ffd166;border-color:#ffd166}
