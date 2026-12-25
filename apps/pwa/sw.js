@@ -4,7 +4,7 @@
    next load instead of stale-while-revalidate serving yesterday's app.
    Only the static shell allowlist is cached. Auth/API responses,
    playlists, credentials, tokens, and video are never cached. */
-const BUILD_VERSION = "2026.12.25.17";
+const BUILD_VERSION = "2026.12.25.18";
 const CACHE = "kanalisto-shell-v7-" + BUILD_VERSION;
 const versioned = (path) => path + "?v=" + BUILD_VERSION;
 const SHELL = [
@@ -20,12 +20,13 @@ const SHELL = [
   versioned("./js/qr.js"),
   versioned("./js/pairing-state.js"),
   versioned("./js/playlist-progress.js"),
+  versioned("./js/history-nav.js"),
   versioned("./manifest.webmanifest"),
   versioned("./icon-192.png"),
   versioned("./icon-512.png")
 ];
 // Path suffixes that make up the shell; everything else bypasses the cache.
-const SHELL_PATHS = ["/", "/index.html", "/install.js", "/js/config.js", "/js/crypto-relay.js", "/js/country.js", "/js/topics.js", "/js/channel-display.js", "/js/poster.js", "/js/qr.js", "/js/pairing-state.js", "/js/playlist-progress.js", "/manifest.webmanifest", "/icon-192.png", "/icon-512.png"];
+const SHELL_PATHS = ["/", "/index.html", "/install.js", "/js/config.js", "/js/crypto-relay.js", "/js/country.js", "/js/topics.js", "/js/channel-display.js", "/js/poster.js", "/js/qr.js", "/js/pairing-state.js", "/js/playlist-progress.js", "/js/history-nav.js", "/manifest.webmanifest", "/icon-192.png", "/icon-512.png"];
 // Defence in depth: never intercept API/auth traffic even if same-origin.
 const NEVER_CACHE = /\/(auth|devices|pairing|catalogues|health|trending)(\/|$)/;
 

@@ -138,7 +138,7 @@ test('packaging files: service id begins with app id, commands match', () => {
   assert.equal(pkg.main, 'service.js');
   assert.equal(services.id, pkg.name);
   assert.ok(pkg.name.startsWith(appinfo.id + '.'));
-  assert.equal(appinfo.version, '0.6.5');
+  assert.equal(appinfo.version, '0.6.6');
   const names = services.services[0].commands.map((c) => c.name);
   for (const n of ['ping', 'loadPlaylist', 'getStatus', 'search', 'getChannels', 'clear'])
     assert.ok(names.includes(n), n);
@@ -460,4 +460,44 @@ test('0.6.5 get_series_info episodes -> templates, no credentials', async () => 
   assert.equal(result.episodes.length, 2);
   assert.equal(result.episodes[0].streamUrlTemplate, '/series/{username}/{password}/71.mkv');
   assert.ok(!JSON.stringify(result).includes('demo-pass'));
+});
+
+test('0.6.6 VOD whole-list too_large -> per-category fallback, errors surfaced', async () => {
+  const seen = [];
+  const out = await xtream.loadCatalogue(
+    { providerBase: 'http://provider.example', username: 'demo-user', password: 'demo-pass' },
+    { fetchJson: async (url) => {
+      const u = new URL(url); const action = u.searchParams.get('action') || 'auth';
+      const cat = u.searchParams.get('category_id');
+      seen.push(action + (cat ? ':' + cat : ''));
+      if (action === 'auth') return { user_info: { auth: 1 } };
+      if (action === 'get_live_categories') return [{ category_id: '1', category_name: 'Finland' }];
+      if (action === 'get_live_streams') return [{ name: 'Finland One', stream_id: 1, category_id: '1' }];
+      if (action === 'get_vod_categories') return [
+        { category_id: '2', category_name: 'Action' },
+        { category_id: '3', category_name: 'Drama' }];
+      if (action === 'get_vod_streams' && !cat) {
+        const e = new Error('too big'); e.code = 'too_large'; throw e;
+      }
+      if (action === 'get_vod_streams') return [
+        { name: 'Movie ' + cat, stream_id: 10 + Number(cat), category_id: cat, container_extension: 'mp4' }];
+      if (action === 'get_series_categories') return [];
+      if (action === 'get_series') return [];
+      return [];
+    } });
+  assert.equal(out.counts.vod, 2);
+  assert.equal(out.errors.vod, undefined);
+  assert.equal(out.errors.series, 'empty');
+  assert.ok(seen.includes('get_vod_streams:2'));
+  assert.ok(seen.includes('get_vod_streams:3'));
+  assert.ok(!JSON.stringify(out.channels).includes('demo-pass'));
+});
+
+test('0.6.6 job snapshot carries counts + provider errors', () => {
+  const { PlaylistJob } = require('../com.kanalisto.app.service/lib/job');
+  const job = new PlaylistJob({});
+  job.emit({ status: 'done', stage: 'done', channels: 3,
+    counts: { live: 1, vod: 0, series: 2 }, errors: { vod: 'too_large' } });
+  assert.deepEqual(job.snapshot().counts, { live: 1, vod: 0, series: 2 });
+  assert.equal(job.snapshot().errors.vod, 'too_large');
 });

@@ -9,11 +9,11 @@
 <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
 <meta name="apple-mobile-web-app-title" content="Kanalisto">
 <meta name="description" content="Kanalisto — bring-your-own-playlist IPTV catalogue accelerator. No channels included.">
-<meta name="kanalisto-build" content="2026.12.25.17">
+<meta name="kanalisto-build" content="2026.12.25.18">
 <title>Kanalisto</title>
-<link rel="manifest" href="manifest.webmanifest?v=2026.12.25.17">
-<link rel="icon" href="icon-192.png?v=2026.12.25.17">
-<link rel="apple-touch-icon" href="icon-192.png?v=2026.12.25.17">
+<link rel="manifest" href="manifest.webmanifest?v=2026.12.25.18">
+<link rel="icon" href="icon-192.png?v=2026.12.25.18">
+<link rel="apple-touch-icon" href="icon-192.png?v=2026.12.25.18">
 <style>
 :root{--bg:#070b14;--card:#141b24;--card2:#1a2431;--text:#f2f6fb;--muted:#9fb0c3;--accent:#e50914;--accent2:#ff4d4d;--line:#263244;--danger:#f87171}
 *{box-sizing:border-box}html,body{margin:0;background:var(--bg);color:var(--text);font-family:system-ui,-apple-system,Segoe UI,Roboto,Helvetica,Arial,sans-serif}
@@ -340,11 +340,13 @@ nav button.on{color:#ff4d4d}
     <div class="card hidden" id="customizeCard">
       <h2>Customize TV</h2>
       <p class="meta">Countries and topics sync to your TV and phone. Movies/series always show.</p>
+      <div id="customizeLoadStatus" class="status" role="status">Loading your TV catalogue…</div>
+      <button class="btn secondary hidden" id="customizeRetryBtn">Retry loading countries &amp; topics</button>
       <label class="checkRow">Default country
-        <select id="defaultCountry"></select></label>
+        <select id="defaultCountry"><option value="">Loading…</option></select></label>
       <label class="checkRow"><input type="checkbox" id="hideOtherCountries"> Only my country on TV (live)</label>
-      <h3>Countries</h3><div id="customCountries" class="customList"></div>
-      <h3>Topics</h3><div id="customTopics" class="customList"></div>
+      <h3>Countries</h3><div id="customCountries" class="customList"><p class="meta">Loading countries…</p></div>
+      <h3>Topics</h3><div id="customTopics" class="customList"><p class="meta">Loading topics…</p></div>
       <h3>Groups</h3>
       <input id="customGroupSearch" type="search" placeholder="Filter groups…" autocomplete="off">
       <div id="customGroups" class="customList"></div>
@@ -392,7 +394,7 @@ nav button.on{color:#ff4d4d}
       <details><summary>How do I install this app?</summary><p>Use <b>Install app</b> on the App tab. Android/desktop Chrome or Edge: install prompt or address-bar install icon. iPhone/iPad: Safari Share → <b>Add to Home Screen</b>. TV browsers generally cannot install web apps — bookmark the page, or use the native TV app (Developer Mode). Full guide: docs/INSTALL.md in the repo.</p></details>
     </div>
   </section>
-  <footer class="buildFooter">Kanalisto build 2026.12.25.17</footer>
+  <footer class="buildFooter">Kanalisto build 2026.12.25.18</footer>
 </main>
 
 <div id="totpEmailResetLanding" class="totpGate hidden" role="dialog" aria-modal="true" aria-labelledby="totpEmailResetTitle">
@@ -443,15 +445,16 @@ nav button.on{color:#ff4d4d}
   <button data-tab="pricing"><span>€</span>Pricing</button>
 </nav>
 
-<script src="js/config.js?v=2026.12.25.17"></script>
-<script src="js/crypto-relay.js?v=2026.12.25.17"></script>
-<script src="js/country.js?v=2026.12.25.17"></script>
-<script src="js/topics.js?v=2026.12.25.17"></script>
-<script src="js/channel-display.js?v=2026.12.25.17"></script>
-<script src="js/poster.js?v=2026.12.25.17"></script>
-<script src="js/qr.js?v=2026.12.25.17"></script>
-<script src="js/pairing-state.js?v=2026.12.25.17"></script>
-<script src="js/playlist-progress.js?v=2026.12.25.17"></script>
+<script src="js/config.js?v=2026.12.25.18"></script>
+<script src="js/crypto-relay.js?v=2026.12.25.18"></script>
+<script src="js/country.js?v=2026.12.25.18"></script>
+<script src="js/topics.js?v=2026.12.25.18"></script>
+<script src="js/channel-display.js?v=2026.12.25.18"></script>
+<script src="js/poster.js?v=2026.12.25.18"></script>
+<script src="js/qr.js?v=2026.12.25.18"></script>
+<script src="js/pairing-state.js?v=2026.12.25.18"></script>
+<script src="js/playlist-progress.js?v=2026.12.25.18"></script>
+<script src="js/history-nav.js?v=2026.12.25.18"></script>
 <script>
 "use strict";
 const BASES = {
@@ -652,6 +655,7 @@ function openPlayer(c){
   if(shareTrending && !c.sample && typeof session!=="undefined" && session)
     apiCall("/trending/play",{method:"POST",body:JSON.stringify({title:c.name,group:c.group||"Other"})}).catch(()=>{});
   $("browse").classList.add("hidden"); $("player").classList.remove("hidden");
+  if(historyNav) historyNav.openSheet("player");
   $("playerTitle").textContent=(c.displayName||c.name)+(c.qualityLabel?" · "+c.qualityLabel:"");
   $("playerGroup").textContent=(c.group||"Other")+(c.sample?" · fake sample":"");
   const url=fillCreds(c.url);
@@ -667,19 +671,39 @@ function openPlayer(c){
   } else if(!c.sample && !url.includes("{username}") && !url.includes("{password}")){ v.src=url; v.play().catch(()=>{}); }
   window.scrollTo(0,0);
 }
-$("backBtn").onclick=()=>{const v=$("video");v.pause();v.removeAttribute("src");v.load();
-  $("player").classList.add("hidden");$("browse").classList.remove("hidden");};
+function closePlayer(){const v=$("video");v.pause();v.removeAttribute("src");v.load();
+  $("player").classList.add("hidden");$("browse").classList.remove("hidden");}
+$("backBtn").onclick=()=>{ if(historyNav) historyNav.closeSheet("player"); else closePlayer(); };
 let searchTimer=null;
 $("search").addEventListener("input",e=>{query=e.target.value;
   if(catalogueMode!=="paired"){render();return;}
   clearTimeout(searchTimer); searchTimer=setTimeout(()=>fetchBrowse(true),300);});
 $("loadMoreBtn").onclick=()=>fetchBrowse(false);
 
-// Tabs
-document.querySelectorAll("nav button").forEach(b=>b.onclick=()=>{
-  document.querySelectorAll("nav button").forEach(x=>x.classList.toggle("on",x===b));
-  document.querySelectorAll(".view").forEach(v=>v.classList.toggle("on",v.id==="view-"+b.dataset.tab));
+// Tabs + Android back: history stack root App -> tab -> sheet, so back
+// closes a sheet, then returns to App, and only exits at the root.
+let historyNav=null, applyingHistory=false;
+function applyTab(tab){
+  document.querySelectorAll("nav button").forEach(x=>x.classList.toggle("on",x.dataset.tab===tab));
+  document.querySelectorAll(".view").forEach(v=>v.classList.toggle("on",v.id==="view-"+tab));
   window.scrollTo(0,0);
+  if(tab==="remote" && typeof session!=="undefined" && session) showRemote();
+}
+function applySheet(sheet){
+  const scan=$("scanModal"), gate=$("totpGate"), landing=$("totpEmailResetLanding");
+  if(sheet!=="scan" && scan && !scan.classList.contains("hidden") && typeof stopScan==="function") stopScan();
+  if(sheet==="scan" && scan) scan.classList.remove("hidden");
+  if(sheet!=="player" && !$("player").classList.contains("hidden")) closePlayer();
+  if(sheet==="player"){ $("browse").classList.add("hidden"); $("player").classList.remove("hidden"); }
+  if(gate) gate.classList.toggle("hidden", sheet!=="totpGate");
+  if(sheet==="totpGate") document.body.style.overflow="hidden";
+  else if(!gate || gate.classList.contains("hidden")) document.body.style.overflow="";
+  if(landing) landing.classList.toggle("hidden", sheet!=="totpEmailReset");
+  $("totpResetPanel").classList.toggle("hidden", sheet!=="totpReset");
+  if(sheet!=="admin") $("adminPanel").innerHTML="";
+}
+document.querySelectorAll("nav button").forEach(b=>b.onclick=()=>{
+  if(historyNav) historyNav.goTab(b.dataset.tab); else applyTab(b.dataset.tab);
 });
 
 // Credential stripping -> {username}/{password}
@@ -834,10 +858,12 @@ function openTotpGate(){
   if(!session) return;
   $("totpGate").classList.remove("hidden");
   document.body.style.overflow = "hidden";
+  if(historyNav) historyNav.openSheet("totpGate");
 }
 function closeTotpGate(){
   $("totpGate").classList.add("hidden");
   document.body.style.overflow = "";
+  if(historyNav && historyNav.current().sheet==="totpGate") historyNav.closeSheet("totpGate");
 }
 function noteTotpState(user){
   if(!session || !user) return false;
@@ -926,6 +952,12 @@ $("totpGateLogoutBtn").onclick = async () => {
   try { await apiCall("/auth/logout", { method: "POST", body: "{}" }); } catch(e) {}
   clearSession();
 };
+function bestAccountDevice(devices){
+  const score=d=>(d.catalogueId?4:0)+(d.onboardingStatus==="ready"?2:0)+
+    (d.status&&d.status!=="stopped"?1:0);
+  return (devices||[]).slice().sort((a,b)=>score(b)-score(a)||
+    String(b.lastSeenAt||"").localeCompare(String(a.lastSeenAt||"")))[0]||null;
+}
 async function refreshMyDevices(){
   if(!session) return;
   try {
@@ -936,10 +968,14 @@ async function refreshMyDevices(){
       : "No TVs paired yet.";
     if(paired && !data.devices.some(d => d.deviceId === paired.deviceId))
       resetPaired("That TV pairing expired (server restarted). Enter the new code from your TV.");
-    if(!paired && data.devices.length){
-      const d=data.devices[0];
-      paired={deviceId:d.deviceId,deviceName:d.deviceName,platform:d.platform};
+    // Adopt the account TV that actually has a catalogue (a stale/empty
+    // pairing first in the list used to leave Customize blank).
+    const best=bestAccountDevice(data.devices);
+    const current=data.devices.find(d=>paired&&d.deviceId===paired.deviceId);
+    if(best && (!paired || (!current?.catalogueId && best.catalogueId))){
+      paired={deviceId:best.deviceId,deviceName:best.deviceName,platform:best.platform};
       localStorage.setItem("kanalisto_paired",JSON.stringify(paired));
+      if(typeof customLoadedFor!=="undefined") customLoadedFor="";
       showRemote();
     }
     refreshAccountInfo(data.devices);
@@ -1118,7 +1154,11 @@ $("totpBtn").onclick = () => {
 // Reset 2FA (lost/deleted authenticator): password, recovery code, or
 // Google reauthentication. Success rotates the session and drops the
 // account straight into the mandatory setup gate with a fresh secret.
-$("totpResetBtn").onclick = () => $("totpResetPanel").classList.toggle("hidden");
+$("totpResetBtn").onclick = () => {
+  if(historyNav && historyNav.current().sheet==="totpReset") historyNav.closeSheet("totpReset");
+  else if(historyNav) historyNav.openSheet("totpReset");
+  else $("totpResetPanel").classList.toggle("hidden");
+};
 async function applyTotpReset(data){
   session = { token: data.token, email: (data.user && data.user.email) || (session && session.email),
     expiresAt: data.expiresAt, totpEnabled: false, totpSetupRequired: true };
@@ -1166,10 +1206,12 @@ function handleTotpResetEmailCallback(){
   history.replaceState({}, "", location.pathname + location.hash);
   pendingTotpResetToken = token;
   $("totpEmailResetLanding").classList.remove("hidden");
+  if(historyNav) historyNav.openSheet("totpEmailReset");
 }
 $("totpEmailResetCancelBtn").onclick = () => {
   pendingTotpResetToken = null;
-  $("totpEmailResetLanding").classList.add("hidden");
+  if(historyNav) historyNav.closeSheet("totpEmailReset");
+  else $("totpEmailResetLanding").classList.add("hidden");
 };
 $("totpEmailResetConfirmBtn").onclick = async () => {
   if(!pendingTotpResetToken) return;
@@ -1183,6 +1225,7 @@ $("totpEmailResetConfirmBtn").onclick = async () => {
   } catch(e){ $("totpEmailResetStatus").className = "status err"; $("totpEmailResetStatus").textContent = e.message; }
 };
 $("adminBtn").onclick = async () => {
+  if(historyNav && historyNav.current().sheet!=="admin") historyNav.openSheet("admin");
   try {
     const data = await apiCall("/admin/users");
     $("adminPanel").innerHTML = data.users.map(u =>
@@ -1415,6 +1458,7 @@ let playlistReady = localStorage.getItem("kanalisto_playlist_ready") === "1";
 let pendingPairCode = null, verifyingPaired = false, lastVerifiedAt = 0;
 function resetPaired(message){
   paired = null; playlistReady = false; pairedCatalogueFor = "";
+  if(typeof customLoadedFor!=="undefined"){ customLoadedFor=""; customSummary=null; customPrefs=null; }
   localStorage.removeItem("kanalisto_paired");
   localStorage.removeItem("kanalisto_playlist_ready");
   if(message){ $("pairStatus").textContent = message; $("pairStatus").className = "status err"; }
@@ -1531,6 +1575,7 @@ async function startScan(){
       facingMode: "environment", width: { ideal: 1920 }, height: { ideal: 1080 } } });
     const video = $("scanVideo");
     video.srcObject = scanStream; $("scanModal").classList.remove("hidden");
+    if(historyNav) historyNav.openSheet("scan");
     setupScanControls();
     await video.play();
     const detector = new BarcodeDetector({ formats: ["qr_code"] });
@@ -1555,7 +1600,7 @@ async function startScan(){
 if("BarcodeDetector" in window && navigator.mediaDevices && navigator.mediaDevices.getUserMedia){
   $("scanBtn").classList.remove("hidden");
   $("scanBtn").onclick = () => scanStream ? stopScan() : startScan();
-  $("scanCancelBtn").onclick = () => stopScan();
+  $("scanCancelBtn").onclick = () => { if(historyNav) historyNav.closeSheet("scan"); else stopScan(); };
   $("scanZoom").addEventListener("input", e => applyScanZoom(e.target.value));
   $("scanZoomOutBtn").onclick = () => scanZoomCaps &&
     applyScanZoom(Number($("scanZoom").value) - (scanZoomCaps.step || 0.5));
@@ -1587,6 +1632,13 @@ $("remoteSearch").addEventListener("input",()=>{
   remoteSearchTimer=setTimeout(renderRemote,300);});
 refreshSocialProviders(); handleOAuthCallback(); handleVerifyCallback(); handleTotpResetEmailCallback();
 setInterval(() => { if(session && paired && $("view-remote").classList.contains("on")) refreshTvState(); }, 3000);
+historyNav=KanalistoHistory.create({ history:window.history,
+  isSheetLocked:(sheet)=>sheet==="totpGate" && !!session && !!session.totpSetupRequired,
+  apply:({tab,sheet})=>{ applyingHistory=true; applyTab(tab); applySheet(sheet); applyingHistory=false; }});
+window.addEventListener("popstate",(e)=>historyNav.handlePop(e.state));
+historyNav.init(document.querySelector("nav button.on")?.dataset.tab||"app");
+if(!$("totpGate").classList.contains("hidden")) historyNav.openSheet("totpGate");
+else if(!$("totpEmailResetLanding").classList.contains("hidden")) historyNav.openSheet("totpEmailReset");
 showAuth();
 showRemote();
 async function fetchTrending(){
@@ -1817,22 +1869,83 @@ $("addToTvBtn").onclick = async () => {
 
 /* ---- Customize TV: countries/groups/order/favourites -> backend
    preferences -> TV polls and applies. ---- */
-let customSummary=null, customPrefs=null, customLoadedFor="";
-async function loadCustomize(){
-  const card=$("customizeCard");
-  if(!session||!paired){card.classList.add("hidden");return;}
-  card.classList.remove("hidden");
-  if(customLoadedFor===paired.deviceId&&customSummary)return;
-  try{
-    const [summary,prefs]=await Promise.all([
-      apiCall("/devices/"+paired.deviceId+"/catalogue/summary"),
-      apiCall("/devices/"+paired.deviceId+"/preferences")]);
-    customSummary=summary; customPrefs=prefs.preferences; customLoadedFor=paired.deviceId;
-    renderCustomize();
-  }catch(e){
-    $("customizeStatus").textContent=playlistReady?e.message:"Add a playlist first, then customize countries and groups here.";
+let customSummary=null, customPrefs=null, customLoadedFor="", customLoading=false, customSeq=0;
+function setCustomizeLoading(msg){
+  const st=$("customizeLoadStatus");
+  st.className="status"; st.textContent=msg;
+  $("customizeRetryBtn").classList.add("hidden");
+  $("saveCustomizeBtn").disabled=true;
+}
+function setCustomizeError(msg){
+  const st=$("customizeLoadStatus");
+  st.className="status err"; st.textContent=msg;
+  $("customizeRetryBtn").classList.remove("hidden");
+  $("saveCustomizeBtn").disabled=true;
+  if(!customSummary){
+    $("defaultCountry").innerHTML='<option value="">No countries loaded</option>';
+    $("customCountries").innerHTML='<p class="meta">No countries loaded yet.</p>';
+    $("customTopics").innerHTML='<p class="meta">No topics loaded yet.</p>';
   }
 }
+async function loadCustomize(force){
+  const card=$("customizeCard");
+  if(!session){card.classList.add("hidden");return;}
+  card.classList.remove("hidden");
+  if(!paired){
+    // Fresh login / new browser: adopt the account TV, then load.
+    setCustomizeLoading("Finding your TV…");
+    try{
+      const data=await apiCall("/devices");
+      const best=bestAccountDevice(data.devices);
+      if(best){
+        paired={deviceId:best.deviceId,deviceName:best.deviceName,platform:best.platform};
+        localStorage.setItem("kanalisto_paired",JSON.stringify(paired));
+        showRemote();
+      } else setCustomizeError("Pair your TV first, then countries and topics appear here.");
+    }catch(e){ setCustomizeError("Could not find your TV: "+e.message); }
+    return;
+  }
+  if(customLoadedFor===paired.deviceId&&customSummary&&!force){
+    $("customizeLoadStatus").textContent="";
+    $("customizeRetryBtn").classList.add("hidden");
+    $("saveCustomizeBtn").disabled=false;
+    return;
+  }
+  if(customLoading&&!force) return;
+  const seq=++customSeq, deviceId=paired.deviceId;
+  customLoading=true;
+  setCustomizeLoading("Loading countries & topics from your TV catalogue…");
+  try{
+    const [summary,prefs]=await Promise.all([
+      apiCall("/devices/"+deviceId+"/catalogue/summary"),
+      apiCall("/devices/"+deviceId+"/preferences")]);
+    if(seq!==customSeq||!paired||paired.deviceId!==deviceId) return;
+    summary.countries=summary.countries||[]; summary.topics=summary.topics||[];
+    summary.groups=summary.groups||[];
+    customSummary=summary; customPrefs=prefs.preferences||{}; customLoadedFor=deviceId;
+    // Keep phone browse chips in sync with the same summary.
+    pairedTotal=(summary.catalogue&&summary.catalogue.channelCount)||pairedTotal;
+    pairedCountries=summary.countries; pairedTopics=summary.topics;
+    pairedGroups=summary.groups;
+    pairedKindCounts=(summary.catalogue&&summary.catalogue.kindCounts)||pairedKindCounts;
+    renderCustomize();
+    const total=pairedTotal?pairedTotal.toLocaleString()+" channels · ":"";
+    $("customizeLoadStatus").className="status";
+    $("customizeLoadStatus").textContent=total+summary.countries.length+
+      " countries · "+summary.topics.length+" topics loaded.";
+    $("customizeRetryBtn").classList.add("hidden");
+    $("saveCustomizeBtn").disabled=false;
+  }catch(e){
+    if(seq!==customSeq) return;
+    customLoadedFor="";
+    if(e.status===404)
+      setCustomizeError("Your TV has no synced playlist yet. Add / refresh the playlist above, then retry.");
+    else if(e.errorCode==="totp_setup_required")
+      setCustomizeError("Finish two-factor setup first, then retry.");
+    else setCustomizeError("Could not load countries & topics: "+e.message);
+  }finally{ if(seq===customSeq) customLoading=false; }
+}
+$("customizeRetryBtn").onclick=()=>loadCustomize(true);
 function moveItem(list,index,dir){
   const next=index+dir; if(next<0||next>=list.length)return list;
   const copy=list.slice(); const [item]=copy.splice(index,1); copy.splice(next,0,item); return copy;
@@ -1841,10 +1954,12 @@ function renderCustomize(){
   if(!customSummary||!customPrefs)return;
   $("hideOtherCountries").checked=!!customPrefs.hideOtherCountries;
   const dc=$("defaultCountry");
-  dc.innerHTML=customSummary.countries.filter(c=>c.code!=="OTHER")
+  const dcOptions=customSummary.countries.filter(c=>c.code!=="OTHER");
+  dc.innerHTML=dcOptions.length?dcOptions
     .map(c=>'<option value="'+esc(c.code)+'"'+
       (c.code===(customPrefs.defaultCountry||"FI")?" selected":"")+'>'+
-      esc(c.flag+" "+c.name+" ("+c.code+")")+'</option>').join("");
+      esc(c.flag+" "+c.name+" ("+c.code+") · "+c.count.toLocaleString())+'</option>').join("")
+    :'<option value="">No countries in catalogue</option>';
   dc.onchange=()=>{customPrefs.defaultCountry=dc.value;};
   const order=customPrefs.countryOrder&&customPrefs.countryOrder.length
     ?customPrefs.countryOrder:customSummary.countries.map(c=>c.code);
@@ -1860,7 +1975,7 @@ function renderCustomize(){
         esc(c.flag+" "+c.name+" · "+c.count.toLocaleString())+'</span>'+
       '<button data-country-up="'+i+'" aria-label="Move up">↑</button>'+
       '<button data-country-down="'+i+'" aria-label="Move down">↓</button></div>';
-  }).join("");
+  }).join("")||'<p class="meta">No countries in catalogue.</p>';
   document.querySelectorAll("[data-country-visible]").forEach(box=>box.onchange=()=>{
     const all=customSummary.countries.map(c=>c.code);
     let visible=customPrefs.visibleCountries?customPrefs.visibleCountries.slice():all.slice();
@@ -1903,7 +2018,7 @@ function renderCustomTopics(){
 }
 function renderCustomGroups(){
   const q=$("customGroupSearch").value.trim().toLowerCase();
-  const groups=customSummary.groups.filter(g=>!q||g.name.toLowerCase().includes(q)).slice(0,80);
+  const groups=(customSummary.groups||[]).filter(g=>!q||g.name.toLowerCase().includes(q)).slice(0,80);
   $("customGroups").innerHTML=groups.map(g=>{
     const hidden=(customPrefs.hiddenGroups||[]).includes(g.name);
     return '<div class="customRow"><input type="checkbox" data-group-visible="'+esc(g.name)+'"'+(hidden?"":" checked")+'>'+
@@ -1972,7 +2087,7 @@ $("saveCustomizeBtn").onclick=async()=>{
 <script>
 (function registerKanalistoServiceWorker(){
   if(!("serviceWorker" in navigator)) return;
-  var build = "2026.12.25.17";
+  var build = "2026.12.25.18";
   var hadController = !!navigator.serviceWorker.controller;
   var reloadKey = "kanalisto_sw_reloaded_" + build;
   navigator.serviceWorker.addEventListener("controllerchange", function() {
@@ -1991,6 +2106,6 @@ $("saveCustomizeBtn").onclick=async()=>{
     .catch(function() {});
 })();
 </script>
-<script src="install.js?v=2026.12.25.17" defer></script>
+<script src="install.js?v=2026.12.25.18" defer></script>
 </body>
 </html>

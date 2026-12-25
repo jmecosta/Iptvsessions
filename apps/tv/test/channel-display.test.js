@@ -69,7 +69,7 @@ test('poster card: clean title, quality badge, contained logo CSS', () => {
   assert.match(pwa, /channel-display\.js\?v=2026\.12\.25\.\d+/);
   const appinfo = JSON.parse(fs.readFileSync(
     path.join(root, 'apps/webos/appinfo.json'), 'utf8'));
-  assert.equal(appinfo.version, '0.6.5');
+  assert.equal(appinfo.version, '0.6.6');
   /* Shared modules verbatim across clients. */
   for (const f of ['channel-display.js', 'poster.js']) {
     const webos = fs.readFileSync(path.join(root, 'apps/webos/js', f), 'utf8');
@@ -118,4 +118,17 @@ test('TV icons are SVG + country code badges, hero Play stays visible', () => {
   assert.match(js, /proxy TS/);
   assert.match(js, /timed out after 15s/);
   assert.match(js, /Media error/);
+});
+
+test('0.6.6 Continue Watching dedupes by combined key + migrates', () => {
+  const fs = require('node:fs'); const path = require('node:path');
+  const app = fs.readFileSync(path.join(__dirname, '../../webos/js/app.js'), 'utf8');
+  for (const needle of ['function migrateRecent', 'recentKey(c)',
+    'key:recentKey(c)', 'migrateRecent().map'])
+    assert.ok(app.includes(needle), needle);
+  // RTP 1 HD/SD combine to one displayKey (the duplicate source).
+  const rows = D.dedupe([
+    { name: 'PT| RTP 1 HD', group: 'PT| HD', streamUrlTemplate: '/live/{username}/{password}/1.m3u8' },
+    { name: 'PT| RTP 1 SD', group: 'PT| SD', streamUrlTemplate: '/live/{username}/{password}/2.m3u8' }]);
+  assert.equal(rows.length, 1);
 });

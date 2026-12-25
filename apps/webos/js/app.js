@@ -47,9 +47,24 @@ function refreshNav(preferred){if(searchEditing)return;nav.refresh(preferred||na
 
 
 function fold(s){return (s||'').toLowerCase().normalize? (s||'').toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g,''):(s||'').toLowerCase();}
+function recentKey(c){return c.displayKey||fold(c.displayName||c.name)+'|'+channelKind(c);}
+function migrateRecent(){
+ /* Existing duplicates (RTP 1 HD + RTP 1 SD) collapse to one combined
+    entry; stored rows gain the combined displayKey. */
+ var seen={},out=[];
+ (recent||[]).forEach(function(r){
+  var c=findChannel(r.name,r.group,r.key);
+  var key=c?recentKey(c):(r.key||fold(r.name));
+  if(seen[key])return; seen[key]=1;
+  out.push({name:c?c.name:r.name,group:c?c.group:(r.group||''),
+   key:key,at:r.at||0});});
+ recent=out.slice(0,20);
+ try{localStorage.setItem('kanalisto.recent',JSON.stringify(recent));}catch(e){}
+ return recent;}
 function annotateAll(){catalogue.forEach(function(c){
  if(window.KanalistoCountry)KanalistoCountry.annotate(c);});
  if(window.KanalistoDisplay)catalogue=KanalistoDisplay.dedupe(catalogue);
+ migrateRecent();
  catalogue.forEach(function(c){applyRememberedQuality(c);});
  catalogue.forEach(function(c){
   c._fold=fold((c.displayName||c.name)+' '+c.name);c._gfold=fold(c.group);});}
@@ -230,8 +245,8 @@ function renderHome(){
   $('heroPlay').onclick=function(){play(hero);};
   $('heroFav').onclick=function(){toggleFavourite(hero);renderHome();refreshNav('heroFav');};}
  var railDefs=[['Trending now',trendItems],
-  ['Continue watching',recent.map(function(r){
-   var c=findChannel(r.name,r.group);return c?{channel:c,meta:c.group}:null;})
+  ['Continue watching',migrateRecent().map(function(r){
+   var c=findChannel(r.name,r.group,r.key);return c?{channel:c,meta:c.group}:null;})
    .filter(Boolean).slice(0,20)],
   ['My List',catalogue.filter(function(c){
    return (favourites.indexOf(channelKey(c))>=0||favourites.indexOf(fold(c.name))>=0);})
@@ -392,7 +407,9 @@ function refreshPlaylist(){
    var kc=kindCounts();
    var msg='Ready — '+kc.live+' live · '+kc.movies+' movies · '+kc.series+' series';
    if(result&&result.errors&&(result.errors.vod||result.errors.series))
-    msg+=' (provider error: '+(result.errors.vod||result.errors.series)+')';
+    msg+=' — provider '+(result.errors.vod?'movies':'series')+
+     ' error: '+(result.errors.vod||result.errors.series)+
+     '. Refresh again; if it stays, provider VOD is unavailable.';
    if(status)status.textContent=msg;$('stats').textContent=msg;
    showView('browse','heroPlay');});}).catch(function(e){
   var msg='Refresh failed: '+e.message+(e.code?' (code: '+e.code+')':'');
@@ -400,8 +417,10 @@ function refreshPlaylist(){
 function play(c,explicitQuality,focusId){
  if(channelKind(c)==='series'&&!c._episode){openEpisodePicker(c);return;}
  current=c;userPaused=false;var url=buildStreamUrl(c);reportState('playing');
- recent=[{name:c.name,group:c.group||'',at:Date.now()}].concat(
-  recent.filter(function(r){return fold(r.name)!==fold(c.name);})).slice(0,20);
+ recent=[{name:c.name,group:c.group||'',key:recentKey(c),at:Date.now()}].concat(
+  recent.filter(function(r){
+   var rc=findChannel(r.name,r.group,r.key);
+   return (rc?recentKey(rc):(r.key||fold(r.name)))!==recentKey(c);})).slice(0,20);
  localStorage.setItem('kanalisto.recent',JSON.stringify(recent));
  if(shareTrending&&deviceId&&url.indexOf('example.com')===-1){
   api('/devices/'+deviceId+'/trending/play',{method:'POST',
@@ -1094,7 +1113,7 @@ if(diagnosticsToggle)diagnosticsToggle.onclick=function(){
 renderDiagnosticsToggle();
 /* Settings > Account: paired account email, device, catalogue, versions,
    storage mode. No credentials are ever shown. */
-var APP_VERSION='0.6.5';
+var APP_VERSION='0.6.6';
 /* Installed version visible everywhere: header (home/browse), side rail,
    pairing screen, settings About. Service version appended when it answers. */
 function renderVersionBadges(serviceVersion){

@@ -21,11 +21,15 @@ function fail(code, message) {
 
 /* providerBase may include a path prefix (rare); player_api.php lives
    at the root of the Xtream panel in the standard layout. */
-function apiUrl(providerBase, username, password, action) {
+function apiUrl(providerBase, username, password, action, extra) {
   var base = String(providerBase || '').replace(/\/+$/, '');
-  return base + '/player_api.php?username=' + encodeURIComponent(username) +
+  var url = base + '/player_api.php?username=' + encodeURIComponent(username) +
     '&password=' + encodeURIComponent(password) +
     (action ? '&action=' + encodeURIComponent(action) : '');
+  if (extra) Object.keys(extra).forEach(function (k) {
+    url += '&' + encodeURIComponent(k) + '=' + encodeURIComponent(extra[k]);
+  });
+  return url;
 }
 
 /* Some panels return objects keyed by id instead of arrays. */
@@ -118,9 +122,11 @@ function seriesChannels(list, cats, creds, localLogos, cap) {
 function makeFetchJson(deps) {
   if (deps && deps.fetchJson) return deps.fetchJson;
   var fetchText = (deps && deps.fetchText) || fetcher.fetchText;
-  return function (url) {
+  return function (url, opts) {
+    opts = opts || {};
     return fetchText(url, {
-      timeoutMs: TIMEOUT_MS, maxBytes: MAX_BYTES,
+      timeoutMs: opts.timeoutMs || TIMEOUT_MS,
+      maxBytes: opts.maxBytes || MAX_BYTES,
       accept: 'application/json, text/plain, */*'
     }).then(function (text) {
       try { return JSON.parse(text); }
@@ -148,16 +154,54 @@ function loadCatalogue(creds, options) {
   var localLogos = {};
   var counts = { live: 0, vod: 0, series: 0 };
   var channels = [];
-  var call = function (action) {
-    return fetchJson(apiUrl(creds.providerBase, creds.username, creds.password, action));
+  var call = function (action, extra, opts) {
+    return fetchJson(apiUrl(creds.providerBase, creds.username,
+      creds.password, action, extra), opts);
   };
   var errors = {};
-  var optional = function (action, key) {
-    return call(action).catch(function () {
-      return call(action); /* one retry: VOD/series payloads are huge */
+  var BIG = { timeoutMs: 120000, maxBytes: 128 * 1024 * 1024 };
+  var optional = function (action, key, opts) {
+    return call(action, null, opts).catch(function () {
+      return call(action, null, opts); /* one retry: payloads are huge */
     }).catch(function (err) {
       errors[key] = (err && err.code) || 'network';
-      return [];
+      return null;
+    });
+  };
+  /* Whole-list VOD/series JSON can exceed caps / time out on big panels
+     (movies 0 while series loaded). Fall back to per-category fetches
+     sequentially — smaller payloads, provider connection limit safe. */
+  var byCategory = function (action, key, categories, cap, build, cats) {
+    var ids = asArray(categories).map(function (c) { return c.category_id; })
+      .filter(function (id) { return id !== undefined; });
+    var out = [], failures = 0;
+    var next = function (i) {
+      if (i >= ids.length || out.length >= cap) {
+        if (failures && !out.length) errors[key] = errors[key] || 'network';
+        else if (failures) errors[key] = 'partial';
+        else delete errors[key];
+        return Promise.resolve(out);
+      }
+      return call(action, { category_id: ids[i] }, BIG).then(function (rows) {
+        out = out.concat(build(rows, cats, creds, localLogos, cap - out.length));
+      }).catch(function (err) {
+        failures++;
+        errors[key] = (err && err.code) || 'network';
+      }).then(function () { return next(i + 1); });
+    };
+    return next(0);
+  };
+  var loadKind = function (catAction, listAction, key, cap, build) {
+    return optional(catAction, key + 'Categories').then(function (categories) {
+      var cats = categoryMap(categories || []);
+      return optional(listAction, key, BIG).then(function (rows) {
+        if (rows !== null) {
+          var built = build(rows, cats, creds, localLogos, cap);
+          if (!built.length) errors[key] = 'empty';
+          return built;
+        }
+        return byCategory(listAction, key, categories, cap, build, cats);
+      });
     });
   };
 
@@ -169,30 +213,25 @@ function loadCatalogue(creds, options) {
         'Provider rejected the Xtream login (check username/password).');
     }
     onStage('xtream_live', 0);
-    return Promise.all([
-      optional('get_live_categories', 'liveCategories'),
-      call('get_live_streams')
-    ]);
+    return optional('get_live_categories', 'liveCategories').then(function (cats) {
+      return call('get_live_streams', null, BIG).then(function (rows) {
+        return [cats, rows];
+      });
+    });
   }).then(function (pair) {
-    var live = liveChannels(pair[1], categoryMap(pair[0]), creds, localLogos, caps.live);
+    var live = liveChannels(pair[1], categoryMap(pair[0] || []), creds, localLogos, caps.live);
     counts.live = live.length;
     channels = channels.concat(live);
     onStage('xtream_vod', channels.length);
-    return Promise.all([
-      optional('get_vod_categories', 'vodCategories'),
-      optional('get_vod_streams', 'vod')
-    ]);
-  }).then(function (pair) {
-    var vod = vodChannels(pair[1], categoryMap(pair[0]), creds, localLogos, caps.vod);
+    return loadKind('get_vod_categories', 'get_vod_streams', 'vod',
+      caps.vod, vodChannels);
+  }).then(function (vod) {
     counts.vod = vod.length;
     channels = channels.concat(vod);
     onStage('xtream_series', channels.length);
-    return Promise.all([
-      optional('get_series_categories', 'seriesCategories'),
-      optional('get_series', 'series')
-    ]);
-  }).then(function (pair) {
-    var series = seriesChannels(pair[1], categoryMap(pair[0]), creds, localLogos, caps.series);
+    return loadKind('get_series_categories', 'get_series', 'series',
+      caps.series, seriesChannels);
+  }).then(function (series) {
     counts.series = series.length;
     channels = channels.concat(series);
     if (!channels.length) {

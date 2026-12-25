@@ -14,7 +14,7 @@ test('paired catalogue replaces demo after login + pairing', () => {
   assert.ok(html.includes('Your TV catalogue'));
   // showRemote (login/pair path) triggers the load; account TV adopted
   assert.ok(html.includes('if(session && paired){ loadPairedCatalogue();'));
-  assert.ok(html.includes('if(!paired && data.devices.length)'));
+  assert.ok(html.includes('bestAccountDevice(data.devices)'));
 });
 
 test('browse/search is server-paged with country/group, load-more', () => {
@@ -41,7 +41,7 @@ test('combined channels with quality variants in App + Remote', () => {
 });
 
 test('PWA build bumped', () => {
-  assert.ok(html.includes('Kanalisto build 2026.12.25.17'));
+  assert.ok(html.includes('Kanalisto build 2026.12.25.18'));
 });
 
 test('email UI hidden until mailer configured', () => {

@@ -36,7 +36,9 @@ PlaylistJob.prototype.snapshot = function () {
     channels: this.state.channels,
     bytes: this.state.bytes,
     error: this.state.error,
-    code: this.state.code
+    code: this.state.code,
+    counts: this.state.counts || null,
+    errors: this.state.errors || null
   };
 };
 
