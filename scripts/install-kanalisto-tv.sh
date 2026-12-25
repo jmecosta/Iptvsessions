@@ -20,8 +20,8 @@ DOWNLOADS_DIR="${DOWNLOADS_DIR:-$HOME/storage/downloads}"
 KEY="$HOME/.ssh/lgtvdev_rsa"
 # LogLevel=ERROR silences the post-quantum key-exchange warnings newer
 # OpenSSH prints against the TV's old SSH server.
-SSH_OPTS="-T -o LogLevel=ERROR -o HostKeyAlgorithms=+ssh-rsa -o PubkeyAcceptedAlgorithms=+ssh-rsa -i $KEY -p 9922"
-INSTALL_TIMEOUT="${INSTALL_TIMEOUT:-120}"
+SSH_OPTS="-T -o LogLevel=ERROR -o ConnectTimeout=5 -o ServerAliveInterval=5 -o ServerAliveCountMax=2 -o HostKeyAlgorithms=+ssh-rsa -o PubkeyAcceptedAlgorithms=+ssh-rsa -i $KEY -p 9922"
+INSTALL_TIMEOUT="${INSTALL_TIMEOUT:-90}"
 
 # A real .ipk is an ar archive: first 8 bytes are "!<arch>\n".
 is_ipk() { [ -f "$1" ] && [ "$(head -c 7 "$1" 2>/dev/null)" = '!<arch>' ]; }
@@ -81,7 +81,8 @@ else
     exit 1
   fi
 fi
-echo "Installing: $IPK"
+EXPECTED_VERSION=$(basename "$IPK" | grep -oE '[0-9]+\.[0-9]+\.[0-9]+' | sort -V | tail -1 || true)
+echo "Installing: $IPK${EXPECTED_VERSION:+ (v$EXPECTED_VERSION)}"
 
 if [ ! -f "$KEY" ]; then
   echo "Downloading TV key (Key Server must be ON in Developer Mode)..."
@@ -91,6 +92,35 @@ if [ ! -f "$KEY" ]; then
 fi
 
 tv() { ssh $SSH_OPTS "prisoner@$TV_IP" "$1" </dev/null; }
+
+# Verify via applicationManager/listApps: prints installed version, or
+# empty if the app is absent / TV unreachable. The TV often drops SSH
+# right after a successful install (app/service restart), so a lost
+# install subscription is NOT proof of failure — this check is.
+installed_version() {
+  local out
+  out=$(tv "/usr/bin/luna-send-pub -n 1 -f luna://com.webos.applicationManager/listApps '{}'" 2>/dev/null) || return 0
+  printf '%s' "$out" | tr '{' '\n' | grep 'com\.kanalisto\.app' | head -1 \
+    | grep -oE '"version"[[:space:]]*:[[:space:]]*"[^"]*"' | head -1 \
+    | sed -E 's/.*"version"[[:space:]]*:[[:space:]]*"([^"]*)".*/\1/' || true
+}
+# Poll listApps (TV may need seconds to come back after disconnect).
+verify_installed() {
+  local attempt=1 version="" last=""
+  while [ "$attempt" -le 10 ]; do
+    version=$(installed_version)
+    if [ -n "$version" ]; then
+      last="$version"
+      # Old build may still show while the new one finishes landing.
+      if [ -z "${EXPECTED_VERSION:-}" ] || [ "$version" = "$EXPECTED_VERSION" ]; then
+        printf '%s' "$version"; return 0
+      fi
+    fi
+    attempt=$((attempt + 1)); sleep 3
+  done
+  [ -n "$last" ] && printf '%s' "$last"
+  return 1
+}
 
 echo "Closing Kanalisto on TV (update fails while it runs)..."
 tv "/usr/bin/luna-send-pub -n 1 -f luna://com.webos.applicationManager/close '{\"id\":\"com.kanalisto.app\"}'" >/dev/null 2>&1 || true
@@ -122,18 +152,38 @@ printf '%s\n' "$install_out" \
   | grep -oE '"state"[[:space:]]*:[[:space:]]*"[^"]*"' \
   | sed -E 's/.*"state"[[:space:]]*:[[:space:]]*"([^"]*)".*/  TV: \1/' \
   | awk '!seen[$0]++' || true
+install_failed=0
 if printf '%s' "$install_out" | grep -qE '"returnValue"[[:space:]]*:[[:space:]]*false|"errorText"|"statusValue"[[:space:]]*:[[:space:]]*(22|23|24)([^0-9]|$)|"state"[[:space:]]*:[[:space:]]*"install failed"'; then
+  install_failed=1
+fi
+install_done=0
+if printf '%s' "$install_out" | grep -qE '"statusValue"[[:space:]]*:[[:space:]]*(17|30)([^0-9]|$)|"(state|simpleStatus|status)"[[:space:]]*:[[:space:]]*"installed"'; then
+  install_done=1
+fi
+# Installed-then-disconnected is success: verify the app list/version
+# whenever the subscription ended without explicit completion (SSH
+# drop, 90s timeout) — and also after completion, to catch a stale
+# build silently remaining installed.
+echo "Verifying installed version on TV..."
+verified_version=$(verify_installed || true)
+if [ -n "$verified_version" ]; then
+  echo "TV reports Kanalisto v$verified_version installed."
+fi
+if [ -n "$EXPECTED_VERSION" ] && [ "$verified_version" = "$EXPECTED_VERSION" ]; then
+  if [ "$install_done" -eq 0 ]; then
+    echo "TV disconnected during install, but v$EXPECTED_VERSION is installed — success."
+  fi
+elif [ "$install_done" -eq 1 ] && [ -z "$verified_version" ]; then
+  echo "Warning: install completed but version check was unavailable; launching anyway."
+elif [ "$install_failed" -eq 1 ]; then
   printf '%s\n' "$install_out" | grep -oE '"errorText"[[:space:]]*:[[:space:]]*"[^"]*"' || true
   echo "INSTALL FAILED on TV (app still running? close Kanalisto on the TV and retry)."
   exit 1
-fi
-if printf '%s' "$install_out" | grep -qE '"statusValue"[[:space:]]*:[[:space:]]*(17|30)([^0-9]|$)|"(state|simpleStatus|status)"[[:space:]]*:[[:space:]]*"installed"'; then
-  : # explicit completion response received
-elif [ "$install_rc" -ne 0 ]; then
-  echo "INSTALL FAILED: no completion from TV (exit $install_rc, timeout ${INSTALL_TIMEOUT}s)."
+elif [ -n "$verified_version" ]; then
+  echo "INSTALL FAILED: TV still has v$verified_version, expected v${EXPECTED_VERSION:-unknown}."
   exit 1
 else
-  echo "INSTALL FAILED: TV gave no completion response (last state above)."
+  echo "INSTALL FAILED: no completion from TV (exit $install_rc, timeout ${INSTALL_TIMEOUT}s) and Kanalisto not verified installed."
   exit 1
 fi
 echo "Installed. Launching..."

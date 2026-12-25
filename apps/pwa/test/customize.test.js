@@ -35,14 +35,14 @@ test('TV restore + country + overscan guards (webOS 0.6.5)', () => {
   const css = fs.readFileSync(path.join(tvRoot, 'css/style.css'), 'utf8');
   const index = fs.readFileSync(path.join(tvRoot, 'index.html'), 'utf8');
   const appinfo = JSON.parse(fs.readFileSync(path.join(tvRoot, 'appinfo.json'), 'utf8'));
-  assert.equal(appinfo.version, '0.6.10');
+  assert.equal(appinfo.version, '0.6.11');
   assert.ok(index.includes('id="countryBtn"'));
   assert.ok(index.includes('js/country.js'));
   // Restore from service store before pairing; backend restart keeps browse.
   assert.ok(app.includes('fetchServiceCataloguePages'));
   assert.ok(app.includes('getCredentials'));
   assert.ok(app.includes('keepBrowsing'));
-  assert.ok(app.includes('json.length<1500000'));
+  assert.ok(app.includes('list.length<=2000')); // no 40k stringify freeze
   assert.ok(app.includes('pollPreferences'));
   assert.ok(app.includes('renderCountries'));
   assert.ok(css.includes('padding:2.2vh 3.6vw'));

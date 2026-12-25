@@ -911,8 +911,10 @@ annotateAll();
  country=catalogue.some(function(c){return c.country===def;})?def:'All';
  /* 38k channels overflow localStorage: persist only small catalogues.
     The TV service store + backend cache are the restore sources. */
- try{var json=JSON.stringify(list);
-  if(json.length<1500000)localStorage.setItem('kanalisto.catalogue',json);
+ try{/* Never JSON.stringify 35-40k rows on the TV main thread: that
+    alone froze boot (timers/paint included). Service/backend restore. */
+  if(list.length<=2000)localStorage.setItem('kanalisto.catalogue',
+   JSON.stringify(list));
   else localStorage.removeItem('kanalisto.catalogue');
   localStorage.setItem('kanalisto.catalogueCount',String(list.length));
  }catch(e){try{localStorage.removeItem('kanalisto.catalogue');}catch(e2){}}
@@ -1011,18 +1013,23 @@ function createPairing(){
 }
 $('pairBtn').onclick=createPairing;
 
+/* Yield between pages so paint + boot deadline timers always run,
+   even while 40k rows stream in behind Home. */
+function yieldPage(next){return new Promise(function(r){
+ setTimeout(r,0);}).then(next);}
 function fetchCataloguePages(offset,acc,opts){
  opts=opts||{};
- var path='/devices/'+deviceId+'/catalogue?offset='+offset+'&limit=2000';
+ var path='/devices/'+deviceId+'/catalogue?offset='+offset+'&limit=5000';
  /* Boot restore must not retry for a minute behind the splash:
     single attempt per page, time-boxed; onboarding keeps apiRetry. */
  var req=opts.boot?KanalistoBoot.withTimeout(api(path),
    KanalistoBoot.TIMEOUTS.backendPageMs,'Server catalogue'):apiRetry(path);
  return req.then(function(page){
   var batch=page.channels||[];var rows=acc.concat(batch);
-  var pg=KanalistoBoot.paging(offset,batch.length,2000,page.total,rows.length);
+  var pg=KanalistoBoot.paging(offset,batch.length,5000,page.total,rows.length);
   if(opts.onProgress)opts.onProgress(rows.length,pg.total,rows);
-  if(!pg.done)return fetchCataloguePages(pg.nextOffset,rows,opts);
+  if(!pg.done)return yieldPage(function(){
+   return fetchCataloguePages(pg.nextOffset,rows,opts);});
   return rows;});
 }
 function storeCredentials(base,user,pass){
@@ -1035,9 +1042,15 @@ function fetchServiceLogos(offset,acc){
   var keys=Object.keys(page.entries||{});
   keys.forEach(function(k){acc[k]=page.entries[k];});
   var pg=KanalistoBoot.paging(offset,keys.length,500,page.total,offset+keys.length);
-  if(!pg.done)return fetchServiceLogos(pg.nextOffset,acc);
+  if(!pg.done)return yieldPage(function(){
+   return fetchServiceLogos(pg.nextOffset,acc);});
   return acc;}).catch(function(){return acc;});
 }
+function persistLocalLogos(){
+ /* 40k logo entries stringified = another main-thread freeze. */
+ try{if(Object.keys(localLogos).length<=3000)
+  localStorage.setItem('kanalisto.localLogos',JSON.stringify(localLogos));
+  else localStorage.removeItem('kanalisto.localLogos');}catch(e){}}
 function processPlaylist(){
  if(onboardingBusy)return;onboardingBusy=true;
  setPairStatus('Playlist received — loading catalogue…');
@@ -1078,7 +1091,7 @@ function processPlaylist(){
           storeCredentials(creds.providerBase,creds.username,creds.password);
           return fetchServiceLogos(0,{}).then(function(logos){
            if(Object.keys(logos).length){localLogos=logos;
-            try{localStorage.setItem('kanalisto.localLogos',JSON.stringify(localLogos));}catch(e){}}
+            persistLocalLogos();}
            return null; /* catalogue already synced by the service */
           });
          });
@@ -1090,7 +1103,7 @@ function processPlaylist(){
      return KanalistoPlaylistFetch.fetchAndParse(payload).then(function(result){
      storeCredentials(result.providerBase,result.username,result.password);
      if(result.localLogos){localLogos=result.localLogos;
-      try{localStorage.setItem('kanalisto.localLogos',JSON.stringify(localLogos));}catch(e){}}
+      persistLocalLogos();}
      setPairStatus('Sending '+result.channels.length+' channels to catalogue…');
      return apiRetry('/devices/'+deviceId+'/catalogue',{method:'POST',body:JSON.stringify({
       name:'My playlist',providerHash:result.providerHash,channels:result.channels})});
@@ -1127,7 +1140,8 @@ function fetchServiceCataloguePages(offset,acc,onProgress){
   var batch=page.channels||[];var rows=acc.concat(batch);
   var pg=KanalistoBoot.paging(offset,batch.length,5000,page.total,rows.length);
   if(onProgress)onProgress(rows.length,pg.total,rows);
-  if(!pg.done)return fetchServiceCataloguePages(pg.nextOffset,rows,onProgress);
+  if(!pg.done)return yieldPage(function(){
+   return fetchServiceCataloguePages(pg.nextOffset,rows,onProgress);});
   return rows;});}
 function applyPreferences(next,updatedAt){
  invalidateCaches();prefs=next;prefsUpdatedAt=updatedAt||prefsUpdatedAt;
@@ -1185,7 +1199,7 @@ if(diagnosticsToggle)diagnosticsToggle.onclick=function(){
 renderDiagnosticsToggle();
 /* Settings > Account: paired account email, device, catalogue, versions,
    storage mode. No credentials are ever shown. */
-var APP_VERSION='0.6.10';
+var APP_VERSION='0.6.11';
 /* Installed version visible everywhere: header (home/browse), side rail,
    pairing screen, settings About. Service version appended when it answers. */
 function renderVersionBadges(serviceVersion){
@@ -1402,7 +1416,22 @@ function bootBrowse(rows){
  showView('browse','heroPlay');
  if(deviceId){pollCommands();pollOnboarding();pollPreferences();}
  else createPairing();}
-/* ---- Boot splash: staged, time-boxed, never infinite (0.6.10) ----
+/* Merge the full catalogue behind an already-open Home (first-page
+   boot / cached refresh): preserve section/country/group/focus, never
+   switch views, never steal focus from the player. */
+function mergeCatalogueBehind(rows){
+ if(!rows||rows.length<=catalogue.length)return;
+ var keepSection=section,keepCountry=country,keepGroup=group,
+  keepFocus=nav.currentId(),browseActive=
+   !!document.querySelector('#view-browse.active');
+ invalidateCaches();catalogue=rows;source='Your catalogue';annotateAll();
+ section=keepSection;country=keepCountry;group=keepGroup;
+ try{localStorage.setItem('kanalisto.catalogueCount',String(rows.length));}
+ catch(e){}
+ if(playerOpen()||!browseActive)return;
+ renderCountries();renderGroups();search();
+ if(keepFocus)refreshNav(keepFocus);}
+/* ---- Boot splash: staged, time-boxed, never infinite (0.6.11) ----
    Full-screen splash first; main UI hidden until boot settles at
    Home (cached/service/backend catalogue), Pair (truly unpaired),
    or an error state with Retry / Open Home. Hard deadline +
@@ -1426,7 +1455,10 @@ function bootFail(gen,reason){
  var partial=bootPartialRows.length>250?bootPartialRows:
   (catalogue.length>250?catalogue:null);
  if(partial){finishBoot();
-  try{bootBrowse(partial);}catch(e){showView('browse','heroPlay');}
+  /* Paint splash removal before catalogue work, or the last splash
+     frame stays on screen while JS runs (the 35000/40000 freeze). */
+  setTimeout(function(){try{bootBrowse(partial);}
+   catch(e){showView('browse','heroPlay');}},0);
   return;}
  bootSettled=true; /* splash stays, but as an actionable error */
  clearBootTimers();
@@ -1451,24 +1483,41 @@ function bootRestore(){
      Date.now()-bootStartedAt>=KanalistoBoot.TIMEOUTS.deadlineMs)
    bootFail(gen,'Loading took too long.');},1000);
  function alive(){return gen===bootGen&&!bootSettled;}
+ var opened=false;
+ function openRows(rows){
+  bootStage('Opening your channels…',100);finishBoot();
+  setTimeout(function(){if(gen===bootGen)bootBrowse(rows);},0);}
  function done(rows){
   if(!alive())return;
-  bootStage('Opening your channels…',100);finishBoot();bootBrowse(rows);}
+  opened=true;openRows(rows);}
+ /* First page (5000) opens Home; remaining pages keep loading and
+    merge behind Home. A stalled late page can no longer trap boot. */
+ function openFirstPage(rows,total){
+  if(opened||!alive()||!KanalistoBoot.shouldOpenHome(rows.length,total))
+   return false;
+  opened=true;bootPartialRows=rows;openRows(rows);return true;}
+ function mergedBehind(rows){
+  if(gen!==bootGen||!rows||!rows.length)return;
+  bootPartialRows=rows;
+  setTimeout(function(){if(gen===bootGen)mergeCatalogueBehind(rows);},0);}
  function backendOrPair(){
   if(!alive())return;
   if(hasRealCatalogue()&&deviceId){
    bootStage('Loading catalogue from server…',55);
    fetchCataloguePages(0,[],{boot:true,onProgress:function(n,total,rows){
      bootPartialRows=rows;
-     bootStage('Loading catalogue from server… '+n+' / '+total,
+     if(openFirstPage(rows,total))return;
+     if(alive())bootStage('Loading catalogue from server… '+n+' / '+total,
       KanalistoBoot.percent(n,total,55,95));}})
    .then(function(rows){
+     if(opened){mergedBehind(rows);return;}
      if(!alive())return;
      bootPartialRows=rows;
      if(rows.length)done(rows);
      else if(hasLocalConfig()){finishBoot();bootHomeUnavailable();}
      else{finishBoot();bootPairing();}
     }).catch(function(){
+     if(opened)return; /* Home already open on first page */
      if(!alive())return;
      if(catalogue.length>250)done(catalogue);
      else if(hasLocalConfig()){finishBoot();bootHomeUnavailable();}
@@ -1492,13 +1541,15 @@ function bootRestore(){
      data.credentials.username,data.credentials.password);
     return fetchServiceCataloguePages(0,[],function(n,total,rows){
      bootPartialRows=rows;
-     bootStage('Loading channels… '+n+' / '+total,
+     if(openFirstPage(rows,total))return;
+     if(alive())bootStage('Loading channels… '+n+' / '+total,
       KanalistoBoot.percent(n,total,25,95));});});
   }).then(function(rows){
+   if(opened){mergedBehind(rows);return;}
    if(!alive())return;
    if(rows&&rows.length){bootPartialRows=rows;done(rows);}
    else backendOrPair();
-  }).catch(function(){if(alive())backendOrPair();});
+  }).catch(function(){if(!opened&&alive())backendOrPair();});
  }else backendOrPair();
 }
 /* Background refresh after cached Home: update rows in place only,
@@ -1508,11 +1559,8 @@ function refreshCatalogueBehind(){
  KanalistoTvService.ping(KanalistoBoot.TIMEOUTS.pingMs).then(function(pong){
   if(!pong||!pong.channels)return null;
   return fetchServiceCataloguePages(0,[]);
- }).then(function(rows){
-  if(rows&&rows.length&&rows.length!==catalogue.length){
-   var keepSection=section;setCatalogue(rows,'Your catalogue');
-   section=keepSection;}
- }).catch(function(){});}
+ }).then(function(rows){mergeCatalogueBehind(rows);})
+ .catch(function(){});}
 $('bootRetryBtn').onclick=function(){bootRestore();};
 $('bootHomeBtn').onclick=function(){
  bootGen++;finishBoot();

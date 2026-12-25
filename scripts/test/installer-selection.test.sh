@@ -22,8 +22,16 @@ cat > "$TMP/bin/ssh" <<'STUB'
 #!/bin/sh
 echo "$@" >> "$SSH_LOG"
 case "$*" in
+  *applicationManager/listApps*)
+    echo "{\"returnValue\":true,\"apps\":[{\"id\":\"com.other.app\",\"version\":\"1.0.0\"},{\"id\":\"com.kanalisto.app\",\"version\":\"${STUB_INSTALLED_VERSION:-0.10.0}\"}]}"
+    ;;
   *dev/install*)
-    if [ "${STUB_INSTALL_FAIL:-}" = "1" ]; then
+    if [ "${STUB_INSTALL_DISCONNECT:-}" = "1" ]; then
+      echo '{"subscribed": true, "returnValue": true}'
+      echo '{"id":"com.kanalisto.app","statusValue":13,"details":{"state":"installing : start"}}'
+      echo 'Connection to TV closed by remote host.' >&2
+      exit 255
+    elif [ "${STUB_INSTALL_FAIL:-}" = "1" ]; then
       echo '{"subscribed": true, "returnValue": true}'
       echo '{"errorCode": -102, "returnValue": false, "errorText": "app is locked"}'
     else
@@ -51,7 +59,13 @@ STUB
 for stub in curl sleep; do
   printf '#!/bin/sh\nexit 0\n' > "$TMP/bin/$stub"
 done
-chmod +x "$TMP/bin/ssh" "$TMP/bin/curl" "$TMP/bin/sleep"
+cat > "$TMP/bin/timeout" <<'STUB'
+#!/bin/sh
+echo "timeout $1" >> "$SSH_LOG"
+shift
+exec "$@"
+STUB
+chmod +x "$TMP/bin/ssh" "$TMP/bin/curl" "$TMP/bin/sleep" "$TMP/bin/timeout"
 
 export SSH_LOG="$TMP/ssh.log"
 run() {
@@ -102,7 +116,7 @@ assert_installing "$(run)" "com.kanalisto.app_0.10.0_all.ipk"
 : > "$SSH_LOG"
 out=$(run)
 case "$out" in
-  *"TV: ipk verifying"*"TV: installed"*"Installed. Launching..."*"Done. Kanalisto launched"*)
+  *"TV: ipk verifying"*"TV: installed"*"TV reports Kanalisto v0.10.0 installed"*"Installed. Launching..."*"Done. Kanalisto launched"*)
     echo "ok: install awaited + launched" ;;
   *) echo "FAIL: install/launch flow:"; echo "$out"; exit 1 ;;
 esac
@@ -116,10 +130,37 @@ grep -q "luna-send-pub -n 50 .*dev/install" "$SSH_LOG" \
 grep -q "LogLevel=ERROR" "$SSH_LOG" \
   || { echo "FAIL: ssh LogLevel=ERROR missing"; cat "$SSH_LOG"; exit 1; }
 echo "ok: -n 50 install + LogLevel=ERROR"
+grep -q "^timeout 90$" "$SSH_LOG" \
+  || { echo "FAIL: install timeout is not 90s"; cat "$SSH_LOG"; exit 1; }
+grep -q "applicationManager/listApps" "$SSH_LOG" \
+  || { echo "FAIL: installed version not verified via listApps"; cat "$SSH_LOG"; exit 1; }
+echo "ok: 90s timeout + listApps version verify"
+
+# Installed then disconnected: SSH drops mid-subscription, but listApps
+# shows the expected version -> success + launch, not a hang/failure.
+: > "$SSH_LOG"
+out=$(STUB_INSTALL_DISCONNECT=1 run)
+case "$out" in
+  *"TV disconnected during install, but v0.10.0 is installed"*"Done. Kanalisto launched"*)
+    echo "ok: installed-then-disconnected is success" ;;
+  *) echo "FAIL: disconnect flow:"; echo "$out"; exit 1 ;;
+esac
+grep -q "applicationManager/launch" "$SSH_LOG" \
+  || { echo "FAIL: no launch after disconnect-success"; cat "$SSH_LOG"; exit 1; }
+
+# Disconnect with only the old build present is still a loud failure.
+: > "$SSH_LOG"
+if out=$(STUB_INSTALL_DISCONNECT=1 STUB_INSTALLED_VERSION=0.9.0 run); then
+  echo "FAIL: expected stale-version failure, got: $out"; exit 1
+fi
+case "$out" in
+  *"TV still has v0.9.0, expected v0.10.0"*) echo "ok: stale version fails loudly" ;;
+  *) echo "FAIL: unclear stale-version failure:"; echo "$out"; exit 1 ;;
+esac
 
 # TV-reported install failure fails loudly, non-zero, no launch attempt.
 : > "$SSH_LOG"
-if out=$(STUB_INSTALL_FAIL=1 run); then echo "FAIL: expected install failure, got: $out"; exit 1; fi
+if out=$(STUB_INSTALL_FAIL=1 STUB_INSTALLED_VERSION=0.9.0 run); then echo "FAIL: expected install failure, got: $out"; exit 1; fi
 case "$out" in
   *"app is locked"*"INSTALL FAILED"*) echo "ok: install failure is loud" ;;
   *) echo "FAIL: unclear install failure:"; echo "$out"; exit 1 ;;

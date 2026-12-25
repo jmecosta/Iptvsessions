@@ -16,7 +16,7 @@ function fakeTimers() {
   };
 }
 
-test('0.6.10 boot withTimeout rejects hung stage, passes fast stage', async () => {
+test('0.6.11 boot withTimeout rejects hung stage, passes fast stage', async () => {
   const timers = fakeTimers();
   const hung = Boot.withTimeout(new Promise(() => {}), 4000, 'Ping', timers);
   assert.equal(timers.pending[0].ms, 4000);
@@ -28,7 +28,7 @@ test('0.6.10 boot withTimeout rejects hung stage, passes fast stage', async () =
     /nope/);
 });
 
-test('0.6.10 boot percent maps pages into progress band', () => {
+test('0.6.11 boot percent maps pages into progress band', () => {
   assert.equal(Boot.percent(0, 37000, 25, 95), 25);
   assert.equal(Boot.percent(18500, 37000, 25, 95), 60);
   assert.equal(Boot.percent(37000, 37000, 25, 95), 95);
@@ -37,7 +37,7 @@ test('0.6.10 boot percent maps pages into progress band', () => {
   assert.ok(Boot.TIMEOUTS.servicePageMs < 30000);
 });
 
-test('0.6.10 splash full-screen staged, deadline, retry/home fallback', () => {
+test('0.6.11 splash full-screen staged, deadline, retry/home fallback', () => {
   const html = fs.readFileSync(path.join(root, 'apps/webos/index.html'), 'utf8');
   const js = fs.readFileSync(path.join(root, 'apps/webos/js/app.js'), 'utf8');
   const css = fs.readFileSync(path.join(root, 'apps/webos/css/style.css'), 'utf8');
@@ -66,10 +66,10 @@ test('0.6.10 splash full-screen staged, deadline, retry/home fallback', () => {
   assert.match(js, /opts\.boot\?KanalistoBoot\.withTimeout\(api\(path\)/);
   const appinfo = JSON.parse(fs.readFileSync(
     path.join(root, 'apps/webos/appinfo.json'), 'utf8'));
-  assert.equal(appinfo.version, '0.6.10');
+  assert.equal(appinfo.version, '0.6.11');
 });
 
-test('0.6.10 paging ends on short/empty page, actual total (35000/40000)', () => {
+test('0.6.11 paging ends on short/empty page, actual total (35000/40000)', () => {
   // Full pages continue.
   assert.deepEqual(Boot.paging(30000, 5000, 5000, 40000, 35000),
     { done: false, nextOffset: 35000, total: 40000 });
@@ -100,9 +100,32 @@ test('0.6.10 paging ends on short/empty page, actual total (35000/40000)', () =>
   // Wiring: all page loops + deadline watchdog + partial Home.
   const js = fs.readFileSync(path.join(root, 'apps/webos/js/app.js'), 'utf8');
   assert.match(js, /KanalistoBoot\.paging\(offset,batch\.length,5000/);
-  assert.match(js, /KanalistoBoot\.paging\(offset,batch\.length,2000/);
+  assert.match(js, /KanalistoBoot\.paging\(offset,batch\.length,5000/);
   assert.match(js, /KanalistoBoot\.paging\(offset,keys\.length,500/);
   assert.match(js, /bootWatchdog=setInterval/);
   assert.match(js, /bootPartialRows\.length>250\?bootPartialRows/);
   assert.ok(Boot.TIMEOUTS.deadlineMs <= 20000);
+});
+
+test('0.6.11 first page opens Home, rest merges behind', () => {
+  assert.equal(Boot.TIMEOUTS.firstPageRows, 5000);
+  assert.equal(Boot.shouldOpenHome(4999, 40000), false);
+  assert.equal(Boot.shouldOpenHome(5000, 40000), true);
+  assert.equal(Boot.shouldOpenHome(35000, 40000), true);
+  assert.equal(Boot.shouldOpenHome(320, 320), true);
+  assert.equal(Boot.shouldOpenHome(0, 0), false);
+  const js = fs.readFileSync(path.join(root, 'apps/webos/js/app.js'), 'utf8');
+  // Both service + backend boot paths open on first page, then merge.
+  assert.ok((js.match(/openFirstPage\(rows,total\)/g) || []).length >= 3);
+  assert.match(js, /mergedBehind\(rows\)/);
+  assert.match(js, /function mergeCatalogueBehind\(rows\)/);
+  assert.match(js, /if\(opened\)return; \/\* Home already open/);
+  // Pages yield so paint/deadline timers run; splash removal paints
+  // before catalogue work.
+  assert.match(js, /function yieldPage\(next\)/);
+  assert.equal((js.match(/yieldPage\(function\(\)\{/g) || []).length, 3);
+  // No huge main-thread stringify on boot/logos.
+  assert.match(js, /list\.length<=2000/);
+  assert.doesNotMatch(js, /var json=JSON\.stringify\(list\)/);
+  assert.match(js, /Object\.keys\(localLogos\)\.length<=3000/);
 });

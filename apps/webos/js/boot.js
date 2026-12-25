@@ -7,8 +7,9 @@
     pingMs: 4000,          /* TV service ping */
     credentialsMs: 5000,   /* TV service credentials */
     servicePageMs: 8000,  /* one 5000-row service catalogue page */
-    backendPageMs: 8000,  /* one 2000-row backend catalogue page */
-    deadlineMs: 20000      /* whole boot: splash -> Home/Pair/error */
+    backendPageMs: 8000,  /* one 5000-row backend catalogue page */
+    deadlineMs: 20000,     /* whole boot: splash -> Home/Pair/error */
+    firstPageRows: 5000    /* open Home after page 1; rest behind */
   };
 
   /* Reject with code 'boot_timeout' if promise does not settle in ms.
@@ -58,8 +59,17 @@
     };
   }
 
+  /* Home opens as soon as the first full page is in (or the whole
+     catalogue, when it is smaller). Remaining pages merge behind
+     Home; a late/stalled page can never trap the splash again. */
+  function shouldOpenHome(rows, total) {
+    var want = total && total > 0
+      ? Math.min(TIMEOUTS.firstPageRows, total) : TIMEOUTS.firstPageRows;
+    return rows >= want;
+  }
+
   var api = { TIMEOUTS: TIMEOUTS, withTimeout: withTimeout,
-    percent: percent, paging: paging };
+    percent: percent, paging: paging, shouldOpenHome: shouldOpenHome };
   global.KanalistoBoot = api;
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
 })(typeof window !== 'undefined' ? window : globalThis);

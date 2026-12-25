@@ -108,7 +108,9 @@ wins version ties, then `.ipk` over extension-less) — never by
 modification time, which proved unreliable and kept reinstalling an old
 build. If nothing usable is found, it lists the files it skipped and
 stops. It closes Kanalisto on the TV first (updates fail while it runs),
-installs, and relaunches. Pass a path to install a specific file instead:
+installs (90s timeout; if the TV disconnects after installing, the
+script verifies the installed version via the TV app list and treats
+that as success), verifies the installed version, and relaunches. Pass a path to install a specific file instead:
 `bash install-kanalisto-tv.sh ~/storage/downloads/com.kanalisto.app_0.4.1_all.ipk`.
 Default TV address is `192.168.0.33`; override per run with
 `TV_IP=192.168.1.50 bash install-kanalisto-tv.sh`.

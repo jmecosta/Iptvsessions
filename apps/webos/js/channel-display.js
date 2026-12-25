@@ -89,7 +89,14 @@
   /* Collapse variants; keep best-quality channel fields for playback,
      retain every variant for quality switching. Order preserved. */
   function dedupe(list) {
-    var byKey = {}, out = [];
+    var byKey = {}, byCompat = {}, out = [];
+    function compatKey(parts) {
+      return parts[1] + '|' + parts[2] + '|' + (parts[3] || '');
+    }
+    function register(display) {
+      var ck = compatKey(display.displayKey.split('|'));
+      (byCompat[ck] || (byCompat[ck] = [])).push(display);
+    }
     (list || []).forEach(function (c) {
       if (!c || isSeparator(c)) return;
       var key = baseKey(c), q = qualityOf(c.name);
@@ -97,13 +104,14 @@
          an unprefixed group (OTHER) are one channel. Different known
          countries stay separate. */
       if (!byKey[key]) {
+        /* Indexed country-compatible lookup. The old out.filter scan
+           was O(n^2): at 35-40k rows it blocked the TV main thread for
+           minutes, so boot deadline timers could not even fire. */
         var parts = key.split('|');
-        var alt = out.filter(function (x) {
+        var alt = (byCompat[compatKey(parts)] || []).filter(function (x) {
           var xp = x.displayKey.split('|');
-          return xp[1] === parts[1] && xp[2] === parts[2] &&
-            (xp[3] || '') === (parts[3] || '') &&
-            (xp[0] === parts[0] || !xp[0] || xp[0] === 'other' ||
-             !parts[0] || parts[0] === 'other');
+          return xp[0] === parts[0] || !xp[0] || xp[0] === 'other' ||
+            !parts[0] || parts[0] === 'other';
         })[0];
         if (alt) {
           if ((!alt.country || alt.country === 'OTHER') &&
@@ -112,7 +120,7 @@
         }
       }
       if (c.displayKey === key && c.variants && c.variants.length) {
-        if (!byKey[key]) { byKey[key] = c; out.push(c); } return; }
+        if (!byKey[key]) { byKey[key] = c; out.push(c); register(c); } return; }
       var variant = Object.assign({}, c,
         { qualityLabel: q.label || 'SD', qualityRank: q.rank,
           playbackRank: q.playbackRank, codec: q.codec, hevc: q.hevc });
@@ -124,7 +132,7 @@
           playbackRank: q.playbackRank, codec: q.codec, hevc: q.hevc,
           variants: [variant], variantIndex: 0
         });
-        byKey[key] = display; out.push(display); return;
+        byKey[key] = display; out.push(display); register(display); return;
       }
       existing.variants.push(variant);
       existing.variants.sort(function (a, b) {

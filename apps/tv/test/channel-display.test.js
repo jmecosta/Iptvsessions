@@ -69,7 +69,7 @@ test('poster card: clean title, quality badge, contained logo CSS', () => {
   assert.match(pwa, /channel-display\.js\?v=2026\.12\.25\.\d+/);
   const appinfo = JSON.parse(fs.readFileSync(
     path.join(root, 'apps/webos/appinfo.json'), 'utf8'));
-  assert.equal(appinfo.version, '0.6.10');
+  assert.equal(appinfo.version, '0.6.11');
   /* Shared modules verbatim across clients. */
   for (const f of ['channel-display.js', 'poster.js']) {
     const webos = fs.readFileSync(path.join(root, 'apps/webos/js', f), 'utf8');
@@ -131,4 +131,24 @@ test('0.6.7 Continue Watching dedupes by combined key + migrates', () => {
     { name: 'PT| RTP 1 HD', group: 'PT| HD', streamUrlTemplate: '/live/{username}/{password}/1.m3u8' },
     { name: 'PT| RTP 1 SD', group: 'PT| SD', streamUrlTemplate: '/live/{username}/{password}/2.m3u8' }]);
   assert.equal(rows.length, 1);
+});
+
+test('0.6.11 dedupe 40k rows is indexed, not O(n^2) main-thread freeze', () => {
+  const rows = [];
+  for (let i = 0; i < 40000; i++)
+    rows.push({ name: 'CH ' + i + (i % 3 ? ' HD' : ''), group: 'G' + (i % 50),
+      country: i % 5 ? 'FI' : 'OTHER',
+      streamUrlTemplate: '/live/{username}/{password}/' + i + '.m3u8' });
+  rows.push({ name: 'PT| RTP 1 HD', group: 'PT| VODAFONE', country: 'PT',
+    streamUrlTemplate: '/live/{username}/{password}/a.m3u8' });
+  rows.push({ name: 'RTP 1', group: 'GENERALISTAS', country: 'OTHER',
+    streamUrlTemplate: '/live/{username}/{password}/b.m3u8' });
+  const t0 = Date.now();
+  const out = D.dedupe(rows);
+  const ms = Date.now() - t0;
+  assert.ok(ms < 3000, 'dedupe 40k took ' + ms + 'ms');
+  const rtp = out.filter((c) => c.displayName === 'RTP 1');
+  assert.equal(rtp.length, 1);
+  assert.equal(rtp[0].variants.length, 2);
+  assert.equal(rtp[0].country, 'PT');
 });
