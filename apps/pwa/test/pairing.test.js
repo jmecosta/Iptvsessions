@@ -129,11 +129,23 @@ test("setup steps 1 Pair / 2 Add playlist / 3 Watch", () => {
   assert.match(pairing.nextActionText({ session: true, paired: true }), /add \/ sync/);
 });
 
-test("QR scanner is an in-frame modal; playlist fallback is guided, not duplicated", () => {
+test("QR scanner is fullscreen with zoom/torch; playlist fallback is guided, not duplicated", () => {
   const html = fs.readFileSync(path.join(__dirname, "..", "index.html"), "utf8");
   assert.match(html, /id="scanModal" class="scanModal hidden"/);
+  assert.match(html, /\.scanModal\{[^}]*width:100vw;height:100dvh/);
+  assert.match(html, /\.scanModal video\{[^}]*object-fit:cover/);
+  assert.match(html, /\.scanCorners\{[^}]*left:50%;top:46%;transform:translate\(-50%,-50%\)/);
+  assert.doesNotMatch(html, /user-scalable=no|maximum-scale/); // pinch zoom not blocked
   assert.match(html, /scanCorners/);
   assert.match(html, /id="scanCancelBtn"/);
+  assert.match(html, /id="scanZoom"[^>]*type="range"|type="range" id="scanZoom"/);
+  assert.match(html, /id="scanZoomInBtn"/);
+  assert.match(html, /id="scanZoomOutBtn"/);
+  assert.match(html, /id="scanTorchBtn"/);
+  assert.match(html, /getCapabilities\(\)/);
+  assert.match(html, /applyConstraints\(\{ advanced: \[\{ zoom \}\] \}\)/);
+  assert.match(html, /applyConstraints\(\{ advanced: \[\{ torch: scanTorchOn \}\] \}\)/);
+  assert.match(html, /new BarcodeDetector\(\{ formats: \["qr_code"\] \}\)/);
   assert.match(html, /id="openM3uBtn"/);
   assert.match(html, /id="m3uGuide"/);
   assert.doesNotMatch(html, /sendPlaylistViaTvFetch/);

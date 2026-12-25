@@ -62,17 +62,23 @@ video{width:100%;aspect-ratio:16/9;background:#000;border-radius:14px}
 .steps{display:flex;gap:8px;margin:0 0 10px}.step{flex:1;text-align:center;padding:10px 4px;border-radius:12px;border:1px solid var(--line);color:var(--muted);font-weight:700;font-size:14px}
 .step.current{border-color:var(--accent);color:var(--text)}.step.done{background:#14532d;border-color:#14532d;color:#bbf7d0}
 .qrBox{display:flex;gap:14px;align-items:center;margin-top:12px}.qrBox svg{border-radius:12px;flex:0 0 auto}
-.scanModal{position:fixed;inset:0;z-index:50;background:rgba(0,0,0,.82);display:grid;place-items:center;padding:18px}
-.scanFrame{position:relative;width:min(92vw,420px);aspect-ratio:1;background:#000;border-radius:20px;overflow:hidden}
-.scanFrame video{width:100%;height:100%;object-fit:cover;border-radius:0;aspect-ratio:auto}
-.scanCorners{position:absolute;inset:12%;pointer-events:none}
+.scanModal{position:fixed;inset:0;z-index:50;width:100vw;height:100dvh;background:#000;overflow:hidden;touch-action:auto}
+.scanModal video{position:absolute;inset:0;width:100%;height:100%;object-fit:cover;border-radius:0;aspect-ratio:auto;background:#000}
+.scanCorners{position:absolute;left:50%;top:46%;transform:translate(-50%,-50%);width:min(78vw,52dvh);aspect-ratio:1;pointer-events:none}
 .scanCorners i{position:absolute;width:44px;height:44px;border:5px solid #fff}
 .scanCorners i:nth-child(1){top:0;left:0;border-right:0;border-bottom:0;border-radius:14px 0 0 0}
 .scanCorners i:nth-child(2){top:0;right:0;border-left:0;border-bottom:0;border-radius:0 14px 0 0}
 .scanCorners i:nth-child(3){bottom:0;left:0;border-right:0;border-top:0;border-radius:0 0 0 14px}
 .scanCorners i:nth-child(4){bottom:0;right:0;border-left:0;border-top:0;border-radius:0 0 14px 0}
-.scanHint{color:#fff;text-align:center;margin:14px 0 4px;font-weight:700}
-.scanCancel{display:block;margin:10px auto 0}
+.scanHint{position:absolute;top:calc(14px + env(safe-area-inset-top));left:16px;right:16px;color:#fff;text-align:center;margin:0;font-weight:700;text-shadow:0 1px 8px #000;pointer-events:none}
+.scanControls{position:absolute;left:0;right:0;bottom:0;padding:14px 18px calc(18px + env(safe-area-inset-bottom));background:linear-gradient(transparent,rgba(0,0,0,.78) 38%);display:grid;gap:12px}
+.scanZoom{display:flex;align-items:center;gap:10px;color:#fff;font-weight:800}
+.scanZoom input{flex:1;accent-color:var(--accent);height:36px;padding:0}
+.scanZoom button,.scanTorch{flex:0 0 auto;width:48px;height:48px;border-radius:999px;border:1px solid rgba(255,255,255,.45);background:rgba(20,27,36,.78);color:#fff;font-size:24px;font-weight:800;cursor:pointer}
+.scanTorch{width:auto;padding:0 18px;font-size:15px}
+.scanTorch.on{background:#facc15;color:#111;border-color:#facc15}
+.scanActions{display:flex;gap:10px;justify-content:center;align-items:center}
+.scanCancel{margin:0;min-width:140px}
 .favBtn{margin-left:8px;background:none;border:0;color:var(--muted);font-size:20px;cursor:pointer;padding:6px}
 .hidden{display:none!important}.mono{font-family:ui-monospace,Menlo,Consolas,monospace;font-size:12px;word-break:break-all;color:var(--muted)}
 
@@ -223,11 +229,21 @@ nav button.on{color:#ff4d4d}
       <input id="pairCode" class="codeInput" maxlength="6" autocomplete="off" placeholder="ABC123">
       <button class="btn" id="pairBtn">Pair TV</button>
       <button class="btn secondary hidden" id="scanBtn">Scan QR on TV</button>
-      <div id="scanModal" class="scanModal hidden" role="dialog" aria-label="Scan TV QR code">
-        <div><div class="scanFrame"><video id="scanVideo" playsinline muted></video>
-        <div class="scanCorners"><i></i><i></i><i></i><i></i></div></div>
-        <p class="scanHint">Point at the QR on your TV</p>
-        <button class="btn secondary scanCancel" id="scanCancelBtn">Cancel</button></div>
+      <div id="scanModal" class="scanModal hidden" role="dialog" aria-modal="true" aria-label="Scan TV QR code">
+        <video id="scanVideo" playsinline muted></video>
+        <div class="scanCorners"><i></i><i></i><i></i><i></i></div>
+        <p class="scanHint">Point at the QR on your TV · pinch or use zoom</p>
+        <div class="scanControls">
+          <div class="scanZoom hidden" id="scanZoomRow">
+            <button type="button" id="scanZoomOutBtn" aria-label="Zoom out">−</button>
+            <input type="range" id="scanZoom" aria-label="Camera zoom">
+            <button type="button" id="scanZoomInBtn" aria-label="Zoom in">+</button>
+          </div>
+          <div class="scanActions">
+            <button type="button" class="scanTorch hidden" id="scanTorchBtn" aria-pressed="false">Torch</button>
+            <button class="btn secondary scanCancel" id="scanCancelBtn">Cancel</button>
+          </div>
+        </div>
       </div>
       <div id="pairStatus" class="status" role="status"></div>
       <div class="qrBox"><div id="siteQr"></div>
@@ -811,15 +827,45 @@ $("unpairBtn").onclick = () => resetPaired("TV unpaired. Enter a code to pair ag
    Manual code entry always works when scanning is unavailable. */
 $("siteQr").innerHTML = KanalistoQr.svg(KanalistoQr.SITE_URL, { size: 120, label: "QR code to open Kanalisto" });
 let scanStream = null;
+let scanTrack = null;
+let scanZoomCaps = null;
+let scanTorchOn = false;
+async function applyScanZoom(value){
+  if(!scanTrack || !scanZoomCaps) return;
+  const zoom = Math.min(scanZoomCaps.max, Math.max(scanZoomCaps.min, Number(value)));
+  $("scanZoom").value = zoom;
+  try { await scanTrack.applyConstraints({ advanced: [{ zoom }] }); } catch(e) {}
+}
+function setupScanControls(){
+  scanTrack = scanStream ? scanStream.getVideoTracks()[0] : null;
+  const caps = scanTrack && scanTrack.getCapabilities ? scanTrack.getCapabilities() : {};
+  scanZoomCaps = caps.zoom && caps.zoom.max > caps.zoom.min ? caps.zoom : null;
+  $("scanZoomRow").classList.toggle("hidden", !scanZoomCaps);
+  if(scanZoomCaps){
+    const slider = $("scanZoom");
+    const settings = scanTrack.getSettings ? scanTrack.getSettings() : {};
+    slider.min = scanZoomCaps.min; slider.max = scanZoomCaps.max;
+    slider.step = scanZoomCaps.step || 0.1;
+    slider.value = settings.zoom || scanZoomCaps.min;
+  }
+  scanTorchOn = false;
+  $("scanTorchBtn").classList.toggle("hidden", !caps.torch);
+  $("scanTorchBtn").classList.remove("on");
+  $("scanTorchBtn").setAttribute("aria-pressed", "false");
+}
 async function stopScan(){
   if(scanStream){ scanStream.getTracks().forEach(t => t.stop()); scanStream = null; }
+  scanTrack = null; scanZoomCaps = null; scanTorchOn = false;
+  $("scanVideo").srcObject = null;
   $("scanModal").classList.add("hidden");
 }
 async function startScan(){
   try {
-    scanStream = await navigator.mediaDevices.getUserMedia({ video: { facingMode: "environment" } });
+    scanStream = await navigator.mediaDevices.getUserMedia({ video: {
+      facingMode: "environment", width: { ideal: 1920 }, height: { ideal: 1080 } } });
     const video = $("scanVideo");
     video.srcObject = scanStream; $("scanModal").classList.remove("hidden");
+    setupScanControls();
     await video.play();
     const detector = new BarcodeDetector({ formats: ["qr_code"] });
     const tick = async () => {
@@ -844,6 +890,20 @@ if("BarcodeDetector" in window && navigator.mediaDevices && navigator.mediaDevic
   $("scanBtn").classList.remove("hidden");
   $("scanBtn").onclick = () => scanStream ? stopScan() : startScan();
   $("scanCancelBtn").onclick = () => stopScan();
+  $("scanZoom").addEventListener("input", e => applyScanZoom(e.target.value));
+  $("scanZoomOutBtn").onclick = () => scanZoomCaps &&
+    applyScanZoom(Number($("scanZoom").value) - (scanZoomCaps.step || 0.5));
+  $("scanZoomInBtn").onclick = () => scanZoomCaps &&
+    applyScanZoom(Number($("scanZoom").value) + (scanZoomCaps.step || 0.5));
+  $("scanTorchBtn").onclick = async () => {
+    if(!scanTrack) return;
+    scanTorchOn = !scanTorchOn;
+    try {
+      await scanTrack.applyConstraints({ advanced: [{ torch: scanTorchOn }] });
+      $("scanTorchBtn").classList.toggle("on", scanTorchOn);
+      $("scanTorchBtn").setAttribute("aria-pressed", String(scanTorchOn));
+    } catch(e) { scanTorchOn = !scanTorchOn; }
+  };
 }
 /* TV QR opens /?pair=CODE: prefill, jump to Remote, auto-pair after login. */
 (function handlePairParam(){
