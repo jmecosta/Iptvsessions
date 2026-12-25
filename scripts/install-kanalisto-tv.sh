@@ -2,13 +2,16 @@
 # Kanalisto LG TV installer for Termux. Usage: bash install-kanalisto-tv.sh [path-to.ipk]
 set -euo pipefail
 TV_IP="${TV_IP:-192.168.0.33}"
-IPK="${1:-$HOME/storage/downloads/Kanalisto LG app.ipk}"
 KEY="$HOME/.ssh/lgtvdev_rsa"
 SSH_OPTS="-T -o HostKeyAlgorithms=+ssh-rsa -o PubkeyAcceptedAlgorithms=+ssh-rsa -i $KEY -p 9922"
-if [ ! -f "$IPK" ]; then
+if [ $# -ge 1 ]; then
+  IPK="$1"
+  [ -f "$IPK" ] || { echo "No such .ipk: $IPK"; exit 1; }
+else
+  # Always newest .ipk in Downloads, so a fresh download wins over old files.
   IPK=$(ls -t "$HOME"/storage/downloads/*.ipk 2>/dev/null | head -1 || true)
+  [ -n "${IPK:-}" ] && [ -f "$IPK" ] || { echo "No .ipk found in Downloads"; exit 1; }
 fi
-[ -n "${IPK:-}" ] && [ -f "$IPK" ] || { echo "No .ipk found in Downloads"; exit 1; }
 if [ ! -f "$KEY" ]; then
   echo "Downloading TV key (Key Server must be ON in Developer Mode)..."
   mkdir -p ~/.ssh
