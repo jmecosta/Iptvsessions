@@ -22,9 +22,12 @@ This file repeats the mandate for human contributors.
 
 Backend never stores/logs playlist credentials, provider hostnames, raw
 playlists, or video — metadata + path templates + hashed provider identity
-only. Sole exception: the browser-only playlist-URL fetch sees the URL
-transiently in memory (SSRF-hardened, rate limited), encrypts credentials
-to the TV, and discards plaintext; upload/paste is the zero-see path.
+only. Default: the TV JS service downloads the playlist natively; the
+phone sends the URL encrypted to the TV and the backend never sees it.
+Sole exception: fallback backend playlist-URL fetch (Tizen/no TV
+service) sees the URL transiently in memory (SSRF-hardened, rate
+limited), encrypts credentials to the TV, and discards plaintext;
+upload/paste is the other zero-see path.
 Credentials live only on the user's TV and are injected locally.
 Bring-your-own-playlist only: no channels, no shared accounts, no proxying.
 

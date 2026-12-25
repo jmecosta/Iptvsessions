@@ -9,6 +9,17 @@ enter the code, add your playlist there — the TV decrypts its login locally
 and loads your channels. Demo catalogue = 200 clearly fake channels
 (`example.com` URLs) that will not play, behind a secondary button.
 
+## Playlist loading on Tizen (fallback path)
+
+Samsung Tizen web apps have no packaged Node JS-service equivalent
+(unlike LG webOS `com.kanalisto.app.service`, which downloads/parses
+the playlist natively on the TV). A native Tizen service would need a
+separate native app + partner privileges. So on Tizen the playlist is
+loaded via the fallback paths: phone upload/paste (phone parses,
+zero-see) or backend transient fetch (`POST /devices/:id/playlist/fetch`,
+SSRF-hardened, plaintext discarded, never stored/logged). The TV still
+stores credentials locally and plays streams provider → TV directly.
+
 ## Project layout
 
 ```

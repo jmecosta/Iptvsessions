@@ -72,8 +72,11 @@ product; the TV-browser route is a test/demo path.
 Full steps: `apps/webos/README.md`. Summary: free LG developer account →
 Developer Mode app on TV (Dev Mode ON, restart) → on a computer
 `npm install -g @webosose/ares-cli`, `ares-setup-device`,
-`ares-novacom --getkey`, then in `apps/webos/`:
-`ares-package .` → `ares-install …ipk` → `ares-launch com.kanalisto.app`.
+`ares-novacom --getkey`, then package app + JS service together
+(the service does native playlist download/parse on the TV):
+`ares-package apps/webos apps/webos-service` → `ares-install …ipk` →
+`ares-launch com.kanalisto.app`. Packaging `apps/webos` alone produces
+an ipk without the service (browser-fetch fallback only).
 Dev-mode installs expire and must be renewed; store distribution needs LG
 review/seller registration later.
 

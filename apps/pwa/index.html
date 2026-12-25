@@ -9,11 +9,11 @@
 <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
 <meta name="apple-mobile-web-app-title" content="Kanalisto">
 <meta name="description" content="Kanalisto — bring-your-own-playlist IPTV catalogue accelerator. No channels included.">
-<meta name="kanalisto-build" content="2026.12.25.4">
+<meta name="kanalisto-build" content="2026.12.25.6">
 <title>Kanalisto</title>
-<link rel="manifest" href="manifest.webmanifest?v=2026.12.25.4">
-<link rel="icon" href="icon-192.png?v=2026.12.25.4">
-<link rel="apple-touch-icon" href="icon-192.png?v=2026.12.25.4">
+<link rel="manifest" href="manifest.webmanifest?v=2026.12.25.6">
+<link rel="icon" href="icon-192.png?v=2026.12.25.6">
+<link rel="apple-touch-icon" href="icon-192.png?v=2026.12.25.6">
 <style>
 :root{--bg:#070b14;--card:#141b24;--card2:#1a2431;--text:#f2f6fb;--muted:#9fb0c3;--accent:#e50914;--accent2:#ff4d4d;--line:#263244;--danger:#f87171}
 *{box-sizing:border-box}html,body{margin:0;background:var(--bg);color:var(--text);font-family:system-ui,-apple-system,Segoe UI,Roboto,Helvetica,Arial,sans-serif}
@@ -43,6 +43,20 @@ p,li{color:var(--muted);line-height:1.5}label{display:block;font-size:13px;color
 .btn.secondary{background:var(--card2);color:var(--text);border:1px solid var(--line)}
 .btn:disabled{opacity:.5}
 .status{font-size:14px;margin-top:10px;color:var(--accent2);word-break:break-word}.status.err{color:var(--danger)}
+.addProgress{margin-top:14px;border:1px solid var(--line);border-radius:14px;padding:14px;background:var(--card2)}
+.addProgressHead{display:flex;align-items:center;gap:10px;font-weight:800}
+.spinner{flex:0 0 auto;width:20px;height:20px;border-radius:50%;border:3px solid var(--line);border-top-color:var(--accent);animation:kanalistoSpin .8s linear infinite}
+.spinner.done{animation:none;border-color:#22c55e;border-top-color:#22c55e}
+@keyframes kanalistoSpin{to{transform:rotate(360deg)}}
+.addProgressElapsed{margin-left:auto;color:var(--muted);font-variant-numeric:tabular-nums;font-weight:700}
+.progressTrack{height:10px;border-radius:999px;background:var(--line);overflow:hidden;margin:12px 0 4px}
+.progressFill{height:100%;width:0;border-radius:999px;background:var(--accent);transition:width .6s ease}
+.progressStages{list-style:none;margin:10px 0 0;padding:0;display:grid;gap:6px;color:var(--muted);font-size:14px}
+.progressStages li{display:flex;gap:8px;align-items:center}
+.progressStages li.current{color:var(--text);font-weight:800}
+.progressStages li.done{color:#86efac}
+.progressStages .mark{flex:0 0 18px;text-align:center}
+.addProgressNote{color:var(--muted);font-size:13px;line-height:1.45;margin:10px 0 0}
 textarea{min-height:150px;font-family:ui-monospace,Menlo,Consolas,monospace;font-size:12px}
 .price{font-size:36px;font-weight:850}.price small{font-size:15px;color:var(--muted)}
 .grid{display:grid;gap:12px}@media(min-width:620px){.grid{grid-template-columns:1fr 1fr}}
@@ -254,11 +268,11 @@ nav button.on{color:#ff4d4d}
     <div class="card" id="addPlaylistCard">
       <h2>2 · Add / sync playlist</h2>
       <p id="addPlaylistHint"></p>
-      <p>Paste your M3U URL and tap Add — done, right here in the browser, never on the TV.
-      Kanalisto downloads the playlist once, keeps only channel names + templates, encrypts your
-      provider login to your TV, and discards the link — it is never stored or logged.
-      Prefer zero-see? Upload/paste the .m3u instead: then this phone parses it and the backend
-      never sees your link at all.</p>
+      <p>Paste your M3U URL and tap Add — your TV does the heavy lifting.
+      The link is encrypted to your TV (our server never sees it, never stored or logged);
+      the TV downloads, reads and indexes the playlist itself, keeps your provider login
+      on the TV only, and syncs just channel names + templates. No typing on the TV.
+      Upload/paste the .m3u also works: then this phone parses it instead.</p>
       <label for="tvM3uUrl">M3U URL</label>
       <input id="tvM3uUrl" type="url" placeholder="https://provider.example/get.php?username=…&amp;password=…&amp;type=m3u_plus" autocomplete="off">
       <label for="tvM3uFile">…or upload .m3u file</label>
@@ -266,6 +280,22 @@ nav button.on{color:#ff4d4d}
       <label for="tvM3uText">…or paste M3U text</label>
       <textarea id="tvM3uText" placeholder="#EXTM3U&#10;#EXTINF:-1 group-title=&quot;Finland&quot;,Channel&#10;https://…"></textarea>
       <button class="btn" id="addToTvBtn">Add playlist</button>
+      <div id="addProgress" class="addProgress hidden" role="status" aria-live="polite">
+        <div class="addProgressHead"><span class="spinner" id="addSpinner" aria-hidden="true"></span>
+          <span id="addProgressLabel">Connecting to provider…</span>
+          <span class="addProgressElapsed" id="addProgressElapsed">0:00</span></div>
+        <div class="progressTrack" role="progressbar" aria-label="Playlist progress (estimated)"
+          aria-valuemin="0" aria-valuemax="100" aria-valuenow="0" id="addProgressTrack">
+          <div class="progressFill" id="addProgressFill"></div></div>
+        <ol class="progressStages" id="addProgressStages">
+          <li data-stage="0"><span class="mark">○</span>Sending link to TV</li>
+          <li data-stage="1"><span class="mark">○</span>TV downloading playlist</li>
+          <li data-stage="2"><span class="mark">○</span>TV reading channels</li>
+          <li data-stage="3"><span class="mark">○</span>Syncing catalogue</li>
+        </ol>
+        <p class="addProgressNote" id="addProgressNote">Large lists can take 1–2 minutes. Keep this page open. Stages are estimated until your TV confirms.</p>
+        <button type="button" class="btn secondary" id="cancelAddBtn">Cancel</button>
+      </div>
       <button class="btn secondary hidden" id="openM3uBtn">1 · Open playlist link to download .m3u</button>
       <p id="m3uGuide" class="meta hidden">That link could not be downloaded. Fallback: <b>1</b> tap the button above — the .m3u file downloads.
       <b>2</b> come back here, choose that file under “upload .m3u file” above. <b>3</b> tap Add playlist again.</p>
@@ -308,7 +338,7 @@ nav button.on{color:#ff4d4d}
       <details><summary>How do I install this app?</summary><p>Use <b>Install app</b> on the App tab. Android/desktop Chrome or Edge: install prompt or address-bar install icon. iPhone/iPad: Safari Share → <b>Add to Home Screen</b>. TV browsers generally cannot install web apps — bookmark the page, or use the native TV app (Developer Mode). Full guide: docs/INSTALL.md in the repo.</p></details>
     </div>
   </section>
-  <footer class="buildFooter">Kanalisto build 2026.12.25.4</footer>
+  <footer class="buildFooter">Kanalisto build 2026.12.25.6</footer>
 </main>
 
 <nav aria-label="Main">
@@ -318,11 +348,12 @@ nav button.on{color:#ff4d4d}
   <button data-tab="pricing"><span>€</span>Pricing</button>
 </nav>
 
-<script src="js/config.js?v=2026.12.25.4"></script>
-<script src="js/crypto-relay.js?v=2026.12.25.4"></script>
-<script src="js/poster.js?v=2026.12.25.4"></script>
-<script src="js/qr.js?v=2026.12.25.4"></script>
-<script src="js/pairing-state.js?v=2026.12.25.4"></script>
+<script src="js/config.js?v=2026.12.25.6"></script>
+<script src="js/crypto-relay.js?v=2026.12.25.6"></script>
+<script src="js/poster.js?v=2026.12.25.6"></script>
+<script src="js/qr.js?v=2026.12.25.6"></script>
+<script src="js/pairing-state.js?v=2026.12.25.6"></script>
+<script src="js/playlist-progress.js?v=2026.12.25.6"></script>
 <script>
 "use strict";
 const BASES = {
@@ -571,8 +602,14 @@ async function apiCall(path, opts = {}, token = session && session.token, attemp
     res = await fetch(base + path, { ...opts,
       headers: { "Content-Type": "application/json", ...(token ? { Authorization: "Bearer " + token } : {}) } });
   } catch(e) {
-    // Free-tier server may be asleep: wake + retry, never ask for a URL.
-    if(attempt >= 6) throw new Error("Server is waking up — try again in a minute.");
+    if(e && e.name === "AbortError") throw e; // user cancelled: no retry
+    if(opts.signal && opts.signal.aborted){ const err = new Error("Cancelled"); err.name = "AbortError"; throw err; }
+    // Wake-retry ONLY idempotent reads. Re-firing a long POST (playlist
+    // add) duplicates work and used to surface a false "server waking"
+    // error after the request had actually run for minutes.
+    const method = (opts.method || "GET").toUpperCase();
+    if(method !== "GET" || attempt >= 6)
+      throw new Error("Could not reach the Kanalisto server. Check your connection and try again.");
     await new Promise(r => setTimeout(r, Math.min(3000 + attempt * 2500, 12000)));
     return apiCall(path, opts, token, attempt + 1);
   }
@@ -980,36 +1017,124 @@ $("openM3uBtn").onclick = () => {
   const url = $("tvM3uUrl").value.trim();
   if(url) window.open(url, "_blank", "noopener");
 };
+
+/* Playlist-add progress feedback. The backend fetch is a single
+   request, so stages are labelled estimates from elapsed time until
+   the backend confirms with the real channel count. Cancel aborts
+   the phone's request; if the server had already finished, the TV
+   may still update. */
+let addAbort = null, addTimer = null, addStartedAt = 0, addManualStage = false;
+function renderAddProgress(progress, done){
+  $("addProgressLabel").textContent = done ? "Done" : progress.label + "…";
+  $("addProgressElapsed").textContent = progress.elapsedText;
+  $("addProgressFill").style.width = progress.percent + "%";
+  $("addProgressTrack").setAttribute("aria-valuenow", String(progress.percent));
+  $("addProgressNote").textContent = done ? progress.note :
+    progress.reassurance + " Stages are estimated until your TV confirms.";
+  document.querySelectorAll("#addProgressStages li").forEach(li => {
+    const i = Number(li.dataset.stage);
+    li.className = done || i < progress.stageIndex ? "done" : i === progress.stageIndex ? "current" : "";
+    li.querySelector(".mark").textContent = done || i < progress.stageIndex ? "✓" : i === progress.stageIndex ? "●" : "○";
+  });
+}
+function startAddProgress(){
+  addAbort = new AbortController();
+  addStartedAt = Date.now(); addManualStage = false;
+  $("addProgress").classList.remove("hidden");
+  $("cancelAddBtn").classList.remove("hidden");
+  $("addSpinner").className = "spinner";
+  const tick = () => {
+    const progress = KanalistoPlaylistProgress.progressForElapsed((Date.now() - addStartedAt) / 1000);
+    if(addManualStage) $("addProgressElapsed").textContent = progress.elapsedText;
+    else renderAddProgress(progress, false);
+  };
+  tick();
+  addTimer = setInterval(tick, 500);
+  return addAbort.signal;
+}
+function setAddStage(stageIndex, label, percent){
+  addManualStage = true;
+  const elapsed = (Date.now() - addStartedAt) / 1000;
+  renderAddProgress({ stageIndex, label, percent,
+    elapsedText: KanalistoPlaylistProgress.formatElapsed(elapsed),
+    reassurance: KanalistoPlaylistProgress.reassuranceForElapsed(elapsed) }, false);
+}
+function finishAddProgress(channelCount){
+  clearInterval(addTimer); addTimer = null;
+  const elapsed = (Date.now() - addStartedAt) / 1000;
+  $("addSpinner").className = "spinner done";
+  $("cancelAddBtn").classList.add("hidden");
+  renderAddProgress({ stageIndex: 3, label: "Done", percent: 100,
+    elapsedText: KanalistoPlaylistProgress.formatElapsed(elapsed),
+    note: KanalistoPlaylistProgress.successText(channelCount, elapsed) }, true);
+  return KanalistoPlaylistProgress.successText(channelCount, elapsed);
+}
+function stopAddProgress(){
+  clearInterval(addTimer); addTimer = null;
+  $("cancelAddBtn").classList.add("hidden");
+  $("addProgress").classList.add("hidden");
+}
+$("cancelAddBtn").onclick = () => { if(addAbort) addAbort.abort(); };
 $("addToTvBtn").onclick = async () => {
   const st = $("addToTvStatus");
   if(!session || !paired){ st.textContent = "Sign in and pair your TV first."; st.className = "status err"; return; }
-  st.className = "status"; $("addToTvBtn").disabled = true;
+  st.className = "status"; st.textContent = "";
+  let text = $("tvM3uText").value.trim();
+  const m3uUrl = $("tvM3uUrl").value.trim();
+  const file = $("tvM3uFile").files && $("tvM3uFile").files[0];
+  if(!m3uUrl && !file && !text){
+    st.className = "status err";
+    st.textContent = "Paste an M3U URL, upload a file, or paste M3U text.";
+    return;
+  }
+  $("addToTvBtn").disabled = true;
+  const signal = startAddProgress();
   try {
-    let text = $("tvM3uText").value.trim();
-    const m3uUrl = $("tvM3uUrl").value.trim();
-    const file = $("tvM3uFile").files && $("tvM3uFile").files[0];
     if(m3uUrl){
-      // Browser-only add: backend downloads the playlist transiently
-      // (providers CORS-block phone/TV browsers), stores metadata only,
-      // encrypts the login to the TV, discards the link. One button.
-      st.textContent = "Downloading playlist…";
+      // TV does the heavy lifting: the link is encrypted to the TV key
+      // and relayed as ciphertext (backend never sees the URL or
+      // password). The TV service downloads/parses/indexes natively
+      // (no CORS), stores credentials TV-only, syncs metadata back.
+      // We poll onboarding status until the TV confirms ready/error.
       try {
-        const added = await apiCall("/devices/" + paired.deviceId + "/playlist/fetch", {
-          method: "POST",
-          body: JSON.stringify({ name: "My playlist", playlistUrl: m3uUrl })
+        setAddStage(0, "Sending link to TV", 10);
+        const creds = extractProviderAndCredentials(m3uUrl, []);
+        const encryptedCredentials = await KanalistoCrypto.encryptForTv(
+          await tvPublicKey(),
+          { playlistUrl: m3uUrl, providerBase: creds.providerBase,
+            username: creds.username, password: creds.password });
+        await apiCall("/devices/" + paired.deviceId + "/playlist", {
+          method: "POST", signal,
+          body: JSON.stringify({ mode: "tv-fetch", encryptedCredentials })
         });
         $("tvM3uUrl").value = "";
-        playlistReady = true; localStorage.setItem("kanalisto_playlist_ready", "1"); renderSetup();
-        st.textContent = "Sent " + added.catalogue.channelCount + " channels. Your TV is loading them now.";
-        return;
+        const deadline = Date.now() + 6 * 60 * 1000;
+        for(;;){
+          if(signal.aborted){ const err = new Error("Cancelled"); err.name = "AbortError"; throw err; }
+          await new Promise(r => setTimeout(r, 3000));
+          const st2 = await apiCall("/devices/" + paired.deviceId + "/onboarding", { signal });
+          if(st2.onboardingStatus === "ready"){
+            playlistReady = true; localStorage.setItem("kanalisto_playlist_ready", "1"); renderSetup();
+            st.textContent = finishAddProgress(st2.channelCount || "your");
+            return;
+          }
+          if(st2.onboardingStatus === "paired_waiting_playlist" && st2.onboardingError){
+            const err = new Error(st2.onboardingError);
+            $("openM3uBtn").classList.remove("hidden");
+            $("m3uGuide").classList.remove("hidden");
+            throw err;
+          }
+          if(Date.now() > deadline)
+            throw new Error("TV is taking too long. Check the TV is on and Kanalisto is open, then try again.");
+        }
       } catch(fetchError) {
+        if(fetchError.name === "AbortError") throw fetchError;
         if(KanalistoPairing.isStaleDeviceError(fetchError, !!session)) throw fetchError;
-        $("openM3uBtn").classList.remove("hidden");
-        $("m3uGuide").classList.remove("hidden");
         throw fetchError;
       }
     }
-    if(file){ st.textContent = "Reading file…"; text = await file.text(); $("tvM3uText").value = text; }
+    setAddStage(2, "Reading channels", 55);
+    if(file){ text = await file.text(); $("tvM3uText").value = text; }
     if(!text) throw new Error("Paste an M3U URL, upload a file, or paste M3U text.");
     const creds = extractProviderAndCredentials(m3uUrl, []);
     const parsed = parseM3U(text, creds.username, creds.password);
@@ -1023,12 +1148,12 @@ $("addToTvBtn").onclick = async () => {
       return { name: c.name, group: c.group || "Other", tvgId: c.tvgId || "", streamUrlTemplate: tpl, logoPathTemplate: logoTemplate(c) };
     }).filter(c => c.streamUrlTemplate.startsWith("/"));
     if(!channelsMeta.length) throw new Error("No usable channel URLs in that playlist.");
-    st.textContent = "Encrypting login to your TV…";
+    setAddStage(3, "Sending to TV", 80);
     const encryptedCredentials = await KanalistoCrypto.encryptForTv(await tvPublicKey(), full);
     const host = new URL(full.providerBase).host;
-    st.textContent = "Sending " + channelsMeta.length + " channels…";
+    setAddStage(3, "Sending " + channelsMeta.length + " channels to TV", 88);
     const added = await apiCall("/devices/" + paired.deviceId + "/playlist", {
-      method: "POST",
+      method: "POST", signal,
       body: JSON.stringify({
         name: "My playlist",
         providerHash: await sha256Hex(host),
@@ -1042,8 +1167,14 @@ $("addToTvBtn").onclick = async () => {
     render(); renderRemote();
     $("tvM3uUrl").value = ""; $("tvM3uText").value = ""; $("tvM3uFile").value = "";
     playlistReady = true; localStorage.setItem("kanalisto_playlist_ready", "1"); renderSetup();
-    st.textContent = "Sent " + added.catalogue.channelCount + " channels. Your TV is loading them now.";
+    st.textContent = finishAddProgress(added.catalogue.channelCount);
   } catch(e) {
+    stopAddProgress();
+    if(e.name === "AbortError"){
+      st.className = "status";
+      st.textContent = "Cancelled — stopped waiting. If the server had already finished, your TV may still update.";
+      return;
+    }
     if(KanalistoPairing.isStaleDeviceError(e, !!session)){
       resetPaired("TV pairing expired (server restarted). Enter the new code from your TV, then sync again.");
       return;
@@ -1062,7 +1193,7 @@ $("addToTvBtn").onclick = async () => {
 <script>
 (function registerKanalistoServiceWorker(){
   if(!("serviceWorker" in navigator)) return;
-  var build = "2026.12.25.4";
+  var build = "2026.12.25.6";
   var hadController = !!navigator.serviceWorker.controller;
   var reloadKey = "kanalisto_sw_reloaded_" + build;
   navigator.serviceWorker.addEventListener("controllerchange", function() {
@@ -1081,6 +1212,6 @@ $("addToTvBtn").onclick = async () => {
     .catch(function() {});
 })();
 </script>
-<script src="install.js?v=2026.12.25.4" defer></script>
+<script src="install.js?v=2026.12.25.6" defer></script>
 </body>
 </html>

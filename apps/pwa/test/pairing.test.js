@@ -149,9 +149,10 @@ test("QR scanner is fullscreen with zoom/torch; playlist fallback is guided, not
   assert.match(html, /id="openM3uBtn"/);
   assert.match(html, /id="m3uGuide"/);
   assert.doesNotMatch(html, /sendPlaylistViaTvFetch/);
-  // Browser-only add: URL goes to the backend transient-fetch endpoint,
-  // one button, no second-app requirement.
-  assert.match(html, /\/playlist\/fetch/);
+  // TV does the heavy lifting: URL encrypted to the TV key, relayed as
+  // ciphertext, TV service downloads natively. Backend never sees URL.
+  assert.match(html, /mode: "tv-fetch", encryptedCredentials/);
+  assert.doesNotMatch(html, /\/playlist\/fetch/);
   assert.match(html, /id="addToTvBtn">Add playlist</);
   assert.doesNotMatch(html, /use the Android app/i);
   assert.match(html, /never stored or logged/);

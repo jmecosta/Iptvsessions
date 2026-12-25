@@ -1,0 +1,102 @@
+/* Kanalisto TV JS-service client (single responsibility).
+   Talks to the packaged Node service (com.kanalisto.app.service) over
+   the Luna bus via PalmServiceBridge. The service downloads/parses/
+   indexes the playlist natively on the TV — no browser CORS.
+   Resolves null/false when unavailable (older package, desktop dev)
+   so the app can fall back to in-browser fetch. */
+(function (global) {
+  'use strict';
+  var SERVICE = 'luna://com.kanalisto.app.service';
+
+  function bridge() {
+    if (typeof global.PalmServiceBridge !== 'undefined') return new global.PalmServiceBridge();
+    if (typeof global.WebOSServiceBridge !== 'undefined') return new global.WebOSServiceBridge();
+    return null;
+  }
+  function available() { return !!bridge(); }
+
+  /* One-shot call. Rejects on timeout / returnValue:false. */
+  function call(method, params, timeoutMs) {
+    return new Promise(function (resolve, reject) {
+      var b = bridge();
+      if (!b) return reject(new Error('TV service unavailable'));
+      var settled = false;
+      var timer = setTimeout(function () {
+        if (settled) return;
+        settled = true;
+        try { b.cancel(); } catch (e) { /* ignore */ }
+        var e=new Error('TV service timed out');e.code='timeout';reject(e);
+      }, timeoutMs || 15000);
+      b.onservicecallback = function (msg) {
+        if (settled) return;
+        var data;
+        try { data = JSON.parse(msg); } catch (e) { data = {}; }
+        settled = true;
+        clearTimeout(timer);
+        try { b.cancel(); } catch (e) { /* ignore */ }
+        if (data.returnValue === false) {
+          var err = new Error(data.errorText || data.error || 'TV service error');
+          err.code = data.code || data.errorCode || '';
+          reject(err);
+        } else resolve(data);
+      };
+      b.call(SERVICE + '/' + method, JSON.stringify(params || {}));
+    });
+  }
+
+  function ping() {
+    return call('ping', {}, 8000).catch(function () { return null; });
+  }
+
+  /* Load a playlist in the service. onProgress(snapshot) receives real
+     stages (downloading bytes -> parsing -> syncing -> done) via a
+     getStatus subscription; resolves the final snapshot + credentials. */
+  function loadPlaylist(payload, onProgress) {
+    var sub = bridge();
+    var progressTimer = null;
+    function stopProgress() {
+      if (progressTimer) { clearInterval(progressTimer); progressTimer = null; }
+      if (sub) { try { sub.cancel(); } catch (e) { /* ignore */ } sub = null; }
+    }
+    if (sub && onProgress) {
+      sub.onservicecallback = function (msg) {
+        try { onProgress(JSON.parse(msg)); } catch (e) { /* ignore */ }
+      };
+      try {
+        sub.call(SERVICE + '/getStatus', JSON.stringify({ subscribe: true }));
+      } catch (e) { sub = null; }
+      /* Poll too: subscription delivery varies by webOS version. */
+      progressTimer = setInterval(function () {
+        call('getStatus', {}, 5000).then(function (s) {
+          if (onProgress) onProgress(s);
+        }).catch(function () { /* service busy */ });
+      }, 2000);
+    }
+    /* Large playlists: download+parse+sync can take minutes. */
+    return call('loadPlaylist', payload, 10 * 60 * 1000).then(function (result) {
+      stopProgress();
+      return result;
+    }, function (err) {
+      stopProgress();
+      throw err;
+    });
+  }
+
+  function search(query, group, limit) {
+    return call('search', { query: query || '', group: group || 'All', limit: limit || 60 }, 10000);
+  }
+  function getLocalLogosPage(offset, limit) {
+    return call('getLocalLogos', { offset: offset || 0, limit: limit || 500 }, 15000);
+  }
+  function clear() {
+    return call('clear', {}, 8000).catch(function () { return null; });
+  }
+
+  var api = {
+    available: available, call: call, ping: ping,
+    loadPlaylist: loadPlaylist, search: search,
+    getLocalLogosPage: getLocalLogosPage, clear: clear, SERVICE: SERVICE
+  };
+  global.KanalistoTvService = api;
+  if (typeof module !== 'undefined' && module.exports) module.exports = api;
+})(typeof window !== 'undefined' ? window : globalThis);

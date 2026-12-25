@@ -49,11 +49,11 @@ on the same network.
    ares-setup-device   # add device: name e.g. livingroom, IP from TV, port 9922, user prisoner
    ares-novacom --device livingroom --getkey   # enter the passphrase shown on TV
    ```
-5. Package and install from this folder:
+5. Package app + JS service together (the TV service downloads/parses
+   the playlist natively — packaging the app alone loses it):
    ```bash
-   cd webos
-   ares-package .                 # creates com.kanalisto.app_0.4.0_all.ipk
-   ares-install --device livingroom com.kanalisto.app_0.4.0_all.ipk
+   ares-package apps/webos apps/webos-service   # com.kanalisto.app_0.5.0_all.ipk
+   ares-install --device livingroom com.kanalisto.app_0.5.0_all.ipk
    ares-launch --device livingroom com.kanalisto.app
    ```
 6. Kanalisto appears in the TV launcher. Open it: it shows a pairing code.
@@ -78,7 +78,7 @@ Outline only — verify current terms at https://webostv.developer.lge.com:
    credential handling, and rights. Never market with provider/channel logos.
 5. Review, fix feedback, publish; updates ship as new versioned `.ipk` uploads.
 
-## Limitations (v0.4.0)
+## Limitations (v0.5.0)
 
 - Demo streams are fake and will show a stream error — add a real playlist
   from your phone.
@@ -87,9 +87,13 @@ Outline only — verify current terms at https://webostv.developer.lge.com:
   per webOS version/model yet.
 - Playback depends on webOS native codecs: HLS H.264/AAC works broadly;
   HEVC, AC3, DRM, and some Xtream variants vary by TV model/year.
-- Catalogue is stored in localStorage (metadata + credential templates only);
-  very large lists (30k+) should live in the backend cache, with the TV asking
-  for search results — that is the Kanalisto architecture.
+- Playlist download/parse/index runs in the packaged Node JS service
+  (`../webos-service/com.kanalisto.app.service/`, Luna
+  `com.kanalisto.app.service`): native fetch (no CORS), credentials +
+  index stored TV-only (`/media/internal/kanalisto`), only
+  metadata/templates/providerHash sync to the backend. Unverified on
+  real LG hardware yet; if the service does not answer, the app falls
+  back to in-browser fetch (provider CORS may block it).
 - No EPG or billing in this build; account auth lives on the phone companion.
 - Dev-mode installs expire and are single-TV; store distribution needs review.
 

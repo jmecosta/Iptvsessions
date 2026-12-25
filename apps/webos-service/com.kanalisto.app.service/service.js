@@ -1,0 +1,117 @@
+'use strict';
+/* Kanalisto webOS JS service (Node, Luna bus).
+   The TV does the heavy lifting: native playlist download (no browser
+   CORS), local parse/index/search, credentials stored TV-only, and
+   only metadata/templates/providerHash sync to the Kanalisto backend.
+   Service id must begin with the app id: com.kanalisto.app.service
+   Methods: ping, loadPlaylist (subscribable progress), getStatus
+   (subscribable), search, getChannels, getLocalLogos, getCredentials,
+   clear. Commands are not public: only this app may call them. */
+var PlaylistJob = require('./lib/job').PlaylistJob;
+var Store = require('./lib/store').Store;
+
+var SERVICE_ID = 'com.kanalisto.app.service';
+var VERSION = '0.5.0';
+
+var job = new PlaylistJob({ store: new Store() });
+try { job.restore(); } catch (e) { /* fresh start */ }
+
+var subscriptions = {};
+job.onProgress(function (snapshot) {
+  Object.keys(subscriptions).forEach(function (token) {
+    try { subscriptions[token].respond(snapshot); }
+    catch (e) { delete subscriptions[token]; }
+  });
+});
+
+function trackSubscription(message) {
+  if (message.isSubscription) subscriptions[message.uniqueToken] = message;
+}
+
+function register(service) {
+  service.register('ping', function (message) {
+    message.respond({
+      returnValue: true, service: SERVICE_ID, version: VERSION,
+      status: job.state.status, channels: job.state.channels
+    });
+  });
+
+  var load = service.register('loadPlaylist');
+  load.on('request', function (message) {
+    trackSubscription(message);
+    var payload = message.payload || {};
+    job.load(payload).then(function (snapshot) {
+      message.respond(Object.assign({}, snapshot, {
+        credentials: job.credentials || undefined
+      }));
+    }).catch(function (err) {
+      message.respond({
+        returnValue: false, status: 'error', stage: 'error',
+        error: job.state.error || String(err && err.message || err),
+        code: job.state.code || 'network'
+      });
+    });
+    /* No initial respond: one-shot callers settle on the final result;
+       progress arrives via the getStatus subscription. */
+  });
+  load.on('cancel', function (message) {
+    delete subscriptions[message.uniqueToken];
+  });
+
+  var status = service.register('getStatus');
+  status.on('request', function (message) {
+    trackSubscription(message);
+    message.respond(job.snapshot());
+  });
+  status.on('cancel', function (message) {
+    delete subscriptions[message.uniqueToken];
+  });
+
+  service.register('search', function (message) {
+    var p = message.payload || {};
+    var started = Date.now();
+    var results = job.search(p.query || '', p.group || 'All', p.limit || 60);
+    message.respond({
+      returnValue: true, channels: results,
+      total: job.index ? job.index.channels.length : 0,
+      searchMs: Date.now() - started
+    });
+  });
+
+  service.register('getChannels', function (message) {
+    var p = message.payload || {};
+    var page = job.channelsPage(p.offset, p.limit);
+    message.respond(Object.assign({ returnValue: true }, page));
+  });
+
+  service.register('getLocalLogos', function (message) {
+    var p = message.payload || {};
+    var page = job.localLogosPage(p.offset, p.limit);
+    message.respond(Object.assign({ returnValue: true }, page));
+  });
+
+  /* Same-device only (command not public): the app needs provider base
+     + credentials to build playable URLs locally. */
+  service.register('getCredentials', function (message) {
+    message.respond({
+      returnValue: !!job.credentials,
+      credentials: job.credentials || undefined
+    });
+  });
+
+  service.register('clear', function (message) {
+    message.respond(job.clear());
+  });
+}
+
+var service = null;
+try {
+  var Service = require('webos-service');
+  service = new Service(SERVICE_ID);
+  register(service);
+} catch (e) {
+  /* Off-TV (tests/dev): handlers stay importable, no Luna bus. */
+  service = null;
+}
+
+module.exports = { register: register, job: job, SERVICE_ID: SERVICE_ID, VERSION: VERSION };

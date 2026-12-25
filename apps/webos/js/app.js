@@ -223,6 +223,13 @@ function storeCredentials(base,user,pass){
  localStorage.setItem('kanalisto.providerBase',providerBase);
  localStorage.setItem('kanalisto.username',tvUsername);
  localStorage.setItem('kanalisto.password',tvPassword);}
+function fetchServiceLogos(offset,acc){
+ return KanalistoTvService.getLocalLogosPage(offset,500).then(function(page){
+  Object.keys(page.entries||{}).forEach(function(k){acc[k]=page.entries[k];});
+  if(offset+Object.keys(page.entries||{}).length<page.total)
+   return fetchServiceLogos(offset+Object.keys(page.entries||{}).length,acc);
+  return acc;}).catch(function(){return acc;});
+}
 function processPlaylist(){
  if(onboardingBusy)return;onboardingBusy=true;
  setPairStatus('Playlist received — loading catalogue…');
@@ -235,17 +242,47 @@ function processPlaylist(){
     {method:'POST',body:JSON.stringify({relayId:relay.relayId})}).catch(function(){})
    .then(function(){
     if(!payload.playlistUrl)return null;
-    /* Provider blocked the phone browser (CORS): fetch the M3U here on
-       the TV, parse locally, upload metadata/templates only. */
     tvFetch=true;
+    /* TV does the heavy lifting: the packaged Node JS service downloads
+       natively (no browser CORS), parses/indexes locally, stores
+       credentials TV-only, syncs metadata/templates to the backend.
+       Fall back to in-browser fetch only if the service is unavailable
+       (older package / non-webOS). */
     setPairStatus('Downloading playlist on this TV…');
-    return KanalistoPlaylistFetch.fetchAndParse(payload).then(function(result){
+    var serviceLoad=(window.KanalistoTvService&&KanalistoTvService.available())
+      ?KanalistoTvService.ping().then(function(pong){
+         if(!pong)throw new Error('TV service unavailable');
+         return KanalistoTvService.loadPlaylist({
+          playlistUrl:payload.playlistUrl,providerBase:payload.providerBase,
+          username:payload.username,password:payload.password,
+          apiBase:apiBase(),deviceId:deviceId,deviceToken:deviceToken
+         },function(st){
+          if(st.stage==='downloading')setPairStatus('Downloading playlist on this TV… '+
+           Math.round((st.bytes||0)/1048576*10)/10+' MB');
+          else if(st.stage==='parsing')setPairStatus('Reading channels on this TV…');
+          else if(st.stage==='syncing')setPairStatus('Syncing '+st.channels+' channels…');
+         }).then(function(result){
+          var creds=result.credentials||payload;
+          storeCredentials(creds.providerBase,creds.username,creds.password);
+          return fetchServiceLogos(0,{}).then(function(logos){
+           if(Object.keys(logos).length){localLogos=logos;
+            try{localStorage.setItem('kanalisto.localLogos',JSON.stringify(localLogos));}catch(e){}}
+           return null; /* catalogue already synced by the service */
+          });
+         });
+       })
+      :Promise.reject(new Error('TV service unavailable'));
+    return serviceLoad.catch(function(serviceError){
+     if(serviceError&&serviceError.code&&serviceError.code!=='')throw serviceError;
+     setPairStatus('Downloading playlist on this TV…');
+     return KanalistoPlaylistFetch.fetchAndParse(payload).then(function(result){
      storeCredentials(result.providerBase,result.username,result.password);
      if(result.localLogos){localLogos=result.localLogos;
       try{localStorage.setItem('kanalisto.localLogos',JSON.stringify(localLogos));}catch(e){}}
      setPairStatus('Sending '+result.channels.length+' channels to catalogue…');
      return apiRetry('/devices/'+deviceId+'/catalogue',{method:'POST',body:JSON.stringify({
       name:'My playlist',providerHash:result.providerHash,channels:result.channels})});
+     });
     });
    });
   });
@@ -304,6 +341,7 @@ $('resetPairBtn').onclick=function(){
   'kanalisto.providerBase','kanalisto.username','kanalisto.password','kanalisto.tvKeyJwk','kanalisto.localLogos','kanalisto.recent']
   .forEach(function(k){localStorage.removeItem(k);});
  deviceId='';deviceToken='';providerBase='';tvUsername='';tvPassword='';hasPairCode=false;$('pairQr').innerHTML='';
+ if(window.KanalistoTvService)KanalistoTvService.clear();
  catalogue=(window.KANALISTO_SAMPLE||[]).slice();source='Demo catalogue (fake channels)';
  renderGroups();search();showView('pair');createPairing();};
 

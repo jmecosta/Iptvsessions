@@ -34,8 +34,9 @@ in an HTTP route/UI handler, stop and refactor instead.
   hostnames, raw M3U playlists, or video, and never proxies video. Only
   channel metadata, stream path templates
   (`/live/{username}/{password}/…`), and hashed provider identity
-  (`providerHash`) may be stored server-side. Sole exception (product
-  decision 2026-12-25, browser-only add): `POST /devices/:id/playlist/fetch`
+  (`providerHash`) may be stored server-side. Sole exception (fallback for TVs
+  without a native service, e.g. Tizen; default is TV-service fetch
+  where the backend never sees the URL): `POST /devices/:id/playlist/fetch`
   may receive a playlist URL and fetch it transiently in memory
   (SSRF-hardened, rate limited, auth required), then must encrypt
   credentials to the TV and discard all plaintext; upload/paste remains

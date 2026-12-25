@@ -42,15 +42,17 @@ Data controller: [TODO: legal name / business ID / address / contact email]
   stored or logged by Kanalisto.** The backend stores only path templates
   with `{username}/{password}` placeholders and a hashed provider
   identity; your login stays on your TV.
-- **One transient exception, honestly:** if you add a playlist by pasting
-  its URL in the browser (the default one-button path), our server
-  downloads that playlist once, so it sees the URL — which may contain
-  your provider login — in memory during the download. It then keeps
-  only channel metadata/templates, encrypts your login to your TV, and
-  discards the URL and login. They are not written to storage or logs.
-  If you prefer we never see the link at all, upload or paste the .m3u
-  file instead: your phone parses it locally and only encrypted login +
-  metadata reach the server.
+- **Default path, we never see your link:** if you add a playlist by
+  pasting its URL in the browser, the link is encrypted to your TV and
+  our server only relays ciphertext. Your TV downloads and reads the
+  playlist itself; only channel metadata/templates sync back.
+- **One transient fallback, honestly:** on TVs without a native
+  Kanalisto service (e.g. Samsung Tizen), our server may download that
+  playlist once, so it sees the URL — which may contain your provider
+  login — in memory during the download. It then keeps only channel
+  metadata/templates, encrypts your login to your TV, and discards the
+  URL and login. They are not written to storage or logs. Upload/paste
+  the .m3u to avoid even that: your phone parses it locally.
 - We do not sell personal data. We do not provide channels or streams.
 
 ## Sharing and processors

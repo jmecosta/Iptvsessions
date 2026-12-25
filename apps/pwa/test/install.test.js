@@ -142,12 +142,13 @@ test("deploy updates out of the box: versioned shell, network-first HTML, one re
   assert.equal((html.match(/location\.reload\(\)/g) || []).length, 1);
 });
 
-test("Add playlist uses backend fetch first and has no TV-fetch path", () => {
+test("Add playlist uses encrypted TV-fetch first; backend never sees URL", () => {
   const html = fs.readFileSync(path.join(root, "index.html"), "utf8");
   const handler = html.slice(html.indexOf('$("addToTvBtn").onclick'));
-  assert.ok(handler.indexOf('"/playlist/fetch"') > -1);
-  assert.ok(handler.indexOf('"/playlist/fetch"') < handler.indexOf("file.text()"), "URL fetch before file parsing");
-  assert.ok(!/tv-fetch|TV could not download|mode:\s*["']tv-fetch/.test(html));
+  assert.ok(handler.indexOf('mode: "tv-fetch"') > -1);
+  assert.ok(handler.indexOf('mode: "tv-fetch"') < handler.indexOf("file.text()"), "TV fetch before file parsing");
+  assert.ok(!/\/playlist\/fetch/.test(html), "no backend playlist fetch from phone");
+  assert.match(handler, /encryptForTv/);
   // Safe diagnostic code from the backend is shown to the user.
   assert.match(html, /err\.errorCode = data\.errorCode/);
   assert.match(handler, /\(code: " \+ e\.errorCode \+ "\)/);

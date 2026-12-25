@@ -6,14 +6,14 @@
 // CredentialRelayService. The TV polls status, decrypts locally, loads the
 // assigned catalogue, and reports ready. No typing on the TV, ever.
 //
-// Browser-only add (Jorge: no second app): the phone pastes the M3U URL
-// and the backend fetches it transiently (SafePlaylistFetcher, SSRF-
-// hardened), parses + strips credentials/host in memory, stores only
-// metadata/templates/providerHash, encrypts the credentials to the TV
-// public key for the relay, and discards the plaintext URL/credentials.
-// They are never stored or logged. Upload/paste stays the zero-see option
-// (phone parses locally, backend only ever sees ciphertext + templates).
-// Legacy tv-fetch mode remains for TVs that can fetch directly.
+// TV does the heavy lifting (Jorge, 2026-12-25): the phone encrypts the
+// playlist URL to the TV key (mode 'tv-fetch', ciphertext relay only —
+// backend never sees the URL); the TV's packaged Node JS service
+// downloads natively (no CORS), parses/indexes locally, stores
+// credentials TV-only, and syncs metadata/templates/providerHash via
+// submitDeviceCatalogue(). Backend transient fetch (addPlaylistFromUrl)
+// remains only as a fallback for TVs without a native service (Tizen);
+// upload/paste is the zero-see option.
 //
 // Device onboardingStatus lifecycle:
 //   waiting_pair -> paired_waiting_playlist -> loading_catalogue -> ready
@@ -95,6 +95,8 @@ class OnboardingService {
       onboardingStatus: device.onboardingStatus || (device.ownerUserId ? 'paired_waiting_playlist' : 'waiting_pair'),
       paired: !!device.ownerUserId,
       catalogueId: device.catalogueId || null,
+      channelCount: device.catalogueId && this.catalogues.get(device.catalogueId)
+        ? this.catalogues.get(device.catalogueId).summary().channelCount : null,
       hasPublicKey: !!device.publicKeyJwk,
       credentialRelayPending: this.relay.hasPending(deviceId),
       credentialRelayPurpose: this.relay.pendingPurpose(deviceId),
