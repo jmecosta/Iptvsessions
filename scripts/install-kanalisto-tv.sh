@@ -99,32 +99,41 @@ sleep 1
 echo "Copying to TV $TV_IP (passphrase = code on TV screen, if asked)"
 cat "$IPK" | ssh $SSH_OPTS "prisoner@$TV_IP" "cat > /media/developer/temp/kanalisto.ipk"
 
-# Install is a subscription: the first response is just
-# {"subscribed":true,...} and progress/completion follow. luna-send -n 1
-# exits after that first response and the TV cancels the install — the
-# app silently never appears (verified on a real LG; -n 5 manually
-# worked immediately). Wait for up to 10 responses, bounded by a
-# timeout, and check the result instead of assuming success.
+# Install is a subscription emitting MANY progress responses (verified
+# on a real LG: statusValue 35 "ipk verifying", 36/37 parsing, then
+# installing states...). luna-send -n N exits after N responses and the
+# TV cancels the install — -n 1, -n 5 and -n 10 all stopped mid-install
+# and the app silently never appeared. Wait for up to 50 responses,
+# bounded by a timeout. Completion per webOS docs: statusValue 30 =
+# all install operations complete (17 = installing ipk complete,
+# details.state/simpleStatus "installed"); failure: statusValue
+# 22 cancelled / 23 download error / 24 install error, state
+# "install failed", or returnValue:false / errorText.
 echo "Installing on TV (waiting for completion)..."
-install_cmd="/usr/bin/luna-send-pub -n 10 -f luna://com.webos.appInstallService/dev/install '{\"id\":\"com.kanalisto.app\",\"ipkUrl\":\"/media/developer/temp/kanalisto.ipk\",\"subscribe\":true}'"
+install_cmd="/usr/bin/luna-send-pub -n 50 -f luna://com.webos.appInstallService/dev/install '{\"id\":\"com.kanalisto.app\",\"ipkUrl\":\"/media/developer/temp/kanalisto.ipk\",\"subscribe\":true}'"
 install_rc=0
 if command -v timeout >/dev/null 2>&1; then
-  install_out=$(timeout "$INSTALL_TIMEOUT" ssh $SSH_OPTS "prisoner@$TV_IP" "$install_cmd" </dev/null 2>&1) || install_rc=$?
+  install_out=$(timeout "$INSTALL_TIMEOUT" ssh $SSH_OPTS "prisoner@$TV_IP" "$install_cmd" 2>&1) || install_rc=$?
 else
-  install_out=$(ssh $SSH_OPTS "prisoner@$TV_IP" "$install_cmd" </dev/null 2>&1) || install_rc=$?
+  install_out=$(ssh $SSH_OPTS "prisoner@$TV_IP" "$install_cmd" 2>&1) || install_rc=$?
 fi
-printf '%s\n' "$install_out"
-if printf '%s' "$install_out" | grep -qE '"returnValue"[[:space:]]*:[[:space:]]*false|"errorText"'; then
-  echo "INSTALL FAILED on TV — see error above (app still running? close Kanalisto on the TV and retry)."
+# Concise progress only: one line per distinct state, no full JSON.
+printf '%s\n' "$install_out" \
+  | grep -oE '"state"[[:space:]]*:[[:space:]]*"[^"]*"' \
+  | sed -E 's/.*"state"[[:space:]]*:[[:space:]]*"([^"]*)".*/  TV: \1/' \
+  | awk '!seen[$0]++' || true
+if printf '%s' "$install_out" | grep -qE '"returnValue"[[:space:]]*:[[:space:]]*false|"errorText"|"statusValue"[[:space:]]*:[[:space:]]*(22|23|24)([^0-9]|$)|"state"[[:space:]]*:[[:space:]]*"install failed"'; then
+  printf '%s\n' "$install_out" | grep -oE '"errorText"[[:space:]]*:[[:space:]]*"[^"]*"' || true
+  echo "INSTALL FAILED on TV (app still running? close Kanalisto on the TV and retry)."
   exit 1
 fi
-if printf '%s' "$install_out" | grep -q '"installed"'; then
+if printf '%s' "$install_out" | grep -qE '"statusValue"[[:space:]]*:[[:space:]]*(17|30)([^0-9]|$)|"(state|simpleStatus|status)"[[:space:]]*:[[:space:]]*"installed"'; then
   : # explicit completion response received
 elif [ "$install_rc" -ne 0 ]; then
   echo "INSTALL FAILED: no completion from TV (exit $install_rc, timeout ${INSTALL_TIMEOUT}s)."
   exit 1
-elif ! printf '%s' "$install_out" | grep -qE '"returnValue"[[:space:]]*:[[:space:]]*true'; then
-  echo "INSTALL FAILED: TV gave no success response."
+else
+  echo "INSTALL FAILED: TV gave no completion response (last state above)."
   exit 1
 fi
 echo "Installed. Launching..."

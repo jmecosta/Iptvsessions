@@ -13,9 +13,11 @@ trap 'rm -rf "$TMP"' EXIT
 mkdir -p "$TMP/home/.ssh" "$TMP/bin" "$TMP/downloads"
 touch "$TMP/home/.ssh/lgtvdev_rsa"
 # ssh stub: records args, simulates luna responses. Install must be
-# awaited (-n 10): first response is only {"subscribed":true}, then
-# progress, then {"status":"installed"}. STUB_INSTALL_FAIL=1 makes the
-# TV report returnValue:false + errorText instead.
+# awaited (-n 50): real LG emits MANY progress responses (statusValue
+# 35 ipk verifying, 36/37 parsing, 13 installing, 17 complete, 30 all
+# complete, details.state/simpleStatus). -n 1/5/10 stopped mid-install
+# on the real TV. STUB_INSTALL_FAIL=1 makes the TV report
+# returnValue:false + errorText instead.
 cat > "$TMP/bin/ssh" <<'STUB'
 #!/bin/sh
 echo "$@" >> "$SSH_LOG"
@@ -26,8 +28,15 @@ case "$*" in
       echo '{"errorCode": -102, "returnValue": false, "errorText": "app is locked"}'
     else
       echo '{"subscribed": true, "returnValue": true}'
-      echo '{"status": "installing", "returnValue": true}'
-      echo '{"status": "installed", "returnValue": true}'
+      for sv in 35 36 37 11 12 13 13 17 27 29 30; do
+        case $sv in
+          35) st="ipk verifying" ;; 36) st="ipk parsing" ;;
+          37) st="ipk parsing complete" ;; 13) st="installing : start" ;;
+          17) st="installed" ;; 30) st="installed" ;;
+          *) st="installing" ;;
+        esac
+        echo "{\"id\":\"com.kanalisto.app\",\"statusValue\":$sv,\"details\":{\"progress\":100,\"simpleStatus\":\"install\",\"state\":\"$st\",\"ipkFile\":\"/media/developer/temp/kanalisto.ipk\"}}"
+      done
     fi
     ;;
   *applicationManager/launch*)
@@ -86,20 +95,27 @@ assert_installing "$(run)" "Kanalisto LG v0.10.0.ipk"
 mk_ipk "com.kanalisto.app_0.10.0_all.ipk"
 assert_installing "$(run)" "com.kanalisto.app_0.10.0_all.ipk"
 
-# Install is awaited to completion (-n 10, not -n 1 which exits after
-# the subscribed response and cancels the install), ssh warnings are
-# suppressed, and launch follows a confirmed install.
+# Install is awaited to completion (-n 50, not -n 1/5/10 which exit
+# mid-progress and cancel the install), ssh warnings are suppressed,
+# progress prints concisely (state lines, no full JSON), and launch
+# follows a confirmed install.
 : > "$SSH_LOG"
 out=$(run)
 case "$out" in
-  *"Installed. Launching..."*"Done. Kanalisto launched"*) echo "ok: install awaited + launched" ;;
+  *"TV: ipk verifying"*"TV: installed"*"Installed. Launching..."*"Done. Kanalisto launched"*)
+    echo "ok: install awaited + launched" ;;
   *) echo "FAIL: install/launch flow:"; echo "$out"; exit 1 ;;
 esac
-grep -q "luna-send-pub -n 10 .*dev/install" "$SSH_LOG" \
-  || { echo "FAIL: install not awaited with -n 10"; cat "$SSH_LOG"; exit 1; }
+case "$out" in
+  *'"statusValue"'*|*'"details"'*)
+    echo "FAIL: full JSON leaked into output:"; echo "$out"; exit 1 ;;
+  *) echo "ok: concise progress, no full JSON" ;;
+esac
+grep -q "luna-send-pub -n 50 .*dev/install" "$SSH_LOG" \
+  || { echo "FAIL: install not awaited with -n 50"; cat "$SSH_LOG"; exit 1; }
 grep -q "LogLevel=ERROR" "$SSH_LOG" \
   || { echo "FAIL: ssh LogLevel=ERROR missing"; cat "$SSH_LOG"; exit 1; }
-echo "ok: -n 10 install + LogLevel=ERROR"
+echo "ok: -n 50 install + LogLevel=ERROR"
 
 # TV-reported install failure fails loudly, non-zero, no launch attempt.
 : > "$SSH_LOG"
