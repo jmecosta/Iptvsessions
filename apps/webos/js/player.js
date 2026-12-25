@@ -58,7 +58,7 @@
     }));
   }
   /* <source type> for the native Starfish pipeline. */
-  function sourceType(url) {
+  function sourceType(url, vod) {
     var clean = String(url || '').split('?')[0].toLowerCase();
     if (/\.m3u8$/.test(clean)) {
       return 'application/vnd.apple.mpegurl;mediaOption=' + mediaOption('HLS');
@@ -75,7 +75,9 @@
     if (/\.(mp4|mkv|avi|mov|webm|m4v)$/.test(clean)) {
       return 'video/mp4;mediaOption=' + mediaOption('URI');
     }
-    return '';
+    /* Unknown/no extension (common VOD): force Starfish selection,
+       it sniffs container/codec. Bare type = never requested. */
+    return vod ? 'video/mp4;mediaOption=' + mediaOption('URI') : '';
   }
   /* Apply probe-winning scheme/pathStyle/ext to a live channel URL. */
   function transformStreamUrl(url, profile) {
@@ -316,10 +318,16 @@
     if (next >= count) return allowOff ? -1 : 0;
     return next;
   }
+  /* Fast start (0.6.33): fail a silent candidate quickly, but if
+     bytes/metadata are arriving give buffering time — no blocks
+     from an over-eager timeout. */
+  function startTimeout(vod, progress) {
+    return vod ? (progress ? 25000 : 10000) : (progress ? 12000 : 6000);
+  }
   var api = {
     STALL_MS: STALL_MS, MAX_RECOVERIES: MAX_RECOVERIES,
     VOD_STALL_MS: VOD_STALL_MS, MAX_RECOVERIES_VOD: MAX_RECOVERIES_VOD,
-    backoffDelay: backoffDelay, stallReason: stallReason,
+    backoffDelay: backoffDelay, startTimeout: startTimeout, stallReason: stallReason,
     recoveryAction: recoveryAction,
     nextVariantIndex: nextVariantIndex,
     TEST_STREAM_URL: TEST_STREAM_URL,

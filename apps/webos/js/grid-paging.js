@@ -51,7 +51,7 @@
       ? Math.min(w.start + PAGE, Math.max(0, total - PAGE)) : w.start;
     return Math.max(0, w.start - PAGE);
   }
-  /* Scroll compensation for a window shift (0.6.32): sliding the
+  /* Scroll compensation for a window shift (0.6.33): sliding the
      window by PAGE grows/shrinks the top spacer by PAGE/COLUMNS
      rows. Keeping the old scrollTop then points the viewport into
      the spacer — Live "All" showed 365 channels and a blank grid

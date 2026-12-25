@@ -38,8 +38,7 @@ test('0.6.26 candidate order: direct original first, proxy fallback', () => {
     'direct original -> proxy -> direct transformed -> proxy MSE -> direct MSE');
   const fb = js.slice(js.indexOf('function fallbackCandidates'),
     js.indexOf('function buildAndPlay'));
-  assert.ok(fb.indexOf('No probe winner: direct HLS native first') >= 0 &&
-    fb.indexOf("c.engine==='native'") > fb.indexOf('No probe winner') &&
+  assert.ok(fb.indexOf("c.engine==='native'") >= 0 &&
     fb.indexOf("c.engine==='native'") < fb.indexOf("label:'proxy HLS native'"),
     'fallback direct HLS native before proxy');
   // Diagnostics name the candidate being tried.
@@ -91,7 +90,7 @@ test('0.6.26 proxy: 2 upstream sockets, playlist rewrite variants', async () => 
   assert.equal(opt.option.adaptiveStreaming.seamlessPlay, true);
   assert.equal(opt.option.adaptiveStreaming.adaptiveResolution, true);
   const appinfo = JSON.parse(read('apps/webos/appinfo.json'));
-  assert.equal(appinfo.version, '0.6.32');
+  assert.equal(appinfo.version, '0.6.33');
 });
 
 test('0.6.26 prefs sync: enforce before search, content-change poll, counters', () => {

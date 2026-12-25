@@ -57,7 +57,7 @@ test('0.6.24 VOD direct native first, proxy fallback, resume position', () => {
   assert.match(js, /action==='next-candidate'/);
   // Tolerant cover + load timeout for movies.
   assert.match(js, /vodPlay\?10000:2500/);
-  assert.match(js, /vodPlay\?30000:10000/);
+  assert.match(js, /startTimeout\(vodPlay,progressSeen\)/);
   const html = read('apps/webos/index.html');
   assert.match(html, /<video id="video"[^>]*preload="auto"/);
 });
@@ -72,7 +72,7 @@ test('0.6.24 proxy file: identity encoding, long inactivity, abort EOF', () => {
   assert.match(proxy, /status === 206 && upstreamHeaders\['content-range'\]/);
   assert.match(proxy, /req\.method === 'HEAD' && isFileTarget\(target\)/);
   const appinfo = JSON.parse(read('apps/webos/appinfo.json'));
-  assert.equal(appinfo.version, '0.6.32');
+  assert.equal(appinfo.version, '0.6.33');
 });
 
 test('0.6.24 country flags dropdown/chips, code badge fallback', () => {
