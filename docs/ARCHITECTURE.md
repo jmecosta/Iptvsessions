@@ -249,6 +249,26 @@ apps/pwa                          phone companion: sign in, pair, add playlist, 
 apps/android                      CredentialTemplates extracted; UI in MainActivity
 ```
 
+## TV spatial navigation (webOS + Tizen)
+
+Explicit row model (`apps/{webos,tizen}/js/focus-nav.js`, shared verbatim;
+pure `FocusModel` + thin DOM `FocusManager`, SOLID):
+
+```
+header -> toolbar (search button + group chips) -> hero -> rail 1 -> rail 2 ...
+results grid = one row per visual row (5 cards)
+```
+
+- Left/right move inside a row (clamped, no wrap); up/down move to the
+  adjacent row restoring that row's remembered item (focus memory), so
+  cards -> up returns to the same hero/chip instead of trapping.
+- Initial browse focus is hero Play. Search is a button: the text input
+  and TV keyboard open only when the user selects it. Enter/Down from
+  typing closes the keyboard to first result / selected chip; Back closes
+  keyboard, then clears search/filter, then navigates back.
+- Re-renders (trending refresh, chip select) preserve focus by id.
+- Key-sequence tests: `node apps/tv/test/focus-nav.test.js`.
+
 ## Limitations (prototype)
 
 - **Polling, not push:** TV long-polls (10 s wait + 2 s interval). Production:

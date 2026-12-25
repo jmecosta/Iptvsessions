@@ -63,7 +63,9 @@
   function cardHtml(channel, opts) {
     opts = opts || {};
     return '<button class="poster focusable" data-name="' + esc(channel.name) + '"' +
-      (opts.index != null ? ' data-i="' + opts.index + '"' : '') + '>' +
+      (opts.index != null ? ' data-i="' + opts.index + '"' : '') +
+      (opts.navRow ? ' data-nav-row="' + esc(opts.navRow) + '" data-nav-order="' +
+        Number(opts.navOrder || 0) + '" data-focus-id="' + esc(opts.focusId || '') + '"' : '') + '>' +
       artHtml(channel, opts) +
       '<span class="posterTitle">' + esc(channel.name) + '</span>' +
       '<span class="posterMeta">' + esc(opts.meta || channel.group || '') +

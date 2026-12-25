@@ -86,3 +86,9 @@ header{padding:0 3vw;gap:2vw}header .stats{white-space:nowrap;overflow:hidden;te
 .pairCode{font-size:clamp(56px,7vw,130px);letter-spacing:.12em;margin:2vh 0;white-space:nowrap}
 .pairView .hint{font-size:clamp(16px,1.2vw,22px)}
 @media (max-width:1100px){.pairRow{flex-direction:column;gap:2vh}.pairQr svg{width:min(40vmin,300px)}}
+
+/* Explicit row navigation: search button (no keyboard until selected). */
+.toolbar{flex-direction:row;align-items:center}
+.searchBtn{width:460px;text-align:left;background:rgba(20,28,45,.85);border:3px solid #24304a;border-radius:999px;color:#dbe6f2;font-size:30px;padding:18px 26px;cursor:pointer;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.searchInput{width:460px;background:rgba(20,28,45,.95);border:3px solid #fff;border-radius:999px;color:#fff;font-size:30px;padding:18px 26px}
+.actions{margin-left:auto}

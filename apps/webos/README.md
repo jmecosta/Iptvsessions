@@ -52,8 +52,8 @@ on the same network.
 5. Package app + JS service together (the TV service downloads/parses
    the playlist natively — packaging the app alone loses it):
    ```bash
-   ares-package apps/webos apps/webos-service   # com.kanalisto.app_0.5.1_all.ipk
-   ares-install --device livingroom com.kanalisto.app_0.5.1_all.ipk
+   ares-package apps/webos apps/webos-service   # com.kanalisto.app_0.5.2_all.ipk
+   ares-install --device livingroom com.kanalisto.app_0.5.2_all.ipk
    ares-launch --device livingroom com.kanalisto.app
    ```
 6. Kanalisto appears in the TV launcher. Open it: it shows a pairing code.
@@ -78,7 +78,7 @@ Outline only — verify current terms at https://webostv.developer.lge.com:
    credential handling, and rights. Never market with provider/channel logos.
 5. Review, fix feedback, publish; updates ship as new versioned `.ipk` uploads.
 
-## Limitations (v0.5.1)
+## Limitations (v0.5.2)
 
 - Demo streams are fake and will show a stream error — add a real playlist
   from your phone.

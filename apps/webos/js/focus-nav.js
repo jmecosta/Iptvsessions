@@ -1,0 +1,166 @@
+/* Kanalisto TV spatial navigation (shared verbatim by webOS / Tizen).
+ *
+ * Explicit row model instead of geometric nearest-neighbour guessing:
+ *   header -> toolbar (search + chips) -> hero -> rail 1 -> rail 2 ...
+ * Left/right move inside a row (clamped, no wrap). Up/down move to the
+ * adjacent row, restoring that row's remembered item (focus memory), so
+ * going down into cards and back up returns to the same chip/card.
+ *
+ * SOLID: FocusModel is the pure navigation state machine (no DOM, unit
+ * tested with simulated key sequences). FocusManager is the thin DOM
+ * adapter (scan annotated elements, apply focus, scroll). Apps inject
+ * their element list; neither class knows about views or channels.
+ *
+ * Elements opt in with:
+ *   data-nav-row="toolbar" data-nav-order="10" data-focus-id="chip-All"
+ */
+(function (global) {
+  'use strict';
+
+  function FocusModel() {
+    this.rows = [];        // [{id, items:[focusId,...]}]
+    this.rowIndex = -1;
+    this.itemIndex = -1;
+    this.memory = {};      // rowId -> focusId last focused in that row
+  }
+  FocusModel.prototype.setRows = function (rows) {
+    var current = this.current();
+    this.rows = (rows || []).filter(function (r) { return r && r.items && r.items.length; });
+    if (current && this.focus(current)) return current;
+    // Current vanished (re-render): restore remembered item of its old row,
+    // else first item of first row. Never invent focus on a text input:
+    // callers choose the initial focus explicitly.
+    for (var i = 0; i < this.rows.length; i++) {
+      var remembered = this.memory[this.rows[i].id];
+      if (remembered && this.rows[i].items.indexOf(remembered) >= 0) {
+        return this.focus(remembered);
+      }
+    }
+    if (this.rows.length) return this.focus(this.rows[0].items[0]);
+    this.rowIndex = -1; this.itemIndex = -1;
+    return null;
+  };
+  FocusModel.prototype.current = function () {
+    var row = this.rows[this.rowIndex];
+    return row ? row.items[this.itemIndex] || null : null;
+  };
+  FocusModel.prototype.currentRow = function () {
+    var row = this.rows[this.rowIndex];
+    return row ? row.id : null;
+  };
+  FocusModel.prototype.focus = function (id) {
+    for (var r = 0; r < this.rows.length; r++) {
+      var i = this.rows[r].items.indexOf(id);
+      if (i >= 0) {
+        this.rowIndex = r; this.itemIndex = i;
+        this.memory[this.rows[r].id] = id;
+        return id;
+      }
+    }
+    return null;
+  };
+  FocusModel.prototype.move = function (dir) {
+    if (!this.rows.length) return null;
+    if (this.rowIndex < 0) return this.focus(this.rows[0].items[0]);
+    var row = this.rows[this.rowIndex];
+    if (dir === 'left' || dir === 'right') {
+      var next = this.itemIndex + (dir === 'right' ? 1 : -1);
+      next = Math.max(0, Math.min(next, row.items.length - 1));
+      return this.focus(row.items[next]);
+    }
+    if (dir === 'up' || dir === 'down') {
+      var targetRow = this.rowIndex + (dir === 'down' ? 1 : -1);
+      if (targetRow < 0 || targetRow >= this.rows.length) return this.current();
+      var target = this.rows[targetRow];
+      var remembered = this.memory[target.id];
+      if (remembered && target.items.indexOf(remembered) >= 0) {
+        return this.focus(remembered);
+      }
+      var index = Math.min(this.itemIndex, target.items.length - 1);
+      return this.focus(target.items[index]);
+    }
+    return this.current();
+  };
+
+  /* DOM adapter: scans [data-nav-row] elements in the given roots. */
+  function FocusManager(options) {
+    options = options || {};
+    this.model = new FocusModel();
+    this.elements = {};    // focusId -> element
+    this.roots = options.roots || function () { return [document]; };
+    this.onFocus = options.onFocus || function () {};
+  }
+  FocusManager.prototype.scan = function () {
+    var found = [];
+    this.roots().forEach(function (root) {
+      if (!root || !root.querySelectorAll) return;
+      Array.prototype.forEach.call(
+        root.querySelectorAll('.focusable[data-nav-row]'), function (el) {
+          if (el.offsetParent === null && el !== document.activeElement) return;
+          if (el.disabled) return;
+          found.push(el);
+        });
+    });
+    return found;
+  };
+  FocusManager.prototype.refresh = function (preferredId) {
+    var els = this.scan();
+    this.elements = {};
+    var byRow = {}, order = {};
+    els.forEach(function (el, i) {
+      var id = el.getAttribute('data-focus-id') || el.id || ('nav-' + i);
+      el.setAttribute('data-focus-id', id);
+      this.elements[id] = el;
+      var rowId = el.getAttribute('data-nav-row');
+      if (!byRow[rowId]) { byRow[rowId] = []; order[rowId] = Number(el.getAttribute('data-nav-order') || 0); }
+      byRow[rowId].push(id);
+    }, this);
+    var rows = Object.keys(byRow)
+      .sort(function (a, b) { return order[a] - order[b]; })
+      .map(function (rowId) { return { id: rowId, items: byRow[rowId] }; });
+    var id = this.model.setRows(rows);
+    if (preferredId && this.elements[preferredId]) id = this.model.focus(preferredId);
+    if (id) this.apply(id, false);
+    return id;
+  };
+  FocusManager.prototype.apply = function (id, scroll) {
+    var el = this.elements[id];
+    if (!el) return null;
+    Object.keys(this.elements).forEach(function (key) {
+      this.elements[key].classList.toggle('focused', key === id);
+    }, this);
+    try { el.focus({ preventScroll: true }); } catch (e) { el.focus(); }
+    if (scroll !== false && el.scrollIntoView) {
+      var isCard = el.classList.contains('poster');
+      el.scrollIntoView({ block: isCard ? 'center' : 'nearest',
+        inline: isCard ? 'center' : 'nearest' });
+    }
+    this.onFocus(el, id);
+    return el;
+  };
+  FocusManager.prototype.focusId = function (id) {
+    if (!this.elements[id]) this.refresh();
+    var focused = this.model.focus(id);
+    return focused ? this.apply(focused) : null;
+  };
+  FocusManager.prototype.focusElement = function (el) {
+    if (!el) return null;
+    var id = el.getAttribute('data-focus-id') || el.id;
+    if (!id || !this.elements[id]) this.refresh();
+    id = el.getAttribute('data-focus-id') || el.id;
+    return id ? this.focusId(id) : null;
+  };
+  FocusManager.prototype.move = function (dir) {
+    var id = this.model.move(dir);
+    return id ? this.apply(id) : null;
+  };
+  FocusManager.prototype.currentElement = function () {
+    var id = this.model.current();
+    return id ? this.elements[id] || null : null;
+  };
+  FocusManager.prototype.currentId = function () { return this.model.current(); };
+
+  var api = { FocusModel: FocusModel, FocusManager: FocusManager };
+  global.KanalistoFocus = api;
+  if (typeof module !== 'undefined' && module.exports) module.exports = api;
+})(typeof window !== 'undefined' ? window : globalThis);

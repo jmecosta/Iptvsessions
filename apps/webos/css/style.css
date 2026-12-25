@@ -88,3 +88,10 @@ main{padding-left:0}
 header{padding:0 5vw}
 .home,.toolbar{padding-left:5vw}
 .results{padding-left:5vw}
+
+/* Explicit row navigation: search button (no keyboard until selected),
+   visible focus ring follows the focus manager's .focused class. */
+.toolbar .searchBtn{width:460px;text-align:left;background:rgba(20,28,45,.85);border-color:#33415e;border-radius:999px;font-size:32px;padding:20px 26px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.toolbar .searchInput{width:460px;background:rgba(20,28,45,.95);border:2px solid #fff;border-radius:999px;font-size:32px;padding:20px 26px}
+.focusable.focused{outline:4px solid #fff;outline-offset:2px}
+.poster.focused{outline:4px solid #fff;outline-offset:2px;background:transparent;transform:scale(1.07);z-index:2}

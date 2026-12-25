@@ -8,7 +8,6 @@ var state = {
   group: 'All',
   query: '',
   results: [],
-  focusIndex: 0,          // index into focusables()
   view: 'pair',           // pair | main | player | panel
   source: 'Sample catalogue (fake channels)',
   apiBase: localStorage.getItem('kanalisto.apiBase') || '',
@@ -30,8 +29,19 @@ var state = {
   trending: [],
   shareTrending: localStorage.getItem('kanalisto.shareTrending') !== '0',
   current: null,
-  polling: false
+  polling: false,
+  searchEditing: false
 };
+/* Explicit spatial navigation: header -> toolbar -> hero -> rails.
+   Search is a button; keyboard opens only when user selects it.
+   Initial main focus is hero Play, never search. */
+var nav=new KanalistoFocus.FocusManager({roots:function(){
+  if(state.view==='main') return [document.querySelector('header'),$('mainView')];
+  if(state.view==='player') return [$('playerView')];
+  if(state.view==='panel') return [$('panelView')];
+  return [$('pairView')];}});
+function refreshNav(preferred){ if(state.searchEditing) return;
+  nav.refresh(preferred||nav.currentId()); }
 
 function $(id){ return document.getElementById(id); }
 function fold(s){ return (s||'').toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g,''); }
@@ -72,9 +82,11 @@ function search(){
   state.results=scored.slice(0,48).map(function(s){return s.c;});
   var ms=performance.now()-t0;
   $('searchMs').textContent=state.results.length+' · '+ms.toFixed(1)+' ms';
+  $('searchLabel').textContent=state.query.trim()||'Search…';
   $('stats').textContent=state.channels.length+' channels';
   if(!q && state.group==='All') renderHome();
   else { $('home').classList.add('hidden'); $('results').classList.remove('hidden'); renderResults(); }
+  refreshNav();
 }
 
 function groups(){
@@ -85,10 +97,10 @@ function groups(){
 }
 function renderGroups(){
   $('groups').innerHTML=groups().map(function(g){
-    return '<button class="chip focusable'+(state.group===g.name?' active':'')+'" data-group="'+esc(g.name)+'">'+esc(g.name)+' ('+g.count+')</button>';
+    return '<button class="chip focusable'+(state.group===g.name?' active':'')+'" data-group="'+esc(g.name)+'" data-nav-row="toolbar" data-nav-order="10" data-focus-id="chip-'+esc(g.name)+'">'+esc(g.name)+' ('+g.count+')</button>';
   }).join('');
   Array.prototype.forEach.call(document.querySelectorAll('.chip'),function(el){
-    el.addEventListener('click',function(){ state.group=el.getAttribute('data-group'); search(); renderGroups(); setFocus(1); });
+    el.addEventListener('click',function(){ state.group=el.getAttribute('data-group'); renderGroups(); search(); refreshNav('chip-'+state.group); });
   });
 }
 function posterOpts(extra){ var o={providerBase:state.providerBase,username:state.username,
@@ -97,11 +109,12 @@ function findChannel(name,grp){ var found=null;
   state.channels.forEach(function(c){ if(fold(c.name)===fold(name)&&(!grp||fold(c.group)===fold(grp))) found=c; });
   if(!found) state.channels.forEach(function(c){ if(fold(c.name)===fold(name)) found=c; });
   return found; }
-function railHtml(title,items){
+function railHtml(title,items,row){
   if(!items.length) return '';
   return '<section class="rail"><h2 class="railTitle">'+esc(title)+'</h2><div class="railRow">'+
-    items.map(function(it){ return KanalistoPoster.cardHtml(it.channel,
-      posterOpts({meta:it.meta,badge:it.badge})); }).join('')+'</div></section>'; }
+    items.map(function(it,i){ return KanalistoPoster.cardHtml(it.channel,
+      posterOpts({meta:it.meta,badge:it.badge,navRow:'rail-'+row,navOrder:30+row,
+        focusId:'rail-'+row+'-'+i})); }).join('')+'</div></section>'; }
 function bindPosters(root){
   Array.prototype.forEach.call(root.querySelectorAll('.poster'),function(el){
     el.addEventListener('click',function(){
@@ -127,69 +140,48 @@ function renderHome(){
       '<div class="heroTitle">'+esc(hero.name)+'</div>'+
       '<div class="heroMeta">'+esc(hero.group||'')+
       (state.trending[0]?' · \u25b6 '+KanalistoPoster.formatPlays(state.trending[0].plays)+' plays':'')+'</div>'+
-      '<div class="heroBtns"><button id="heroPlay" class="focusable heroPlay">\u25b6 Play</button>'+
-      '<button id="heroFav" class="focusable heroFav">'+(isFav?'\u2605 My List':'\u2606 My List')+'</button></div></div>';
+      '<div class="heroBtns"><button id="heroPlay" class="focusable heroPlay" data-nav-row="hero" data-nav-order="20" data-focus-id="heroPlay">\u25b6 Play</button>'+
+      '<button id="heroFav" class="focusable heroFav" data-nav-row="hero" data-nav-order="20" data-focus-id="heroFav">'+(isFav?'\u2605 My List':'\u2606 My List')+'</button></div></div>';
     $('heroPlay').addEventListener('click',function(){ play(hero); });
-    $('heroFav').addEventListener('click',function(){ toggleFavourite(hero); renderHome(); applyFocus(); }); }
-  var rails='';
-  rails+=railHtml('Trending now',trendItems);
-  rails+=railHtml('Continue watching',state.recent.map(function(r){
-    var c=findChannel(r.name,r.group); return c?{channel:c,meta:c.group}:null; })
-    .filter(Boolean).slice(0,20));
-  rails+=railHtml('My List',state.channels.filter(function(c){
-    return (state.favourites.indexOf(channelKey(c))>=0||state.favourites.indexOf(fold(c.name))>=0); })
-    .map(function(c){ return {channel:c,meta:c.group}; }).slice(0,20));
+    $('heroFav').addEventListener('click',function(){ toggleFavourite(hero); renderHome(); refreshNav('heroFav'); }); }
+  var railDefs=[['Trending now',trendItems],
+    ['Continue watching',state.recent.map(function(r){
+      var c=findChannel(r.name,r.group); return c?{channel:c,meta:c.group}:null; })
+      .filter(Boolean).slice(0,20)],
+    ['My List',state.channels.filter(function(c){
+      return (state.favourites.indexOf(channelKey(c))>=0||state.favourites.indexOf(fold(c.name))>=0); })
+      .map(function(c){ return {channel:c,meta:c.group}; }).slice(0,20)]];
   var byGroup={}; state.channels.forEach(function(c){ (byGroup[c.group]=byGroup[c.group]||[]).push(c); });
   Object.keys(byGroup).sort(function(a,b){ return byGroup[b].length-byGroup[a].length; })
     .slice(0,6).forEach(function(g){
-      rails+=railHtml(g,byGroup[g].slice(0,20).map(function(c){
-        return {channel:c,meta:c.group}; })); });
-  $('rails').innerHTML=rails; bindPosters($('rails')); applyFocus();
+      railDefs.push([g,byGroup[g].slice(0,20).map(function(c){
+        return {channel:c,meta:c.group}; })]); });
+  var row=0, rails='';
+  railDefs.forEach(function(def){ if(def[1].length) rails+=railHtml(def[0],def[1],row++); });
+  $('rails').innerHTML=rails; bindPosters($('rails'));
 }
 function renderResults(){
-  $('results').innerHTML=state.results.length ? state.results.map(function(c){
-    return KanalistoPoster.cardHtml(c,posterOpts({meta:c.group}));
+  $('results').innerHTML=state.results.length ? state.results.map(function(c,i){
+    return KanalistoPoster.cardHtml(c,posterOpts({meta:c.group,
+      navRow:'results-'+Math.floor(i/5),navOrder:30+Math.floor(i/5),focusId:'result-'+i}));
   }).join('') : '<p style="font-size:30px;color:#9fb0c3">No channels match.</p>';
   bindPosters($('results'));
-  applyFocus();
 }
 
-/* ---- D-pad focus navigation ---- */
-function focusables(){
-  var root = state.view==='main' ? document
-    : (state.view==='player' ? $('playerView') : (state.view==='pair' ? $('pairView') : $('panelView')));
-  return Array.prototype.slice.call(root.querySelectorAll('.focusable')).filter(function(el){ return el.offsetParent!==null; });
-}
-function applyFocus(){
-  var els=focusables();
-  els.forEach(function(el,i){ el.classList.toggle('focused', i===state.focusIndex); });
-  if(els[state.focusIndex]) els[state.focusIndex].scrollIntoView({block:'nearest',inline:'nearest'});
-}
-function setFocus(i){
-  var els=focusables(); if(!els.length) return;
-  state.focusIndex=Math.max(0,Math.min(i,els.length-1)); applyFocus();
-}
-function move(dx,dy){
-  var els=focusables(), cur=els[state.focusIndex]; if(!cur) return;
-  var r=cur.getBoundingClientRect(), best=-1, bestScore=1e18;
-  els.forEach(function(el,i){
-    if(i===state.focusIndex) return;
-    var b=el.getBoundingClientRect(), cx=b.left+b.width/2-(r.left+r.width/2), cy=b.top+b.height/2-(r.top+r.height/2);
-    if(dx>0&&cx<=10||dx<0&&cx>=-10||dy>0&&cy<=10||dy<0&&cy>=-10) return;
-    var score=Math.abs(dx?cx:cy)*2+Math.abs(dx?cy:cx);
-    if(score<bestScore){bestScore=score;best=i;}
-  });
-  if(best>=0) setFocus(best);
-}
+/* ---- D-pad focus navigation: explicit rows via KanalistoFocus ---- */
 
 /* ---- views ---- */
-function show(view){
+function show(view,preferred){
   state.view=view;
   $('mainView').classList.toggle('hidden',view!=='main');
   $('pairView').classList.toggle('hidden',view!=='pair');
   $('playerView').classList.toggle('hidden',view!=='player');
   $('panelView').classList.toggle('hidden',view!=='panel');
-  state.focusIndex=0; applyFocus();
+  /* Predictable entry focus; main starts on hero Play, never search. */
+  var entry=preferred||(view==='main'
+    ?(document.querySelector('#heroPlay')?'heroPlay':'searchBtn')
+    :view==='pair'?'btnNewCode':view==='player'?'btnClosePlayer':'btnClosePanel');
+  refreshNav(entry);
 }
 function buildStreamUrl(channel){
   var tpl = channel.streamUrlTemplate || channel.url || '';
@@ -217,7 +209,7 @@ function play(channel){
   var p=v.play(); if(p&&p.catch) p.catch(function(){ $('playerError').textContent='Stream did not start. Sample channels are fake; add your playlist on your phone to play real streams.'; });
   v.onerror=function(){ $('playerError').textContent='Playback error. Sample channels are fake (example.com); add your playlist on your phone to play.'; };
 }
-function stopPlayer(){ var v=$('video'); v.pause(); v.removeAttribute('src'); v.load(); reportState('stopped'); search(); show('main'); }
+function stopPlayer(){ var v=$('video'); v.pause(); v.removeAttribute('src'); v.load(); reportState('stopped'); search(); show('main',document.querySelector('#heroPlay')?'heroPlay':'result-0'); }
 
 
 /* ---- credential-free pairing + phone remote ----
@@ -423,13 +415,13 @@ function panel(title, html){
 function settingsPanel(){
   panel('Settings',
     '<p>Add or change your playlist on your phone: Remote → Add playlist. Nothing to type here.</p>' +
-    '<button class="btn focusable" id="demoBtn">Browse demo channels</button>' +
-    '<button class="btn focusable" id="trendingToggle">Share trending: ' + (state.shareTrending?'on':'off') + '</button>' +
+    '<button class="btn focusable" id="demoBtn" data-nav-row="panel" data-nav-order="10" data-focus-id="demoBtn">Browse demo channels</button>' +
+    '<button class="btn focusable" id="trendingToggle" data-nav-row="panel" data-nav-order="10" data-focus-id="trendingToggle">Share trending: ' + (state.shareTrending?'on':'off') + '</button>' +
     '<p>Trending shares only anonymous counts (title + group). No account, credentials, provider or stream address is ever sent.</p>' +
-    '<button class="btn focusable" id="resetPair">Unpair / reset this TV</button>' +
+    '<button class="btn focusable" id="resetPair" data-nav-row="panel" data-nav-order="10" data-focus-id="resetPair">Unpair / reset this TV</button>' +
     '<p style="margin-top:24px">Advanced (development only): backend API override. Leave empty — the built-in server is used automatically.</p>' +
-    '<input class="field focusable" id="apiBase" type="text" value="' + esc(state.apiBase) + '" placeholder="Built-in server">' +
-    '<button class="btn focusable" id="saveApi">Save override</button>' +
+    '<input class="field focusable" id="apiBase" data-nav-row="panel-advanced" data-nav-order="15" data-focus-id="apiBase" type="text" value="' + esc(state.apiBase) + '" placeholder="Built-in server">' +
+    '<button class="btn focusable" id="saveApi" data-nav-row="panel-advanced" data-nav-order="15" data-focus-id="saveApi">Save override</button>' +
     '<p style="margin-top:18px">Bring-your-own-playlist accelerator. No channels included, no shared accounts, no video proxying. Playlist credentials live only on this TV.</p>');
   $('demoBtn').addEventListener('click', showDemo);
   $('trendingToggle').addEventListener('click', function(){
@@ -452,32 +444,58 @@ function settingsPanel(){
     else localStorage.removeItem('kanalisto.apiBase');
     show('main');
   });
-  setFocus(0);
+  refreshNav('demoBtn');
 }
 
 /* ---- remote keys: Tizen key codes ---- */
 var KEY={LEFT:37,UP:38,RIGHT:39,DOWN:40,ENTER:13,RETURN:10009,BACK:461,ESC:27,PLAY:415,PAUSE:19,PLAYPAUSE:10252};
+/* Search editor: keyboard opens only on explicit selection. */
+function openSearch(){ state.searchEditing=true;
+  $('searchBtn').classList.add('hidden'); $('searchInput').classList.remove('hidden');
+  $('searchInput').focus(); }
+function closeSearch(focusId){ state.searchEditing=false;
+  $('searchInput').blur(); $('searchInput').classList.add('hidden');
+  $('searchBtn').classList.remove('hidden');
+  $('searchLabel').textContent=state.query.trim()||'Search…';
+  refreshNav(focusId||'searchBtn'); }
+$('searchBtn').addEventListener('click',openSearch);
+
 document.addEventListener('keydown',function(e){
-  var typing=document.activeElement===$('searchInput')||document.activeElement.classList.contains('field');
-  if(e.keyCode===KEY.RETURN||e.keyCode===KEY.BACK||e.keyCode===KEY.ESC){
+  var back=e.keyCode===KEY.RETURN||e.keyCode===KEY.BACK||e.keyCode===KEY.ESC;
+  if(state.searchEditing){
+    if(back){ closeSearch('searchBtn'); e.preventDefault(); }
+    else if(e.keyCode===KEY.ENTER){
+      var first=document.querySelector('.poster');
+      closeSearch(first?first.getAttribute('data-focus-id'):'searchBtn');
+      e.preventDefault(); }
+    else if(e.keyCode===KEY.DOWN){ closeSearch('chip-'+state.group); e.preventDefault(); }
+    else if(e.keyCode===KEY.UP){ closeSearch('searchBtn'); e.preventDefault(); }
+    return; /* left/right move the text cursor */
+  }
+  if(back){
     if(state.view==='player'){ stopPlayer(); e.preventDefault(); }
     else if(state.view==='panel'){ show(localStorage.getItem('kanalisto.ready')==='1' ? 'main' : 'pair'); e.preventDefault(); }
+    else if(state.view==='main'&&(state.query||state.group!=='All')){
+      state.query=''; $('searchInput').value=''; state.group='All';
+      renderGroups(); search(); refreshNav('searchBtn'); e.preventDefault(); }
     else if(window.tizen&&tizen.application){ try{tizen.application.getCurrentApplication().exit();}catch(err){} }
     return;
   }
-  if(typing && [KEY.LEFT,KEY.RIGHT].indexOf(e.keyCode)>=0) return; // let cursor move in text fields
-  if(e.keyCode===KEY.LEFT){ move(-1,0); e.preventDefault(); }
-  else if(e.keyCode===KEY.RIGHT){ move(1,0); e.preventDefault(); }
-  else if(e.keyCode===KEY.UP){ move(0,-1); e.preventDefault(); }
-  else if(e.keyCode===KEY.DOWN){ move(0,1); e.preventDefault(); }
+  if(e.keyCode===KEY.LEFT){ nav.move('left'); e.preventDefault(); }
+  else if(e.keyCode===KEY.RIGHT){ nav.move('right'); e.preventDefault(); }
+  else if(e.keyCode===KEY.UP){ nav.move('up'); e.preventDefault(); }
+  else if(e.keyCode===KEY.DOWN){ nav.move('down'); e.preventDefault(); }
   else if(e.keyCode===KEY.ENTER){
-    var els=focusables(), el=els[state.focusIndex];
-    if(el&&document.activeElement!==el){ el.focus(); if(el.tagName!=='INPUT'&&el.tagName!=='TEXTAREA') el.click(); e.preventDefault(); }
+    var el=nav.currentElement();
+    if(el){ el.click(); e.preventDefault(); }
   }
   else if(e.keyCode===KEY.PLAY||e.keyCode===KEY.PAUSE||e.keyCode===KEY.PLAYPAUSE){
     var v=$('video'); if(state.view==='player'){ v.paused?v.play():v.pause(); e.preventDefault(); }
   }
 });
+document.addEventListener('mouseover',function(e){
+  if(e.target.classList&&e.target.classList.contains('focusable')&&
+     e.target.getAttribute('data-nav-row')) nav.focusElement(e.target); });
 
 /* Register media keys with Tizen when available */
 try{
@@ -513,9 +531,9 @@ function fetchTrending(){ api('/trending?limit=20').then(function(d){
 }).catch(function(){}); }
 fetchTrending(); setInterval(fetchTrending, 5*60*1000);
 if(localStorage.getItem('kanalisto.ready') === '1' && state.deviceId){
-  show('main'); setFocus(0); pollCommands(); pollOnboarding();
+  show('main','heroPlay'); pollCommands(); pollOnboarding();
 } else {
-  show('pair'); setFocus(0);
+  show('pair','btnNewCode');
   if(state.deviceId && state.deviceToken){ pollCommands(); pollOnboarding(); }
   else createPairing();
 }
