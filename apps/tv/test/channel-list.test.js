@@ -98,21 +98,21 @@ test('overlay rows frozen while open: zap never re-sorts to top',()=>{
  // Focus/NOW still follow the playing channel in the frozen list.
  assert.match(open,/channelListFocus=cur>=0\?cur:0;/);});
 
-test('debug/Timing hidden on start unless diagnostics or failure',()=>{
- const diag=app.slice(app.indexOf('function diag(cand,extra,forceShow)'),
+test('debug/Timing hidden unless diagnostics enabled in Settings',()=>{
+ const diag=app.slice(app.indexOf('function diag(cand,extra)'),
   app.indexOf('function pollProxy(cand)'));
- assert.doesNotMatch(diag,/forceShow\|\|loading/);
- assert.match(diag,/!!forceShow\);\}/);
- // streamDiag shows only with diagnostics on or forced, never empty.
- assert.match(app,/!\(showDiagnostics\|\|forceShow\)/);
- assert.match(app,/toggle\('hidden',!el\.textContent\|\|/);
- // Complete failure still force-shows the diagnostics box.
- assert.match(app,/All attempts failed\.[\s\S]*?,true\);/);});
+ assert.doesNotMatch(app,/forceShow/);
+ assert.match(diag,/concat\(proxyAttemptLines\)\);\}/);
+ // streamDiag shows only with diagnostics on, never empty, and
+ // complete failure leaves only the small playNote error.
+ assert.match(app,/toggle\('hidden',!el\.textContent\|\|!showDiagnostics\)/);
+ assert.match(app,/All attempts failed\.[\s\S]*?player\.'\);/);
+ assert.match(app,/playNote'\)\.textContent='Playback failed/);});
 
-test('version 0.6.48',()=>{
- assert.equal(JSON.parse(read('apps/webos/appinfo.json')).version,'0.6.48');
- assert.match(html,/0\.6\.48/);
- assert.match(app,/APP_VERSION='0\.6\.48'/);});
+test('version 0.6.49',()=>{
+ assert.equal(JSON.parse(read('apps/webos/appinfo.json')).version,'0.6.49');
+ assert.match(html,/0\.6\.49/);
+ assert.match(app,/APP_VERSION='0\.6\.49'/);});
 
 test('Home rails only: Recent, Favourites, Continue, Trending',()=>{
  const order=[app.indexOf("['Recent',recentItems('live')]"),

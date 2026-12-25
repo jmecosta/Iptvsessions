@@ -1091,7 +1091,8 @@ function play(c,explicitQuality,focusId,opts){opts=opts||{};
    native Starfish (mediaOption) -> proxy native -> transformed native
    -> proxy/direct TS. No hls.js/MSE candidates: webOS has one hardware
    pipeline and JS transmuxing stalls it. Diagnostics are off by
-   default; overlay appears when enabled or playback finally fails. */
+   default (0.6.49): failure shows only a small playNote error; the
+   full overlay appears only when enabled in Settings. */
 var playAttempt=0, userPaused=false;
 /* One-pipeline teardown: detach stale handlers first (load() with no
    source can error), then pause + clear src/children + load() so
@@ -1103,11 +1104,10 @@ function teardownVideo(v){
   v.onprogress=null;v.onloadeddata=null;v.onplaying=null;
   v.onloadedmetadata=null;v.oncanplay=null;v.onwaiting=null;}catch(e){}
  try{v.pause();v.removeAttribute('src');v.innerHTML='';v.load();}catch(e){}}
-function streamDiag(lines,forceShow){var el=$('streamDiag');if(!el)return;
+function streamDiag(lines){var el=$('streamDiag');if(!el)return;
  el.textContent=lines.filter(Boolean).join('\n');
- el.classList.toggle('prominent',!!forceShow);
- el.classList.toggle('hidden',!el.textContent||
-  !(showDiagnostics||forceShow));}
+ el.classList.toggle('prominent',!!showDiagnostics);
+ el.classList.toggle('hidden',!el.textContent||!showDiagnostics);}
 function codecGuess(cand){
  if(cand.codec)return cand.codec;
  if(/hevc|h\.?265/i.test(cand.variantName||''))return 'HEVC/H.265';
@@ -1180,10 +1180,10 @@ function startPlayback(channel,explicitQuality){
     lastAdvanceAt:wdLastAdvanceAt},now);
    if(reason)recover(reason);
   },1000);}
- function diag(cand,extra,forceShow){
-  /* Debug/Timing hidden while a stream starts (0.6.37): shown
-     only when diagnostics are enabled in Settings, or forced on
-     complete playback failure so the failure is photographable. */
+ function diag(cand,extra){
+  /* Debug/Timing hidden by default (0.6.49): shown only when
+     diagnostics are enabled in Settings, never auto-forced on
+     failure — that overlay covered the picture. */
   streamDiag([
    'Kanalisto stream diagnostics',
    timingLine(),
@@ -1201,8 +1201,7 @@ function startPlayback(channel,explicitQuality){
    'Watchdog recoveries: '+recoveries+
     (lastRecovery?' \u00b7 last: '+lastRecovery:''),
    extra||''
-  ].concat(probeLines).concat(proxyAttemptLines),
-  !!forceShow);}
+  ].concat(probeLines).concat(proxyAttemptLines));}
  function pollProxy(cand){
   if(!cand.proxy||!window.KanalistoTvService)return null;
   function tick(){
@@ -1235,8 +1234,8 @@ function startPlayback(channel,explicitQuality){
     startWithProbe(true);return;}
    var last=list[list.length-1]||{qualityLabel:'',group:''};
    diag(last,'All attempts failed. '+proxyDiag+
-    ' Check connection limit / channel in another player.',true);
-   $('playNote').textContent='Playback failed';
+    ' Check connection limit / channel in another player.');
+   $('playNote').textContent='Playback failed \u2014 try another source';
    reportState('stopped');return;}
   var cand=list[idx++],settled=false,started=false,consecutive=0,
    recoveryStartedAt=0;
@@ -2723,7 +2722,7 @@ if(diagnosticsToggle)diagnosticsToggle.onclick=function(){
 renderDiagnosticsToggle();
 /* Settings > Account: paired account email, device, catalogue, versions,
    storage mode. No credentials are ever shown. */
-var APP_VERSION='0.6.48';
+var APP_VERSION='0.6.49';
 /* Installed version visible everywhere: header (home/browse), side rail,
    pairing screen, settings About. Service version appended when it answers. */
 function renderVersionBadges(serviceVersion){

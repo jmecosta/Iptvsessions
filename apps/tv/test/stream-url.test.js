@@ -171,15 +171,15 @@ test('0.6.2 probe diag formatting + profile transform', () => {
   assert.ok(svc.includes('probeStream'));
 });
 
-test('0.6.2 diagnostics off by default, auto-show on failure, clean bar', () => {
+test('0.6.49 diagnostics off by default, small error only, clean bar', () => {
   const js = fs.readFileSync(path.join(root, 'apps/webos/js/app.js'), 'utf8');
   const html = fs.readFileSync(path.join(root, 'apps/webos/index.html'), 'utf8');
   assert.match(js, /showDiagnostics=localStorage\.getItem\('kanalisto\.showDiagnostics'\)==='1'/);
   assert.match(html, /id="diagnosticsToggle"[^>]*>Diagnostics: off</);
   assert.match(html, /id="streamDiag" class="streamDiag hidden"/);
-  assert.match(js, /!\(showDiagnostics\|\|forceShow\)\);/);
-  assert.match(js, /channel in another player\.',true\)/);
-  assert.match(js, /\$\('playNote'\)\.textContent='Playback failed';/);
+  assert.match(js, /toggle\('hidden',!el\.textContent\|\|!showDiagnostics\)/);
+  assert.doesNotMatch(js, /forceShow/);
+  assert.match(js, /\$\('playNote'\)\.textContent='Playback failed \\u2014 try another source';/);
   assert.doesNotMatch(js, /Back returns to channels/);
   assert.doesNotMatch(js, /Probing provider…/);
 });
@@ -221,7 +221,7 @@ test('0.6.3 player overlay icons auto-hide, no bottom bar/native controls', () =
   assert.match(css, /video\{position:absolute;inset:0;width:100vw;height:100vh/);
   const appinfo = JSON.parse(fs.readFileSync(
     path.join(root, 'apps/webos/appinfo.json'), 'utf8'));
-  assert.equal(appinfo.version, '0.6.48');
+  assert.equal(appinfo.version, '0.6.49');
 });
 
 test('0.6.5 stream watchdog: stall detect, backoff, next variant', () => {
@@ -271,7 +271,7 @@ test('0.6.5 stream watchdog: stall detect, backoff, next variant', () => {
   assert.match(js, /if\(ev==='pause'&&userPaused\)showPlayerOverlay\(\)/);
   const appinfo = JSON.parse(fs.readFileSync(
     path.join(root, 'apps/webos/appinfo.json'), 'utf8'));
-  assert.equal(appinfo.version, '0.6.48');
+  assert.equal(appinfo.version, '0.6.49');
 });
 
 test('0.6.5 movies/series + topics + nav perf guards', () => {

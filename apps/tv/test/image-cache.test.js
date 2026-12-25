@@ -70,5 +70,5 @@ test('0.6.36 preload Home rails artwork into service cache', () => {
   assert.match(service, /new StreamProxy\(\{ store: store \}\)/);
   assert.match(service, /imageCache\.stats\(\)/);
   const appinfo = JSON.parse(read('apps/webos/appinfo.json'));
-  assert.equal(appinfo.version, '0.6.48');
+  assert.equal(appinfo.version, '0.6.49');
 });
