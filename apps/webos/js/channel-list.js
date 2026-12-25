@@ -1,4 +1,4 @@
-/* Kanalisto in-player channel list (0.6.35): pure window/index logic
+/* Kanalisto in-player channel list (0.6.37): pure window/index/order logic
  * for the overlay shown while a live stream loads/plays. No DOM, no
  * catalogue knowledge — app.js injects the list and renders the window,
  * so a 365-channel list never builds 365 DOM rows over the video. */
@@ -45,8 +45,34 @@
     }
     return -1;
   }
+  /* Stable overlay order (0.6.37): the in-player list follows
+     catalogue (provider) order, never recent-first — recent-first is
+     only for the Home/Live main pages. Items missing from the
+     reference keep their relative order after the known ones, so
+     changing channel never moves a row to the top. */
+  function stableOrder(list, reference) {
+    if (!list || list.length < 2) return (list || []).slice();
+    /* Keyed by displayKey/name, not Map: older webOS Chromium. */
+    function keyOf(c) {
+      return c && (c.displayKey ||
+        String(c.displayName || c.name || '').toLowerCase());
+    }
+    var byKey = {};
+    (reference || []).forEach(function (c, i) {
+      var k = keyOf(c);
+      if (k && byKey[k] == null) byKey[k] = i;
+    });
+    return list.map(function (c, i) {
+      var k = keyOf(c);
+      return { c: c, i: i,
+        r: k && byKey[k] != null ? byKey[k] : Infinity };
+    }).sort(function (a, b) {
+      return (a.r - b.r) || (a.i - b.i);
+    }).map(function (x) { return x.c; });
+  }
   var api = { PAGE: PAGE, clampIndex: clampIndex, moveIndex: moveIndex,
-    windowFor: windowFor, indexOfCurrent: indexOfCurrent };
+    windowFor: windowFor, indexOfCurrent: indexOfCurrent,
+    stableOrder: stableOrder };
   global.KanalistoChannelList = api;
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
 })(typeof window !== 'undefined' ? window : globalThis);

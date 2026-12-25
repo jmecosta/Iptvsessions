@@ -278,9 +278,11 @@ function score(c,q){var n=c._fold||fold(c.name),g=c._gfold||fold(c.group);if(!q)
  if(n===q)return 100;if(n.indexOf(q)===0)return 80;
  var toks=n.split(/[^a-z0-9]+/);for(var i=0;i<toks.length;i++)if(toks[i].indexOf(q)===0)return 60;
  if(n.indexOf(q)>-1)return 40;if(g.indexOf(q)>-1)return 20;return 0;}
-/* Recent channels first (0.6.35): Home/Live lists and the in-player
-   channel overlay lead with what Jorge actually watches, in
-   most-recent order; everything else keeps provider order (stable).
+/* Recent channels first (0.6.37): ONLY the Home/Live main pages
+   lead with what Jorge actually watches, in most-recent order;
+   everything else keeps provider order (stable). The in-player
+   channel list never uses this — it stays in stable catalogue
+   order so changing channel does not move rows to the top.
    Typed search keeps relevance order. */
 function recentRankMap(){var map={};
  (recent||[]).forEach(function(r,i){
@@ -871,7 +873,8 @@ function teardownVideo(v){
 function streamDiag(lines,forceShow){var el=$('streamDiag');if(!el)return;
  el.textContent=lines.filter(Boolean).join('\n');
  el.classList.toggle('prominent',!!forceShow);
- el.classList.toggle('hidden',!(showDiagnostics||forceShow)&&!!el.textContent);}
+ el.classList.toggle('hidden',!el.textContent||
+  !(showDiagnostics||forceShow));}
 function codecGuess(cand){
  if(cand.codec)return cand.codec;
  if(/hevc|h\.?265/i.test(cand.variantName||''))return 'HEVC/H.265';
@@ -942,10 +945,9 @@ function startPlayback(channel,explicitQuality){
    if(reason)recover(reason);
   },1000);}
  function diag(cand,extra,forceShow){
-  /* Timing prominent while loading (0.6.36): always visible until
-     playing, even with diagnostics off, so slow starts are visible
-     and photographable. Hides shortly after Playing. */
-  var loading=timing.playingMs===null;
+  /* Debug/Timing hidden while a stream starts (0.6.37): shown
+     only when diagnostics are enabled in Settings, or forced on
+     complete playback failure so the failure is photographable. */
   streamDiag([
    'Kanalisto stream diagnostics',
    timingLine(),
@@ -964,7 +966,7 @@ function startPlayback(channel,explicitQuality){
     (lastRecovery?' \u00b7 last: '+lastRecovery:''),
    extra||''
   ].concat(probeLines).concat(proxyAttemptLines),
-  forceShow||loading);}
+  !!forceShow);}
  function pollProxy(cand){
   if(!cand.proxy||!window.KanalistoTvService)return null;
   function tick(){
@@ -1408,12 +1410,14 @@ function hidePlayerOverlay(){
  overlayVisible=false;
  if(overlayTimer){clearTimeout(overlayTimer);overlayTimer=null;}
  $('playerOverlay').classList.add('overlayHidden');}
-/* ---- In-player channel list (0.6.35) ----
-   Left panel over the video while a live stream loads/plays.
-   Recent channels first, current highlighted, D-pad up/down +
-   OK zap, Back closes the list only (stream keeps playing).
-   Auto-opened on play; auto-hides a few seconds after playback
-   starts unless Jorge is browsing it. Reopen via Channels button. */
+/* ---- In-player channel list (0.6.37) ----
+   Compact right panel over the video while a live stream
+   loads/plays. Stable catalogue order — recent-first is only for
+   the Home/Live main pages, and changing channel never moves a
+   row to the top. Current highlighted, D-pad up/down + OK zap,
+   Back closes the list only (stream keeps playing). Auto-opened
+   on play; auto-hides a few seconds after playback starts unless
+   Jorge is browsing it. Reopen via Channels button. */
 var channelListOpen=false,channelListItems=[],channelListFocus=0,
  channelListAuto=false,channelListTouched=false,channelListTimer=null;
 function liveChannelList(){
@@ -1429,8 +1433,12 @@ function liveChannelList(){
   at=window.KanalistoChannelList
    ?KanalistoChannelList.indexOfCurrent(base,current,fold):-1;}
  if(at<0&&current&&channelKind(current)==='live')
-  base=[current].concat(base);
- return sortRecentFirst(base.slice());}
+  base=base.concat([current]);
+ /* Stable catalogue order, not the recent-first order of the
+    Home/Live grid this was opened from. */
+ return window.KanalistoChannelList
+  ?KanalistoChannelList.stableOrder(base,catalogue)
+  :base.slice();}
 function channelListCurrentIndex(){
  return window.KanalistoChannelList
   ?KanalistoChannelList.indexOfCurrent(channelListItems,current,fold):-1;}
@@ -1480,7 +1488,11 @@ function scheduleChannelListHide(){
   else if(channelListOpen)scheduleChannelListHide();},4000);}
 function openChannelList(auto){
  if(!playerOpen()||!current||channelKind(current)!=='live')return;
- channelListItems=liveChannelList();
+ /* Already open (zap from the list / CH keys): freeze the rows.
+    Rebuilding here re-sorted by recency and moved the channel
+    just picked to the top; only the NOW marker/focus move. */
+ if(!(channelListOpen&&channelListItems.length))
+  channelListItems=liveChannelList();
  if(!channelListItems.length)return;
  var cur=channelListCurrentIndex();
  channelListFocus=cur>=0?cur:0;
@@ -2057,7 +2069,7 @@ if(diagnosticsToggle)diagnosticsToggle.onclick=function(){
 renderDiagnosticsToggle();
 /* Settings > Account: paired account email, device, catalogue, versions,
    storage mode. No credentials are ever shown. */
-var APP_VERSION='0.6.36';
+var APP_VERSION='0.6.37';
 /* Installed version visible everywhere: header (home/browse), side rail,
    pairing screen, settings About. Service version appended when it answers. */
 function renderVersionBadges(serviceVersion){

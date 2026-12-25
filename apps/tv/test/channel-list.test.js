@@ -1,7 +1,8 @@
 'use strict';
-/* 0.6.36: channel list overlay while a live stream loads/plays —
-   recent channels first (overlay + Home/Live), zap from the list,
-   Back closes the list only. */
+/* 0.6.37: channel list overlay while a live stream loads/plays —
+   stable catalogue order in the overlay (recent-first only on the
+   Home/Live main pages), zap from the list, Back closes the list
+   only, debug/Timing hidden unless diagnostics/failure. */
 const test=require('node:test'),assert=require('node:assert/strict'),
  fs=require('node:fs'),path=require('node:path');
 const root=path.join(__dirname,'../../..');
@@ -63,17 +64,55 @@ test('auto-hide only when untouched and actually playing',()=>{
  assert.match(app,/channelListAuto&&!channelListTouched&&\s*!v\.paused&&!v\.ended&&v\.readyState>=3/);
  assert.match(app,/channelListTouched=true;/);});
 
-test('recent first in overlay and Home/Live, search keeps relevance',()=>{
+test('recent first only Home/Live main pages, search keeps relevance',()=>{
  assert.match(app,/function sortRecentFirst\(list\)/);
  assert.match(app,/if\(!q&&\(section==='home'\|\|section==='live'\)\)\s*filtered=sortRecentFirst\(filtered\.slice\(\)\)/);
- assert.match(app,/return sortRecentFirst\(base\.slice\(\)\);/);
+ // Overlay must NOT recent-sort: no sortRecentFirst in liveChannelList.
+ const list=app.slice(app.indexOf('function liveChannelList()'),
+  app.indexOf('function channelListCurrentIndex()'));
+ assert.doesNotMatch(list,/sortRecentFirst/);
+ assert.match(list,/KanalistoChannelList\.stableOrder\(base,catalogue\)/);
+ // Current missing from the list is appended, never moved to top.
+ assert.match(list,/base=base\.concat\(\[current\]\)/);
+ assert.doesNotMatch(list,/\[current\]\.concat\(base\)/);
  // Stable: non-recent channels keep provider order.
  assert.match(app,/\(a\.r-b\.r\)\|\|\(a\.i-b\.i\)/);});
 
-test('version 0.6.36',()=>{
- assert.equal(JSON.parse(read('apps/webos/appinfo.json')).version,'0.6.36');
- assert.match(html,/0\.6\.36/);
- assert.match(app,/APP_VERSION='0\.6\.36'/);});
+test('stableOrder: catalogue order, unknown keep relative order last',()=>{
+ const a={name:'A',displayKey:'a|live'},b={name:'B',displayKey:'b|live'},
+  c={name:'C',displayKey:'c|live'},x={name:'X'},y={name:'Y'};
+ // Recent-first input (c just watched) returns to catalogue order.
+ assert.deepEqual(CL.stableOrder([c,a,b],[a,b,c]),[a,b,c]);
+ // displayKey match for a re-merged object.
+ const b2={name:'B HD',displayKey:'b|live'};
+ assert.deepEqual(CL.stableOrder([c,b2,a],[a,b,c]),[a,b2,c]);
+ assert.deepEqual(CL.stableOrder([x,c,y,a],[a,b,c]),[a,c,x,y]);
+ assert.deepEqual(CL.stableOrder([a],[]),[a]);
+ assert.deepEqual(CL.stableOrder([],[]),[]);});
+
+test('overlay rows frozen while open: zap never re-sorts to top',()=>{
+ const open=app.slice(app.indexOf('function openChannelList(auto)'),
+  app.indexOf('function closeChannelList(focusId)'));
+ assert.match(open,
+  /if\(!\(channelListOpen&&channelListItems\.length\)\)\s*channelListItems=liveChannelList\(\);/);
+ // Focus/NOW still follow the playing channel in the frozen list.
+ assert.match(open,/channelListFocus=cur>=0\?cur:0;/);});
+
+test('debug/Timing hidden on start unless diagnostics or failure',()=>{
+ const diag=app.slice(app.indexOf('function diag(cand,extra,forceShow)'),
+  app.indexOf('function pollProxy(cand)'));
+ assert.doesNotMatch(diag,/forceShow\|\|loading/);
+ assert.match(diag,/!!forceShow\);\}/);
+ // streamDiag shows only with diagnostics on or forced, never empty.
+ assert.match(app,/!\(showDiagnostics\|\|forceShow\)/);
+ assert.match(app,/toggle\('hidden',!el\.textContent\|\|/);
+ // Complete failure still force-shows the diagnostics box.
+ assert.match(app,/All attempts failed\.[\s\S]*?,true\);/);});
+
+test('version 0.6.37',()=>{
+ assert.equal(JSON.parse(read('apps/webos/appinfo.json')).version,'0.6.37');
+ assert.match(html,/0\.6\.37/);
+ assert.match(app,/APP_VERSION='0\.6\.37'/);});
 
 test('Home rails only: Recent, Favourites, Continue, Trending',()=>{
  const order=[app.indexOf("['Recent',recentItems('live')]"),
@@ -103,7 +142,7 @@ test('0.6.36 compact right list, smaller controls, Home hard-hide',()=>{
  assert.match(app,/gb\.classList\.toggle\('hidden',home\)/);
  assert.match(css,/homeOnly \.countryRow\{display:none!important\}/);});
 
-test('0.6.36 fast first load: flipped probe early, winner first, Timing prominent',()=>{
+test('0.6.36 fast first load: flipped probe early, winner first',()=>{
  const probe=read('apps/webos-service/com.kanalisto.app.service/lib/stream-probe.js');
  const stage=probe.indexOf('[scheme, flipped].forEach');
  assert.ok(stage>=0&&stage<probe.indexOf("UA_ORDER.slice(1)"));
@@ -113,7 +152,6 @@ test('0.6.36 fast first load: flipped probe early, winner first, Timing prominen
  // Transformed winner before known-bad original.
  assert.ok(app.indexOf("direct(url,'direct native ('+label+')')")<
   app.indexOf("direct(rawUrl,'direct original native ('+label+')')"));
- assert.match(app,/forceShow\|\|loading/);
  assert.match(css,/\.streamDiag\.prominent/);
  const diag=app.slice(app.indexOf('function diag(cand'));
  assert.ok(diag.indexOf('timingLine(),')<diag.indexOf("'Channel: '"));});

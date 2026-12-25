@@ -177,7 +177,7 @@ test('0.6.2 diagnostics off by default, auto-show on failure, clean bar', () => 
   assert.match(js, /showDiagnostics=localStorage\.getItem\('kanalisto\.showDiagnostics'\)==='1'/);
   assert.match(html, /id="diagnosticsToggle"[^>]*>Diagnostics: off</);
   assert.match(html, /id="streamDiag" class="streamDiag hidden"/);
-  assert.match(js, /classList\.toggle\('hidden',!\(showDiagnostics\|\|forceShow\)/);
+  assert.match(js, /!\(showDiagnostics\|\|forceShow\)\);/);
   assert.match(js, /channel in another player\.',true\)/);
   assert.match(js, /\$\('playNote'\)\.textContent='Playback failed';/);
   assert.doesNotMatch(js, /Back returns to channels/);
@@ -221,7 +221,7 @@ test('0.6.3 player overlay icons auto-hide, no bottom bar/native controls', () =
   assert.match(css, /video\{position:absolute;inset:0;width:100vw;height:100vh/);
   const appinfo = JSON.parse(fs.readFileSync(
     path.join(root, 'apps/webos/appinfo.json'), 'utf8'));
-  assert.equal(appinfo.version, '0.6.36');
+  assert.equal(appinfo.version, '0.6.37');
 });
 
 test('0.6.5 stream watchdog: stall detect, backoff, next variant', () => {
@@ -271,7 +271,7 @@ test('0.6.5 stream watchdog: stall detect, backoff, next variant', () => {
   assert.match(js, /if\(ev==='pause'&&userPaused\)showPlayerOverlay\(\)/);
   const appinfo = JSON.parse(fs.readFileSync(
     path.join(root, 'apps/webos/appinfo.json'), 'utf8'));
-  assert.equal(appinfo.version, '0.6.36');
+  assert.equal(appinfo.version, '0.6.37');
 });
 
 test('0.6.5 movies/series + topics + nav perf guards', () => {
