@@ -26,6 +26,7 @@ const ENDPOINTS = [
   'POST /auth/verify-email/resend (session) {email?}',
   'POST /auth/totp/setup|confirm (session) — mandatory 2FA for all accounts + recovery codes (shown once); disable is rejected',
   'POST /auth/totp/reset (session) {password|recoveryCode} — reset 2FA, old secret/recovery invalidated, setup gate; /reset/google/start + /reset/google = Google reauth variant',
+  'POST /auth/totp/reset/email (session) — email a hashed single-use 30-min reset link (503 mailer_not_configured when RESEND/SMTP unset); POST /auth/totp/reset/email/confirm {token} — landing-page confirm, then mandatory setup',
   'GET /admin/users (admin session + 2FA) — pseudonymous accounts, no plaintext emails',
   'POST /admin/users/:id/disable|enable, DELETE /admin/users/:id (admin + 2FA, audited)',
   'POST /auth/password-reset/request {email} (generic response; email TODO)',
@@ -287,6 +288,18 @@ function createRouter({ authService, oauthService, pairingService, remoteService
         if (!user) return;
         const data = await readJson(req);
         return sendJson(req, res, 200, oauthService.exchangeTotpReset(data.code, user.id));
+      }
+      if (req.method === 'POST' && url.pathname === '/auth/totp/reset/email') {
+        const user = requireUser(req, res);
+        if (!user) return;
+        await readJson(req).catch(() => ({}));
+        return sendJson(req, res, 200,
+          await authService.requestTotpResetEmail(user.id, { sourceKey }));
+      }
+      if (req.method === 'POST' && url.pathname === '/auth/totp/reset/email/confirm') {
+        const data = await readJson(req);
+        return sendJson(req, res, 200,
+          authService.confirmTotpResetEmail(data.token, { sourceKey }));
       }
       if (req.method === 'POST' && url.pathname === '/auth/totp/disable') {
         const user = requireUser(req, res);
@@ -626,7 +639,7 @@ function createRouter({ authService, oauthService, pairingService, remoteService
         .replace(/https?:\/\/\S+/gi, '[url]');
       // Safe diagnostic code only (dns/tls/http_status_403/…): whitelisted
       // shape, never a URL/host/credential, so the phone can show it.
-      const KNOWN_CODES = ['totp_required', 'totp_setup_required', 'admin_totp_required', 'email_unverified'];
+      const KNOWN_CODES = ['totp_required', 'totp_setup_required', 'admin_totp_required', 'email_unverified', 'mailer_not_configured', 'email_send_failed'];
       const errorCode = err && (isSafeDiagnosticCode(err.code) || KNOWN_CODES.includes(err.code))
         ? err.code : undefined;
       return sendJson(req, res, err.status || 500,

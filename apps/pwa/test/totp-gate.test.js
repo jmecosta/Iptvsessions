@@ -19,7 +19,7 @@ test('mandatory 2FA gate: forced overlay, QR, copy secret, otpauth, recovery', (
   assert.ok(html.includes('id="totpSavedCheck"'));
   assert.ok(html.includes('checkTotpGate()')); // existing sessions prompted on load
   assert.ok(html.includes('totp_setup_required'));
-  assert.ok(html.includes('Kanalisto build 2026.12.25.14'));
+  assert.ok(html.includes('Kanalisto build 2026.12.25.15'));
   // Invalid-code fixes: spaced codes stripped, restart rotates secret.
   assert.ok(html.includes('id="totpGateRestartBtn">Start again — new secret</button>'));
   assert.ok(html.includes('$("totpGateRestartBtn").onclick = startTotpSetup'));
@@ -42,4 +42,15 @@ test('reset 2FA: Account panel with password/recovery/Google reauth', () => {
   assert.ok(html.includes('apiCall("/auth/totp/reset/google"'));
   assert.ok(html.includes('applyTotpReset'));
   assert.ok(html.includes('noteTotpState(data.user); // opens the setup gate'));
+});
+
+test('reset 2FA by email: send button + landing confirm (open does not reset)', () => {
+  assert.ok(html.includes('id="totpResetEmailBtn">Send reset email</button>'));
+  assert.ok(html.includes('apiCall("/auth/totp/reset/email"'));
+  assert.ok(html.includes('id="totpEmailResetLanding"'));
+  assert.ok(html.includes('id="totpEmailResetConfirmBtn">Confirm reset'));
+  assert.ok(html.includes('params.get("totp_reset")'));
+  assert.ok(html.includes('handleTotpResetEmailCallback()'));
+  assert.ok(html.includes('apiCall("/auth/totp/reset/email/confirm"'));
+  assert.ok(html.includes('applyTotpReset(data); // fresh session -> mandatory setup gate'));
 });

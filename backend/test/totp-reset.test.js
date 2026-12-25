@@ -203,3 +203,107 @@ test('Google reset start requires a linked Google identity', async () => {
     assert.match(reauth.json.error, /Link Google first/);
   } finally { app.server.close(); }
 });
+
+test('reset by email link: hashed single-use 30-min token, confirm resets into setup gate', async () => {
+  const sent = [];
+  let now = Date.now();
+  const mailer = {
+    async sendEmailVerification() { return { queued: true }; },
+    async sendTotpReset(msg) { sent.push(msg); return { queued: true }; },
+    async sendPasswordReset() { return { queued: true }; },
+  };
+  const app = await start({ mailer, now: () => now, publicBaseUrl: 'https://kanalisto.example' });
+  try {
+    const { token, userId, recoveryCodes } = await registerWithTotp(app, 'reset-mail@example.fi');
+    // Session required to request; link goes to the account email only.
+    assert.equal((await call(app.base, '/auth/totp/reset/email', { method: 'POST', body: {} })).status, 401);
+    const req = await call(app.base, '/auth/totp/reset/email', { method: 'POST', token, body: {} });
+    assert.equal(req.status, 200);
+    assert.equal(req.json.sent, true);
+    assert.equal(sent.length, 1);
+    assert.equal(sent[0].email, 'reset-mail@example.fi');
+    assert.ok(sent[0].resetUrl.startsWith('https://kanalisto.example/?totp_reset='));
+    const linkToken = new URL(sent[0].resetUrl).searchParams.get('totp_reset');
+    // Stored hashed only, never the plaintext token.
+    const stored = app.userRepository.getUserById(userId);
+    assert.ok(stored.totpResetTokenHash && stored.totpResetTokenHash !== linkToken);
+    assert.ok(!JSON.stringify(stored).includes(linkToken));
+    // Wrong token denied; 2FA untouched.
+    assert.equal((await call(app.base, '/auth/totp/reset/email/confirm', {
+      method: 'POST', body: { token: 'bogus-token' },
+    })).status, 400);
+    assert.equal((await call(app.base, '/auth/me', { token })).json.user.totpEnabled, true);
+    // Confirm (no session needed: mailbox control is the proof).
+    const reset = await call(app.base, '/auth/totp/reset/email/confirm', {
+      method: 'POST', body: { token: linkToken },
+    });
+    assert.equal(reset.status, 200);
+    assert.equal(reset.json.method, 'email_link');
+    assert.equal(reset.json.user.totpEnabled, false);
+    assert.equal(reset.json.user.totpSetupRequired, true);
+    assert.equal((await call(app.base, '/auth/me', { token })).status, 401, 'old session revoked');
+    // Single-use: same link again fails.
+    assert.equal((await call(app.base, '/auth/totp/reset/email/confirm', {
+      method: 'POST', body: { token: linkToken },
+    })).status, 400);
+    // Old recovery codes dead after re-setup.
+    await enableTotp(app.base, reset.json.token);
+    assert.equal((await call(app.base, '/auth/login', {
+      method: 'POST',
+      body: { email: 'reset-mail@example.fi', password: 'long-password-1', recoveryCode: recoveryCodes[0] },
+    })).status, 401);
+    // Expiry: a fresh link confirmed after 30 minutes fails.
+    const me = await call(app.base, '/auth/login', {
+      method: 'POST', body: { email: 'reset-mail@example.fi', password: 'long-password-1' },
+    });
+    assert.equal(me.json.errorCode, 'totp_required');
+    const session2 = reset.json.token;
+    await call(app.base, '/auth/totp/reset/email', { method: 'POST', token: session2, body: {} });
+    const link2 = new URL(sent[sent.length - 1].resetUrl).searchParams.get('totp_reset');
+    now += 31 * 60 * 1000;
+    assert.equal((await call(app.base, '/auth/totp/reset/email/confirm', {
+      method: 'POST', body: { token: link2 },
+    })).status, 400);
+    assert.ok(app.auditLines.some((l) => l.outcome === 'ok:email_requested'));
+    assert.ok(app.auditLines.some((l) => l.outcome === 'ok:email_link'));
+    assert.ok(app.auditLines.some((l) => l.outcome === 'denied:email_link'));
+  } finally { app.server.close(); }
+});
+
+test('reset email: clear 503 when mailer not configured; rate limited when configured', async () => {
+  // Default NoopMailer: explicit configuration error, no silent failure.
+  const app = await start();
+  try {
+    const { token } = await registerWithTotp(app, 'reset-nomail@example.fi');
+    const res = await call(app.base, '/auth/totp/reset/email', { method: 'POST', token, body: {} });
+    assert.equal(res.status, 503);
+    assert.equal(res.json.errorCode, 'mailer_not_configured');
+    assert.match(res.json.error, /RESEND_API_KEY/);
+    assert.ok(app.auditLines.some((l) => l.outcome === 'denied:mailer_not_configured'));
+  } finally { app.server.close(); }
+
+  const sent = [];
+  const mailer = {
+    async sendEmailVerification() { return { queued: true }; },
+    async sendTotpReset(msg) { sent.push(msg); return { queued: true }; },
+    async sendPasswordReset() { return { queued: true }; },
+  };
+  const app2 = await start({ mailer, publicBaseUrl: 'https://kanalisto.example' });
+  try {
+    const { token } = await registerWithTotp(app2, 'reset-limit@example.fi');
+    for (let i = 0; i < 3; i++) {
+      assert.equal((await call(app2.base, '/auth/totp/reset/email', {
+        method: 'POST', token, body: {},
+      })).status, 200);
+    }
+    assert.equal((await call(app2.base, '/auth/totp/reset/email', {
+      method: 'POST', token, body: {},
+    })).status, 429);
+    assert.equal(sent.length, 3);
+    // Each new request invalidates the previous link.
+    const first = new URL(sent[0].resetUrl).searchParams.get('totp_reset');
+    assert.equal((await call(app2.base, '/auth/totp/reset/email/confirm', {
+      method: 'POST', body: { token: first },
+    })).status, 400);
+  } finally { app2.server.close(); }
+});

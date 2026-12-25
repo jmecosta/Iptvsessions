@@ -15,6 +15,7 @@ const { InMemoryRateLimiter } = require('../rate-limiter');
 const { NoopMailer } = require('./mailer');
 const totp = require('../totp');
 const VERIFY_TTL_MS = 24 * 60 * 60 * 1000;
+const TOTP_RESET_EMAIL_TTL_MS = 30 * 60 * 1000; // single-use email link
 
 const DEFAULT_SESSION_TTL_MS = 7 * 24 * 60 * 60 * 1000; // 7 days
 const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
@@ -45,6 +46,7 @@ class AuthService {
     passwordParams, // tests inject cheaper scrypt params
     loginRateLimiter,
     registerRateLimiter,
+    totpResetEmailRateLimiter,
     mailer = new NoopMailer(),
     onDeleteAccount = () => {}, // cascade: devices + private catalogues
     protector = null, // DataProtector: email HMAC + encrypted display copy
@@ -63,6 +65,8 @@ class AuthService {
       || new InMemoryRateLimiter({ maxAttempts: 10, windowMs: 15 * 60 * 1000, now });
     this.registerLimiter = registerRateLimiter
       || new InMemoryRateLimiter({ maxAttempts: 10, windowMs: 60 * 60 * 1000, now });
+    this.totpResetEmailLimiter = totpResetEmailRateLimiter
+      || new InMemoryRateLimiter({ maxAttempts: 3, windowMs: 60 * 60 * 1000, now });
     this.mailer = mailer;
     this.onDeleteAccount = onDeleteAccount;
     const { DataProtector } = require('../data-protection');
@@ -220,6 +224,7 @@ class AuthService {
   /* Unverified limits bite only once a real mailer is configured;
      otherwise confirmation is impossible and locking users out helps no one. */
   verificationEnforced() { return this.mailer.constructor.name !== 'NoopMailer'; }
+  mailerConfigured() { return this.verificationEnforced(); }
   isAdmin(userId) {
     const user = this.users.getUserById(userId);
     return !!user && this.adminEmailHashes.has(user.emailHash);
@@ -353,11 +358,73 @@ class AuthService {
     if (!user) throw httpError(404, 'Account not found');
     return this._applyTotpReset(user, method);
   }
+  /* Email-link reset: signed-in user requests a link to the account
+     email; the token is stored HMAC-hashed, single-use, 30-min expiry.
+     Opening the link does NOT reset (mail scanners prefetch links) —
+     the landing page must POST the confirm. Confirming is the proof of
+     mailbox control, so it needs no session and lands the account in
+     the mandatory setup gate with a fresh session. Rate limited and
+     audited; clear 503 when no mailer is configured. */
+  async requestTotpResetEmail(userId, { sourceKey = 'unknown' } = {}) {
+    const user = this.users.getUserById(userId);
+    if (!user) throw httpError(404, 'Account not found');
+    if (!user.totpEnabled) throw httpError(400, 'Two-factor is not set up yet — finish setup first');
+    if (!this.mailerConfigured()) {
+      if (this.audit) this.audit.log('account.totp_reset', { userId: user.id, outcome: 'denied:mailer_not_configured' });
+      throw Object.assign(httpError(503,
+        'Email is not configured on the server yet. Set RESEND_API_KEY + MAIL_FROM (or SMTP_URL + MAIL_FROM) in the server environment, then try again.'),
+        { code: 'mailer_not_configured' });
+    }
+    const limitKey = `totp-reset-email:${this.protector.sourceHash(sourceKey)}:${user.id}`;
+    if (this.totpResetEmailLimiter.isLimited(limitKey)) {
+      throw httpError(429, 'Too many reset emails; wait an hour and try again');
+    }
+    const email = this._displayEmail(user);
+    if (!email) throw httpError(400, 'No account email on file for the reset link');
+    this.totpResetEmailLimiter.record(limitKey);
+    const token = newToken();
+    user.totpResetTokenHash = this.protector.hmac('totp-reset-email', token);
+    user.totpResetExpiresAt = this.now() + TOTP_RESET_EMAIL_TTL_MS;
+    this.users.saveUser(user); // hashed only; a new request kills the old link
+    const resetUrl = `${this.publicBaseUrl}/?totp_reset=${encodeURIComponent(token)}`;
+    try {
+      const sent = await this.mailer.sendTotpReset({ email, token, resetUrl });
+      if (!sent || sent.queued === false) throw new Error('mailer refused');
+    } catch {
+      user.totpResetTokenHash = null;
+      user.totpResetExpiresAt = null;
+      this.users.saveUser(user);
+      if (this.audit) this.audit.log('account.totp_reset', { userId: user.id, outcome: 'denied:email_send_failed' });
+      throw Object.assign(httpError(502, 'Reset email could not be sent. Check the mailer configuration and try again.'),
+        { code: 'email_send_failed' });
+    }
+    if (this.audit) this.audit.log('account.totp_reset', { userId: user.id, outcome: 'ok:email_requested' });
+    return { sent: true, expiresInMinutes: 30 };
+  }
+  confirmTotpResetEmail(token, { sourceKey = 'unknown' } = {}) {
+    const limitKey = `totp-reset-email-confirm:${this.protector.sourceHash(sourceKey)}`;
+    if (this.loginLimiter.isLimited(limitKey)) {
+      throw httpError(429, 'Too many attempts; try again later');
+    }
+    const hash = this.protector.hmac('totp-reset-email', String(token || ''));
+    const user = this.users.listUsers().find((u) => u.totpResetTokenHash === hash);
+    if (!user || !user.totpResetExpiresAt || this.now() > user.totpResetExpiresAt || user.disabled) {
+      this.loginLimiter.record(limitKey);
+      if (this.audit) this.audit.log('account.totp_reset', { userId: user ? user.id : null, outcome: 'denied:email_link' });
+      throw httpError(400, 'Reset link expired or already used. Sign in and send a new reset email.');
+    }
+    this.loginLimiter.reset(limitKey);
+    // Single-use: _applyTotpReset clears the token hash before issuing
+    // the fresh gated session.
+    return this._applyTotpReset(user, 'email_link');
+  }
   _applyTotpReset(user, method) {
     user.totpEnabled = false;
     user.totpSecretEnc = null; // old authenticator entry dies here
     user.totpPendingSecretEnc = null;
     user.recoveryCodeHashes = []; // every old recovery code dies too
+    user.totpResetTokenHash = null; // any pending email link dies too
+    user.totpResetExpiresAt = null;
     this.users.saveUser(user);
     if (this.audit) {
       this.audit.log('account.totp_reset', { userId: user.id, outcome: `ok:${method}` });

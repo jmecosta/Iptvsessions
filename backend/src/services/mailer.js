@@ -1,6 +1,7 @@
 'use strict';
 /* Mailer interface (dependency-inverted):
      sendEmailVerification({email, token, verifyUrl})
+     sendTotpReset({email, token, resetUrl})   // 30-min single-use link
      sendPasswordReset({email, token})
    Implementations from env (never commit keys):
    - RESEND_API_KEY + MAIL_FROM  -> Resend HTTP API (preferred)
@@ -9,6 +10,7 @@
    Tokens are single-use, hashed at rest in AuthService, 24h expiry. */
 class NoopMailer {
   async sendEmailVerification() { return { queued: false, reason: 'mailer-not-configured' }; }
+  async sendTotpReset() { return { queued: false, reason: 'mailer-not-configured' }; }
   async sendPasswordReset() { return { queued: false, reason: 'mailer-not-configured' }; }
 }
 class ResendMailer {
@@ -28,6 +30,10 @@ class ResendMailer {
     return this._send(email, 'Confirm your Kanalisto email',
       `Confirm your Kanalisto account (link expires in 24 hours):\n${verifyUrl}\n\nIf you did not sign up, ignore this email.`);
   }
+  sendTotpReset({ email, resetUrl }) {
+    return this._send(email, 'Reset your Kanalisto two-factor',
+      `Reset two-factor for your Kanalisto account (link expires in 30 minutes, works once):\n${resetUrl}\n\nOpen the link and confirm the reset, then set up a new authenticator entry. Your old code and recovery codes stop working.\n\nIf you did not request this, ignore this email — nothing changes.`);
+  }
   sendPasswordReset({ email }) {
     return this._send(email, 'Kanalisto password reset',
       'Password reset was requested for your Kanalisto account. If this was not you, ignore this email.');
@@ -45,6 +51,10 @@ class SmtpMailer {
   sendEmailVerification({ email, verifyUrl }) {
     return this._send(email, 'Confirm your Kanalisto email',
       `Confirm your Kanalisto account (link expires in 24 hours):\n${verifyUrl}\n\nIf you did not sign up, ignore this email.`);
+  }
+  sendTotpReset({ email, resetUrl }) {
+    return this._send(email, 'Reset your Kanalisto two-factor',
+      `Reset two-factor for your Kanalisto account (link expires in 30 minutes, works once):\n${resetUrl}\n\nOpen the link and confirm the reset, then set up a new authenticator entry. Your old code and recovery codes stop working.\n\nIf you did not request this, ignore this email — nothing changes.`);
   }
   sendPasswordReset({ email }) {
     return this._send(email, 'Kanalisto password reset',
