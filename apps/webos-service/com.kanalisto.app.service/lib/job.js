@@ -10,6 +10,7 @@ var sync = require('./sync');
 var xtream = require('./xtream');
 var subtitleLib = require('./subtitles');
 var mkvSubs = require('./mkv-subtitles');
+var SubtitleCache = require('./subtitle-cache').SubtitleCache;
 var Display = require('./channel-display');
 var Country = require('./country');
 
@@ -19,6 +20,8 @@ function PlaylistJob(deps) {
   this.fetchXtream = deps.fetchXtream || xtream.loadCatalogue;
   this.syncCatalogue = deps.syncCatalogue || sync.syncCatalogue;
   this.store = deps.store || null;
+  this.subtitleCache = deps.subtitleCache ||
+    new SubtitleCache(this.store);
   this.state = { status: 'idle', stage: 'idle', channels: 0, bytes: 0, error: null, code: null, counts: null, errors: null };
   this.index = null;
   this.combined = null;      /* combined displays, persisted TV-only */
@@ -428,13 +431,22 @@ PlaylistJob.prototype.embeddedSession = function (template) {
       return attempt(size).catch(function () { return null; });
     }
     session.fetchElement = fetchElement;
+    /* Sequential element fetches (0.6.50): Tracks and Info range
+       requests used to run in parallel (Promise.all) — two more
+       provider connections fighting the playing movie. */
     if (!parsed.tracks || !parsed.tracksComplete)
-      jobs.push(fetchElement(mkvSubs.ID.tracks, 1024 * 1024)
-        .then(function (t) { if (t) parsed.tracks = t; }));
+      jobs.push(function () {
+        return fetchElement(mkvSubs.ID.tracks, 1024 * 1024)
+          .then(function (t) { if (t) parsed.tracks = t; });
+      });
     if (!parsed.info || !parsed.infoComplete)
-      jobs.push(fetchElement(mkvSubs.ID.info, 256 * 1024)
-        .then(function (i) { if (i) parsed.info = i; }));
-    return Promise.all(jobs).then(function () {
+      jobs.push(function () {
+        return fetchElement(mkvSubs.ID.info, 256 * 1024)
+          .then(function (i) { if (i) parsed.info = i; });
+      });
+    return jobs.reduce(function (chain, jobFn) {
+      return chain.then(jobFn);
+    }, Promise.resolve()).then(function () {
       session.tracks = mkvSubs.textTracks(parsed.tracks || []);
       session.timestampScale = parsed.info
         ? parsed.info.timestampScale : 1000000;
@@ -456,7 +468,27 @@ PlaylistJob.prototype.embeddedSession = function (template) {
 PlaylistJob.prototype.getEmbeddedSubtitles = function (template) {
   if (!template || String(template).length > 2048)
     return Promise.resolve({ subtitles: [] });
+  /* Persistent cache first (0.6.50): known track list returns
+     instantly with no provider request at all. */
+  var cached = this.subtitleCache.get(template);
+  if (cached && Array.isArray(cached.tracks) && cached.tracks.length) {
+    return Promise.resolve({ subtitles: cached.tracks.map(function (t) {
+      return { language: t.language, label: t.label,
+        trackNumber: t.number, embedded: true, demux: true,
+        urlTemplate: String(template) };
+    }), diagnostics: { textTracks: cached.tracks.length,
+      allTracks: cached.allTracks || 0, cached: true, code: '' } });
+  }
+  var self = this;
   return this.embeddedSession(template).then(function (session) {
+    if (session.tracks.length) {
+      self.subtitleCache.put(template, undefined, {
+        tracks: session.tracks.map(function (t) {
+          return { language: t.language, label: t.label,
+            number: t.number, codec: t.codec };
+        }),
+        allTracks: session.allTracks || 0 });
+    }
     return { subtitles: session.tracks.map(function (t) {
       return { language: t.language, label: t.label,
         trackNumber: t.number, embedded: true, demux: true,
@@ -478,9 +510,25 @@ PlaylistJob.prototype.getEmbeddedSubtitles = function (template) {
    fast; the app re-asks as playback advances and accumulated
    cues/clusters are kept in the session so nothing refetches. */
 PlaylistJob.prototype.getEmbeddedSubtitleText = function (
-    template, trackNumber, atSeconds, durationSeconds) {
+    template, trackNumber, atSeconds, durationSeconds, maxMs) {
   var self = this;
   var fetchRange = this.fetchRange || fetcher.fetchRange;
+  /* Persistent cue cache (0.6.50): complete or well-covered cues
+     return instantly, zero provider requests, movie untouched. */
+  var atSec0 = Math.max(0, Number(atSeconds) || 0);
+  var cachedCues = this.subtitleCache.get(template, trackNumber);
+  if (cachedCues && Array.isArray(cachedCues.cues) &&
+      cachedCues.cues.length &&
+      (cachedCues.complete ||
+       (cachedCues.coverageEnd || 0) > atSec0 + 600)) {
+    var vtt0 = mkvSubs.cuesToVtt(cachedCues.cues,
+      cachedCues.offsetMs || 0);
+    return Promise.resolve({ vtt: vtt0, diagnostics: {
+      cues: (vtt0.match(/-->/g) || []).length,
+      offsetMs: cachedCues.offsetMs || 0,
+      partial: !cachedCues.complete, cached: true,
+      coverageEnd: cachedCues.coverageEnd || 0, code: '' } });
+  }
   return this.embeddedSession(template).then(function (session) {
     var track = session.tracks.filter(function (t) {
       return t.number === Number(trackNumber);
@@ -491,12 +539,24 @@ PlaylistJob.prototype.getEmbeddedSubtitleText = function (
     var state = session._demuxState[track.number] ||
       (session._demuxState[track.number] =
         { cues: [], scanned: {}, complete: false, nextOffset: -1 });
+    /* Resume from persistent cues: extraction only fetches what
+       is missing past the cached coverage. */
+    if (!state.cues.length && cachedCues &&
+        Array.isArray(cachedCues.cues) && cachedCues.cues.length) {
+      state.cues = cachedCues.cues.slice();
+      state.complete = !!cachedCues.complete;
+    }
     var at = Math.max(0, Number(atSeconds) || 0);
     var scale = session.timestampScale || 1000000;
     var atTicks = at * 1000000 / scale;
     var offsetMs = session.firstClusterTime
       ? Math.round(session.firstClusterTime * scale / 1000000) : 0;
-    var deadline = Date.now() + 45000;
+    /* Bounded burst (0.6.50): caller caps extraction so it shares
+       the provider briefly, returns partial cues, and re-asks
+       later when playback is stable again. */
+    var budgetMs = Math.max(3000, Math.min(45000,
+      Number(maxMs) || 45000));
+    var deadline = Date.now() + budgetMs;
     var rangeErrors = 0, rangeErrorCode = '';
     var scanOpts = Object.assign({}, session.opts,
       { timeoutMs: 10000 });
@@ -509,6 +569,12 @@ PlaylistJob.prototype.getEmbeddedSubtitleText = function (
       return last;
     }
     function finish() {
+      if (state.cues.length) {
+        self.subtitleCache.put(template, track.number, {
+          cues: state.cues, complete: !!state.complete,
+          offsetMs: offsetMs,
+          coverageEnd: Math.round(coverageEndSec()) });
+      }
       var vtt = mkvSubs.cuesToVtt(state.cues, offsetMs);
       var count = (vtt.match(/-->/g) || []).length;
       return { vtt: vtt, diagnostics: Object.assign({ cues: count,
@@ -520,7 +586,7 @@ PlaylistJob.prototype.getEmbeddedSubtitleText = function (
     }
     if (state.complete) return finish();
     /* Already covered well past the playhead: no fetch at all. */
-    if (state.cues.length && coverageEndSec() > at + 600)
+    if (state.cues.length && coverageEndSec() > at + 900)
       return finish();
     function scanRange(start, end, anchorTime, aligned) {
       var ctx = { track: track, codec: track.codec,
@@ -551,7 +617,7 @@ PlaylistJob.prototype.getEmbeddedSubtitleText = function (
           return Promise.resolve();
         }
         if (Date.now() > deadline ||
-            (state.cues.length && coverageEndSec() > at + 600 &&
+            (state.cues.length && coverageEndSec() > at + 900 &&
              index > 0))
           return Promise.resolve();
         var range = ranges[index++];
@@ -577,7 +643,7 @@ PlaylistJob.prototype.getEmbeddedSubtitleText = function (
           return Promise.resolve();
         }
         if (Date.now() > deadline ||
-            (state.cues.length && coverageEndSec() > at + 600))
+            (state.cues.length && coverageEndSec() > at + 900))
           return Promise.resolve();
         var end = Math.min(atOffset + 4 * 1024 * 1024, limit);
         return scanRange(atOffset, end - 1, null, true)
@@ -630,9 +696,9 @@ PlaylistJob.prototype.getEmbeddedSubtitleText = function (
           }).sort(function (a, b) { return a.at - b.at; });
           points.forEach(function (pt) {
             var last = ranges[ranges.length - 1];
-            var wantEnd = Math.min(pt.at + 128 * 1024, total);
-            if (last && pt.at - last.end < 128 * 1024 &&
-                wantEnd - last.start <= 1024 * 1024) {
+            var wantEnd = Math.min(pt.at + 64 * 1024, total);
+            if (last && pt.at - last.end < 256 * 1024 &&
+                wantEnd - last.start <= 2 * 1024 * 1024) {
               last.end = Math.max(last.end, wantEnd);
             } else ranges.push({ start: pt.at, end: wantEnd,
               time: pt.time, aligned: false,
@@ -691,6 +757,7 @@ PlaylistJob.prototype.clear = function () {
     this.store.remove('credentials.json');
     this.store.remove('local-logos.json');
     this.store.remove('stream-profile.json');
+    this.subtitleCache.clear();
   }
   return this.emit({ status: 'idle', stage: 'idle', channels: 0, bytes: 0, error: null, code: null });
 };

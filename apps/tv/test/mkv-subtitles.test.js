@@ -171,9 +171,9 @@ test('0.6.42 app wiring: MULTI SUB scan, picker, CC badge', () => {
   assert.match(tv, /getEmbeddedSubtitles: getEmbeddedSubtitles/);
 });
 
-test('version 0.6.49', () => {
+test('version 0.6.50', () => {
   assert.equal(JSON.parse(read('apps/webos/appinfo.json')).version,
-    '0.6.49');
+    '0.6.50');
 });
 
 test('0.6.46 demux: offset origin, cue order, truncated block', () => {

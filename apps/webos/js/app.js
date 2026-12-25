@@ -1091,9 +1091,17 @@ function play(c,explicitQuality,focusId,opts){opts=opts||{};
    native Starfish (mediaOption) -> proxy native -> transformed native
    -> proxy/direct TS. No hls.js/MSE candidates: webOS has one hardware
    pipeline and JS transmuxing stalls it. Diagnostics are off by
-   default (0.6.49): failure shows only a small playNote error; the
+   default (0.6.50): failure shows only a small playNote error; the
    full overlay appears only when enabled in Settings. */
 var playAttempt=0, userPaused=false;
+/* Sequential provider access (0.6.50): one provider connection at
+   a time. Luna subtitles need none and go first; demux scan/
+   extraction (range fetches) wait for Luna to settle empty AND
+   playback to be stable, and the watchdog grants a bounded grace
+   while a subtitle burst runs instead of tearing the movie down. */
+var lunaSettled=false,lunaFoundTracks=false,subtitleGraceUntil=0,
+ lastVideoAdvanceAt=0,lastVideoTime=-1,playbackRecovering=false,
+ playbackFailed=false,pendingSubtitleTrack=null;
 /* One-pipeline teardown: detach stale handlers first (load() with no
    source can error), then pause + clear src/children + load() so
    Starfish releases/rebinds before the src-swap. Every transition —
@@ -1120,6 +1128,8 @@ function canPlaySummary(v){
   ' · native-only';}
 function startPlayback(channel,explicitQuality){
  var v=$('video'),token=++playAttempt,idx=0,list=[];
+ playbackRecovering=true;playbackFailed=false;
+ lastVideoAdvanceAt=0;lastVideoTime=-1;
  /* Free the previous stream BEFORE probing/playing the next one
     (0.6.26): providers commonly allow 1 connection; the old channel
     still playing + probe + new channel = 403/reconnect loop. */
@@ -1168,6 +1178,7 @@ function startPlayback(channel,explicitQuality){
     wdLastTime=v.currentTime;return;}
    if(v.currentTime>wdLastTime+0.25){
     wdLastTime=v.currentTime;wdLastAdvanceAt=now;
+    lastVideoAdvanceAt=now;lastVideoTime=v.currentTime;
     if(v.readyState>=3)wdBufferingSince=0;
     if(!wdStableSince)wdStableSince=now;
     if(now-wdStableSince>60000){wdStableSince=now;onStable();}
@@ -1177,11 +1188,12 @@ function startPlayback(channel,explicitQuality){
    var reason=KanalistoPlayer.stallReason({userPaused:userPaused,
     recovering:recovering,ended:v.ended,error:!!v.error,
     paused:userPaused,vod:vodPlay,bufferingSince:wdBufferingSince,
+    subtitleGraceUntil:subtitleGraceUntil,
     lastAdvanceAt:wdLastAdvanceAt},now);
    if(reason)recover(reason);
   },1000);}
  function diag(cand,extra){
-  /* Debug/Timing hidden by default (0.6.49): shown only when
+  /* Debug/Timing hidden by default (0.6.50): shown only when
      diagnostics are enabled in Settings, never auto-forced on
      failure — that overlay covered the picture. */
   streamDiag([
@@ -1214,7 +1226,7 @@ function startPlayback(channel,explicitQuality){
   return setInterval(tick,1000);}
  function attempt(){
   if(token!==playAttempt)return;
-  stopWatchdog();recovering=false;
+  stopWatchdog();recovering=false;playbackRecovering=false;
   timing.candidateMs=Date.now()-playStartedAt;
   /* Start budget (0.6.38): never grind through candidates for
      ~60s. Past budget, fail (or re-probe once if profile-based
@@ -1236,6 +1248,7 @@ function startPlayback(channel,explicitQuality){
    diag(last,'All attempts failed. '+proxyDiag+
     ' Check connection limit / channel in another player.');
    $('playNote').textContent='Playback failed \u2014 try another source';
+   playbackFailed=true;playbackRecovering=false;
    reportState('stopped');return;}
   var cand=list[idx++],settled=false,started=false,consecutive=0,
    recoveryStartedAt=0;
@@ -1295,6 +1308,9 @@ function startPlayback(channel,explicitQuality){
   function freezeFrame(){snapshot();showCover();}
   function recover(reason){
    if(userPaused||recovering||token!==playAttempt)return;
+   /* Subtitle burst in flight: do not tear down mid-burst (0.6.50).
+      Watchdog re-fires after the bounded grace if still stalled. */
+   if(Date.now()<subtitleGraceUntil&&reason!=='ended')return;
    /* Playing + advancing: a media-error flag alone never tears
       down the pipeline (0.6.47). Soft nudge only. */
    if(started&&Date.now()-wdLastAdvanceAt<5000&&
@@ -1330,22 +1346,29 @@ function startPlayback(channel,explicitQuality){
     recoveries++;lastRecovery=reason+' next candidate';
     diag(cand,'Stalled ('+reason+') — trying next candidate');
     if(!sample)$('playNote').textContent='Reconnecting…';
-    stopWatchdog();teardownVideo(v);
-    attempt();return;}
+    stopWatchdog();teardownVideo(v);playbackRecovering=true;
+    /* Release delay: let the provider session actually close
+       before the next candidate opens its connection. */
+    setTimeout(function(){if(token===playAttempt)attempt();},
+     KanalistoPlayer.candidateReleaseDelay(vodPlay,started));
+    return;}
    /* VOD reload with resume position. */
-   consecutive++;recoveries++;recovering=true;
+   consecutive++;recoveries++;recovering=true;playbackRecovering=true;
    lastRecovery=reason+' #'+consecutive;
-   var delay=KanalistoPlayer.backoffDelay(consecutive);
+   var delay=Math.max(KanalistoPlayer.backoffDelay(consecutive),
+    KanalistoPlayer.candidateReleaseDelay(vodPlay,started));
    diag(cand,'Stalled ('+reason+') \u2014 reconnecting in '+
     (delay/1000)+'s (recovery '+recoveries+')');
    if(!sample)$('playNote').textContent='Reconnecting…';
    stopWatchdog();teardownVideo(v);
    recoverTimer=setTimeout(function(){
-    if(token!==playAttempt||userPaused){recovering=false;return;}
+    if(token!==playAttempt||userPaused){recovering=false;
+     playbackRecovering=false;return;}
     refreshProxy().then(function(fresh){
-     if(token!==playAttempt){recovering=false;return;}
+     if(token!==playAttempt){recovering=false;
+      playbackRecovering=false;return;}
      if(fresh)cand.url=fresh;
-     recovering=false;load(true);});
+     recovering=false;playbackRecovering=false;load(true);});
    },delay);}
   function fail(reason){
    if(userPaused){done();return;}
@@ -1360,7 +1383,9 @@ function startPlayback(channel,explicitQuality){
      proxyDiag=KanalistoPlayer.formatProxyDiag(d);
      proxyAttemptLines=KanalistoPlayer.formatProxyAttempts(d.attempts);
     }).catch(function(){});}
-   attempt();}
+   playbackRecovering=true;
+   setTimeout(function(){if(token===playAttempt)attempt();},
+    KanalistoPlayer.candidateReleaseDelay(vodPlay,started));}
   v._playFail=fail;
   v.onended=function(){if(started&&v.duration===Infinity)
    recover('ended');};
@@ -1393,7 +1418,8 @@ function startPlayback(channel,explicitQuality){
   v.onprogress=v.onloadeddata=noteProgress;
   v.onplaying=function(){if(token!==playAttempt)return;done();
    markTiming('playingMs');
-   started=true;if(coverDelayTimer){clearTimeout(coverDelayTimer);
+   started=true;playbackRecovering=false;playbackFailed=false;
+   lastVideoAdvanceAt=Date.now();lastVideoTime=v.currentTime;if(coverDelayTimer){clearTimeout(coverDelayTimer);
     coverDelayTimer=null;}hideCoverSoon();snapshot();
    if(snapTimer)clearInterval(snapTimer);
    snapTimer=setInterval(snapshot,4000);
@@ -1607,7 +1633,7 @@ function isVodCurrent(){
    every track, PT first then EN; the stored preference (default
    PT, EN fallback) auto-applies when tracks appear. */
 var externalSubs=[],activeSubKey='',subBlobUrl='',externalVtt={},subsScanning=false;
-var activeSubTrack=null,subtitlePartial=false,subtitleLoading=false,subtitleReloadAt=0,lastLunaMediaId='';
+var activeSubTrack=null,subtitlePartial=false,subtitleLoading=false,subtitleReloadAt=0,lastLunaMediaId='',lunaDiscoveryMediaId='';
 var subtitleDiag={source:'none',label:'',tracks:0,cues:0,first:null,
  last:null,scan:'idle',error:''},subtitleTestUntil=0,subtitleTestText='';
 /* Own cue renderer (0.6.46): detected English reported showing
@@ -1620,6 +1646,45 @@ function stopSubtitleRenderer(){
  subtitleCues=[];subtitleShown='';subtitleTestUntil=0;subtitleTestText='';
  var el=$('subtitleCue');if(el){el.textContent='';
   el.classList.add('hidden');}}
+/* Sequential gate (0.6.50): demux/sidecar network work only when
+   Luna settled empty and playback is stable/paused/failed. */
+/* Persistent cue cache, app side (0.6.50): last extracted VTT per
+   track in localStorage (capped), so reopening a movie paints
+   subtitles instantly with no provider request. Service keeps
+   the authoritative cue cache; this is the fast paint layer. */
+function cachedVttFor(key){
+ if(externalVtt[key])return externalVtt[key];
+ try{var raw=localStorage.getItem('kanalisto.subVtt.'+
+   encodeURIComponent(key).slice(0,180));
+  if(raw&&raw.indexOf('-->')>=0){externalVtt[key]=raw;return raw;}}
+ catch(e){}
+ return null;}
+function persistVtt(key,vtt){
+ if(!vtt||vtt.indexOf('-->')<0||vtt.length>400000)return;
+ try{localStorage.setItem('kanalisto.subVtt.'+
+   encodeURIComponent(key).slice(0,180),vtt);}catch(e){}}
+function subtitleNetworkAllowed(){
+ var v=$('video');
+ if(!window.KanalistoPlayer||!KanalistoPlayer.subtitleWorkAllowed)
+  return true;
+ return KanalistoPlayer.subtitleWorkAllowed({
+  lunaSettled:lunaSettled,lunaFound:lunaFoundTracks,
+  recovering:playbackRecovering,
+  buffering:!!v&&v.readyState<3&&!userPaused&&!playbackFailed,
+  userPaused:userPaused,failed:playbackFailed,
+  playing:!!v&&!v.paused&&!v.ended,readyState:v?v.readyState:0,
+  advanceAgeMs:lastVideoAdvanceAt?Date.now()-lastVideoAdvanceAt:null});}
+function queueSubtitleTrack(t,remember){
+ pendingSubtitleTrack={track:t,remember:remember};
+ subtitleDiag.scan='queued-stable';
+ $('playNote').textContent='Subtitles queued — waiting for stable playback';
+ var forChannel=current;
+ (function poll(){
+  if(!pendingSubtitleTrack||current!==forChannel||!playerOpen())return;
+  if(subtitleNetworkAllowed()){
+   var q=pendingSubtitleTrack;pendingSubtitleTrack=null;
+   applySubtitle(q.track,q.remember);return;}
+  setTimeout(poll,2000);})();}
 function updateSubtitleCue(){
  var el=$('subtitleCue');if(!el||!activeSubKey)return;
  var v=$('video'),texts=[];
@@ -1630,8 +1695,9 @@ function updateSubtitleCue(){
     !subtitleLoading&&Date.now()>subtitleReloadAt&&
     subtitleCues.length&&
     (v.currentTime||0)>subtitleCues[subtitleCues.length-1].end-45){
-  subtitleReloadAt=Date.now()+20000;
-  applySubtitle(activeSubTrack,false);}
+  if(!subtitleNetworkAllowed()){subtitleReloadAt=Date.now()+15000;}
+  else{subtitleReloadAt=Date.now()+20000;
+   applySubtitle(activeSubTrack,false);}}
  /* Visible test cue (0.6.46): proves renderer + z-index on the
     real TV and carries the cue count. If this shows but dialogue
     does not, it is demux/timing, not painting. */
@@ -1766,7 +1832,7 @@ function applySubtitle(t,remember){
  if(!t){activeSubKey='';subtitleDiag={source:'off',label:'',
    tracks:subtitleTracks().length,cues:0,first:null,last:null,
    scan:subtitleDiag.scan,error:''};
-  activeSubTrack=null;subtitlePartial=false;
+  activeSubTrack=null;subtitlePartial=false;pendingSubtitleTrack=null;
   if(window.KanalistoMediaSubs)KanalistoMediaSubs.disable(v);
   stopSubtitleRenderer();clearExternalTrackEl();
   if(remember)try{localStorage.setItem(
@@ -1796,6 +1862,9 @@ function applySubtitle(t,remember){
     $('playNote').textContent=subtitleDiagLine();}
    else{
     subtitleDiag.error='luna_failed';
+    /* Luna select failed: demux fallback may use the network,
+       gated on stable playback like every subtitle fetch. */
+    lunaFoundTracks=false;lunaSettled=true;
     var lang=window.KanalistoSubtitles?
      KanalistoSubtitles.langOf(t.language||t.label):'';
     var fb=externalSubs.filter(function(x){
@@ -1815,7 +1884,7 @@ function applySubtitle(t,remember){
   renderPlayerOverlay();return;}
  activeSubTrack=t;
  var cacheKey=subKey(t);
- var cached=externalVtt[cacheKey];
+ var cached=cachedVttFor(cacheKey);
  /* Never serve a cached empty track (0.6.48): a 0-cue result
     used to poison the cache, so picking English again could
     never refetch. Empty means load again. */
@@ -1826,18 +1895,24 @@ function applySubtitle(t,remember){
   renderPlayerOverlay();return;}
  if(!window.KanalistoTvService){
   $('playNote').textContent='Subtitles unavailable';return;}
+ if(!subtitleNetworkAllowed()){queueSubtitleTrack(t,remember);
+  renderPlayerOverlay();return;}
  var key=activeSubKey;subtitleLoading=true;
+ /* Bounded grace covers the extraction burst + settling, so the
+    watchdog cannot tear the movie down because of our own fetch. */
+ subtitleGraceUntil=Date.now()+30000;
  if(!subtitleCues.length)stopSubtitleRenderer();
  $('playNote').textContent='Loading subtitles\u2026';
  var load=t.demux&&KanalistoTvService.getEmbeddedSubtitleText
   ?KanalistoTvService.getEmbeddedSubtitleText(
     t.urlTemplate,t.trackNumber,v.currentTime||0,
-    isFinite(v.duration)?v.duration:0)
+    isFinite(v.duration)?v.duration:0,20000)
   :KanalistoTvService.getSubtitleText(t.urlTemplate);
  load.then(function(r){
-  subtitleLoading=false;
+  subtitleLoading=false;subtitleGraceUntil=Date.now()+10000;
   subtitlePartial=!!(r&&r.diagnostics&&r.diagnostics.partial);
-  if(r&&r.vtt&&r.vtt.indexOf('-->')>=0)externalVtt[cacheKey]=r.vtt;
+  if(r&&r.vtt&&r.vtt.indexOf('-->')>=0){
+   externalVtt[cacheKey]=r.vtt;persistVtt(cacheKey,r.vtt);}
   else delete externalVtt[cacheKey];
   if(activeSubKey===key&&playerOpen()){
    showExternalTrack(t,externalVtt[cacheKey],true);
@@ -1847,7 +1922,7 @@ function applySubtitle(t,remember){
     ?subtitleDiagLine():'Subtitle track is empty · 0 cues';
    renderPlayerOverlay();}
  }).catch(function(err){
-  subtitleLoading=false;
+  subtitleLoading=false;subtitleGraceUntil=Date.now()+10000;
   if(activeSubKey===key){subtitleDiag.error=
     (err&&err.code)||'load_failed';subtitleDiag.cues=0;
    subtitleTestText='Subtitles: '+subLabel+
@@ -1859,6 +1934,20 @@ function applySubtitle(t,remember){
  renderPlayerOverlay();}
 function autoApplySubtitles(){
  if(!isVodCurrent()||!window.KanalistoSubtitles)return;
+ /* Candidate teardown creates a new pipeline/mediaId: if Luna
+    found nothing on the dead candidate, rediscover on the live
+    one before any demux network work is allowed (0.6.50). */
+ if(window.KanalistoMediaSubs&&!lunaFoundTracks&&current){
+  var mid=KanalistoMediaSubs.mediaIdOf($('video'));
+  if(mid&&mid!==lunaDiscoveryMediaId){
+   lunaDiscoveryMediaId=mid;lunaSettled=false;
+   var forCh=current;
+   KanalistoMediaSubs.discover($('video'),function(found,diag){
+    if(current!==forCh||!playerOpen())return;
+    subtitleDiag.luna=diag;lunaSettled=true;
+    lunaFoundTracks=!!(found&&found.length);
+    if(lunaFoundTracks)mergeSubtitleTracks(found,forCh);
+    else renderPlayerOverlay();});}}
  if(subtitleTracks().length)markSubtitlesKnown(current);
  if(activeSubKey){
   /* Candidate teardown wipes <track> children and resets embedded
@@ -1872,7 +1961,7 @@ function autoApplySubtitles(){
      KanalistoMediaSubs.mediaIdOf($('video'))!==lastLunaMediaId){
    lastLunaMediaId=KanalistoMediaSubs.mediaIdOf($('video'));
    KanalistoMediaSubs.select($('video'),cur.lunaIndex);}
-  else if(cur&&(cur.external||cur.demux)&&externalVtt[subKey(cur)]&&
+  else if(cur&&(cur.external||cur.demux)&&cachedVttFor(subKey(cur))&&
      !$('video').querySelector('track[data-kanalisto-external]'))
    showExternalTrack(cur,externalVtt[subKey(cur)]);
   else if(cur&&!cur.external&&!cur.demux&&cur.track){
@@ -1897,6 +1986,8 @@ function mergeSubtitleTracks(found,forChannel){
 function resetSubtitles(c){
  externalSubs=(c&&c.subtitles)||[];activeSubKey='';subsScanning=false;
  activeSubTrack=null;subtitlePartial=false;subtitleLoading=false;
+ lunaSettled=false;lunaFoundTracks=false;pendingSubtitleTrack=null;
+ subtitleGraceUntil=0;lunaDiscoveryMediaId='';lastLunaMediaId='';
  subtitleDiag={source:'none',label:'',tracks:externalSubs.length,
   cues:0,first:null,last:null,scan:'idle',error:''};
  stopSubtitleRenderer();
@@ -1904,17 +1995,12 @@ function resetSubtitles(c){
  clearExternalTrackEl();
  if(!c||channelKind(c)==='live')return;
  var forChannel=c;
- /* Luna discovery first (0.6.48): pipeline sourceInfo lists
-    embedded text tracks without any range fetching. */
- if(window.KanalistoMediaSubs){
-  subtitleDiag.scan='luna';
-  KanalistoMediaSubs.discover($('video'),function(found,diag){
-   if(current!==forChannel||!playerOpen())return;
-   subtitleDiag.luna=diag;
-   if(found&&found.length)mergeSubtitleTracks(found,forChannel);
-   else renderPlayerOverlay();
-  });}
- if(!window.KanalistoTvService)return;
+ if(!window.KanalistoTvService){lunaSettled=true;return;}
+ /* Luna FIRST, demux only after Luna settles empty (0.6.50):
+    Luna needs no provider connection; demux range fetches do,
+    and running both at open killed the movie on 1-connection
+    accounts. startDemuxScan is defined below and invoked from
+    the Luna callback (or immediately without a Luna module). */
  /* Embedded MKV tracks (0.6.42): webOS textTracks stays empty
     for them, so the TV service demuxes the Matroska index.
     MULTI SUB titles and .mkv sources are scanned on open. */
@@ -1927,10 +2013,17 @@ function resetSubtitles(c){
   /* Delay + one retry (0.6.46): scanning at open competes with
      probe/player for a max_connections=1 provider and silently
      returned no tracks. Let playback claim its connection first. */
-  var scanAttempt=0;
+  var scanAttempt=0,scanWaitUntil=Date.now()+120000;
   var runScan=function(){
    if(current!==forChannel||!playerOpen())return;
+   /* Wait for stable playback: scanning during probe/start/
+      recovery is exactly the connection clash (0.6.50). */
+   if(!subtitleNetworkAllowed()){
+    subtitleDiag.scan='queued-stable';
+    if(Date.now()<scanWaitUntil)setTimeout(runScan,3000);
+    return;}
    scanAttempt++;subsScanning=true;subtitleDiag.scan='scanning';
+   subtitleGraceUntil=Date.now()+30000;
    KanalistoTvService.getEmbeddedSubtitles(tpl).then(function(r){
     if(current!==forChannel)return;
     var found=(r&&r.subtitles)||[];
@@ -1938,28 +2031,49 @@ function resetSubtitles(c){
     if(r&&r.diagnostics){
      subtitleDiag.tracks=r.diagnostics.textTracks||found.length;
      if(r.diagnostics.code)subtitleDiag.error=r.diagnostics.code;}
-    subsScanning=false;
+    subsScanning=false;subtitleGraceUntil=Date.now()+10000;
     mergeSubtitleTracks(found,forChannel);
     if(!found.length&&scanAttempt<2)
      setTimeout(runScan,8000);
    }).catch(function(err){
     if(current!==forChannel)return;
     subsScanning=false;subtitleDiag.scan='failed';
+    subtitleGraceUntil=Date.now()+10000;
     subtitleDiag.error=(err&&err.code)||'scan_failed';
     if(scanAttempt<2)setTimeout(runScan,8000);
     else if(pickerMode==='subs'&&
        !$('qualityPicker').classList.contains('hidden'))
      openSubtitlePicker();});};
-  subtitleDiag.scan='queued';
-  setTimeout(runScan,2500);}
+  subtitleDiag.scan='queued-luna';
+  var startDemuxScan=function(){setTimeout(runScan,1000);};
+  if(window.KanalistoMediaSubs){
+   subtitleDiag.scan='luna';
+   KanalistoMediaSubs.discover($('video'),function(found,diag){
+    if(current!==forChannel||!playerOpen())return;
+    subtitleDiag.luna=diag;lunaSettled=true;
+    lunaFoundTracks=!!(found&&found.length);
+    if(lunaFoundTracks)mergeSubtitleTracks(found,forChannel);
+    else{renderPlayerOverlay();startDemuxScan();}});}
+  else{lunaSettled=true;startDemuxScan();}}
  if(channelKind(c)!=='movies')return;
  var ref=c.refId||((/\/movie\/\{username\}\/\{password\}\/(\d+)/
   .exec(c.streamUrlTemplate||''))||[])[1];
  if(!ref||!KanalistoTvService.getSubtitles)return;
- KanalistoTvService.getSubtitles('movie',ref).then(function(r){
-  if(current!==forChannel)return;
-  mergeSubtitleTracks((r&&r.subtitles)||[],forChannel);
- }).catch(function(){});}
+ /* Sidecar discovery also waits for stable playback (0.6.50):
+    no provider requests at all while probe/candidate settles. */
+ var apiWaitUntil=Date.now()+60000;
+ (function fetchSidecars(){
+  if(current!==forChannel||!playerOpen())return;
+  var v=$('video');
+  var stable=playbackFailed||userPaused||
+   (!playbackRecovering&&v&&!v.paused&&v.readyState>=3&&
+    lastVideoAdvanceAt&&Date.now()-lastVideoAdvanceAt<3000);
+  if(!stable&&Date.now()<apiWaitUntil){
+   setTimeout(fetchSidecars,3000);return;}
+  KanalistoTvService.getSubtitles('movie',ref).then(function(r){
+   if(current!==forChannel)return;
+   mergeSubtitleTracks((r&&r.subtitles)||[],forChannel);
+  }).catch(function(){});})();}
 function openSubtitlePicker(){
  pickerMode='subs';
  $('qualityTitle').textContent='Subtitles';
@@ -2202,7 +2316,7 @@ function togglePlayPause(){
   reportState('playing');}
  else{userPaused=true;v.pause();reportState('paused');}
  showPlayerOverlay('playerPlayPause');}
-function closePlayer(){saveResumePosition(true);playAttempt++;userPaused=false;closeChannelList();streamDiag([]);activeSubKey='';externalSubs=[];stopSubtitleRenderer();clearExternalTrackEl();$('freezeFrame').classList.add('hidden');
+function closePlayer(){saveResumePosition(true);playAttempt++;userPaused=false;closeChannelList();streamDiag([]);activeSubKey='';externalSubs=[];pendingSubtitleTrack=null;subtitleGraceUntil=0;playbackRecovering=false;stopSubtitleRenderer();clearExternalTrackEl();$('freezeFrame').classList.add('hidden');
  hidePlayerOverlay();
  var v=$('video');$('playerPoster').classList.add('hidden');
   teardownVideo(v);reportState('stopped');
@@ -2239,7 +2353,11 @@ $('video').addEventListener('click',function(){
   if(playerOpen()){
    /* Embedded tracks can appear after loadedmetadata on webOS:
       re-check on each readiness event, not just metadata. */
-   if(ev==='timeupdate'){updateSubtitleCue();saveResumePosition(false);}
+   if(ev==='timeupdate'){
+    var vv=$('video');
+    if(vv.currentTime>lastVideoTime+0.1){
+     lastVideoTime=vv.currentTime;lastVideoAdvanceAt=Date.now();}
+    updateSubtitleCue();saveResumePosition(false);}
    else if(ev!=='progress')autoApplySubtitles();
    renderPlayerOverlay();}});});
 try{
@@ -2722,7 +2840,7 @@ if(diagnosticsToggle)diagnosticsToggle.onclick=function(){
 renderDiagnosticsToggle();
 /* Settings > Account: paired account email, device, catalogue, versions,
    storage mode. No credentials are ever shown. */
-var APP_VERSION='0.6.49';
+var APP_VERSION='0.6.50';
 /* Installed version visible everywhere: header (home/browse), side rail,
    pairing screen, settings About. Service version appended when it answers. */
 function renderVersionBadges(serviceVersion){

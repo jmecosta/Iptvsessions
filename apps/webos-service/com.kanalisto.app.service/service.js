@@ -11,14 +11,18 @@ var PlaylistJob = require('./lib/job').PlaylistJob;
 var Store = require('./lib/store').Store;
 var StreamProxy = require('./lib/stream-proxy').StreamProxy;
 var StreamProbe = require('./lib/stream-probe').StreamProbe;
+var ProviderQueue = require('./lib/provider-queue').ProviderQueue;
 
 var SERVICE_ID = 'com.kanalisto.app.service';
-var VERSION = '0.6.49';
+var VERSION = '0.6.50';
 
 var store = new Store();
 var job = new PlaylistJob({ store: store });
 var streamProxy = new StreamProxy({ store: store });
 var streamProbe = new StreamProbe({ store: store });
+/* Sequential provider access (0.6.50): probe + subtitle scan/
+   extraction never hold provider connections concurrently. */
+var providerQueue = new ProviderQueue();
 try { job.restore(); } catch (e) { /* fresh start */ }
 
 var subscriptions = {};
@@ -118,7 +122,9 @@ function register(service) {
      diagnostics only; profile applied to the proxy UA/headers. */
   service.register('probeStream', function (message) {
     var p = message.payload || {};
-    streamProbe.probe(p.url, { force: !!p.force, kind: p.kind }).then(function (result) {
+    providerQueue.run(function () {
+      return streamProbe.probe(p.url, { force: !!p.force, kind: p.kind });
+    }).then(function (result) {
       if (result.profile) streamProxy.setProfile(result.profile);
       message.respond(Object.assign({ returnValue: true }, result));
     }).catch(function (err) {
@@ -198,7 +204,7 @@ function register(service) {
 
   service.register('getSubtitles', function (message) {
     var p = message.payload || {};
-    job.getSubtitles(p.kind, p.refId).then(function (result) {
+    providerQueue.run(function () { return job.getSubtitles(p.kind, p.refId); }).then(function (result) {
       message.respond(Object.assign({ returnValue: true }, result));
     }).catch(function () {
       message.respond({ returnValue: true, subtitles: [] });
@@ -207,7 +213,7 @@ function register(service) {
 
   service.register('getSubtitleText', function (message) {
     var p = message.payload || {};
-    job.getSubtitleText(p.urlTemplate).then(function (result) {
+    providerQueue.run(function () { return job.getSubtitleText(p.urlTemplate); }).then(function (result) {
       message.respond(Object.assign({ returnValue: true }, result));
     }).catch(function (err) {
       message.respond({
@@ -219,7 +225,9 @@ function register(service) {
 
   service.register('getEmbeddedSubtitles', function (message) {
     var p = message.payload || {};
-    job.getEmbeddedSubtitles(p.urlTemplate).then(function (result) {
+    providerQueue.run(function () {
+      return job.getEmbeddedSubtitles(p.urlTemplate);
+    }).then(function (result) {
       message.respond(Object.assign({ returnValue: true }, result));
     }).catch(function () {
       message.respond({ returnValue: true, subtitles: [] });
@@ -228,8 +236,10 @@ function register(service) {
 
   service.register('getEmbeddedSubtitleText', function (message) {
     var p = message.payload || {};
-    job.getEmbeddedSubtitleText(p.urlTemplate, p.trackNumber,
-        p.atSeconds, p.durationSeconds)
+    providerQueue.run(function () {
+      return job.getEmbeddedSubtitleText(p.urlTemplate, p.trackNumber,
+        p.atSeconds, p.durationSeconds, p.maxMs);
+    })
       .then(function (result) {
         message.respond(Object.assign({ returnValue: true }, result));
       }).catch(function (err) {
@@ -260,6 +270,6 @@ try {
 
 module.exports = {
   register: register, job: job, streamProxy: streamProxy,
-  streamProbe: streamProbe,
+  streamProbe: streamProbe, providerQueue: providerQueue,
   SERVICE_ID: SERVICE_ID, VERSION: VERSION
 };

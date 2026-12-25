@@ -257,6 +257,13 @@
     if (state.lastAdvanceAt != null &&
         now - state.lastAdvanceAt < Math.min(limit, 5000))
       return null;
+    /* Subtitle-work grace (0.6.50): a demux scan/extraction burst
+       shares the provider with the movie; buffering it causes must
+       not make the watchdog tear the candidate down mid-burst —
+       that teardown + immediate reload was the stopping loop.
+       Bounded: grace expires, then normal recovery resumes. */
+    if (state.subtitleGraceUntil && now < state.subtitleGraceUntil)
+      return null;
     if (state.error) return 'media error';
     if (state.bufferingSince && now - state.bufferingSince > limit) {
       return 'buffering >' + (limit / 1000) + 's';
@@ -287,6 +294,31 @@
     }
     return (!hard && state.consecutive === 0) ? 'soft' : 'next-candidate';
   }
+  /* Sequential provider access (0.6.50): movie, probe, subtitle
+     scan/extraction and candidate reloads must never hold provider
+     connections at the same time — max_connections=1 accounts kill
+     one of them, so the movie stopped AND subtitles never landed.
+     Demux network work is allowed only once Luna has settled with
+     no tracks (Luna needs no connection at all) and playback is
+     stable (advancing, readyState>=3, not recovering/buffering),
+     paused, or already failed. */
+  function subtitleWorkAllowed(state) {
+    if (!state) return false;
+    if (state.lunaFound) return false;
+    if (!state.lunaSettled) return false;
+    if (state.recovering || state.buffering) return false;
+    if (state.userPaused || state.failed) return true;
+    return !!(state.playing && state.readyState >= 3 &&
+      state.advanceAgeMs != null && state.advanceAgeMs < 3000);
+  }
+  /* Release delay between tearing one candidate down and opening
+     the next provider connection, so a 1-connection session is
+     actually released instead of colliding with its replacement. */
+  function candidateReleaseDelay(vod, started) {
+    if (vod) return started ? 1500 : 800;
+    return started ? 600 : 250;
+  }
+
   /* After MAX_RECOVERIES on one variant, skip its remaining engine
      candidates and continue at the next variant. */
   function nextVariantIndex(list, from, variantKey) {
@@ -380,6 +412,8 @@
     backoffDelay: backoffDelay, startTimeout: startTimeout,
     startBudget: startBudget, stallReason: stallReason,
     recoveryAction: recoveryAction,
+    subtitleWorkAllowed: subtitleWorkAllowed,
+    candidateReleaseDelay: candidateReleaseDelay,
     nextVariantIndex: nextVariantIndex,
     TEST_STREAM_URL: TEST_STREAM_URL,
     isHevc: isHevc, orderVariants: orderVariants,

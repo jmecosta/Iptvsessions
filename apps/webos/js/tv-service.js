@@ -174,12 +174,13 @@
       { urlTemplate: String(urlTemplate) }, 30000);
   }
   function getEmbeddedSubtitleText(urlTemplate, trackNumber,
-      atSeconds, durationSeconds) {
+      atSeconds, durationSeconds, maxMs) {
     return call('getEmbeddedSubtitleText',
       { urlTemplate: String(urlTemplate),
         trackNumber: Number(trackNumber),
         atSeconds: Number(atSeconds) || 0,
-        durationSeconds: Number(durationSeconds) || 0 }, 120000);
+        durationSeconds: Number(durationSeconds) || 0,
+        maxMs: Number(maxMs) || 20000 }, 120000);
   }
   var api = {
     available: available, call: call, ping: ping,

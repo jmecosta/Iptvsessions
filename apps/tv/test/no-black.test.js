@@ -8,7 +8,7 @@ test('freeze+poster inside player above video below overlay',()=>{
  assert.ok(html.indexOf('id="freezeFrame"')<html.indexOf('id="playerOverlay"'));
  assert.match(css,/\.freezeFrame\{[^}]*z-index:2/);
  assert.match(css,/\.playerPoster\{[^}]*z-index:1/);
- assert.match(html,/0\.6\.49/);});
+ assert.match(html,/0\.6\.50/);});
 test('snapshot while playing, luminance-validated, cover delayed hide',()=>{
  assert.match(app,/snapTimer=setInterval\(snapshot,4000\)/);
  assert.match(app,/black frame: keep old\/poster/);

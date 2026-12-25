@@ -63,7 +63,7 @@ test('0.6.26 connection limit: old stream freed, probe cache invalidated', () =>
 
 test('0.6.26 proxy: 2 upstream sockets, playlist rewrite variants', async () => {
   const proxySrc = read('apps/webos-service/com.kanalisto.app.service/lib/stream-proxy.js');
-  assert.match(proxySrc, /maxSockets: 2/);
+  assert.match(proxySrc, /maxSockets: 1/);
   assert.doesNotMatch(proxySrc, /maxSockets: 4/);
   const { StreamProxy } = require(path.join(root,
     'apps/webos-service/com.kanalisto.app.service/lib/stream-proxy.js'));
@@ -90,7 +90,7 @@ test('0.6.26 proxy: 2 upstream sockets, playlist rewrite variants', async () => 
   assert.equal(opt.option.adaptiveStreaming.seamlessPlay, true);
   assert.equal(opt.option.adaptiveStreaming.adaptiveResolution, true);
   const appinfo = JSON.parse(read('apps/webos/appinfo.json'));
-  assert.equal(appinfo.version, '0.6.49');
+  assert.equal(appinfo.version, '0.6.50');
 });
 
 test('0.6.26 prefs sync: enforce before search, content-change poll, counters', () => {

@@ -57,7 +57,16 @@
     var root = info && (info.sourceInfo || info);
     if (!root || typeof root !== 'object') return [];
     var list = root.text || root.subtitle || root.subtitles ||
-      root.textInfo || root.subtitleInfo || root.textTracks || [];
+      root.textInfo || root.subtitleInfo || root.textTracks || null;
+    if (!list && Array.isArray(root.tracks)) {
+      /* Some firmwares report one mixed tracks array. */
+      list = root.tracks.filter(function (t) {
+        return t && /text|subtitle|caption/i.test(
+          String(t.type || t.kind || t.trackType || ''));
+      });
+    }
+    if (!list && root.sourceInfo) return parseSourceInfo(root.sourceInfo);
+    if (!list) list = [];
     if (!Array.isArray(list)) list = [list];
     return list.map(function (t, i) {
       t = t || {};
@@ -107,6 +116,10 @@
           done = true;
           clearTimeout(timer);
           try { b.cancel(); } catch (e) { /* ignore */ }
+          /* Always settle (0.6.50): the caller gates demux network
+             work on Luna settling, so a silent timeout would leave
+             subtitles queued forever. */
+          if (!last.length && onTracks) onTracks([], 'no_tracks');
           resolve(last);
         }
         b.onservicecallback = function (msg) {
@@ -135,12 +148,20 @@
   function select(video, index) {
     return waitMediaId(video, 8000).then(function (mediaId) {
       if (!mediaId) return false;
-      return call('selectTrack',
-        { mediaId: mediaId, type: 'text', index: Number(index) },
-        5000).then(function () {
-        return call('setSubtitleEnable',
-          { mediaId: mediaId, enable: true }, 5000);
-      }).then(function () { return true; })
+      /* Enable, select, enable again (0.6.50): some firmwares only
+         honour selectTrack once subtitles are enabled, others reset
+         enable on select. Sequential calls, no provider network. */
+      return call('setSubtitleEnable',
+        { mediaId: mediaId, enable: true }, 5000)
+        .catch(function () { return null; })
+        .then(function () {
+          return call('selectTrack',
+            { mediaId: mediaId, type: 'text', index: Number(index) },
+            5000);
+        }).then(function () {
+          return call('setSubtitleEnable',
+            { mediaId: mediaId, enable: true }, 5000);
+        }).then(function () { return true; })
         .catch(function () { return false; });
     });
   }

@@ -91,13 +91,14 @@ function StreamProxy(options) {
      every proxy attempt result, not just the latest prepare. */
   this.attempts = [];
   this.currentAttempt = null;
-  /* Keepalive agents, max 2 sockets (0.6.26): playlist refresh +
-     one segment in flight is enough; 4 parallel upstream sockets
-     can trip a provider max_connections=1/2 gate and 403 segments.
-     Connection:close per segment caused a black
-     rebuffer every segment boundary. Reuse provider sockets. */
-  this.httpAgent = new http.Agent({ keepAlive: true, maxSockets: 2 });
-  this.httpsAgent = new https.Agent({ keepAlive: true, maxSockets: 2 });
+  /* Keepalive agents, ONE socket (0.6.50): the proxy must hold a
+     single provider connection, sequentially — playlist, segment
+     and file-range requests queue on the agent instead of opening
+     parallel upstream sockets that trip a max_connections=1 gate
+     and kill the movie. Connection:close per segment caused a
+     black rebuffer every segment boundary, so reuse the socket. */
+  this.httpAgent = new http.Agent({ keepAlive: true, maxSockets: 1 });
+  this.httpsAgent = new https.Agent({ keepAlive: true, maxSockets: 1 });
   /* Short segment cache + next-segment prefetch (HLS): player asks
      for segment N+1, it is already here. Cap ~24MB TV memory. */
   this.segmentCache = {};

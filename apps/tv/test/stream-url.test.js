@@ -171,7 +171,7 @@ test('0.6.2 probe diag formatting + profile transform', () => {
   assert.ok(svc.includes('probeStream'));
 });
 
-test('0.6.49 diagnostics off by default, small error only, clean bar', () => {
+test('0.6.50 diagnostics off by default, small error only, clean bar', () => {
   const js = fs.readFileSync(path.join(root, 'apps/webos/js/app.js'), 'utf8');
   const html = fs.readFileSync(path.join(root, 'apps/webos/index.html'), 'utf8');
   assert.match(js, /showDiagnostics=localStorage\.getItem\('kanalisto\.showDiagnostics'\)==='1'/);
@@ -221,7 +221,7 @@ test('0.6.3 player overlay icons auto-hide, no bottom bar/native controls', () =
   assert.match(css, /video\{position:absolute;inset:0;width:100vw;height:100vh/);
   const appinfo = JSON.parse(fs.readFileSync(
     path.join(root, 'apps/webos/appinfo.json'), 'utf8'));
-  assert.equal(appinfo.version, '0.6.49');
+  assert.equal(appinfo.version, '0.6.50');
 });
 
 test('0.6.5 stream watchdog: stall detect, backoff, next variant', () => {
@@ -271,7 +271,7 @@ test('0.6.5 stream watchdog: stall detect, backoff, next variant', () => {
   assert.match(js, /if\(ev==='pause'&&userPaused\)showPlayerOverlay\(\)/);
   const appinfo = JSON.parse(fs.readFileSync(
     path.join(root, 'apps/webos/appinfo.json'), 'utf8'));
-  assert.equal(appinfo.version, '0.6.49');
+  assert.equal(appinfo.version, '0.6.50');
 });
 
 test('0.6.5 movies/series + topics + nav perf guards', () => {
