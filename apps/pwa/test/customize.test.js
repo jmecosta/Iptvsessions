@@ -24,9 +24,9 @@ test('customize card: countries/groups/favourites sync to TV preferences', () =>
   assert.ok(html.includes('/catalogue/summary'));
   assert.ok(html.includes('/catalogue/search?q='));
   assert.ok(html.includes('/preferences'));
-  assert.ok(html.includes('js/country.js?v=2026.12.25.29'));
+  assert.ok(html.includes('js/country.js?v=2026.12.25.30'));
   assert.ok(sw.includes('country.js'));
-  assert.ok(html.includes('Kanalisto build 2026.12.25.29'));
+  assert.ok(html.includes('Kanalisto build 2026.12.25.30'));
 });
 
 test('TV restore + country + overscan guards (webOS 0.6.5)', () => {
@@ -35,13 +35,13 @@ test('TV restore + country + overscan guards (webOS 0.6.5)', () => {
   const css = fs.readFileSync(path.join(tvRoot, 'css/style.css'), 'utf8');
   const index = fs.readFileSync(path.join(tvRoot, 'index.html'), 'utf8');
   const appinfo = JSON.parse(fs.readFileSync(path.join(tvRoot, 'appinfo.json'), 'utf8'));
-  assert.equal(appinfo.version, '0.6.25');
+  assert.equal(appinfo.version, '0.6.26');
   assert.ok(index.includes('id="countryBtn"'));
   assert.ok(index.includes('js/country.js'));
   // Restore from service store before pairing; backend restart keeps browse.
   assert.ok(app.includes('fetchServiceCataloguePages'));
   assert.ok(app.includes('getCredentials'));
-  assert.ok(app.includes('keepBrowsing'));
+  assert.ok(app.includes('lostDeviceFailures'));
   assert.ok(app.includes('list.length<=2000')); // no 40k stringify freeze
   assert.ok(app.includes('pollPreferences'));
   assert.ok(app.includes('renderCountries'));

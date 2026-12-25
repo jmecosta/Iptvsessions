@@ -42,7 +42,7 @@ function b64urlDecode(text) {
 }
 function extOf(url) {
   var clean = String(url || '').split('?')[0].toLowerCase();
-  var m = /\.(m3u8|ts|mp4|mkv|avi|mov|webm|m4v|aac|mp3|key)$/.exec(clean);
+  var m = /\.(m3u8|ts|m4s|cmfv|mp4|mkv|avi|mov|webm|m4v|aac|mp3|key)$/.exec(clean);
   return m ? '.' + m[1] : '';
 }
 function originOf(url) {
@@ -91,10 +91,13 @@ function StreamProxy(options) {
      every proxy attempt result, not just the latest prepare. */
   this.attempts = [];
   this.currentAttempt = null;
-  /* Keepalive agents: Connection:close per segment caused a black
+  /* Keepalive agents, max 2 sockets (0.6.26): playlist refresh +
+     one segment in flight is enough; 4 parallel upstream sockets
+     can trip a provider max_connections=1/2 gate and 403 segments.
+     Connection:close per segment caused a black
      rebuffer every segment boundary. Reuse provider sockets. */
-  this.httpAgent = new http.Agent({ keepAlive: true, maxSockets: 4 });
-  this.httpsAgent = new https.Agent({ keepAlive: true, maxSockets: 4 });
+  this.httpAgent = new http.Agent({ keepAlive: true, maxSockets: 2 });
+  this.httpsAgent = new https.Agent({ keepAlive: true, maxSockets: 2 });
   /* Short segment cache + next-segment prefetch (HLS): player asks
      for segment N+1, it is already here. Cap ~24MB TV memory. */
   this.segmentCache = {};
@@ -278,9 +281,11 @@ StreamProxy.prototype.rewritePlaylist = function (text, baseUrl) {
     if (!trimmed) return line;
     if (trimmed.charAt(0) === '#') {
       /* EXT-X-KEY / EXT-X-MAP / EXT-X-MEDIA URI="..." attributes. */
-      return line.replace(/URI="([^"]+)"/g, function (all, uri) {
-        return 'URI="' + self.proxyUrlFor(resolveUrl(baseUrl, uri)) + '"';
-      });
+      return line.replace(/URI=(?:"([^"]+)"|'([^']+)')/g,
+        function (all, dq, sq) {
+          return 'URI="' +
+            self.proxyUrlFor(resolveUrl(baseUrl, dq || sq)) + '"';
+        });
     }
     return self.proxyUrlFor(resolveUrl(baseUrl, trimmed));
   }).join('\n');

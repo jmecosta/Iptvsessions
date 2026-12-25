@@ -106,7 +106,8 @@ class PreferencesService {
     }
     return { deviceId, preferences: saved ? saved.preferences : { ...DEFAULTS },
       updatedAt: saved ? saved.updatedAt : null,
-      version: saved ? saved.updatedAt : null, source };
+      version: saved ? saved.updatedAt : null, source,
+      ownerKnown: !!ownerId };
   }
 
   update(deviceId, input, siblingDeviceIds = [], ownerId = null) {
@@ -117,7 +118,8 @@ class PreferencesService {
     if (accountKey) keys.add(accountKey);
     for (const id of keys) this.repo.save(id, record);
     return { deviceId, preferences, updatedAt: record.updatedAt,
-      version: record.updatedAt, source: accountKey ? 'account' : 'device' };
+      version: record.updatedAt, source: accountKey ? 'account' : 'device',
+      ownerKnown: !!ownerId };
   }
 
   deleteForDevice(deviceId) { this.repo.delete(deviceId); }

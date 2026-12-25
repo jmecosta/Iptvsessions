@@ -222,7 +222,7 @@ test('0.6.3 player overlay icons auto-hide, no bottom bar/native controls', () =
   assert.match(css, /video\{position:absolute;inset:0;width:100vw;height:100vh/);
   const appinfo = JSON.parse(fs.readFileSync(
     path.join(root, 'apps/webos/appinfo.json'), 'utf8'));
-  assert.equal(appinfo.version, '0.6.25');
+  assert.equal(appinfo.version, '0.6.26');
 });
 
 test('0.6.5 stream watchdog: stall detect, backoff, next variant', () => {
@@ -240,12 +240,12 @@ test('0.6.5 stream watchdog: stall detect, backoff, next variant', () => {
   assert.equal(P.stallReason({ error: true, lastAdvanceAt: now }, now),
     'media error');
   assert.equal(P.stallReason(
-    { bufferingSince: now - 6001, lastAdvanceAt: now }, now),
-    'buffering >6s');
+    { bufferingSince: now - 10001, lastAdvanceAt: now }, now),
+    'buffering >10s');
   assert.equal(P.stallReason(
-    { bufferingSince: now - 6000, lastAdvanceAt: now }, now), null);
-  assert.equal(P.stallReason({ lastAdvanceAt: now - 6001 }, now),
-    'currentTime frozen >6s');
+    { bufferingSince: now - 10000, lastAdvanceAt: now }, now), null);
+  assert.equal(P.stallReason({ lastAdvanceAt: now - 10001 }, now),
+    'currentTime frozen >10s');
   // Exponential backoff, capped.
   assert.deepEqual([1, 2, 3, 4, 5, 9].map(P.backoffDelay),
     [500, 1000, 2000, 4000, 4000, 4000]);
@@ -260,8 +260,8 @@ test('0.6.5 stream watchdog: stall detect, backoff, next variant', () => {
   const js = fs.readFileSync(path.join(root, 'apps/webos/js/app.js'), 'utf8');
   assert.match(js, /startWatchdog\(cand,recover/);
   assert.match(js, /KanalistoPlayer\.stallReason\(/);
-  assert.match(js, /consecutive>=maxRec/);
-  assert.match(js, /idx=KanalistoPlayer\.nextVariantIndex\(list,idx,cand\.variantKey\)/);
+  assert.match(js, /KanalistoPlayer\.recoveryAction\(/);
+  assert.match(js, /action==='next-candidate'/);
   assert.match(js, /refreshProxy\(\)\.then\(function\(fresh\)/);
   assert.match(js, /prep\(cand\.upstream,cand\.profile\|\|null\)/);
   assert.match(js, /v\.oncanplay=function\(\)\{if\(isRecovery&&!vodPlay\)seekLiveEdge\(\);/);
@@ -272,7 +272,7 @@ test('0.6.5 stream watchdog: stall detect, backoff, next variant', () => {
   assert.match(js, /if\(ev==='pause'&&userPaused\)showPlayerOverlay\(\)/);
   const appinfo = JSON.parse(fs.readFileSync(
     path.join(root, 'apps/webos/appinfo.json'), 'utf8'));
-  assert.equal(appinfo.version, '0.6.25');
+  assert.equal(appinfo.version, '0.6.26');
 });
 
 test('0.6.5 movies/series + topics + nav perf guards', () => {

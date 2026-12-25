@@ -49,8 +49,8 @@
     var option = { mediaFormat: { type: 'video' } };
     if (transport === 'HLS') {
       option.adaptiveStreaming = {
-        audioOnly: false, adaptiveResolution: false,
-        seamlessPlay: false, maxWidth: 1920, maxHeight: 1080
+        audioOnly: false, adaptiveResolution: true,
+        seamlessPlay: true, maxWidth: 1920, maxHeight: 1080
       };
     }
     return encodeURI(JSON.stringify({
@@ -212,7 +212,11 @@
      (provider drops the connection, segment 403s, pipeline wedges)
      must reconnect by itself instead of sitting on a frozen/black
      frame. Pure decision logic; app.js owns timers/DOM. */
-  var STALL_MS = 6000, MAX_RECOVERIES = 2;
+  /* Live stall tolerance (0.6.26): HLS segments are 6-10s; a 6s
+     watchdog fired on normal segment-boundary buffering and the
+     reload loop was the constant Reconnecting cover. 10s of no
+     advance is a real stall. */
+  var STALL_MS = 10000, MAX_RECOVERIES = 2;
   /* VOD (0.6.24): a movie file buffers in bursts (moov seek, Range
      refill, provider throttling) — 6s is a false stall, and every
      false recovery reloads the file and re-buffers: the constant
@@ -237,6 +241,22 @@
       return 'currentTime frozen >' + (limit / 1000) + 's';
     }
     return null;
+  }
+  /* Recovery policy (0.6.26, requirement #1 streams must not fail):
+     NEVER reload the same live candidate and never skip the rest of
+     a channel. First stall: soft resume in place. Any further stall
+     or media error: move to the NEXT candidate (direct -> proxy ->
+     MSE -> next quality), so every engine/path for the channel is
+     actually tried before giving up / re-probing. VOD keeps
+     resume-position reloads (file Range), then next candidate. */
+  function recoveryAction(state) {
+    if (!state || !state.started) return 'fail';
+    var hard = state.reason === 'media error' || state.reason === 'ended';
+    if (state.vod) {
+      if (state.consecutive >= MAX_RECOVERIES_VOD) return 'next-candidate';
+      return (!hard && state.consecutive === 0) ? 'soft' : 'reload';
+    }
+    return (!hard && state.consecutive === 0) ? 'soft' : 'next-candidate';
   }
   /* After MAX_RECOVERIES on one variant, skip its remaining engine
      candidates and continue at the next variant. */
@@ -300,6 +320,7 @@
     STALL_MS: STALL_MS, MAX_RECOVERIES: MAX_RECOVERIES,
     VOD_STALL_MS: VOD_STALL_MS, MAX_RECOVERIES_VOD: MAX_RECOVERIES_VOD,
     backoffDelay: backoffDelay, stallReason: stallReason,
+    recoveryAction: recoveryAction,
     nextVariantIndex: nextVariantIndex,
     TEST_STREAM_URL: TEST_STREAM_URL,
     isHevc: isHevc, orderVariants: orderVariants,

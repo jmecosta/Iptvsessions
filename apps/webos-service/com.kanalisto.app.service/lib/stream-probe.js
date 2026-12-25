@@ -367,6 +367,15 @@ StreamProbe.prototype.writeCache = function (parts, profile) {
   this.memoryCache[key] = profile;
   if (this.store) this.store.writeJson('stream-profile.json', this.memoryCache);
 };
+/* Invalidate one provider/kind profile (0.6.26): a forced re-probe
+   must not leave the failed winner cached if no combo wins now. */
+StreamProbe.prototype.invalidate = function (parts) {
+  var key = this.cacheKey(parts);
+  if (!key) return;
+  this.readCache(parts); /* load memoryCache from disk first */
+  delete this.memoryCache[key];
+  if (this.store) this.store.writeJson('stream-profile.json', this.memoryCache);
+};
 StreamProbe.prototype.clearCache = function () {
   this.memoryCache = {};
   if (this.store) this.store.remove('stream-profile.json');
@@ -383,6 +392,7 @@ StreamProbe.prototype.probe = function (rawUrl, options) {
     return Promise.resolve({ profile: null, attempts: [], userInfo: null,
       cached: false, code: 'invalid_url' });
   }
+  if (options.force) this.invalidate(parts);
   if (!options.force) {
     var cached = this.readCache(parts);
     if (cached) {
