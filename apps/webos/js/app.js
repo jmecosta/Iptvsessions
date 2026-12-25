@@ -10,7 +10,7 @@ var DEFAULT_API=(window.KANALISTO_CONFIG&&window.KANALISTO_CONFIG.apiBaseDefault
 var providerBase=localStorage.getItem('kanalisto.providerBase')||'',
  tvUsername=localStorage.getItem('kanalisto.username')||'',
  tvPassword=localStorage.getItem('kanalisto.password')||'',
- onboardingBusy=false, pairingExpiresAt=0;
+ onboardingBusy=false, pairingExpiresAt=0, hasPairCode=false, recovering=false, creatingPairing=false;
 /* Credential-free pairing: credentials + provider base live ONLY on this TV. */
 var deviceId=localStorage.getItem('kanalisto.deviceId')||'',
  deviceToken=localStorage.getItem('kanalisto.deviceToken')||'',
@@ -138,6 +138,7 @@ function setPairStatus(text){$('pairStatus').textContent=text;$('stats').textCon
    ever asking the user for a URL. */
 function apiRetry(path,opts,attempt){attempt=attempt||0;
  return api(path,opts).catch(function(e){
+  if(e.status===401||e.status===404)throw e;
   if(attempt>=8)throw e;
   setPairStatus(attempt<2?'Connecting…':'Waking server… (free tier can take a minute)');
   return new Promise(function(r){setTimeout(r,Math.min(3000+attempt*2000,12000));})
@@ -145,7 +146,24 @@ function apiRetry(path,opts,attempt){attempt=attempt||0;
 function api(path,opts){opts=opts||{};opts.headers={'Content-Type':'application/json'};
  if(deviceToken)opts.headers.Authorization='Bearer '+deviceToken;
  return fetch(apiBase()+path,opts).then(function(r){return r.json().then(function(j){
-  if(!r.ok)throw new Error(j.error||('HTTP '+r.status));return j;});});}
+  if(!r.ok){var e=new Error(j.error||('HTTP '+r.status));e.status=r.status;throw e;}
+  return j;});});}
+/* Backend is in-memory (free tier): a restart wipes this TV's device
+   record, so polling returns 401/404 forever. Recover by re-registering
+   and showing a fresh pairing code + QR instead of getting stuck.
+   Local catalogue/credentials stay on the TV; phone re-pairs + re-syncs. */
+function isLostDevice(e){return e&&(e.status===401||e.status===404);}
+function recoverLostDevice(){
+ if(recovering||creatingPairing)return;recovering=true;
+ deviceId='';deviceToken='';hasPairCode=false;pairingExpiresAt=0;
+ localStorage.removeItem('kanalisto.deviceId');
+ localStorage.removeItem('kanalisto.deviceToken');
+ localStorage.removeItem('kanalisto.ready');
+ $('pairCode').textContent='······';$('pairQr').innerHTML='';
+ showView('pair');
+ setPairStatus('Server restarted — new pairing code coming up. Pair your phone again.');
+ createPairing().then(function(){recovering=false;},function(){recovering=false;});
+}
 function reportState(status){if(!deviceId)return;
  api('/devices/'+deviceId+'/state',{method:'POST',body:JSON.stringify({status:status,
   nowPlaying:current?{id:current.id||'',name:current.name,group:current.group||''}:null,
@@ -166,9 +184,12 @@ function pollCommands(){if(polling||!deviceId)return;polling=true;
  api('/devices/'+deviceId+'/commands?wait=10000').then(function(data){
   (data.commands||[]).forEach(function(cmd){executeCommand(cmd);
    api('/devices/'+deviceId+'/commands/'+cmd.id+'/ack',{method:'POST',body:'{}'}).catch(function(){});});
- }).catch(function(){}).then(function(){polling=false;setTimeout(pollCommands,2000);});}
+ }).catch(function(e){if(isLostDevice(e))recoverLostDevice();})
+ .then(function(){polling=false;setTimeout(pollCommands,2000);});}
 /* ---- phone-first onboarding: pair -> phone adds playlist -> ready ---- */
 function createPairing(){
+ if(creatingPairing)return Promise.resolve();
+ creatingPairing=true;
  setPairStatus('Connecting…');
  return KanalistoCrypto.ensureTvKeyPair().then(function(record){
   return apiRetry('/pairing',{method:'POST',body:JSON.stringify({
@@ -179,10 +200,14 @@ function createPairing(){
   localStorage.setItem('kanalisto.deviceId',deviceId);
   localStorage.setItem('kanalisto.deviceToken',deviceToken);
   localStorage.removeItem('kanalisto.ready');
-  $('pairCode').textContent=data.pairingCode;
-  setPairStatus('Waiting for your phone… Code expires in 5 minutes.');
+  $('pairCode').textContent=data.pairingCode;hasPairCode=true;
+  try{$('pairQr').innerHTML=KanalistoQr.svg(
+   KanalistoQr.pairUrl(data.pairingCode,DEFAULT_API),{size:340,label:'Scan to pair phone'});}
+  catch(e){$('pairQr').innerHTML='';}
+  setPairStatus('Waiting for your phone… Scan the QR or enter the code. Code expires in 5 minutes.');
   pollCommands();pollOnboarding();
- }).catch(function(e){setPairStatus(e.message);});
+ }).catch(function(e){setPairStatus(e.message);})
+ .then(function(){creatingPairing=false;});
 }
 $('pairBtn').onclick=createPairing;
 
@@ -234,6 +259,7 @@ function processPlaylist(){
   setPairStatus('Ready — '+rows.length+' channels.');
   return apiRetry('/devices/'+deviceId+'/onboarding/ready',{method:'POST',body:'{}'}).catch(function(){});
  }).catch(function(e){
+  if(isLostDevice(e)){recoverLostDevice();return;}
   setPairStatus('Loading failed: '+e.message);
   if(tvFetch){ /* tell the phone; it offers upload/paste instead */
    api('/devices/'+deviceId+'/onboarding/error',{method:'POST',
@@ -244,7 +270,7 @@ function pollOnboarding(){
  if(!deviceId)return;
  api('/devices/'+deviceId+'/onboarding').then(function(st){
   if(st.onboardingStatus==='waiting_pair'){
-   if(Date.now()>pairingExpiresAt&&pairingExpiresAt){createPairing();return;}
+   if(!hasPairCode||(Date.now()>pairingExpiresAt&&pairingExpiresAt)){createPairing();return;}
    setPairStatus('Waiting for your phone…');
   }else if(st.onboardingStatus==='paired_waiting_playlist'){
    $('pairCode').textContent='✓';
@@ -255,7 +281,9 @@ function pollOnboarding(){
   }else if(st.onboardingStatus==='ready'){
    if(localStorage.getItem('kanalisto.ready')!=='1')processPlaylist();
   }
- }).catch(function(){setPairStatus('Connecting… waking server if needed.');})
+ }).catch(function(e){
+  if(isLostDevice(e))recoverLostDevice();
+  else setPairStatus('Connecting… waking server if needed.');})
  .then(function(){setTimeout(pollOnboarding,3000);});
 }
 function fetchTrending(){api('/trending?limit=20').then(function(d){
@@ -275,7 +303,7 @@ $('resetPairBtn').onclick=function(){
  ['kanalisto.deviceId','kanalisto.deviceToken','kanalisto.ready','kanalisto.catalogue',
   'kanalisto.providerBase','kanalisto.username','kanalisto.password','kanalisto.tvKeyJwk','kanalisto.localLogos','kanalisto.recent']
   .forEach(function(k){localStorage.removeItem(k);});
- deviceId='';deviceToken='';providerBase='';tvUsername='';tvPassword='';
+ deviceId='';deviceToken='';providerBase='';tvUsername='';tvPassword='';hasPairCode=false;$('pairQr').innerHTML='';
  catalogue=(window.KANALISTO_SAMPLE||[]).slice();source='Demo catalogue (fake channels)';
  renderGroups();search();showView('pair');createPairing();};
 

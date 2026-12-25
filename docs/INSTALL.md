@@ -88,14 +88,20 @@ One-time Termux setup (install Termux from F-Droid, not Play Store):
 pkg update && pkg install curl openssh
 termux-setup-storage
 ```
-Download the Kanalisto `.ipk` to the phone's Downloads folder, then fetch
-and run the installer from the live backend:
+Download the latest Kanalisto `.ipk` to the phone's Downloads folder
+(every build increments version + filename:
+`com.kanalisto.app_X.Y.Z_all.ipk`), then fetch and run the installer:
 ```bash
 curl -fO https://kanalisto.onrender.com/downloads/install-kanalisto-tv.sh
 bash install-kanalisto-tv.sh
 ```
-With no argument it uses the newest `.ipk` in Downloads; pass a path to
-choose one: `bash install-kanalisto-tv.sh ~/storage/downloads/kanalisto.ipk`.
+With no argument it installs the **highest version** in Downloads,
+selected by filename version sort
+(`com.kanalisto.app_*_all.ipk | sort -V | tail -1`) — never by
+modification time, which proved unreliable and kept reinstalling an old
+build. It closes Kanalisto on the TV first (updates fail while it runs),
+installs, and relaunches. Pass a path to install a specific file instead:
+`bash install-kanalisto-tv.sh ~/storage/downloads/com.kanalisto.app_0.4.1_all.ipk`.
 Default TV address is `192.168.0.33`; override per run with
 `TV_IP=192.168.1.50 bash install-kanalisto-tv.sh`.
 
@@ -121,6 +127,7 @@ free route for phones.
 - Service worker (`apps/pwa/sw.js`, scope = site root `/` when served by
   the backend) caches **only the
   static shell**: index, install.js, js/config.js, js/crypto-relay.js,
+  js/poster.js, js/qr.js, js/pairing-state.js,
   manifest, icons — offline start.
 - **Never cached:** auth/API responses, pairing/remote traffic, playlists,
   credentials, tokens, video. Non-GET, cross-origin, `Authorization`-header,

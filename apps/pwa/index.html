@@ -59,6 +59,10 @@ video{width:100%;aspect-ratio:16/9;background:#000;border-radius:14px}
 .remoteBar button:active{background:var(--accent);color:#04150a}
 .nowPlaying{text-align:center;font-size:18px;font-weight:800;margin:8px 0 2px}
 .codeInput{text-transform:uppercase;letter-spacing:6px;font-size:24px;text-align:center;font-weight:800}
+.steps{display:flex;gap:8px;margin:0 0 10px}.step{flex:1;text-align:center;padding:10px 4px;border-radius:12px;border:1px solid var(--line);color:var(--muted);font-weight:700;font-size:14px}
+.step.current{border-color:var(--accent);color:var(--text)}.step.done{background:#14532d;border-color:#14532d;color:#bbf7d0}
+.qrBox{display:flex;gap:14px;align-items:center;margin-top:12px}.qrBox svg{border-radius:12px;flex:0 0 auto}
+#scanVideo{width:100%;border-radius:14px;margin-top:10px;background:#000}
 .favBtn{margin-left:8px;background:none;border:0;color:var(--muted);font-size:20px;cursor:pointer;padding:6px}
 .hidden{display:none!important}.mono{font-family:ui-monospace,Menlo,Consolas,monospace;font-size:12px;word-break:break-all;color:var(--muted)}
 
@@ -175,6 +179,8 @@ nav button.on{color:#ff4d4d}
 
   <!-- REMOTE -->
   <section id="view-remote" class="view">
+    <div class="steps" id="setupSteps" aria-label="Setup steps"></div>
+    <p class="meta" id="setupStatus" role="status"></p>
     <div class="card" id="authCard">
       <h2>Account</h2>
       <div id="authLoggedOut">
@@ -200,16 +206,21 @@ nav button.on{color:#ff4d4d}
       </div>
       <div id="authStatus" class="status" role="status"></div>
     </div>
-    <div class="card hidden" id="pairCard">
-      <h2>Pair TV</h2>
-      <p>Your TV shows a code. Enter it here, then add your playlist on this phone. Nothing to type on the TV.</p>
+    <div class="card" id="pairCard">
+      <h2>1 · Pair TV</h2>
+      <p id="pairState">Your TV shows a code and a QR. Scan the QR with your camera, or enter the code here. Nothing to type on the TV.</p>
       <label for="pairCode">Pairing code</label>
       <input id="pairCode" class="codeInput" maxlength="6" autocomplete="off" placeholder="ABC123">
-      <button class="btn" id="pairBtn">Pair</button>
+      <button class="btn" id="pairBtn">Pair TV</button>
+      <button class="btn secondary hidden" id="scanBtn">Scan QR on TV</button>
+      <video id="scanVideo" class="hidden" playsinline muted></video>
       <div id="pairStatus" class="status" role="status"></div>
+      <div class="qrBox"><div id="siteQr"></div>
+        <p>Share / install: scan to open Kanalisto on another phone.</p></div>
     </div>
-    <div class="card hidden" id="addPlaylistCard">
-      <h2>Add playlist to TV</h2>
+    <div class="card" id="addPlaylistCard">
+      <h2>2 · Add / sync playlist</h2>
+      <p id="addPlaylistHint"></p>
       <p>Paste your M3U URL, upload the file, or paste its text — here on the phone, never on the TV.
       Kanalisto parses it on this phone, sends only channel names + templates to the backend, and encrypts
       your provider login to your TV. The backend never sees it in plaintext. If your provider blocks
@@ -221,10 +232,11 @@ nav button.on{color:#ff4d4d}
       <input id="tvM3uFile" type="file" accept=".m3u,.m3u8,text/plain">
       <label for="tvM3uText">…or paste M3U text</label>
       <textarea id="tvM3uText" placeholder="#EXTM3U&#10;#EXTINF:-1 group-title=&quot;Finland&quot;,Channel&#10;https://…"></textarea>
-      <button class="btn" id="addToTvBtn">Send playlist to TV</button>
+      <button class="btn" id="addToTvBtn">Add / sync playlist to TV</button>
       <div id="addToTvStatus" class="status" role="status"></div>
     </div>
     <div class="card hidden" id="remoteCard">
+      <h2>3 · Watch</h2>
       <div class="nowPlaying" id="nowPlaying">TV idle</div>
       <div class="meta" style="text-align:center" id="tvState"></div>
       <div class="remoteBar">
@@ -272,6 +284,8 @@ nav button.on{color:#ff4d4d}
 <script src="js/config.js"></script>
 <script src="js/crypto-relay.js"></script>
 <script src="js/poster.js"></script>
+<script src="js/qr.js"></script>
+<script src="js/pairing-state.js"></script>
 <script>
 "use strict";
 const BASES = {
@@ -526,8 +540,9 @@ async function apiCall(path, opts = {}, token = session && session.token, attemp
     return apiCall(path, opts, token, attempt + 1);
   }
   const data = await res.json().catch(() => ({}));
-  if(res.status === 401 && session){ clearSession(); throw new Error("Session expired — sign in again."); }
-  if(!res.ok) throw new Error(data.error || ("HTTP " + res.status));
+  if(res.status === 401 && session){ clearSession();
+    const err = new Error("Session expired — sign in again."); err.status = 401; throw err; }
+  if(!res.ok){ const err = new Error(data.error || ("HTTP " + res.status)); err.status = res.status; throw err; }
   return data;
 }
 // ---- Account auth (Kanalisto account only; playlist credentials never sent) ----
@@ -548,10 +563,12 @@ async function refreshMyDevices(){
       ? data.devices.map(d => esc(d.deviceName) + " · " + esc(d.platform) + " · " + esc(d.status) +
           ' <button class="favBtn" data-revoke="' + esc(d.deviceId) + '" aria-label="Revoke TV">✕</button>').join("<br>")
       : "No TVs paired yet.";
+    if(paired && !data.devices.some(d => d.deviceId === paired.deviceId))
+      resetPaired("That TV pairing expired (server restarted). Enter the new code from your TV.");
     document.querySelectorAll("[data-revoke]").forEach(b => b.onclick = async () => {
       try {
         await apiCall("/devices/" + b.dataset.revoke, { method: "DELETE" });
-        if(paired && paired.deviceId === b.dataset.revoke){ paired = null; localStorage.removeItem("kanalisto_paired"); showRemote(); }
+        if(paired && paired.deviceId === b.dataset.revoke) resetPaired("TV unpaired. Enter a code to pair again.");
         refreshMyDevices();
       } catch(e){ $("authStatus").textContent = e.message; $("authStatus").className = "status err"; }
     });
@@ -567,7 +584,8 @@ async function authSubmit(path){
     localStorage.setItem("kanalisto_session", JSON.stringify(session));
     $("authPassword").value = "";
     $("authStatus").textContent = "";
-    showAuth(); showRemote();
+    showAuth(); showRemote(true);
+    if(pendingPairCode) pairWithCode(pendingPairCode);
   } catch(e){ $("authStatus").className = "status err"; $("authStatus").textContent = e.message; }
 }
 // ---- Social login (Google/Facebook OAuth via backend; see docs/AUTH-SOCIAL.md) ----
@@ -621,7 +639,8 @@ async function handleOAuthCallback(){
     session = { token: data.token, email: data.user.email, expiresAt: data.expiresAt };
     localStorage.setItem("kanalisto_session", JSON.stringify(session));
     $("authStatus").textContent = ""; $("authStatus").className = "status";
-    showAuth(); showRemote();
+    showAuth(); showRemote(true);
+    if(pendingPairCode) pairWithCode(pendingPairCode);
   } catch(e){ $("authStatus").textContent = e.message; $("authStatus").className = "status err"; }
 }
 $("loginBtn").onclick = () => authSubmit("/auth/login");
@@ -635,7 +654,7 @@ $("deleteAccountBtn").onclick = async () => {
   if(!password) return;
   try {
     await apiCall("/auth/me", { method: "DELETE", body: JSON.stringify({ password }) });
-    paired = null; localStorage.removeItem("kanalisto_paired");
+    resetPaired("");
     clearSession();
     $("authStatus").textContent = "Account deleted.";
   } catch(e){ $("authStatus").className = "status err"; $("authStatus").textContent = e.message; }
@@ -659,7 +678,10 @@ async function sendCommand(type, channel){
       body: JSON.stringify(channel ? { type, channel } : { type }) });
     $("remoteStatus").textContent = "";
     setTimeout(refreshTvState, 1200);
-  } catch(e){ $("remoteStatus").textContent = e.message; $("remoteStatus").className = "status err"; }
+  } catch(e){
+    if(KanalistoPairing.isStaleDeviceError(e, !!session)) resetPaired("TV pairing expired (server restarted). Enter the new code from your TV.");
+    else { $("remoteStatus").textContent = e.message; $("remoteStatus").className = "status err"; }
+  }
 }
 function renderRemote(){
   const q = $("remoteSearch").value.trim().toLowerCase();
@@ -687,29 +709,132 @@ async function refreshTvState(){
     $("nowPlaying").textContent = st.nowPlaying ? st.nowPlaying.name : "TV idle";
     $("tvState").textContent = (paired.deviceName || "TV") + " · " + st.status +
       (st.favourites && st.favourites.length ? " · ★ " + st.favourites.length : "");
-  } catch(e){ $("tvState").textContent = e.message; }
+  } catch(e){
+    if(KanalistoPairing.isStaleDeviceError(e, !!session)) resetPaired("TV pairing expired (server restarted). Enter the new code from your TV.");
+    else $("tvState").textContent = e.message;
+  }
 }
-function showRemote(){
-  $("pairCard").classList.toggle("hidden", !session || !!paired);
-  $("addPlaylistCard").classList.toggle("hidden", !session || !paired);
+let playlistReady = localStorage.getItem("kanalisto_playlist_ready") === "1";
+let pendingPairCode = null, verifyingPaired = false, lastVerifiedAt = 0;
+function resetPaired(message){
+  paired = null; playlistReady = false;
+  localStorage.removeItem("kanalisto_paired");
+  localStorage.removeItem("kanalisto_playlist_ready");
+  if(message){ $("pairStatus").textContent = message; $("pairStatus").className = "status err"; }
+  showRemote();
+  if(message) $("pairCard").scrollIntoView({ behavior: "smooth" });
+}
+function renderSetup(){
+  const state = { session: !!session, paired: !!paired, playlistReady };
+  $("setupSteps").innerHTML = KanalistoPairing.setupSteps(state).map(step =>
+    '<div class="step ' + step.state + '">' + esc(step.label) + "</div>").join("");
+  $("setupStatus").textContent = KanalistoPairing.nextActionText(state);
+  $("pairState").textContent = paired
+    ? "Paired: " + (paired.deviceName || "TV") + ". Got a new code on the TV? Enter it here to re-pair."
+    : "Your TV shows a code and a QR. Scan the QR with your camera, or enter the code here. Nothing to type on the TV.";
+  $("pairBtn").textContent = paired ? "Re-pair TV" : "Pair TV";
+  $("addPlaylistHint").textContent = !session ? "Sign in above first."
+    : !paired ? "Pair your TV above first — then this syncs your playlist to it."
+    : playlistReady ? "Playlist synced. Paste a new one any time to re-sync."
+    : "TV paired — add your playlist here and it syncs to the TV.";
+  $("addToTvBtn").disabled = !session || !paired;
+}
+/* Pair + Add/sync sections are ALWAYS visible; only the remote controls
+   wait for a live pairing. A saved device is verified against the backend
+   (free-tier restarts wipe it) and reset to pairing when stale. */
+function showRemote(forceVerify){
+  renderSetup();
   $("remoteCard").classList.toggle("hidden", !session || !paired);
-  if(session && paired){ renderRemote(); refreshTvState(); }
+  if(session && paired){ renderRemote(); refreshTvState(); verifyPaired(forceVerify); }
 }
-$("pairBtn").onclick = async () => {
-  const code = $("pairCode").value.trim().toUpperCase();
-  if(code.length < 6){ $("pairStatus").textContent = "Enter the 6-character code from the TV."; return; }
+async function verifyPaired(force){
+  if(!session || !paired || verifyingPaired) return;
+  if(!force && Date.now() - lastVerifiedAt < 30000) return;
+  verifyingPaired = true;
+  try {
+    const st = await apiCall("/devices/" + paired.deviceId + "/onboarding");
+    lastVerifiedAt = Date.now();
+    if(st.onboardingStatus === "ready" && !playlistReady){
+      playlistReady = true; localStorage.setItem("kanalisto_playlist_ready", "1"); renderSetup();
+    }
+  } catch(e) {
+    if(KanalistoPairing.isStaleDeviceError(e, !!session))
+      resetPaired("TV pairing expired (server restarted). Enter the new code from your TV.");
+  } finally { verifyingPaired = false; }
+}
+async function pairWithCode(code){
+  code = KanalistoQr.normalizeCode(code);
+  if(!code){ $("pairStatus").textContent = "Enter the 6-character code from the TV."; return; }
+  $("pairCode").value = code;
+  if(!session){
+    pendingPairCode = code;
+    $("pairStatus").className = "status";
+    $("pairStatus").textContent = "Code saved — sign in above and pairing finishes automatically.";
+    $("authCard").scrollIntoView({ behavior: "smooth" });
+    return;
+  }
+  pendingPairCode = null;
   $("pairStatus").className = "status"; $("pairStatus").textContent = "Pairing…";
   try {
     paired = await apiCall("/pairing/claim", { method: "POST",
       body: JSON.stringify({ code, controllerName: "Phone" }) });
     localStorage.setItem("kanalisto_paired", JSON.stringify(paired));
+    playlistReady = false; localStorage.removeItem("kanalisto_playlist_ready");
+    lastVerifiedAt = Date.now();
     $("pairStatus").textContent = "";
     showRemote();
-    $("addToTvStatus").textContent = "TV paired. Now add your playlist below.";
+    $("addToTvStatus").textContent = "TV paired. Now add / sync your playlist below.";
     $("addPlaylistCard").scrollIntoView({ behavior: "smooth" });
   } catch(e){ $("pairStatus").className = "status err"; $("pairStatus").textContent = e.message; }
-};
-$("unpairBtn").onclick = () => { paired = null; localStorage.removeItem("kanalisto_paired"); showRemote(); };
+}
+$("pairBtn").onclick = () => pairWithCode($("pairCode").value);
+$("unpairBtn").onclick = () => resetPaired("TV unpaired. Enter a code to pair again.");
+/* QR: share/install code for this site + optional camera scan of the TV QR.
+   Manual code entry always works when scanning is unavailable. */
+$("siteQr").innerHTML = KanalistoQr.svg(KanalistoQr.SITE_URL, { size: 120, label: "QR code to open Kanalisto" });
+let scanStream = null;
+async function stopScan(){
+  if(scanStream){ scanStream.getTracks().forEach(t => t.stop()); scanStream = null; }
+  $("scanVideo").classList.add("hidden");
+}
+async function startScan(){
+  try {
+    scanStream = await navigator.mediaDevices.getUserMedia({ video: { facingMode: "environment" } });
+    const video = $("scanVideo");
+    video.srcObject = scanStream; video.classList.remove("hidden");
+    await video.play();
+    const detector = new BarcodeDetector({ formats: ["qr_code"] });
+    const tick = async () => {
+      if(!scanStream) return;
+      try {
+        const codes = await detector.detect(video);
+        for(const found of codes){
+          const code = KanalistoQr.parsePairParam(found.rawValue);
+          if(code){ await stopScan(); pairWithCode(code); return; }
+        }
+      } catch(e) {}
+      setTimeout(tick, 300);
+    };
+    tick();
+  } catch(e) {
+    $("pairStatus").className = "status err";
+    $("pairStatus").textContent = "Camera scan unavailable — type the code from the TV instead.";
+    stopScan();
+  }
+}
+if("BarcodeDetector" in window && navigator.mediaDevices && navigator.mediaDevices.getUserMedia){
+  $("scanBtn").classList.remove("hidden");
+  $("scanBtn").onclick = () => scanStream ? stopScan() : startScan();
+}
+/* TV QR opens /?pair=CODE: prefill, jump to Remote, auto-pair after login. */
+(function handlePairParam(){
+  const code = KanalistoQr.parsePairParam(location.search);
+  if(!code) return;
+  history.replaceState({}, "", location.pathname + location.hash);
+  const remoteTab = document.querySelector('nav button[data-tab="remote"]');
+  if(remoteTab) remoteTab.click();
+  pairWithCode(code);
+})();
 document.querySelectorAll("[data-cmd]").forEach(b => b.onclick = () => sendCommand(b.dataset.cmd));
 $("remoteSearch").addEventListener("input", renderRemote);
 refreshSocialProviders(); handleOAuthCallback();
@@ -785,10 +910,15 @@ async function sendPlaylistViaTvFetch(m3uUrl, st){
     await new Promise(r => setTimeout(r, 3000));
     let status;
     try { status = await apiCall("/devices/" + paired.deviceId + "/onboarding"); }
-    catch(e){ continue; }
+    catch(e){
+      if(KanalistoPairing.isStaleDeviceError(e, !!session))
+        throw new Error("TV pairing expired (server restarted) — pair again with the new TV code.");
+      continue;
+    }
     if(status.onboardingStatus === "ready"){
       $("tvM3uUrl").value = ""; $("tvM3uText").value = ""; $("tvM3uFile").value = "";
       st.textContent = "TV downloaded your playlist — channels are loaded on the TV.";
+      playlistReady = true; localStorage.setItem("kanalisto_playlist_ready", "1"); renderSetup();
       refreshTvState();
       return;
     }
@@ -849,8 +979,13 @@ $("addToTvBtn").onclick = async () => {
     sourceLabel = "your playlist (on TV)";
     render(); renderRemote();
     $("tvM3uUrl").value = ""; $("tvM3uText").value = ""; $("tvM3uFile").value = "";
+    playlistReady = true; localStorage.setItem("kanalisto_playlist_ready", "1"); renderSetup();
     st.textContent = "Sent " + added.catalogue.channelCount + " channels. Your TV is loading them now.";
   } catch(e) {
+    if(KanalistoPairing.isStaleDeviceError(e, !!session)){
+      resetPaired("TV pairing expired (server restarted). Enter the new code from your TV, then sync again.");
+      return;
+    }
     st.className = "status err";
     st.textContent = "Failed: " + e.message +
       (/fetch|CORS|Failed|download/i.test(e.message) ? " Download the .m3u file and upload/paste it here instead." : "");

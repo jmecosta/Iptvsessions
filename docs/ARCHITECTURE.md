@@ -110,7 +110,20 @@ Device `onboardingStatus`: `waiting_pair` → `paired_waiting_playlist` →
 the TV to `loading_catalogue`; the TV picks it up on its next poll.
 Pairing codes remain 6 chars, **5-minute expiry, single-use**, claim
 rate-limited; an expired code is auto-refreshed by the TV. Claim returns
-the TV `publicKeyJwk` so the phone can encrypt to it.
+the TV `publicKeyJwk` so the phone can encrypt to it. The TV also shows a
+QR encoding `https://kanalisto.onrender.com/?pair=CODE` (generated
+on-device by the shared zero-dependency `js/qr.js`; no external QR service
+sees the code) — scanning it opens the phone app with the code prefilled
+and auto-pairs after sign-in. The phone Remote tab always shows the
+1 Pair / 2 Add playlist / 3 Watch steps with the pair + sync sections
+visible.
+
+Stale-state recovery (backend storage is in-memory; a free-tier restart
+wipes accounts + devices): the TV treats 401/404 while polling as "device
+record gone", re-registers, and shows a fresh code + QR instead of
+spinning on "Connecting…". The phone verifies its saved TV against
+`GET /devices/:id/onboarding` (and the account device list); on 404 it
+clears the saved pairing and returns to step 1 with a plain message.
 
 Credential relay rules (`CredentialRelayService`): ciphertext only —
 plaintext credential/provider fields are rejected with 400 and nothing is

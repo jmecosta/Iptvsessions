@@ -38,9 +38,10 @@
 <section id="pairView" class="overlay hidden">
   <div class="panel" style="text-align:center">
     <h2>Pair your phone</h2>
-    <p>Open Kanalisto on your phone, sign in, tap <b>Remote</b>, enter this code.<br>
+    <p>Scan the QR with your phone camera — or open Kanalisto on your phone, sign in, tap <b>Remote</b> and enter this code.<br>
     Then add your playlist on the phone — it arrives here automatically.</p>
-    <div id="pairCode" class="pairCode">······</div>
+    <div class="pairRow"><div id="pairQr" class="pairQr"></div>
+    <div id="pairCode" class="pairCode">······</div></div>
     <p id="pairStatus">Connecting…</p>
     <button class="btn focusable" id="btnNewCode">New code</button>
     <button class="btn focusable" id="btnDemo2">Browse demo channels</button>
@@ -68,6 +69,7 @@
 <script src="js/crypto-relay.js"></script>
 <script src="js/playlist-fetch.js"></script>
 <script src="js/poster.js"></script>
+<script src="js/qr.js"></script>
 <script src="js/sample-data.js"></script>
 <script src="js/app.js"></script>
 </body>

@@ -6,7 +6,7 @@
   "name": "kanalisto-pwa",
   "private": true,
   "scripts": {
-    "test": "node --test test/install.test.js"
+    "test": "node --test test/*.test.js"
   },
   "version": "0.1.0"
 }

@@ -63,3 +63,5 @@ main{padding:6px 0 0 64px}
 button:focus,input:focus{outline-color:#fff}
 .primary{background:#e50914;border-color:#e50914}
 .pairCode{color:#ff4d4d}
+
+.pairRow{display:flex;gap:60px;align-items:center;justify-content:center}.pairQr svg{border-radius:24px}
