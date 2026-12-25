@@ -76,7 +76,12 @@ if(startCacheSnapshot&&startCacheSnapshot.logos)
 /* Explicit spatial navigation: header -> toolbar -> hero -> rails.
    Search is a button; the text input (and TV keyboard) opens only when
    the user selects it. Initial browse focus is hero Play, never search. */
-var nav=new KanalistoFocus.FocusManager({roots:function(){
+var nav=new KanalistoFocus.FocusManager({onFocus:function(el){
+ /* Subtitles immediate (0.6.51): dwelling on a movie/episode card
+    prefetches tracks + preferred cues before Play, while no stream
+    is using the provider connection. */
+ if(typeof scheduleSubtitlePrefetchForElement==='function')
+  scheduleSubtitlePrefetchForElement(el);},roots:function(){
  if(!$('bootSplash').classList.contains('hidden'))return [$('bootSplash')];
  if(!$('exitConfirm').classList.contains('hidden'))
   return [$('exitConfirm')];
@@ -932,6 +937,7 @@ function openQualityPicker(c){
  if(!c||!c.variants||c.variants.length<2){
   $('stats').textContent='Only one quality for this channel';return;}
  qualityChannel=c;pickerMode='quality';
+ scheduleSubtitlePrefetch(c);
  var vod=channelKind(c)!=='live';
  $('qualityTitle').textContent=(c.displayName||c.name)+' \u00b7 '+
   (vod?'quality / source':'quality');
@@ -1016,7 +1022,14 @@ function openEpisodePicker(c){
     '<span class="qGroup">'+escHtml(ep.title||'')+'</span>';
    b.onclick=function(){captureBrowseState(c);closeQualityPicker();playEpisode(c,eps,i);};
    box.appendChild(b);});
-  if(eps.length)refreshNav('quality-0');
+  if(eps.length){refreshNav('quality-0');
+   /* Detail prefetch (0.6.51): first episode subtitles warm
+      while the picker is open, before Play. */
+   var ep0=eps[0];
+   scheduleSubtitlePrefetch({name:(c.displayName||c.name)+
+     ' S'+ep0.season+'E'+ep0.episode,group:c.group,
+     kind:'series',_episode:true,subtitles:ep0.subtitles||[],
+     streamUrlTemplate:ep0.streamUrlTemplate});}
  }).catch(function(e){
   box.innerHTML='<p class="status">Could not load episodes: '+
    escHtml(e.message||'error')+'</p>';});}
@@ -1078,6 +1091,9 @@ function play(c,explicitQuality,focusId,opts){opts=opts||{};
   (c.variants&&c.variants.length>1?' ('+c.variants.length+')':'');
  renderPlayerOverlay();
  startPlayback(c,explicitQuality);
+ /* Prefetched/cached cues paint now (0.6.51), not after stable
+    playback; Luna discovery/select proceeds in parallel. */
+ if(channelKind(c)!=='live')autoApplySubtitles();
  /* Channel list over the stream while it loads (0.6.35): browse/zap
     without leaving the player. Zap keys keep it only if already
     open, so Back-dismissed list never pops back over the picture. */
@@ -1663,6 +1679,123 @@ function persistVtt(key,vtt){
  if(!vtt||vtt.indexOf('-->')<0||vtt.length>400000)return;
  try{localStorage.setItem('kanalisto.subVtt.'+
    encodeURIComponent(key).slice(0,180),vtt);}catch(e){}}
+/* Immediate subtitles (0.6.51): focus/detail prefetch. The old
+   path waited for Luna, then stable playback, then scan, then
+   extraction — minutes after Play. Now dwelling 300ms on a VOD
+   card (or opening quality/episodes) runs scan + preferred-track
+   extraction while browsing, when no stream owns the provider
+   connection. Single-flight + latest-only queue so D-pad browsing
+   cannot flood the provider; results land in the service cue
+   cache + app VTT cache, so Play paints cues on the first frame.
+   Luna still selects instantly in parallel and takes over. */
+var subtitlePrefetch={},subtitlePrefetchTimer=null,
+ subtitlePrefetchActive=null,subtitlePrefetchQueued=null;
+function subtitleTemplateFor(c){
+ var variant=(c&&c.variants&&c.variants[c.variantIndex||0])||c;
+ return (variant&&variant.streamUrlTemplate)||
+  (c&&c.streamUrlTemplate)||'';}
+function subtitleRefFor(c){
+ if(!c||channelKind(c)!=='movies')return '';
+ return c.refId||((/\/movie\/\{username\}\/\{password\}\/(\d+)/
+  .exec(subtitleTemplateFor(c)))||[])[1]||'';}
+function subtitlePrefetchKey(c){
+ var tpl=subtitleTemplateFor(c),ref=subtitleRefFor(c);
+ return tpl||ref?tpl+'|'+ref:'';}
+function subtitlePrefetchEligible(c){
+ if(!c||playerOpen()||subtitlePref()==='off')return false;
+ if(channelKind(c)==='live')return false;
+ if(channelKind(c)==='series'&&!c._episode)return false;
+ if(!window.KanalistoTvService)return false;
+ var tpl=subtitleTemplateFor(c);
+ return !!((tpl&&(/\.mkv(\?|$)/i.test(tpl)||
+   /multi[\s._-]*sub|legendado|subtitul/i.test(
+    (c.name||'')+' '+(c.group||''))))||
+  subtitleRefFor(c)||(c.subtitles&&c.subtitles.length));}
+function prefetchSubtitles(c){
+ if(!subtitlePrefetchEligible(c))return null;
+ var key=subtitlePrefetchKey(c);if(!key)return null;
+ var existing=subtitlePrefetch[key];
+ if(existing&&(existing.ready||existing.promise)&&
+    Date.now()-existing.at<10*60*1000)return existing;
+ if(subtitlePrefetchActive&&subtitlePrefetchActive!==key){
+  subtitlePrefetchQueued=c;return null;}
+ var entry={tracks:(c.subtitles||[]).slice(),ready:false,
+  partial:false,at:Date.now(),promise:null};
+ subtitlePrefetch[key]=entry;subtitlePrefetchActive=key;
+ var keys=Object.keys(subtitlePrefetch);
+ if(keys.length>20)keys.slice(0,keys.length-20).forEach(function(k){
+  if(k!==key)delete subtitlePrefetch[k];});
+ var tpl=subtitleTemplateFor(c),ref=subtitleRefFor(c);
+ var resume=resumeStore[recentKey(c)]||{};
+ var chain=Promise.resolve();
+ if(tpl&&KanalistoTvService.getEmbeddedSubtitles&&
+    (/\.mkv(\?|$)/i.test(tpl)||
+     /multi[\s._-]*sub|legendado|subtitul/i.test(
+      (c.name||'')+' '+(c.group||''))))
+  chain=chain.then(function(){
+   return KanalistoTvService.getEmbeddedSubtitles(tpl)
+    .then(function(r){
+     entry.tracks=entry.tracks.concat((r&&r.subtitles)||[]);})
+    .catch(function(){});});
+ chain=chain.then(function(){
+  var pick=window.KanalistoSubtitles?
+   KanalistoSubtitles.pickPreferred(entry.tracks,subtitlePref()):null;
+  if(pick&&cachedVttFor(subKey(pick)))return null;
+  if(pick&&pick.demux&&KanalistoTvService.getEmbeddedSubtitleText)
+   return KanalistoTvService.getEmbeddedSubtitleText(
+     pick.urlTemplate,pick.trackNumber,resume.pos||0,
+     resume.dur||0,8000).then(function(r){
+      entry.partial=!!(r&&r.diagnostics&&r.diagnostics.partial);
+      if(r&&r.vtt&&r.vtt.indexOf('-->')>=0){
+       externalVtt[subKey(pick)]=r.vtt;
+       persistVtt(subKey(pick),r.vtt);}});
+  if(pick&&pick.external&&pick.urlTemplate&&
+     KanalistoTvService.getSubtitleText)
+   return KanalistoTvService.getSubtitleText(pick.urlTemplate)
+    .then(function(r){
+     if(r&&r.vtt&&r.vtt.indexOf('-->')>=0){
+      externalVtt[subKey(pick)]=r.vtt;
+      persistVtt(subKey(pick),r.vtt);}});
+  if(!pick&&ref&&KanalistoTvService.getSubtitles)
+   return KanalistoTvService.getSubtitles('movie',ref)
+    .then(function(r){
+     entry.tracks=entry.tracks.concat((r&&r.subtitles)||[]);
+     var side=window.KanalistoSubtitles?
+      KanalistoSubtitles.pickPreferred(entry.tracks,subtitlePref()):null;
+     if(side&&side.urlTemplate&&KanalistoTvService.getSubtitleText&&
+        !cachedVttFor(subKey(side)))
+      return KanalistoTvService.getSubtitleText(side.urlTemplate)
+       .then(function(rr){
+        if(rr&&rr.vtt&&rr.vtt.indexOf('-->')>=0){
+         externalVtt[subKey(side)]=rr.vtt;
+         persistVtt(subKey(side),rr.vtt);}});});
+  return null;});
+ entry.promise=chain.catch(function(){}).then(function(){
+  entry.ready=true;entry.at=Date.now();entry.promise=null;
+  if(entry.tracks.length)markSubtitlesKnown(c);
+  if(subtitlePrefetchActive===key)subtitlePrefetchActive=null;
+  var queued=subtitlePrefetchQueued;subtitlePrefetchQueued=null;
+  if(queued&&!playerOpen())prefetchSubtitles(queued);
+  /* Prefetch landed after Play was pressed: merge + paint now
+     instead of waiting for the stable-playback gate. */
+  if(playerOpen()&&current&&subtitlePrefetchKey(current)===key&&
+     entry.tracks.length)
+   mergeSubtitleTracks(entry.tracks,current);
+  return entry;});
+ return entry;}
+function scheduleSubtitlePrefetch(c){
+ if(subtitlePrefetchTimer)clearTimeout(subtitlePrefetchTimer);
+ if(!subtitlePrefetchEligible(c))return;
+ subtitlePrefetchTimer=setTimeout(function(){
+  subtitlePrefetchTimer=null;prefetchSubtitles(c);},300);}
+function scheduleSubtitlePrefetchForElement(el){
+ if(!el||!el.classList||!el.classList.contains('poster'))return;
+ var c=findChannel(el.getAttribute('data-name'),null,
+  el.getAttribute('data-key'));
+ if(c)scheduleSubtitlePrefetch(c);}
+function prefetchedSubtitleEntry(c){
+ var key=c?subtitlePrefetchKey(c):'';
+ return key?subtitlePrefetch[key]||null:null;}
 function subtitleNetworkAllowed(){
  var v=$('video');
  if(!window.KanalistoPlayer||!KanalistoPlayer.subtitleWorkAllowed)
@@ -1838,7 +1971,7 @@ function applySubtitle(t,remember){
   if(remember)try{localStorage.setItem(
    'kanalisto.subtitleLang','off');}catch(e){}
   $('playNote').textContent='Subtitles off';renderPlayerOverlay();return;}
- activeSubKey=subKey(t);
+ activeSubKey=subKey(t);t._manual=!!remember;
  if(remember&&t.language)try{localStorage.setItem(
   'kanalisto.subtitleLang',t.language);}catch(e){}
  var subLabel=window.KanalistoSubtitles?
@@ -1890,7 +2023,11 @@ function applySubtitle(t,remember){
     never refetch. Empty means load again. */
  if(cached&&cached.indexOf('-->')<0){delete externalVtt[cacheKey];
   cached=null;}
- if(cached&&!subtitlePartial){showExternalTrack(t,cached,true);
+ /* Cached cues paint immediately even when partial (0.6.51):
+    coverage refresh is deferred by updateSubtitleCue, never
+    a reason to leave the first minutes subtitle-free. */
+ if(cached){subtitleReloadAt=Date.now()+20000;
+  showExternalTrack(t,cached,true);
   $('playNote').textContent=subtitleDiagLine();
   renderPlayerOverlay();return;}
  if(!window.KanalistoTvService){
@@ -1978,18 +2115,37 @@ function mergeSubtitleTracks(found,forChannel){
   if(k&&!seen[k]){seen[k]=1;merged.push(t);}});
  externalSubs=merged;
  if(externalSubs.length)markSubtitlesKnown(forChannel);
- autoApplySubtitles();renderPlayerOverlay();
+ /* Luna takeover (0.6.51): prefetched demux cues paint instantly
+    at Play; when the pipeline then reports its own tracks, select
+    the preferred Luna track immediately (no provider connection).
+    A manual picker choice is never overridden. */
+ var lunaPick=(found||[]).some(function(t){return t.luna;})&&
+  window.KanalistoSubtitles?KanalistoSubtitles.pickPreferred(
+   externalSubs.filter(function(t){return t.luna;}),
+   subtitlePref()):null;
+ if(lunaPick&&activeSubKey&&subKey(lunaPick)!==activeSubKey&&
+    !(activeSubTrack&&activeSubTrack._manual))
+  applySubtitle(lunaPick,false);
+ else autoApplySubtitles();
+ renderPlayerOverlay();
  /* Picker opened before the fetch landed: refresh its list. */
  if(pickerMode==='subs'&&
     !$('qualityPicker').classList.contains('hidden'))
   openSubtitlePicker();}
 function resetSubtitles(c){
- externalSubs=(c&&c.subtitles)||[];activeSubKey='';subsScanning=false;
- activeSubTrack=null;subtitlePartial=false;subtitleLoading=false;
+ /* Consume focus prefetch (0.6.51): tracks + cached cues are
+    already here, so autoApply at Play paints immediately. */
+ var pre=prefetchedSubtitleEntry(c);
+ externalSubs=((c&&c.subtitles)||[]).concat(
+  pre?pre.tracks||[]:[]);activeSubKey='';subsScanning=false;
+ activeSubTrack=null;subtitlePartial=!!(pre&&pre.partial);
+ subtitleLoading=false;
  lunaSettled=false;lunaFoundTracks=false;pendingSubtitleTrack=null;
- subtitleGraceUntil=0;lunaDiscoveryMediaId='';lastLunaMediaId='';
+ subtitleGraceUntil=pre&&pre.promise?Date.now()+15000:0;
+ lunaDiscoveryMediaId='';lastLunaMediaId='';
  subtitleDiag={source:'none',label:'',tracks:externalSubs.length,
-  cues:0,first:null,last:null,scan:'idle',error:''};
+  cues:0,first:null,last:null,
+  scan:pre?(pre.ready?'prefetched':'prefetching'):'idle',error:''};
  stopSubtitleRenderer();
  if(externalSubs.length)markSubtitlesKnown(c);
  clearExternalTrackEl();
@@ -2044,8 +2200,13 @@ function resetSubtitles(c){
     else if(pickerMode==='subs'&&
        !$('qualityPicker').classList.contains('hidden'))
      openSubtitlePicker();});};
-  subtitleDiag.scan='queued-luna';
-  var startDemuxScan=function(){setTimeout(runScan,1000);};
+  subtitleDiag.scan=pre?'prefetched':'queued-luna';
+  var startDemuxScan=function(){
+   /* Prefetch already scanned/extracted (0.6.51): never repeat
+      the provider work at Play. In-flight prefetch merges on
+      completion; Luna discovery above still runs instantly. */
+   if(pre&&(pre.promise||pre.tracks.length))return;
+   setTimeout(runScan,1000);};
   if(window.KanalistoMediaSubs){
    subtitleDiag.scan='luna';
    KanalistoMediaSubs.discover($('video'),function(found,diag){
@@ -2056,6 +2217,7 @@ function resetSubtitles(c){
     else{renderPlayerOverlay();startDemuxScan();}});}
   else{lunaSettled=true;startDemuxScan();}}
  if(channelKind(c)!=='movies')return;
+ if(pre&&(pre.promise||pre.ready))return;
  var ref=c.refId||((/\/movie\/\{username\}\/\{password\}\/(\d+)/
   .exec(c.streamUrlTemplate||''))||[])[1];
  if(!ref||!KanalistoTvService.getSubtitles)return;
@@ -2840,7 +3002,7 @@ if(diagnosticsToggle)diagnosticsToggle.onclick=function(){
 renderDiagnosticsToggle();
 /* Settings > Account: paired account email, device, catalogue, versions,
    storage mode. No credentials are ever shown. */
-var APP_VERSION='0.6.50';
+var APP_VERSION='0.6.51';
 /* Installed version visible everywhere: header (home/browse), side rail,
    pairing screen, settings About. Service version appended when it answers. */
 function renderVersionBadges(serviceVersion){

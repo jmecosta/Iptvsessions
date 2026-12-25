@@ -92,7 +92,7 @@
         var id = mediaIdOf(video);
         if (id) return resolve(id);
         if (Date.now() > deadline) return resolve('');
-        setTimeout(poll, 300);
+        setTimeout(poll, 50);
       })();
     });
   }
@@ -148,19 +148,19 @@
   function select(video, index) {
     return waitMediaId(video, 8000).then(function (mediaId) {
       if (!mediaId) return false;
-      /* Enable, select, enable again (0.6.50): some firmwares only
+      /* Enable, select, enable again (0.6.51 instant: 50ms mediaId poll, 2s calls): some firmwares only
          honour selectTrack once subtitles are enabled, others reset
          enable on select. Sequential calls, no provider network. */
       return call('setSubtitleEnable',
-        { mediaId: mediaId, enable: true }, 5000)
+        { mediaId: mediaId, enable: true }, 2000)
         .catch(function () { return null; })
         .then(function () {
           return call('selectTrack',
             { mediaId: mediaId, type: 'text', index: Number(index) },
-            5000);
+            2000);
         }).then(function () {
           return call('setSubtitleEnable',
-            { mediaId: mediaId, enable: true }, 5000);
+            { mediaId: mediaId, enable: true }, 2000);
         }).then(function () { return true; })
         .catch(function () { return false; });
     });

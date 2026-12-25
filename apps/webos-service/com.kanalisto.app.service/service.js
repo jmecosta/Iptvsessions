@@ -14,7 +14,7 @@ var StreamProbe = require('./lib/stream-probe').StreamProbe;
 var ProviderQueue = require('./lib/provider-queue').ProviderQueue;
 
 var SERVICE_ID = 'com.kanalisto.app.service';
-var VERSION = '0.6.50';
+var VERSION = '0.6.51';
 
 var store = new Store();
 var job = new PlaylistJob({ store: store });
