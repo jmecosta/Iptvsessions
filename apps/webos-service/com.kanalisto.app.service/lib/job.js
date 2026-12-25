@@ -64,7 +64,9 @@ function kindCounts(channels) {
   return counts;
 }
 
-/* Combined catalogue built once in the service (not on the TV UI
+/* Combined cache v3 (0.6.27): quality words anywhere in the
+   name combine ("DAZN HD 1" = "DAZN 1"); v2 caches rebuild.
+   Combined catalogue built once in the service (not on the TV UI
    thread on every boot/merge) and persisted TV-only. The app pages
    combined displays with variants; backend sync stays raw metadata. */
 PlaylistJob.prototype.buildCombined = function (channels, savedAt) {
@@ -75,7 +77,7 @@ PlaylistJob.prototype.buildCombined = function (channels, savedAt) {
     (channels || []).length + ':' + this.combined.length;
   if (this.store) {
     this.store.writeJson('combined.json', {
-      version: 2, rawCount: (channels || []).length,
+      version: 3, rawCount: (channels || []).length,
       savedAt: savedAt || Date.now(),
       catalogueVersion: this.catalogueVersion,
       channels: this.combined
@@ -195,7 +197,7 @@ PlaylistJob.prototype.restore = function () {
   if (!saved || !saved.channels || !saved.channels.length) return false;
   this.index = playlist.buildIndex(saved.channels);
   var cached = this.store.readJson('combined.json');
-  if (cached && cached.version === 2 &&
+  if (cached && cached.version === 3 &&
       cached.rawCount === saved.channels.length &&
       Array.isArray(cached.channels) && cached.channels.length) {
     this.combined = cached.channels;

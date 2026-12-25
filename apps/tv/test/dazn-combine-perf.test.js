@@ -70,5 +70,59 @@ test('0.6.25 service first page is relevant-country live first', () => {
   assert.equal(keys.size, 3450); /* no duplicates across pages */
   const appinfo = JSON.parse(fs.readFileSync(
     path.join(root, 'apps/webos/appinfo.json'), 'utf8'));
-  assert.equal(appinfo.version, '0.6.26');
+  assert.equal(appinfo.version, '0.6.27');
+});
+
+test('0.6.27 quality word anywhere combines DAZN HD 1 with DAZN 1', () => {
+  for (const name of ['DAZN HD 1', 'HD DAZN 1', 'DAZN RAW 1',
+    'DAZN FHD 1', 'DAZN 1 HEVC', 'DAZN (4K) 1', 'PT| DAZN - SD - 1'])
+    assert.equal(D.cleanName(name), 'DAZN 1', name);
+  assert.equal(D.vodTitle('Raw Deal (1986) 4K'), 'Raw Deal');
+  const out = D.dedupe([
+    { name: 'PT| DAZN 1', country: 'PT', kind: 'live', group: 'PT| DESPORTO' },
+    { name: 'PT| DAZN HD 1', country: 'PT', kind: 'live', group: 'PT| DESPORTO' },
+    { name: 'PT| DAZN RAW 1', country: 'PT', kind: 'live', group: 'PT| DESPORTO' },
+    { name: 'PT| DAZN HD 2', country: 'PT', kind: 'live', group: 'PT| DESPORTO' }
+  ]);
+  assert.equal(out.length, 2);
+  assert.equal(out[0].displayName, 'DAZN 1');
+  assert.deepEqual(out[0].variants.map((v) => v.qualityLabel),
+    ['HD', 'RAW', 'SD']);
+  /* Stale split cards from an older cache re-combine by variant. */
+  const stale = D.dedupe([
+    { name: 'DAZN 1', displayName: 'DAZN 1', country: 'PT', kind: 'live',
+      displayKey: 'pt|live|dazn 1',
+      variants: [{ name: 'DAZN 1', country: 'PT', kind: 'live',
+        qualityLabel: 'SD' }] },
+    { name: 'DAZN HD 1', displayName: 'DAZN HD 1', country: 'PT',
+      kind: 'live', displayKey: 'pt|live|dazn hd 1',
+      variants: [{ name: 'DAZN HD 1', country: 'PT', kind: 'live' }] }
+  ]);
+  assert.equal(stale.length, 1);
+  assert.equal(stale[0].variants.length, 2);
+});
+
+test('0.6.27 combined cache v2 rebuilds as v3 on restore', () => {
+  const raw = [
+    { name: 'DAZN 1', country: 'PT', kind: 'live' },
+    { name: 'DAZN HD 1', country: 'PT', kind: 'live' }
+  ];
+  const files = {
+    'catalogue.json': { channels: raw, savedAt: 1 },
+    'combined.json': { version: 2, rawCount: 2, channels: [
+      { name: 'DAZN 1', displayKey: 'pt|live|dazn 1', variants: [raw[0]] },
+      { name: 'DAZN HD 1', displayKey: 'pt|live|dazn hd 1',
+        variants: [raw[1]] }
+    ] }
+  };
+  const store = {
+    readJson: (name) => files[name] || null,
+    writeJson: (name, value) => { files[name] = value; }
+  };
+  const job = new PlaylistJob({ store });
+  assert.equal(job.restore(), true);
+  assert.equal(job.combined.length, 1);
+  assert.equal(job.combined[0].displayName, 'DAZN 1');
+  assert.equal(job.combined[0].variants.length, 2);
+  assert.equal(files['combined.json'].version, 3);
 });

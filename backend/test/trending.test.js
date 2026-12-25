@@ -122,6 +122,8 @@ test('HTTP: trending write needs auth, read is aggregate-only', async (t) => {
 test('RTP 1 HD + RTP1 across groups combine into one trending entry', () => {
   assert.equal(trendingKey('RTP 1 HD'), trendingKey('RTP1'));
   assert.equal(trendingKey('PT: RTP 1 FHD'), 'rtp1');
+  assert.equal(trendingKey('DAZN HD 1'), trendingKey('DAZN 1'));
+  assert.equal(trendingKey('DAZN RAW 1'), trendingKey('DAZN 1'));
   const nowRef = { t: Date.parse('2026-12-25T12:00:00Z') };
   const { svc } = makeService(nowRef);
   svc.recordPlay({ title: 'RTP 1 HD', group: 'PT Portugal' }, 'u1');

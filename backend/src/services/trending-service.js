@@ -19,7 +19,7 @@ function normalizeTitle(title) {
     .replace(/^\s*[\[|({]?\s*[a-z]{2,3}\s*[\]|)}]\s*/, ' ')
     .replace(/^\s*[a-z]{2,3}\s*[:\-|/]\s*/, ' ')
     .replace(/\[[^\]]*\]|\([^)]*\)/g, ' ')
-    .replace(/\b(hd|fhd|uhd|4k|8k|sd|hevc|h265|h264|1080p|720p|480p)\b/g, ' ')
+    .replace(/\b(full ?hd|hd|fhd|uhd|4k|8k|sd|raw|hevc|h\.?265|h264|2160p?|1080p?|720p?|576p?|480p?)\b/g, ' ')
     .replace(/[^a-z0-9]+/g, ' ')
     .trim().replace(/\s+/g, ' ');
 }
@@ -31,7 +31,8 @@ function trendingKey(title) {
 function displayTitle(title) {
   return String(title || '')
     .replace(/^\s*[\[|({]?\s*[A-Za-z]{2,3}\s*[\]|)}]\s*/, '')
-    .replace(/\s*[\[\(]?\b(HD|FHD|UHD|4K|8K|SD|HEVC|H\.?265|1080p|720p|480p)\b[\]\)]?\s*$/i, '')
+    .replace(/\b(FULL ?HD|HD|FHD|UHD|4K|8K|SD|RAW|HEVC|H\.?265|2160p?|1080p?|720p?|576p?|480p?)\b/gi, ' ')
+    .replace(/[\s\-–|:()\[\]]+/g, ' ')
     .trim() || String(title || '');
 }
 function dayKey(ms) { return new Date(ms).toISOString().slice(0, 10); }

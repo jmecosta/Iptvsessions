@@ -31,7 +31,32 @@
       playbackRank: playbackRank, hevc: hevc,
       codec: hevc ? 'HEVC/H.265' : 'H.264 (assumed)' };
   }
-  function cleanName(name) {
+  var QUALITY_TOKEN =
+    '(?:4k|uhd|2160p?|fhd|1080p?|full ?hd|hevc|h\.?265|hd|720p?|sd|576p?|480p?|raw)';
+  function stripQuality(s, suffixOnly) {
+    if (suffixOnly) {
+      /* VOD titles keep quality words that are part of the title
+         ("Raw Deal"); only provider suffixes are removed there. */
+      for (var q = 0; q < 4; q++) {
+        var stripped = s.replace(new RegExp(
+          '[\\s\\-–|:()\\[\\]]*\\b' + QUALITY_TOKEN +
+          '\\b[\\s\\-–|:()\\[\\]]*$', 'i'), '')
+          .replace(/[\s\-–|:]+$/, '').trim();
+        if (stripped === s) break;
+        s = stripped;
+      }
+      return s;
+    }
+    /* Live quality/codec words belong in the badge, not the title,
+       wherever the provider puts them: "DAZN HD 1", "HD DAZN 1",
+       "DAZN 1 RAW" and "DAZN RAW 1" are all the same channel.
+       Separators left around a removed token collapse to one space. */
+    return s
+      .replace(new RegExp('\\b' + QUALITY_TOKEN + '\\b', 'gi'), ' ')
+      .replace(/[\s\-–|:()\[\]]+/g, ' ')
+      .replace(/\s+/g, ' ').trim();
+  }
+  function cleanName(name, suffixOnly) {
     var s = String(name || '').trim();
     s = s.replace(/#{2,}/g, ' ').replace(/\s+/g, ' ').trim();
     /* Country prefixes: FI| FIN| FI: [FI] |UK| UK - PT: etc. */
@@ -43,15 +68,7 @@
         .replace(/^(FI|FIN|UK|US|USA|PT|SE|NO|DK|DE|ES|FR|IT|NL|PL)\s+/i, '');
       if (next === s) break; s = next.trim();
     }
-    /* Quality/codec suffixes belong in the badge, not the title.
-       Strip repeatedly: "RTP 1 HD HEVC" / "DAZN 1 RAW" -> "RTP 1" / "DAZN 1",
-       so every quality variant shares one clean key. */
-    for (var q = 0; q < 4; q++) {
-      var stripped = s.replace(/[\s\-–|:()\[\]]*\b(4k|uhd|2160p?|fhd|1080p?|full ?hd|hevc|h\.?265|hd|720p?|sd|576p?|480p?|raw)\b[\s\-–|:()\[\]]*$/i, '')
-        .replace(/[\s\-–|:]+$/, '').trim();
-      if (stripped === s) break;
-      s = stripped;
-    }
+    s = stripQuality(s, suffixOnly);
     return s || String(name || '').trim();
   }
   function isSeparator(channel) {
@@ -85,7 +102,7 @@
     var s = cleanName(String(name || '')
       .replace(/\[[^\]]*\]/g, ' ')
       .replace(/\|[^|]*$/, ' ')
-      .replace(/\b(19|20)\d{2}\b/g, ' '));
+      .replace(/\b(19|20)\d{2}\b/g, ' '), true);
     return s.replace(/\s+/g, ' ').trim();
   }
   function cleanGenre(group) {
@@ -154,6 +171,19 @@
           }
           key = alt.displayKey;
         }
+      }
+      /* Stale pre-combined row (older cache/displayKey rules): flatten
+         its variants and re-combine under current rules instead of
+         adopting split cards like "DAZN 1" + "DAZN HD 1". */
+      if (c.variants && c.variants.length && c.displayKey !== key) {
+        c.variants.forEach(function (v) {
+          addOne(Object.assign({}, v, {
+            country: v.country || c.country,
+            group: v.group || c.group,
+            kind: v.kind || c.kind
+          }), added, changed);
+        });
+        return;
       }
       /* Pre-combined row from the TV service cache: adopt as-is. */
       if (c.displayKey === key && c.variants && c.variants.length) {
