@@ -27,8 +27,8 @@ const ENDPOINTS = [
   'POST /auth/totp/setup|confirm (session) — mandatory 2FA for all accounts + recovery codes (shown once); disable is rejected',
   'POST /auth/totp/reset (session) {password|recoveryCode} — reset 2FA, old secret/recovery invalidated, setup gate; /reset/google/start + /reset/google = Google reauth variant',
   'POST /auth/totp/reset/email (session) — email a hashed single-use 30-min reset link (503 mailer_not_configured when RESEND/SMTP unset); POST /auth/totp/reset/email/confirm {token} — landing-page confirm, then mandatory setup',
-  'GET /admin/users (admin session + 2FA) — pseudonymous accounts, no plaintext emails',
-  'POST /admin/users/:id/disable|enable, DELETE /admin/users/:id (admin + 2FA, audited)',
+  'GET /admin/users?q= (admin + 2FA) — accounts, masked emails; GET /admin/users/:id detail devices/catalogues; POST /admin/users/:id/reveal-email audited',
+  'POST /admin/users/:id/disable|enable|reset-2fa|mark-verified|resend-confirmation, DELETE /admin/users/:id, GET /admin/audit (admin + 2FA, audited)',
   'POST /auth/password-reset/request {email} (generic response; email TODO)',
   'GET /auth/providers -> {providers:[{name, enabled}], mailerEnabled} — email UI hidden until mailer configured',
   'GET /auth/oauth/:provider/start (optional session = link mode) -> {authorizationUrl}',
@@ -306,20 +306,30 @@ function createRouter({ authService, oauthService, pairingService, remoteService
         if (!user) return;
         return sendJson(req, res, 200, authService.disableTotp(user.id, await readJson(req)));
       }
-      if (adminService && parts[0] === 'admin' && parts[1] === 'users') {
+      if (adminService && parts[0] === 'admin') {
         const user = requireUser(req, res);
         if (!user || !requireTotp(req, res, user)) return;
-        if (req.method === 'GET' && parts.length === 2) {
-          return sendJson(req, res, 200, adminService.listUsers(user));
+        if (req.method === 'GET' && parts[1] === 'audit') {
+          return sendJson(req, res, 200,
+            adminService.auditLog(user, Number(url.searchParams.get('limit')) || 100));
         }
-        if (req.method === 'POST' && parts[3] === 'disable') {
-          return sendJson(req, res, 200, adminService.setDisabled(user, parts[2], true));
+        if (parts[1] === 'users' && req.method === 'GET' && parts.length === 2) {
+          return sendJson(req, res, 200,
+            adminService.listUsers(user, { q: url.searchParams.get('q') || '' }));
         }
-        if (req.method === 'POST' && parts[3] === 'enable') {
-          return sendJson(req, res, 200, adminService.setDisabled(user, parts[2], false));
+        if (parts[1] === 'users' && req.method === 'GET' && parts.length === 3) {
+          return sendJson(req, res, 200, adminService.getUser(user, parts[2]));
         }
-        if (req.method === 'DELETE' && parts.length === 3) {
-          return sendJson(req, res, 200, adminService.deleteUser(user, parts[2]));
+        if (parts[1] === 'users' && req.method === 'POST' && parts[3] === 'reveal-email') {
+          await readJson(req).catch(() => ({}));
+          return sendJson(req, res, 200, adminService.revealEmail(user, parts[2]));
+        }
+        if (parts[1] === 'users' && req.method === 'POST' && parts[3]) {
+          await readJson(req).catch(() => ({}));
+          return sendJson(req, res, 200, await adminService.action(user, parts[2], parts[3]));
+        }
+        if (parts[1] === 'users' && req.method === 'DELETE' && parts.length === 3) {
+          return sendJson(req, res, 200, await adminService.action(user, parts[2], 'delete'));
         }
       }
       if (req.method === 'POST' && url.pathname === '/auth/password-reset/request') {

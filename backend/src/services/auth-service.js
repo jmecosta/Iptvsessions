@@ -442,6 +442,44 @@ class AuthService {
     if (disabled) this.sessions.deleteSessionsForUser(userId);
     return user;
   }
+  maskedEmail(user) {
+    const email = this._displayEmail(user);
+    if (!email || !email.includes('@')) return '•••';
+    const [local, domain] = email.split('@');
+    return `${local.slice(0, 1)}•••@${domain}`;
+  }
+  revealEmail(userId) {
+    const user = this.users.getUserById(userId);
+    if (!user) throw httpError(404, 'Account not found');
+    return this._displayEmail(user);
+  }
+  adminResetTotp(userId) {
+    const user = this.users.getUserById(userId);
+    if (!user) throw httpError(404, 'Account not found');
+    user.totpEnabled = false; user.totpSecretEnc = null;
+    user.totpPendingSecretEnc = null; user.recoveryCodeHashes = [];
+    user.totpResetTokenHash = null; user.totpResetExpiresAt = null;
+    this.users.saveUser(user);
+    this.sessions.deleteSessionsForUser(user.id); // force fresh sign-in + setup
+    return { reset: true, totpEnabled: false };
+  }
+  adminMarkEmailVerified(userId) {
+    const user = this.users.getUserById(userId);
+    if (!user) throw httpError(404, 'Account not found');
+    user.emailVerified = true; user.verifyTokenHash = null; user.verifyExpiresAt = null;
+    this.users.saveUser(user);
+    return { emailVerified: true };
+  }
+  async adminResendVerification(userId) {
+    const user = this.users.getUserById(userId);
+    if (!user) throw httpError(404, 'Account not found');
+    if (user.emailVerified) return { sent: false, alreadyVerified: true };
+    if (!this.mailerConfigured()) {
+      throw Object.assign(httpError(503, 'Email is not configured on the server yet.'),
+        { code: 'mailer_not_configured' });
+    }
+    return this._sendVerification(user, this._displayEmail(user));
+  }
   deleteAccountAdmin(userId) {
     const user = this.users.getUserById(userId);
     if (!user) throw httpError(404, 'Account not found');

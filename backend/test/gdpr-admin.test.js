@@ -183,7 +183,7 @@ test('admin: allowlist + mandatory 2FA, pseudonymous list, disable/delete audite
     const list = await call(app.base, '/admin/users', { token: adminLogin.json.token });
     assert.equal(list.status, 200);
     assert.equal(list.json.users.length, 2);
-    assert.ok(!JSON.stringify(list.json).includes('@example.fi'), 'no plaintext emails');
+    assert.ok(!JSON.stringify(list.json).includes('admin@example.fi') && !JSON.stringify(list.json).includes('user@example.fi'), 'masked only');
     assert.ok(list.json.users[0].idHash && list.json.users[0].plan === 'free');
     const target = list.json.users.find((u) => !u.isAdmin);
     const disable = await call(app.base, `/admin/users/${target.id}/disable`,
@@ -294,5 +294,64 @@ test('2FA mandatory for all: pair/playlist/admin blocked until setup, no disable
       { email: 'google@example.fi', emailVerified: true });
     const issued = app.authService.issueSessionForUser(social, 'google@example.fi');
     assert.equal(issued.user.totpSetupRequired, true);
+  } finally { app.server.close(); }
+});
+
+test('admin area: search/detail/reveal/reset-2fa/verify/resend/audit', async () => {
+  const sent = [];
+  const mailer = { async sendEmailVerification(m) { sent.push(m); return { queued: true }; },
+    async sendTotpReset() { return { queued: true }; },
+    async sendPasswordReset() { return { queued: true }; } };
+  const auditLines = [];
+  const { AuditLogger } = require('../src/audit-log');
+  const audit = new AuditLogger({ protector: PROTECTOR, sink: (l) => auditLines.push(l) });
+  const app = await start({ adminEmails: ['boss@example.fi'], audit, mailer });
+  try {
+    const admin = await call(app.base, '/auth/register', { method: 'POST',
+      body: { email: 'boss@example.fi', password: 'long-password-1' } });
+    const setup = await call(app.base, '/auth/totp/setup', { method: 'POST', token: admin.json.token, body: {} });
+    await call(app.base, '/auth/totp/confirm', { method: 'POST', token: admin.json.token,
+      body: { code: totp.codeAt(setup.json.secret, Date.now()) } });
+    const login = await call(app.base, '/auth/login', { method: 'POST',
+      body: { email: 'boss@example.fi', password: 'long-password-1',
+        totpCode: totp.codeAt(setup.json.secret, Date.now()) } });
+    const tok = login.json.token;
+    const user = await call(app.base, '/auth/register', { method: 'POST',
+      body: { email: 'person@example.fi', password: 'long-password-1' } });
+    const usetup = await call(app.base, '/auth/totp/setup', { method: 'POST', token: user.json.token, body: {} });
+    await call(app.base, '/auth/totp/confirm', { method: 'POST', token: user.json.token,
+      body: { code: totp.codeAt(usetup.json.secret, Date.now()) } });
+    const search = await call(app.base, '/admin/users?q=unverified', { token: tok });
+    assert.equal(search.json.users.length, 2); // both unverified w/ mailer
+    assert.ok(search.json.users.every((u) => u.emailMasked.includes('•••@')));
+    assert.ok(!JSON.stringify(search.json).includes('person@example.fi'));
+    const target = search.json.users.find((u) => !u.isAdmin);
+    const detail = await call(app.base, `/admin/users/${target.id}`, { token: tok });
+    assert.equal(detail.status, 200);
+    assert.ok(Array.isArray(detail.json.devices) && Array.isArray(detail.json.catalogues));
+    const reveal = await call(app.base, `/admin/users/${target.id}/reveal-email`,
+      { method: 'POST', token: tok, body: {} });
+    assert.equal(reveal.json.email, 'person@example.fi');
+    const before = sent.length;
+    const resend = await call(app.base, `/admin/users/${target.id}/resend-confirmation`,
+      { method: 'POST', token: tok, body: {} });
+    assert.equal(resend.json.sent, true); assert.equal(sent.length, before + 1);
+    const mark = await call(app.base, `/admin/users/${target.id}/mark-verified`,
+      { method: 'POST', token: tok, body: {} });
+    assert.equal(mark.json.emailVerified, true);
+    const reset = await call(app.base, `/admin/users/${target.id}/reset-2fa`,
+      { method: 'POST', token: tok, body: {} });
+    assert.equal(reset.json.reset, true);
+    const after = await call(app.base, `/admin/users/${target.id}`, { token: tok });
+    assert.equal(after.json.user.totpEnabled, false);
+    assert.equal(after.json.user.emailVerified, true);
+    const auditRes = await call(app.base, '/admin/audit', { token: tok });
+    const events = auditRes.json.entries.map((e) => e.audit);
+    for (const e of ['admin.reveal_email_user'.replace('_user',''), 'admin.reset_2fa_user',
+      'admin.mark_verified_user', 'admin.resend_confirmation_user']) {
+      assert.ok(events.includes(e), e);
+    }
+    assert.ok(!JSON.stringify(auditRes.json).includes('@example.fi'), 'audit no PII');
+    assert.ok(auditRes.json.entries.every((e) => !e.target || /^[a-f0-9]+$/.test(e.target)));
   } finally { app.server.close(); }
 });

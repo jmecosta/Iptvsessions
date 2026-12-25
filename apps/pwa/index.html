@@ -9,12 +9,12 @@
 <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
 <meta name="apple-mobile-web-app-title" content="Kanalisto">
 <meta name="description" content="Kanalisto — bring-your-own-playlist IPTV catalogue accelerator. No channels included.">
-<meta name="kanalisto-build" content="2026.12.25.19">
+<meta name="kanalisto-build" content="2026.12.25.20">
 <title>Kanalisto</title>
-<link rel="manifest" href="manifest.webmanifest?v=2026.12.25.19">
-<link rel="icon" type="image/png" sizes="32x32" href="favicon-32.png?v=2026.12.25.19">
-<link rel="icon" type="image/png" sizes="16x16" href="favicon-16.png?v=2026.12.25.19">
-<link rel="apple-touch-icon" sizes="180x180" href="apple-touch-icon.png?v=2026.12.25.19">
+<link rel="manifest" href="manifest.webmanifest?v=2026.12.25.20">
+<link rel="icon" type="image/png" sizes="32x32" href="favicon-32.png?v=2026.12.25.20">
+<link rel="icon" type="image/png" sizes="16x16" href="favicon-16.png?v=2026.12.25.20">
+<link rel="apple-touch-icon" sizes="180x180" href="apple-touch-icon.png?v=2026.12.25.20">
 <style>
 :root{--bg:#070b14;--card:#141b24;--card2:#1a2431;--text:#f2f6fb;--muted:#9fb0c3;--accent:#e50914;--accent2:#ff4d4d;--line:#263244;--danger:#f87171}
 *{box-sizing:border-box}html,body{margin:0;background:var(--bg);color:var(--text);font-family:system-ui,-apple-system,Segoe UI,Roboto,Helvetica,Arial,sans-serif}
@@ -151,6 +151,12 @@ nav button.on{color:#ff4d4d}
 .totpSecret{font-family:ui-monospace,Menlo,Consolas,monospace;word-break:break-all;background:var(--card2);border:1px solid var(--line);border-radius:12px;padding:12px;user-select:all;-webkit-user-select:all;cursor:text}
 .totpCode{letter-spacing:8px;font-size:26px;text-align:center;font-weight:800}
 .recoveryCodes{font-family:ui-monospace,Menlo,Consolas,monospace;line-height:1.9}
+.adminPanel{text-align:left;margin-top:14px;border-top:1px solid var(--line);padding-top:14px}
+.adminRow{width:100%;text-align:left;background:var(--card2);border:1px solid var(--line);color:var(--text);border-radius:12px;padding:12px;margin:0 0 8px;cursor:pointer}
+.adminRow b{display:block}.adminRow small{color:var(--muted)}
+.adminActions{display:flex;flex-wrap:wrap;gap:8px}.adminActions .btn{margin:0;padding:10px 12px;font-size:14px}
+.adminDetail{background:rgba(255,255,255,.04);border:1px solid var(--line);border-radius:12px;padding:12px;margin:10px 0}
+.adminAudit{font-family:ui-monospace,Menlo,Consolas,monospace;font-size:12px;line-height:1.7;word-break:break-all}
 </style>
 </head>
 <body>
@@ -273,7 +279,15 @@ nav button.on{color:#ff4d4d}
           <p class="meta">We email a single-use link (30 minutes) to your account email. Open it and confirm to reset, then set up a new authenticator entry.</p>
         </div>
         <button class="btn secondary hidden" id="adminBtn">Admin</button>
-        <div id="adminPanel" class="meta"></div>
+        <div id="adminPanel" class="adminPanel hidden">
+          <h3>Admin</h3>
+          <input id="adminSearch" type="search" placeholder="Search masked email, status, verified, 2FA…" aria-label="Search accounts">
+          <div id="adminStatus" class="status" role="status"></div>
+          <div id="adminUsers"></div>
+          <div id="adminDetail"></div>
+          <button class="btn secondary" id="adminAuditBtn">Audit log</button>
+          <div id="adminAudit" class="adminAudit"></div>
+        </div>
         <button class="btn secondary" id="logoutBtn">Sign out</button>
         <button class="btn secondary" id="deleteAccountBtn">Delete account</button>
       </div>
@@ -409,7 +423,7 @@ nav button.on{color:#ff4d4d}
       <details><summary>How do I install this app?</summary><p>Use <b>Install app</b> on the App tab. Android/desktop Chrome or Edge: install prompt or address-bar install icon. iPhone/iPad: Safari Share → <b>Add to Home Screen</b>. TV browsers generally cannot install web apps — bookmark the page, or use the native TV app (Developer Mode). Full guide: docs/INSTALL.md in the repo.</p></details>
     </div>
   </section>
-  <footer class="buildFooter">Kanalisto build 2026.12.25.19</footer>
+  <footer class="buildFooter">Kanalisto build 2026.12.25.20</footer>
 </main>
 
 <div id="totpEmailResetLanding" class="totpGate hidden" role="dialog" aria-modal="true" aria-labelledby="totpEmailResetTitle">
@@ -460,16 +474,16 @@ nav button.on{color:#ff4d4d}
   <button data-tab="pricing"><span>€</span>Pricing</button>
 </nav>
 
-<script src="js/config.js?v=2026.12.25.19"></script>
-<script src="js/crypto-relay.js?v=2026.12.25.19"></script>
-<script src="js/country.js?v=2026.12.25.19"></script>
-<script src="js/topics.js?v=2026.12.25.19"></script>
-<script src="js/channel-display.js?v=2026.12.25.19"></script>
-<script src="js/poster.js?v=2026.12.25.19"></script>
-<script src="js/qr.js?v=2026.12.25.19"></script>
-<script src="js/pairing-state.js?v=2026.12.25.19"></script>
-<script src="js/playlist-progress.js?v=2026.12.25.19"></script>
-<script src="js/history-nav.js?v=2026.12.25.19"></script>
+<script src="js/config.js?v=2026.12.25.20"></script>
+<script src="js/crypto-relay.js?v=2026.12.25.20"></script>
+<script src="js/country.js?v=2026.12.25.20"></script>
+<script src="js/topics.js?v=2026.12.25.20"></script>
+<script src="js/channel-display.js?v=2026.12.25.20"></script>
+<script src="js/poster.js?v=2026.12.25.20"></script>
+<script src="js/qr.js?v=2026.12.25.20"></script>
+<script src="js/pairing-state.js?v=2026.12.25.20"></script>
+<script src="js/playlist-progress.js?v=2026.12.25.20"></script>
+<script src="js/history-nav.js?v=2026.12.25.20"></script>
 <script>
 "use strict";
 const BASES = {
@@ -715,7 +729,7 @@ function applySheet(sheet){
   else if(!gate || gate.classList.contains("hidden")) document.body.style.overflow="";
   if(landing) landing.classList.toggle("hidden", sheet!=="totpEmailReset");
   $("totpResetPanel").classList.toggle("hidden", sheet!=="totpReset");
-  if(sheet!=="admin") $("adminPanel").innerHTML="";
+  if(sheet!=="admin"){ $("adminPanel").classList.add("hidden"); $("adminDetail").innerHTML=""; }
 }
 document.querySelectorAll("nav button").forEach(b=>b.onclick=()=>{
   if(historyNav) historyNav.goTab(b.dataset.tab); else applyTab(b.dataset.tab);
@@ -1239,30 +1253,83 @@ $("totpEmailResetConfirmBtn").onclick = async () => {
     applyTotpReset(data); // fresh session -> mandatory setup gate
   } catch(e){ $("totpEmailResetStatus").className = "status err"; $("totpEmailResetStatus").textContent = e.message; }
 };
+let adminUsersCache = [];
+function adminSay(msg, err){ const el=$("adminStatus"); el.className="status"+(err?" err":""); el.textContent=msg||""; }
+async function loadAdminUsers(){
+  const q = encodeURIComponent($("adminSearch").value.trim());
+  const data = await apiCall("/admin/users" + (q ? "?q="+q : ""));
+  adminUsersCache = data.users;
+  $("adminUsers").innerHTML = data.users.map(u =>
+    '<button class="adminRow" data-admin-user="'+esc(u.id)+'"><b>'+esc(u.emailMasked)+
+    (u.isAdmin?" · ADMIN":"")+'</b><small>'+esc(u.status)+' · '+(u.emailVerified?"verified":"unverified")+
+    ' · 2FA '+(u.totpEnabled?"on":"off")+' · devices '+u.devices+' · catalogues '+u.catalogues+
+    ' · last login '+esc(u.lastLoginAt||"—")+'</small></button>').join("") || '<p class="meta">No accounts match.</p>';
+  document.querySelectorAll("[data-admin-user]").forEach(b =>
+    b.onclick = () => loadAdminDetail(b.dataset.adminUser));
+  adminSay(data.total + " account(s)" + (data.mailerEnabled ? " · email on" : " · email off"));
+}
+async function adminAction(id, action, label){
+  if(!confirm(label + "? This is audited.")) return;
+  try { await apiCall("/admin/users/"+id+"/"+action,{method:"POST",body:"{}"});
+    adminSay(label+" done."); await loadAdminUsers(); await loadAdminDetail(id);
+  } catch(e){ adminSay(e.message,true); }
+}
+async function loadAdminDetail(id){
+  try {
+    const d = await apiCall("/admin/users/"+id), u = d.user;
+    $("adminDetail").innerHTML = '<div class="adminDetail"><h3>'+esc(u.emailMasked)+'</h3>'+
+      '<p class="meta">ID '+esc(u.idHash)+' · '+esc(u.plan)+' · '+esc(u.status)+
+      '<br>Created '+esc(u.createdAt)+' · Last login '+esc(u.lastLoginAt||"—")+
+      '<br>Email '+(u.emailVerified?"verified":"unverified")+' · 2FA '+(u.totpEnabled?"on":"off")+
+      ' · Password '+(u.hasPassword?"yes":"Google only")+' · Providers '+esc(u.providers.join(", ")||"—")+'</p>'+
+      '<p class="meta"><b>Devices ('+d.devices.length+')</b><br>'+
+      (d.devices.map(x=>esc(x.deviceName||x.platform||"TV")+" · "+esc(x.onboardingStatus)+
+        " · last seen "+esc(x.lastSeenAt||"—")).join("<br>")||"None")+'</p>'+
+      '<p class="meta"><b>Catalogues ('+d.catalogues.length+')</b><br>'+
+      (d.catalogues.map(c=>esc(c.name)+" · "+c.channelCount+" channels").join("<br>")||"None")+'</p>'+
+      '<div class="adminActions">'+
+      '<button class="btn secondary" data-admin-act="reveal">Reveal email</button>'+
+      (u.emailVerified?"":'<button class="btn secondary" data-admin-act="resend-confirmation">Resend confirmation</button>'+
+      '<button class="btn secondary" data-admin-act="mark-verified">Mark verified</button>')+
+      (u.totpEnabled?'<button class="btn secondary" data-admin-act="reset-2fa">Reset 2FA</button>':"")+
+      '<button class="btn secondary" data-admin-act="'+(u.status==="disabled"?"enable":"disable")+'">'+
+      (u.status==="disabled"?"Enable":"Disable")+'</button>'+
+      '<button class="btn" data-admin-act="delete">Delete account</button></div>'+
+      '<p class="meta" id="adminReveal"></p></div>';
+    document.querySelectorAll("[data-admin-act]").forEach(b => b.onclick = async () => {
+      const act = b.dataset.adminAct;
+      if(act==="reveal"){
+        if(!confirm("Reveal full email? This is audited.")) return;
+        try { const r=await apiCall("/admin/users/"+id+"/reveal-email",{method:"POST",body:"{}"});
+          $("adminReveal").textContent=r.email; } catch(e){ adminSay(e.message,true); }
+      } else if(act==="delete"){
+        if(!confirm("Delete this account and all its data? This is audited.")) return;
+        try { await apiCall("/admin/users/"+id,{method:"DELETE"});
+          $("adminDetail").innerHTML=""; adminSay("Deleted."); await loadAdminUsers();
+        } catch(e){ adminSay(e.message,true); }
+      } else {
+        const labels={"reset-2fa":"Reset 2FA (old authenticator + recovery codes die, sessions revoked)",
+          "mark-verified":"Mark email verified","resend-confirmation":"Resend confirmation email",
+          disable:"Disable account",enable:"Enable account"};
+        await adminAction(id, act, labels[act]||act);
+      }
+    });
+  } catch(e){ adminSay(e.message,true); }
+}
 $("adminBtn").onclick = async () => {
   if(historyNav && historyNav.current().sheet!=="admin") historyNav.openSheet("admin");
-  try {
-    const data = await apiCall("/admin/users");
-    $("adminPanel").innerHTML = data.users.map(u =>
-      esc(u.idHash) + " · " + esc(u.plan) + " · " + esc(u.status) +
-      " · devices " + u.devices + " · catalogues " + u.catalogues +
-      " · last login " + esc(u.lastLoginAt || "—") +
-      ' <button class="favBtn" data-admin-disable="' + esc(u.id) + '">' +
-      (u.status === "disabled" ? "enable" : "disable") + "</button>" +
-      ' <button class="favBtn" data-admin-delete="' + esc(u.id) + '">delete</button>'
-    ).join("<br>") || "No accounts.";
-    document.querySelectorAll("[data-admin-disable]").forEach(b => b.onclick = async () => {
-      const u = data.users.find(x => x.id === b.dataset.adminDisable);
-      await apiCall("/admin/users/" + b.dataset.adminDisable + "/" +
-        (u.status === "disabled" ? "enable" : "disable"), { method: "POST", body: "{}" });
-      $("adminBtn").click();
-    });
-    document.querySelectorAll("[data-admin-delete]").forEach(b => b.onclick = async () => {
-      if(!confirm("Delete this account and all its data?")) return;
-      await apiCall("/admin/users/" + b.dataset.adminDelete, { method: "DELETE" });
-      $("adminBtn").click();
-    });
-  } catch(e){ $("authStatus").className = "status err"; $("authStatus").textContent = e.message; }
+  $("adminPanel").classList.remove("hidden");
+  try { await loadAdminUsers(); } catch(e){ adminSay(e.message,true); }
+};
+let adminSearchTimer=null;
+$("adminSearch").oninput = () => { clearTimeout(adminSearchTimer);
+  adminSearchTimer=setTimeout(()=>loadAdminUsers().catch(e=>adminSay(e.message,true)),250); };
+$("adminAuditBtn").onclick = async () => {
+  try { const d=await apiCall("/admin/audit?limit=100");
+    $("adminAudit").innerHTML=d.entries.map(e=>esc(e.ts)+" "+esc(e.audit)+
+      " actor "+esc(e.actor||"—")+(e.target?" target "+esc(e.target):"")+
+      " "+esc(e.outcome)).join("<br>")||"No audit entries yet.";
+  } catch(e){ adminSay(e.message,true); }
 };
 // Show Admin button only when the API says this account is an admin.
 // Probe only after mandatory 2FA setup (before that every account gets
@@ -2117,7 +2184,7 @@ $("saveCustomizeBtn").onclick=async()=>{
 <script>
 (function registerKanalistoServiceWorker(){
   if(!("serviceWorker" in navigator)) return;
-  var build = "2026.12.25.19";
+  var build = "2026.12.25.20";
   var hadController = !!navigator.serviceWorker.controller;
   var reloadKey = "kanalisto_sw_reloaded_" + build;
   navigator.serviceWorker.addEventListener("controllerchange", function() {
@@ -2136,6 +2203,6 @@ $("saveCustomizeBtn").onclick=async()=>{
     .catch(function() {});
 })();
 </script>
-<script src="install.js?v=2026.12.25.19" defer></script>
+<script src="install.js?v=2026.12.25.20" defer></script>
 </body>
 </html>
