@@ -3,6 +3,10 @@
 var $=function(id){return document.getElementById(id);};
 var catalogue=(window.KANALISTO_SAMPLE||[]).slice();
 var group='All', country='All', filtered=[], source='Sample catalogue', section='home';
+/* Flat-grid paging: render one page, expand on D-pad edge / Load
+   more / scroll so "All" really reaches every filtered channel. */
+var gridLimit=window.KanalistoGridPaging?KanalistoGridPaging.PAGE:60,
+ gridKey='';
 /* Perf caches (0.6.5): 38k catalogue must not be rescanned/re-sorted on
    every left-nav pick. Invalidated on catalogue/prefs change only. */
 var cache={kindCounts:null,countryList:null,groups:{},filtered:{},
@@ -200,6 +204,8 @@ function score(c,q){var n=c._fold||fold(c.name),g=c._gfold||fold(c.group);if(!q)
  if(n.indexOf(q)>-1)return 40;if(g.indexOf(q)>-1)return 20;return 0;}
 function search(){var t0=performance.now(),q=fold($('search').value.trim());
  var fkey=section+'|'+country+'|'+group+'|'+q;
+ if(fkey!==gridKey){gridKey=fkey;
+  gridLimit=window.KanalistoGridPaging?KanalistoGridPaging.PAGE:60;}
  if(cache.filtered[fkey]){filtered=cache.filtered[fkey];}
  else{filtered=[];
  for(var i=0;i<catalogue.length;i++){var c=catalogue[i];
@@ -282,6 +288,29 @@ function bindPosters(root){root.querySelectorAll('.poster').forEach(function(b){
  b.onclick=function(){if(longPressed){longPressed=false;return;}
   var c=channel();
   if(c)play(c);else $('stats').textContent='Not in your playlist';};});}
+function gridWindow(){return window.KanalistoGridPaging
+ ?KanalistoGridPaging.window(filtered.length,gridLimit)
+ :{total:filtered.length,rendered:Math.min(filtered.length,gridLimit),
+   hasMore:gridLimit<filtered.length};}
+function loadMoreHtml(prefix,order){var w=gridWindow();if(!w.hasMore)return '';
+ return '<button class="focusable loadMoreBtn" data-nav-row="'+prefix+
+  '-more" data-nav-order="'+order+'" data-focus-id="'+prefix+
+  'LoadMore">Load more · showing '+w.rendered.toLocaleString()+' of '+
+  w.total.toLocaleString()+'</button>';}
+function expandGrid(focusId){var w=gridWindow();if(!w.hasMore)return false;
+ gridLimit=window.KanalistoGridPaging
+  ?KanalistoGridPaging.nextLimit(gridLimit,filtered.length)
+  :gridLimit+60;
+ var resultsMode=!!($('search').value.trim()||group!=='All');
+ var scroller=resultsMode?$('results'):$('home');
+ var top=scroller?scroller.scrollTop:0;
+ if(resultsMode)renderResults();else renderHome();
+ if(scroller)scroller.scrollTop=top;
+ refreshNav(focusId||nav.currentId());return true;}
+function bindLoadMore(root,prefix){
+ var btn=root.querySelector('[data-focus-id="'+prefix+'LoadMore"]');
+ if(btn)btn.onclick=function(){
+  expandGrid(prefix+'-'+gridWindow().rendered);};}
 function renderHome(){
  $('results').classList.add('hidden');$('home').classList.remove('hidden');
  var seenTrend={},trendItems=[];
@@ -340,16 +369,19 @@ function renderHome(){
     merged every provider list), filtered by the country dropdown +
     topic chips + Customize prefs. No group/provider rails
     (Vodafone/Generalistas/... are gone from the UI). */
- var grid=filtered.slice(0,60);
+ var win=gridWindow(),grid=filtered.slice(0,win.rendered);
  if(grid.length){
   rails+='<section class="rail"><h2 class="railTitle">'+
    KanalistoPoster.esc(section==='home'?'Channels':
     section==='live'?'Live TV':section==='movies'?'Movies':'Series')+
+   (win.hasMore?' · '+win.rendered.toLocaleString()+' of '+
+    win.total.toLocaleString():'')+
    '</h2><div class="results flatGrid">'+
    grid.map(function(c,i){return KanalistoPoster.cardHtml(c,
     posterOpts({meta:topicOf(c),navRow:'grid-'+Math.floor(i/6),
      navOrder:40+Math.floor(i/6),focusId:'grid-'+i}));}).join('')+
-   '</div></section>';}
+   '</div>'+loadMoreHtml('grid',40+Math.ceil(win.rendered/6))+
+   '</section>';}
  if((section==='movies'||section==='series')&&kindCounts()[section]===0){
   rails='<div class="emptyState"><h2>No '+(section==='movies'?'movies':'series')+
    ' in this catalogue yet</h2><p>Refresh the playlist on this TV to load '+
@@ -357,18 +389,20 @@ function renderHome(){
    '<button id="emptyRefreshBtn" class="focusable primary" data-nav-row="hero" '+
    'data-nav-order="20" data-focus-id="emptyRefreshBtn">Refresh playlist</button></div>';}
  $('rails').innerHTML=rails;bindPosters($('rails'));
+ bindLoadMore($('rails'),'grid');
  var erb=$('emptyRefreshBtn');if(erb)erb.onclick=function(){refreshPlaylist();};}
 function toggleFavourite(c){var key=channelKey(c),at=favourites.indexOf(key);
  if(at>=0)favourites.splice(at,1);else favourites.push(key);
  localStorage.setItem('kanalisto.favourites',JSON.stringify(favourites));
  reportState(current?'playing':'idle');}
-function renderResults(){var box=$('results');
- box.innerHTML=filtered.slice(0,36).map(function(c,i){
+function renderResults(){var box=$('results'),win=gridWindow();
+ box.innerHTML=(filtered.slice(0,win.rendered).map(function(c,i){
   return KanalistoPoster.cardHtml(c,posterOpts({meta:topicOf(c),
    navRow:'results-'+Math.floor(i/6),navOrder:30+Math.floor(i/6),
-   focusId:'result-'+i}));}).join('')||
+   focusId:'result-'+i}));}).join('')+
+  loadMoreHtml('result',30+Math.ceil(win.rendered/6)))||
   '<p>No channels match.</p>';
- bindPosters(box);}
+ bindPosters(box);bindLoadMore(box,'result');}
 function inject(url,u,p){return (url||'').split('{username}').join(encodeURIComponent(u||''))
  .split('{password}').join(encodeURIComponent(p||''));}
 function buildStreamUrl(c){var tpl=c.streamUrlTemplate||c.url||'';
@@ -1422,7 +1456,7 @@ if(diagnosticsToggle)diagnosticsToggle.onclick=function(){
 renderDiagnosticsToggle();
 /* Settings > Account: paired account email, device, catalogue, versions,
    storage mode. No credentials are ever shown. */
-var APP_VERSION='0.6.17';
+var APP_VERSION='0.6.18';
 /* Installed version visible everywhere: header (home/browse), side rail,
    pairing screen, settings About. Service version appended when it answers. */
 function renderVersionBadges(serviceVersion){
@@ -1622,12 +1656,27 @@ document.addEventListener('keydown',function(e){
   var now=Date.now();
   if(e.repeat&&now-(window._lastNavMove||0)<70){e.preventDefault();return;}
   window._lastNavMove=now;
+  /* Grid edge: expand the next page instead of dead-ending at the
+     first 60 — "All" must reach every filtered channel. */
+  var gm=/^(grid|result)-(\d+)$/.exec(nav.currentId()||'');
+  if(gm&&window.KanalistoGridPaging){
+   var gw=gridWindow(),gIdx=Number(gm[2]);
+   if(KanalistoGridPaging.shouldExpand(map[e.keyCode],gIdx,
+       gw.rendered,gw.total)&&
+      expandGrid(gm[1]+'-'+KanalistoGridPaging.targetIndex(
+       map[e.keyCode],gIdx,gw.total))){
+    e.preventDefault();return;}}
   nav.move(map[e.keyCode]);e.preventDefault();}
  else if(e.keyCode===13){var el=nav.currentElement();
   if(el){el.click();e.preventDefault();}}
  if(e.keyCode===415)$('video').play();
  if(e.keyCode===19)$('video').pause();
 });
+/* Magic Remote wheel / scroll near the bottom pages the grid too. */
+['home','results'].forEach(function(id){var el=$(id);if(!el)return;
+ el.addEventListener('scroll',function(){
+  if(el.scrollTop+el.clientHeight>=el.scrollHeight-400)
+   expandGrid(nav.currentId());});});
 document.addEventListener('mousemove',function(){
  if(playerOpen()&&$('qualityPicker').classList.contains('hidden'))
   showPlayerOverlay();});

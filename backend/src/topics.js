@@ -7,7 +7,7 @@
   var TOPICS = ['Sports', 'Movies', 'Series', 'News', 'Kids', 'Music',
     'Documentary', 'Entertainment', 'General'];
   var RULES = [
-    ['Sports', /\b(sport|urheilu|futbol|football|soccer|desporto|deporte|sportti|bein|eurosport|viaplay sport|c ?more sport|nba|nfl|nhl|f1|motogp|tennis|golf|boxing|ufc|mma)\b/],
+    ['Sports', /\b(sport|urheilu|futbol|football|soccer|desporto|desportos|deporte|deportes|esporte|sportti|bein|eurosport|viaplay sport|c ?more sport|nba|nfl|nhl|f1|motogp|tennis|golf|boxing|ufc|mma)\b/],
     ['News', /\b(news|uutiset|noticias|noticias|nachrichten|actualidad|bbc news|cnn|sky news|euronews|weather|saa)\b/],
     ['Kids', /\b(kids|children|lasten|barn|enfants|ninos|criancas|cartoon|disney|nick|junior|baby)\b/],
     ['Music', /\b(music|musiikki|musica|musik|mtv|vh1|radio|hits|concert)\b/],
@@ -32,8 +32,15 @@
     var kind = kindOf(channel);
     if (kind === 'movie') return 'Movies';
     if (kind === 'series') return 'Series';
-    var text = fold(((channel && channel.group) || '') + ' ' +
-      ((channel && channel.name) || ''));
+    /* Combined channels carry variants from several provider groups;
+       any variant's group counts (a sports-group variant makes the
+       combined card Sports even if the picked variant is General). */
+    var parts = [((channel && channel.group) || ''),
+      ((channel && channel.name) || '')];
+    ((channel && channel.variants) || []).forEach(function (v) {
+      parts.push(v.group || ''); parts.push(v.name || '');
+    });
+    var text = fold(parts.join(' '));
     for (var i = 0; i < RULES.length; i++) {
       if (RULES[i][1].test(text)) return RULES[i][0];
     }

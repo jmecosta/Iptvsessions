@@ -308,3 +308,4 @@ body.booting .sideNav,body.booting header,body.booting main{visibility:hidden}
 .bootActions{justify-content:center;gap:24px}
 
 .flatGrid{max-height:none;overflow:visible;margin-top:0}
+.loadMoreBtn{display:block;margin:8px auto 24px;padding:16px 42px;border-radius:999px;font-size:26px;grid-column:1/-1}
