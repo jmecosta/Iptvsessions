@@ -70,7 +70,7 @@ test("cancel aborts the request and is never retried or shown as failure", () =>
 
 test("build bumped and progress module in SW shell", () => {
   const build = html.match(/name="kanalisto-build" content="([^"]+)"/)[1];
-  assert.equal(build, "2026.12.25.18");
+  assert.equal(build, "2026.12.25.19");
   const sw = fs.readFileSync(path.join(root, "sw.js"), "utf8");
   assert.ok(sw.includes(`BUILD_VERSION = "${build}"`));
   assert.ok(sw.includes('versioned("./js/playlist-progress.js")'));

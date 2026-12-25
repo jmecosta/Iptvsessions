@@ -46,17 +46,16 @@
     return variants;
   }
   function mediaOption(transport) {
-    var options = {
-      mediaTransportType: transport,
-      option: {
-        mediaFormat: { type: 'video' },
-        adaptiveStreaming: {
-          audioOnly: false, adaptiveResolution: false,
-          seamlessPlay: false, maxWidth: 1920, maxHeight: 1080
-        }
-      }
-    };
-    return encodeURI(JSON.stringify(options));
+    var option = { mediaFormat: { type: 'video' } };
+    if (transport === 'HLS') {
+      option.adaptiveStreaming = {
+        audioOnly: false, adaptiveResolution: false,
+        seamlessPlay: false, maxWidth: 1920, maxHeight: 1080
+      };
+    }
+    return encodeURI(JSON.stringify({
+      mediaTransportType: transport, option: option
+    }));
   }
   /* <source type> for the native Starfish pipeline. */
   function sourceType(url) {
@@ -67,8 +66,15 @@
     if (/\.ts$/.test(clean)) {
       return 'video/mp2t;mediaOption=' + mediaOption('URI');
     }
-    if (/\.mp4$/.test(clean)) return 'video/mp4';
-    if (/\.mkv$/.test(clean)) return 'video/x-matroska';
+    /* File containers MUST carry mediaOption URI transport: a bare
+       video/x-matroska (or empty) <source type> is skipped by the
+       webOS Chromium/Starfish source selection without ever
+       requesting the URL — exactly the series proxy req 0 failure.
+       video/mp4 mime forces selection; Starfish sniffs the real
+       container (mkv/avi/mov) from the stream itself. */
+    if (/\.(mp4|mkv|avi|mov|webm|m4v)$/.test(clean)) {
+      return 'video/mp4;mediaOption=' + mediaOption('URI');
+    }
     return '';
   }
   /* Apply probe-winning scheme/pathStyle/ext to a live channel URL. */
@@ -87,13 +93,48 @@
       pass = seg[seg.length - 2]; idExt = seg[seg.length - 1];
       prefix = seg.slice(0, seg.length - 3);
     } else return url;
-    if (kind !== 'live') return url;
     var id = idExt.replace(/\.[a-z0-9]{2,5}$/i, '');
+    var origExt = (idExt.match(/\.[a-z0-9]{2,5}$/i) || [''])[0].toLowerCase();
+    if (kind !== 'live') {
+      /* VOD/series profile (probed separately from live): apply
+         scheme always; ext only when this title's container matches
+         the probed one (ext is per-title, scheme/UA are provider). */
+      if (profile.streamKind !== kind && profile.streamKind !== 'vod') return url;
+      var ext = (profile.ext && (!profile.origExt ||
+        profile.origExt === origExt)) ? profile.ext : origExt;
+      var filePath = (prefix.length ? '/' + prefix.join('/') : '') +
+        '/' + kind + '/' + user + '/' + pass + '/' + id + ext;
+      return (profile.scheme || m[1]) + '://' + m[2] + filePath + (m[4] || '');
+    }
     var path = (prefix.length ? '/' + prefix.join('/') : '') +
       (profile.pathStyle === 'bare' ? '' : '/live') +
       '/' + user + '/' + pass + '/' + id +
       (profile.ext !== undefined ? profile.ext : '.m3u8');
     return (profile.scheme || m[1]) + '://' + m[2] + path + (m[4] || '');
+  }
+  /* Fallback file URL variants when no probe profile: original,
+     flipped scheme, then container ext swaps (episode
+     container_extension is often missing/wrong on panels). */
+  function fileUrlVariants(url) {
+    var m = /^(https?):\/\/([^/?#]+)(\/[^?#]*?)(\.[a-z0-9]{2,5})?(\?[^#]*)?$/i
+      .exec(String(url || ''));
+    if (!m) return url ? [{ url: url, ext: '', scheme: '' }] : [];
+    var scheme = m[1].toLowerCase();
+    var flipped = scheme === 'https' ? 'http' : 'https';
+    var origExt = (m[4] || '.mp4').toLowerCase();
+    var combos = [[scheme, origExt], [flipped, origExt]];
+    ['.mp4', '.mkv', '.avi', '.m3u8', '.ts'].forEach(function (ext) {
+      if (ext !== origExt) combos.push([scheme, ext]);
+    });
+    combos.push([flipped, '.mp4']);
+    var seen = {}, out = [];
+    combos.forEach(function (c) {
+      var u = c[0] + '://' + m[2] + m[3] + c[1] + (m[5] || '');
+      if (seen[u]) return;
+      seen[u] = 1;
+      out.push({ url: u, ext: c[1], scheme: c[0] });
+    });
+    return out;
   }
   function isHls(url) {
     return /\.m3u8(\?|$)/i.test(String(url || ''));
@@ -206,6 +247,7 @@
     isHevc: isHevc, orderVariants: orderVariants,
     mediaOption: mediaOption, sourceType: sourceType, isHls: isHls,
     transformStreamUrl: transformStreamUrl,
+    fileUrlVariants: fileUrlVariants,
     formatProxyDiag: formatProxyDiag, formatUserInfo: formatUserInfo,
     formatProbeAttempts: formatProbeAttempts,
     formatProxyAttempts: formatProxyAttempts

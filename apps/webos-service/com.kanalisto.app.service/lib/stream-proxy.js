@@ -41,7 +41,7 @@ function b64urlDecode(text) {
 }
 function extOf(url) {
   var clean = String(url || '').split('?')[0].toLowerCase();
-  var m = /\.(m3u8|ts|mp4|mkv|aac|mp3|key)$/.exec(clean);
+  var m = /\.(m3u8|ts|mp4|mkv|avi|mov|webm|m4v|aac|mp3|key)$/.exec(clean);
   return m ? '.' + m[1] : '';
 }
 function originOf(url) {
@@ -53,6 +53,19 @@ function resolveUrl(base, rel) {
   if (/^https?:\/\//i.test(rel)) return rel;
   if (rel.charAt(0) === '/') return originOf(base) + rel;
   return base.replace(/[^/]*(\?.*)?$/, '') + rel;
+}
+function isFileTarget(url) {
+  return /\.(mp4|mkv|avi|mov|webm|m4v)(\?|$)/i.test(String(url || ''));
+}
+function fileContentType(url, upstreamType) {
+  var ct = String(upstreamType || '').toLowerCase();
+  if (ct && ct.indexOf('octet-stream') < 0 && ct.indexOf('text/') !== 0) {
+    return upstreamType;
+  }
+  if (/\.mkv(\?|$)/i.test(url)) return 'video/x-matroska';
+  if (/\.avi(\?|$)/i.test(url)) return 'video/x-msvideo';
+  if (/\.webm(\?|$)/i.test(url)) return 'video/webm';
+  return 'video/mp4';
 }
 function isPlaylist(contentType, url, head) {
   var ct = String(contentType || '').toLowerCase();
@@ -77,6 +90,15 @@ function StreamProxy(options) {
      every proxy attempt result, not just the latest prepare. */
   this.attempts = [];
   this.currentAttempt = null;
+  /* Keepalive agents: Connection:close per segment caused a black
+     rebuffer every segment boundary. Reuse provider sockets. */
+  this.httpAgent = new http.Agent({ keepAlive: true, maxSockets: 4 });
+  this.httpsAgent = new https.Agent({ keepAlive: true, maxSockets: 4 });
+  /* Short segment cache + next-segment prefetch (HLS): player asks
+     for segment N+1, it is already here. Cap ~24MB TV memory. */
+  this.segmentCache = {};
+  this.segmentCacheBytes = 0;
+  this.prefetching = {};
 }
 StreamProxy.prototype.sign = function (target) {
   return crypto.createHmac('sha256', this.secret).update(String(target))
@@ -164,7 +186,9 @@ StreamProxy.prototype.prepare = function (target, mode, profile) {
      retained across prepares so the overlay shows the full history
      (a reset used to erase exactly the evidence needed). */
   this.diagnostics = { status: null, contentType: '', code: 'prepared',
-    bytes: 0, at: Date.now(), kind: mode === 'ts' ? 'proxy-ts' : 'proxy-hls',
+    bytes: 0, at: Date.now(),
+    kind: mode === 'ts' ? 'proxy-ts'
+      : (mode === 'file' || isFileTarget(url)) ? 'proxy-file' : 'proxy-hls',
     codec: '', requests: 0, segments: 0, playlists: 0 };
   this.currentAttempt = { kind: this.diagnostics.kind, status: null,
     code: 'prepared', contentType: '', codec: '', bytes: 0, requests: 0,
@@ -199,6 +223,48 @@ StreamProxy.prototype.rewritePlaylist = function (text, baseUrl) {
     return self.proxyUrlFor(resolveUrl(baseUrl, trimmed));
   }).join('\n');
 };
+StreamProxy.prototype.prefetchSegments = function (text, baseUrl) {
+  var self = this, uris = [];
+  String(text).split(/\r?\n/).forEach(function (line) {
+    var t = line.trim();
+    if (t && t.charAt(0) !== '#') uris.push(resolveUrl(baseUrl, t));
+  });
+  uris.slice(-2).forEach(function (uri) {
+    if (self.segmentCache[uri] || self.prefetching[uri]) return;
+    self.prefetching[uri] = 1;
+    self.fetchUpstream(uri, undefined, MAX_REDIRECTS, function (err, up) {
+      delete self.prefetching[uri];
+      if (err || !up) return;
+      var chunks = [], size = 0;
+      up.res.on('data', function (c) {
+        chunks.push(c); size += c.length;
+        if (size > 12 * 1024 * 1024) { try { up.res.destroy(); } catch (e) {} }
+      });
+      up.res.on('end', function () {
+        if (size > 12 * 1024 * 1024) return;
+        var body = Buffer.concat(chunks);
+        if (body.indexOf('#EXTM3U') === 0) return; /* variant playlist */
+        self.segmentCache[uri] = {
+          body: body,
+          contentType: String(up.res.headers['content-type'] || 'video/mp2t'),
+          at: Date.now()
+        };
+        self.segmentCacheBytes += size;
+        /* Evict oldest over cap. */
+        Object.keys(self.segmentCache)
+          .sort(function (a, b) {
+            return self.segmentCache[a].at - self.segmentCache[b].at;
+          })
+          .forEach(function (k) {
+            if (self.segmentCacheBytes <= 24 * 1024 * 1024) return;
+            self.segmentCacheBytes -= self.segmentCache[k].body.length;
+            delete self.segmentCache[k];
+          });
+      });
+      up.res.on('error', function () {});
+    });
+  });
+};
 StreamProxy.prototype.handle = function (req, res) {
   var self = this;
   /* Starfish/hls.js may preflight or HEAD the localhost URL first. */
@@ -221,11 +287,29 @@ StreamProxy.prototype.handle = function (req, res) {
     return res.end('forbidden');
   }
   var isTsTarget = /\.ts(\?|$)/i.test(target);
-  this.note({ kind: isTsTarget ? 'proxy-ts' : 'proxy-hls',
+  this.note({ kind: isTsTarget ? 'proxy-ts'
+      : isFileTarget(target) ? 'proxy-file' : 'proxy-hls',
     requests: (this.diagnostics.requests || 0) + 1 });
   /* Never forward Range for playlists: a 206 partial playlist is
      unplayable. Range only helps VOD/TS segment seeking. */
   var range = /\.m3u8(\?|$)/i.test(target) ? undefined : req.headers.range;
+  if (!range && this.segmentCache[target]) {
+    var cached = this.segmentCache[target];
+    this.note({ status: 200, code: 'ok', kind: 'proxy-ts',
+      contentType: cached.contentType,
+      requests: this.diagnostics.requests });
+    res.writeHead(200, {
+      'Content-Type': cached.contentType,
+      'Content-Length': cached.body.length,
+      'Cache-Control': 'no-cache',
+      'Access-Control-Allow-Origin': '*',
+      'Access-Control-Expose-Headers':
+        'Content-Length, Content-Range, X-Kanalisto-Error'
+    });
+    this.diagnostics.bytes += cached.body.length;
+    this.diagnostics.segments += 1;
+    return res.end(req.method === 'HEAD' ? undefined : cached.body);
+  }
   this.fetchUpstream(target, range, MAX_REDIRECTS, function (err, up) {
     if (err) {
       self.note({ status: err.status || 502, contentType: '', code: err.code || 'network' });
@@ -263,7 +347,8 @@ StreamProxy.prototype.fetchUpstream = function (url, range, redirectsLeft, cb) {
     auth: parsed.username
       ? decodeURIComponent(parsed.username) + ':' + decodeURIComponent(parsed.password || '')
       : undefined,
-    headers: headers
+    headers: headers,
+    agent: parsed.protocol === 'https:' ? this.httpsAgent : this.httpAgent
   }, function (res) {
     var status = res.statusCode || 0;
     if (status >= 300 && status < 400 && res.headers.location) {
@@ -303,8 +388,19 @@ StreamProxy.prototype.serve = function (req, res, target, up) {
      body is #EXTM3U it must be rewritten, not piped as raw TS.
      Range/206 responses (VOD seeking) stream untouched. */
   var maybePlaylist = up.status !== 206;
-  this.note({ status: up.status, contentType: contentType, code: 'ok',
-    kind: /\.ts(\?|$)/i.test(up.finalUrl) ? 'proxy-ts' : 'proxy-hls' });
+  var file = isFileTarget(target) || isFileTarget(up.finalUrl);
+  this.note({ status: up.status,
+    contentType: file ? fileContentType(up.finalUrl, contentType) : contentType,
+    code: 'ok',
+    kind: file ? 'proxy-file'
+      : /\.ts(\?|$)/i.test(up.finalUrl) ? 'proxy-ts' : 'proxy-hls' });
+  /* VOD/series files: pipe untouched with Range passthrough (206 +
+     Content-Range/Length, Accept-Ranges) — never sniff-buffer a
+     movie, Starfish seeks with Range requests. */
+  if (file) {
+    return this.pipeSegment(req, res, upstream,
+      fileContentType(up.finalUrl, contentType), up.status);
+  }
   if (!maybePlaylist) return this.pipeSegment(req, res, upstream, contentType, up.status);
   /* Buffer small bodies to detect/rewrite HLS; large ones stream. */
   var chunks = [], size = 0, decided = false;
@@ -341,6 +437,7 @@ StreamProxy.prototype.serve = function (req, res, target, up) {
     var text = Buffer.concat(chunks).toString('utf8');
     if (text.indexOf('#EXTM3U') === 0 || isPlaylist(contentType, up.finalUrl, text)) {
       var rewritten = self.rewritePlaylist(text, up.finalUrl);
+      self.prefetchSegments(text, up.finalUrl);
       var codecMatch = /CODECS="([^"]+)"/i.exec(text);
       self.diagnostics.playlists += 1;
       self.note({ status: up.status, contentType: 'application/vnd.apple.mpegurl',
@@ -372,7 +469,7 @@ StreamProxy.prototype.sendHeaders = function (res, contentType, status, upstream
     'Access-Control-Allow-Origin': '*'
   };
   if (upstreamHeaders['content-range']) headers['Content-Range'] = upstreamHeaders['content-range'];
-  if (upstreamHeaders['accept-ranges']) headers['Accept-Ranges'] = upstreamHeaders['accept-ranges'];
+  headers['Accept-Ranges'] = upstreamHeaders['accept-ranges'] || 'bytes';
   if (upstreamHeaders['content-length']) {
     headers['Content-Length'] = upstreamHeaders['content-length'];
   }
@@ -384,6 +481,10 @@ StreamProxy.prototype.pipeSegment = function (req, res, upstream, contentType, s
   var self = this;
   this.diagnostics.segments += 1;
   this.sendHeaders(res, contentType, status, upstream.headers);
+  if (req.method === 'HEAD') {
+    try { upstream.destroy(); } catch (e) { /* ignore */ }
+    return res.end();
+  }
   upstream.on('data', function (chunk) { self.diagnostics.bytes += chunk.length; });
   upstream.on('error', function () {
     self.note({ code: 'network' });
@@ -399,5 +500,7 @@ module.exports = {
   b64urlEncode: b64urlEncode,
   b64urlDecode: b64urlDecode,
   resolveUrl: resolveUrl,
-  isPlaylist: isPlaylist
+  isPlaylist: isPlaylist,
+  isFileTarget: isFileTarget,
+  fileContentType: fileContentType
 };

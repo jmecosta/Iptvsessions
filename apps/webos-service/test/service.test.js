@@ -138,7 +138,7 @@ test('packaging files: service id begins with app id, commands match', () => {
   assert.equal(pkg.main, 'service.js');
   assert.equal(services.id, pkg.name);
   assert.ok(pkg.name.startsWith(appinfo.id + '.'));
-  assert.equal(appinfo.version, '0.6.6');
+  assert.equal(appinfo.version, '0.6.7');
   const names = services.services[0].commands.map((c) => c.name);
   for (const n of ['ping', 'loadPlaylist', 'getStatus', 'search', 'getChannels', 'clear'])
     assert.ok(names.includes(n), n);
@@ -462,7 +462,7 @@ test('0.6.5 get_series_info episodes -> templates, no credentials', async () => 
   assert.ok(!JSON.stringify(result).includes('demo-pass'));
 });
 
-test('0.6.6 VOD whole-list too_large -> per-category fallback, errors surfaced', async () => {
+test('0.6.7 VOD whole-list too_large -> per-category fallback, errors surfaced', async () => {
   const seen = [];
   const out = await xtream.loadCatalogue(
     { providerBase: 'http://provider.example', username: 'demo-user', password: 'demo-pass' },
@@ -493,11 +493,93 @@ test('0.6.6 VOD whole-list too_large -> per-category fallback, errors surfaced',
   assert.ok(!JSON.stringify(out.channels).includes('demo-pass'));
 });
 
-test('0.6.6 job snapshot carries counts + provider errors', () => {
+test('0.6.7 job snapshot carries counts + provider errors', () => {
   const { PlaylistJob } = require('../com.kanalisto.app.service/lib/job');
   const job = new PlaylistJob({});
   job.emit({ status: 'done', stage: 'done', channels: 3,
     counts: { live: 1, vod: 0, series: 2 }, errors: { vod: 'too_large' } });
   assert.deepEqual(job.snapshot().counts, { live: 1, vod: 0, series: 2 });
   assert.equal(job.snapshot().errors.vod, 'too_large');
+});
+
+test('0.6.7 series probe: scheme/UA/ext search, Range sample, vod cache separate', async () => {
+  const { StreamProbe, transformUrl } =
+    require(path.join(svcRoot, 'lib', 'stream-probe'));
+  const seen = [];
+  const { server, port } = await serve((req, res) => {
+    seen.push({ url: req.url, ua: req.headers['user-agent'], range: req.headers.range || null });
+    if (req.url.startsWith('/player_api.php')) {
+      res.writeHead(200, { 'Content-Type': 'application/json' });
+      return res.end(JSON.stringify({ user_info: { auth: 1, status: 'Active',
+        allowed_output_formats: ['ts'], max_connections: '1', active_cons: '0' } }));
+    }
+    // Episode only as .mkv for VLC (declared .mp4 403s).
+    if (req.url === '/series/demo-user/demo-pass/71.mkv' &&
+        /^VLC\//.test(req.headers['user-agent'] || '')) {
+      const mkv = Buffer.alloc(64); mkv[0] = 0x1a; mkv[1] = 0x45; mkv[2] = 0xdf; mkv[3] = 0xa3;
+      res.writeHead(206, { 'Content-Type': 'video/x-matroska',
+        'Content-Range': 'bytes 0-63/1000' });
+      return res.end(mkv);
+    }
+    res.writeHead(403, { 'Content-Type': 'text/html' }); res.end('<html>no</html>');
+  });
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'kanalisto-vodprobe-'));
+  process.env.KANALISTO_SERVICE_DATA = dir;
+  try {
+    const probe = new StreamProbe({ store: new Store(), timeoutMs: 2000 });
+    const url = `http://127.0.0.1:${port}/series/demo-user/demo-pass/71.mp4`;
+    const out = await probe.probe(url);
+    assert.ok(out.profile, JSON.stringify(out.attempts));
+    assert.equal(out.profile.ext, '.mkv');
+    assert.equal(out.profile.uaId, 'vlc');
+    assert.equal(out.profile.streamKind, 'series');
+    assert.equal(out.profile.origExt, '.mp4');
+    assert.ok(seen.some((r) => r.range && r.range.startsWith('bytes=0-')));
+    assert.ok(!JSON.stringify(out).includes('demo-pass'));
+    // Transform applies ext only to same declared container.
+    assert.equal(transformUrl(url, out.profile),
+      `http://127.0.0.1:${port}/series/demo-user/demo-pass/71.mkv`);
+    assert.equal(transformUrl(
+      `http://127.0.0.1:${port}/series/demo-user/demo-pass/72.avi`, out.profile),
+      `http://127.0.0.1:${port}/series/demo-user/demo-pass/72.avi`);
+    // Live profile must not poison VOD cache (separate key).
+    const cache = JSON.parse(fs.readFileSync(path.join(dir, 'stream-profile.json'), 'utf8'));
+    assert.ok(Object.keys(cache).some((k) => k.endsWith(':vod')));
+    assert.ok(!Object.keys(cache).some((k) => k.endsWith(':live')));
+  } finally { server.close(); delete process.env.KANALISTO_SERVICE_DATA; }
+});
+
+test('0.6.7 proxy file: Range passthrough, proxy-file kind, HEAD', async () => {
+  const { StreamProxy } = require(path.join(svcRoot, 'lib', 'stream-proxy'));
+  const body = Buffer.alloc(1000); body[4] = 0x66; // ftyp-ish
+  body.write('ftyp', 4, 'ascii');
+  const { server, port } = await serve((req, res) => {
+    const m = /bytes=(\d+)-(\d*)/.exec(req.headers.range || '');
+    if (m) {
+      const start = +m[1], end = m[2] ? +m[2] : body.length - 1;
+      res.writeHead(206, { 'Content-Type': 'application/octet-stream',
+        'Content-Range': `bytes ${start}-${end}/${body.length}`,
+        'Content-Length': end - start + 1, 'Accept-Ranges': 'bytes' });
+      return res.end(body.subarray(start, end + 1));
+    }
+    res.writeHead(200, { 'Content-Type': 'application/octet-stream',
+      'Content-Length': body.length });
+    res.end(body);
+  });
+  const proxy = new StreamProxy();
+  try {
+    const prep = await proxy.prepare(
+      `http://127.0.0.1:${port}/series/demo-user/demo-pass/71.mp4`, 'file');
+    assert.equal(proxy.getDiagnostics().kind, 'proxy-file');
+    const ranged = await fetch(prep.proxyUrl, { headers: { Range: 'bytes=100-199' } });
+    assert.equal(ranged.status, 206);
+    assert.equal(ranged.headers.get('content-range'), 'bytes 100-199/1000');
+    assert.equal(ranged.headers.get('content-type'), 'video/mp4');
+    assert.equal((await ranged.arrayBuffer()).byteLength, 100);
+    assert.equal(proxy.getDiagnostics().kind, 'proxy-file');
+    assert.ok(proxy.getDiagnostics().requests >= 1);
+    const head = await fetch(prep.proxyUrl, { method: 'HEAD' });
+    assert.equal(head.status, 200);
+    assert.ok(!JSON.stringify(proxy.getDiagnostics()).includes('demo-pass'));
+  } finally { proxy.stop(); server.close(); }
 });

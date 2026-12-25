@@ -9,11 +9,12 @@
 <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
 <meta name="apple-mobile-web-app-title" content="Kanalisto">
 <meta name="description" content="Kanalisto — bring-your-own-playlist IPTV catalogue accelerator. No channels included.">
-<meta name="kanalisto-build" content="2026.12.25.18">
+<meta name="kanalisto-build" content="2026.12.25.19">
 <title>Kanalisto</title>
-<link rel="manifest" href="manifest.webmanifest?v=2026.12.25.18">
-<link rel="icon" href="icon-192.png?v=2026.12.25.18">
-<link rel="apple-touch-icon" href="icon-192.png?v=2026.12.25.18">
+<link rel="manifest" href="manifest.webmanifest?v=2026.12.25.19">
+<link rel="icon" type="image/png" sizes="32x32" href="favicon-32.png?v=2026.12.25.19">
+<link rel="icon" type="image/png" sizes="16x16" href="favicon-16.png?v=2026.12.25.19">
+<link rel="apple-touch-icon" sizes="180x180" href="apple-touch-icon.png?v=2026.12.25.19">
 <style>
 :root{--bg:#070b14;--card:#141b24;--card2:#1a2431;--text:#f2f6fb;--muted:#9fb0c3;--accent:#e50914;--accent2:#ff4d4d;--line:#263244;--danger:#f87171}
 *{box-sizing:border-box}html,body{margin:0;background:var(--bg);color:var(--text);font-family:system-ui,-apple-system,Segoe UI,Roboto,Helvetica,Arial,sans-serif}
@@ -136,8 +137,12 @@ main{max-width:1100px}
 .btn{background:var(--accent);color:#fff}
 nav button.on{color:#ff4d4d}
 .checkRow{display:flex;gap:10px;align-items:center;margin:10px 0}
-.customList{display:grid;gap:8px;margin:10px 0;max-height:320px;overflow:auto}
-.customRow{display:flex;gap:10px;align-items:center;background:rgba(255,255,255,.04);border-radius:12px;padding:10px 12px}
+.customList{display:grid;gap:6px;margin:10px 0;max-height:320px;overflow:auto;text-align:left}
+.customTools{display:flex;gap:8px;align-items:center;margin:8px 0}
+.customTools input{flex:1;min-width:0}
+.customTools .btn.small{width:auto;padding:9px 12px;font-size:14px;white-space:nowrap}
+.customSaveBar{position:sticky;bottom:calc(76px + env(safe-area-inset-bottom));z-index:4;background:rgba(11,15,20,.96);padding:10px 0}
+.customRow{display:flex;gap:10px;align-items:center;justify-content:flex-start;text-align:left;background:rgba(255,255,255,.04);border-radius:10px;padding:7px 10px;font-size:15px}
 .customRow .grow{flex:1}.countryBadge{display:inline-block;min-width:34px;text-align:center;background:rgba(255,255,255,.12);border-radius:6px;padding:2px 6px;font-weight:700;font-size:12px}.customRow button{padding:6px 10px}
 .totpGate{position:fixed;inset:0;z-index:60;background:rgba(3,6,12,.92);overflow:auto;padding:18px 14px calc(18px + env(safe-area-inset-bottom))}
 .totpGateCard{max-width:520px;margin:4vh auto;background:var(--card);border:1px solid var(--line);border-radius:20px;padding:22px}
@@ -345,16 +350,26 @@ nav button.on{color:#ff4d4d}
       <label class="checkRow">Default country
         <select id="defaultCountry"><option value="">Loading…</option></select></label>
       <label class="checkRow"><input type="checkbox" id="hideOtherCountries"> Only my country on TV (live)</label>
-      <h3>Countries</h3><div id="customCountries" class="customList"><p class="meta">Loading countries…</p></div>
-      <h3>Topics</h3><div id="customTopics" class="customList"><p class="meta">Loading topics…</p></div>
+      <h3>Countries</h3>
+      <div class="customTools"><input id="customCountrySearch" type="search" placeholder="Search countries…" autocomplete="off">
+      <button class="btn secondary small" id="countrySelectAll">Select all</button>
+      <button class="btn secondary small" id="countrySelectNone">Select none</button></div>
+      <div id="customCountries" class="customList"><p class="meta">Loading countries…</p></div>
+      <h3>Topics</h3>
+      <div class="customTools"><input id="customTopicSearch" type="search" placeholder="Search topics…" autocomplete="off">
+      <button class="btn secondary small" id="topicSelectAll">Select all</button>
+      <button class="btn secondary small" id="topicSelectNone">Select none</button></div>
+      <div id="customTopics" class="customList"><p class="meta">Loading topics…</p></div>
       <h3>Groups</h3>
-      <input id="customGroupSearch" type="search" placeholder="Filter groups…" autocomplete="off">
+      <div class="customTools"><input id="customGroupSearch" type="search" placeholder="Filter groups…" autocomplete="off">
+      <button class="btn secondary small" id="groupSelectAll">Select all</button>
+      <button class="btn secondary small" id="groupSelectNone">Select none</button></div>
       <div id="customGroups" class="customList"></div>
       <h3>Favourites</h3>
       <input id="customFavSearch" type="search" placeholder="Search channels to favourite…" autocomplete="off">
       <div id="customFavResults" class="customList"></div>
       <div id="customFavs" class="customList"></div>
-      <button class="btn" id="saveCustomizeBtn">Save to TV</button>
+      <div class="customSaveBar"><button class="btn" id="saveCustomizeBtn">Save to TV</button></div>
       <div id="customizeStatus" class="status" role="status"></div>
     </div>
     <div class="card hidden" id="remoteCard">
@@ -394,7 +409,7 @@ nav button.on{color:#ff4d4d}
       <details><summary>How do I install this app?</summary><p>Use <b>Install app</b> on the App tab. Android/desktop Chrome or Edge: install prompt or address-bar install icon. iPhone/iPad: Safari Share → <b>Add to Home Screen</b>. TV browsers generally cannot install web apps — bookmark the page, or use the native TV app (Developer Mode). Full guide: docs/INSTALL.md in the repo.</p></details>
     </div>
   </section>
-  <footer class="buildFooter">Kanalisto build 2026.12.25.18</footer>
+  <footer class="buildFooter">Kanalisto build 2026.12.25.19</footer>
 </main>
 
 <div id="totpEmailResetLanding" class="totpGate hidden" role="dialog" aria-modal="true" aria-labelledby="totpEmailResetTitle">
@@ -445,16 +460,16 @@ nav button.on{color:#ff4d4d}
   <button data-tab="pricing"><span>€</span>Pricing</button>
 </nav>
 
-<script src="js/config.js?v=2026.12.25.18"></script>
-<script src="js/crypto-relay.js?v=2026.12.25.18"></script>
-<script src="js/country.js?v=2026.12.25.18"></script>
-<script src="js/topics.js?v=2026.12.25.18"></script>
-<script src="js/channel-display.js?v=2026.12.25.18"></script>
-<script src="js/poster.js?v=2026.12.25.18"></script>
-<script src="js/qr.js?v=2026.12.25.18"></script>
-<script src="js/pairing-state.js?v=2026.12.25.18"></script>
-<script src="js/playlist-progress.js?v=2026.12.25.18"></script>
-<script src="js/history-nav.js?v=2026.12.25.18"></script>
+<script src="js/config.js?v=2026.12.25.19"></script>
+<script src="js/crypto-relay.js?v=2026.12.25.19"></script>
+<script src="js/country.js?v=2026.12.25.19"></script>
+<script src="js/topics.js?v=2026.12.25.19"></script>
+<script src="js/channel-display.js?v=2026.12.25.19"></script>
+<script src="js/poster.js?v=2026.12.25.19"></script>
+<script src="js/qr.js?v=2026.12.25.19"></script>
+<script src="js/pairing-state.js?v=2026.12.25.19"></script>
+<script src="js/playlist-progress.js?v=2026.12.25.19"></script>
+<script src="js/history-nav.js?v=2026.12.25.19"></script>
 <script>
 "use strict";
 const BASES = {
@@ -1967,8 +1982,11 @@ function renderCustomize(){
   const ordered=order.filter(code=>byCode[code]).concat(
     customSummary.countries.map(c=>c.code).filter(code=>!order.includes(code)));
   customPrefs.countryOrder=ordered;
-  $("customCountries").innerHTML=ordered.map((code,i)=>{
-    const c=byCode[code];
+  const cq=($("customCountrySearch").value||"").trim().toLowerCase();
+  $("customCountries").innerHTML=ordered.filter(code=>!cq||
+    code.toLowerCase().includes(cq)||byCode[code].name.toLowerCase().includes(cq))
+    .map((code)=>{
+    const i=ordered.indexOf(code), c=byCode[code];
     const visible=!customPrefs.visibleCountries||customPrefs.visibleCountries.includes(code);
     return '<div class="customRow"><input type="checkbox" data-country-visible="'+esc(code)+'"'+(visible?" checked":"")+'>'+
       '<span class="grow"><span class="countryBadge">'+esc(code==="OTHER"?"ALL":code)+'</span> '+
@@ -1997,8 +2015,10 @@ function renderCustomTopics(){
   const ordered=order.filter(n=>byName[n]).concat(
     topics.map(t=>t.name).filter(n=>!order.includes(n)));
   customPrefs.topicOrder=ordered;
-  $("customTopics").innerHTML=ordered.map((name,i)=>{
-    const t=byName[name];
+  const tq=($("customTopicSearch").value||"").trim().toLowerCase();
+  $("customTopics").innerHTML=ordered.filter(name=>!tq||name.toLowerCase().includes(tq))
+    .map((name)=>{
+    const i=ordered.indexOf(name), t=byName[name];
     const visible=!(customPrefs.hiddenTopics||[]).includes(name);
     return '<div class="customRow"><input type="checkbox" data-topic-visible="'+esc(name)+'"'+(visible?" checked":"")+'>'+
       '<span class="grow">'+esc(name+" · "+t.count.toLocaleString())+'</span>'+
@@ -2061,6 +2081,16 @@ $("customFavSearch").addEventListener("input",()=>{
     }catch(e){$("customizeStatus").textContent=e.message;}
   },300);
 });
+$("customCountrySearch").addEventListener("input",renderCustomize);
+$("customTopicSearch").addEventListener("input",renderCustomTopics);
+$("countrySelectAll").onclick=()=>{customPrefs.visibleCountries=null;renderCustomize();};
+$("countrySelectNone").onclick=()=>{customPrefs.visibleCountries=[];renderCustomize();};
+$("topicSelectAll").onclick=()=>{customPrefs.hiddenTopics=[];renderCustomTopics();};
+$("topicSelectNone").onclick=()=>{
+  customPrefs.hiddenTopics=(customSummary.topics||[]).map(t=>t.name);renderCustomTopics();};
+$("groupSelectAll").onclick=()=>{customPrefs.hiddenGroups=[];renderCustomGroups();};
+$("groupSelectNone").onclick=()=>{
+  customPrefs.hiddenGroups=(customSummary.groups||[]).map(g=>g.name);renderCustomGroups();};
 $("saveCustomizeBtn").onclick=async()=>{
   if(!paired||!customPrefs)return;
   customPrefs.hideOtherCountries=$("hideOtherCountries").checked;
@@ -2087,7 +2117,7 @@ $("saveCustomizeBtn").onclick=async()=>{
 <script>
 (function registerKanalistoServiceWorker(){
   if(!("serviceWorker" in navigator)) return;
-  var build = "2026.12.25.18";
+  var build = "2026.12.25.19";
   var hadController = !!navigator.serviceWorker.controller;
   var reloadKey = "kanalisto_sw_reloaded_" + build;
   navigator.serviceWorker.addEventListener("controllerchange", function() {
@@ -2106,6 +2136,6 @@ $("saveCustomizeBtn").onclick=async()=>{
     .catch(function() {});
 })();
 </script>
-<script src="install.js?v=2026.12.25.18" defer></script>
+<script src="install.js?v=2026.12.25.19" defer></script>
 </body>
 </html>

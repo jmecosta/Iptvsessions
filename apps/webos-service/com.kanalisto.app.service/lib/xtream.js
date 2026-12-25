@@ -264,7 +264,8 @@ function parseEpisodes(data) {
         title: String(ep.title || ('Episode ' + num)),
         streamUrlTemplate: '/series/{username}/{password}/' +
           encodeURIComponent(String(id)) + '.' +
-          cleanExt(ep.container_extension, 'mp4')
+          cleanExt(ep.container_extension ||
+            (ep.info && ep.info.container_extension), 'mp4')
       });
     });
   });

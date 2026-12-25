@@ -42,9 +42,15 @@
         .replace(/^(FI|FIN|UK|US|USA|PT|SE|NO|DK|DE|ES|FR|IT|NL|PL)\s+/i, '');
       if (next === s) break; s = next.trim();
     }
-    /* Quality/codec suffixes belong in the badge, not the title. */
-    s = s.replace(/[\s\-–|:()\[\]]*\b(4k|uhd|2160p?|fhd|1080p?|full ?hd|hevc|h\.?265|hd|720p?|sd|576p?|480p?)\b[\s\-–|:()\[\]]*$/i, '')
-      .replace(/[\s\-–|:]+$/, '').trim();
+    /* Quality/codec suffixes belong in the badge, not the title.
+       Strip repeatedly: "RTP 1 HD HEVC" / "RTP 1 (HD)" -> "RTP 1",
+       so every quality variant shares one clean key. */
+    for (var q = 0; q < 4; q++) {
+      var stripped = s.replace(/[\s\-–|:()\[\]]*\b(4k|uhd|2160p?|fhd|1080p?|full ?hd|hevc|h\.?265|hd|720p?|sd|576p?|480p?)\b[\s\-–|:()\[\]]*$/i, '')
+        .replace(/[\s\-–|:]+$/, '').trim();
+      if (stripped === s) break;
+      s = stripped;
+    }
     return s || String(name || '').trim();
   }
   function isSeparator(channel) {
@@ -87,6 +93,24 @@
     (list || []).forEach(function (c) {
       if (!c || isSeparator(c)) return;
       var key = baseKey(c), q = qualityOf(c.name);
+      /* Country-compatible merge: RTP 1 in a PT group + RTP 1 HD in
+         an unprefixed group (OTHER) are one channel. Different known
+         countries stay separate. */
+      if (!byKey[key]) {
+        var parts = key.split('|');
+        var alt = out.filter(function (x) {
+          var xp = x.displayKey.split('|');
+          return xp[1] === parts[1] && xp[2] === parts[2] &&
+            (xp[3] || '') === (parts[3] || '') &&
+            (xp[0] === parts[0] || !xp[0] || xp[0] === 'other' ||
+             !parts[0] || parts[0] === 'other');
+        })[0];
+        if (alt) {
+          if ((!alt.country || alt.country === 'OTHER') &&
+              c.country && c.country !== 'OTHER') alt.country = c.country;
+          key = alt.displayKey;
+        }
+      }
       if (c.displayKey === key && c.variants && c.variants.length) {
         if (!byKey[key]) { byKey[key] = c; out.push(c); } return; }
       var variant = Object.assign({}, c,

@@ -8,6 +8,7 @@ cd "$(dirname "$0")"
 export PATH="$JAVA_HOME/bin:$PATH"
 BT=$(ls -d "$ANDROID_HOME"/build-tools/* | sort -V | tail -1)
 ANDROID_JAR=$(ls "$ANDROID_HOME"/platforms/*/android.jar | sort -V | tail -1)
+node ../../backend/scripts/generate-icons.js >/dev/null || true
 OUT=build
 rm -rf "$OUT"; mkdir -p "$OUT/gen" "$OUT/classes" "$OUT/dex"
 

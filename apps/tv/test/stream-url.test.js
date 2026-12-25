@@ -220,7 +220,7 @@ test('0.6.3 player overlay icons auto-hide, no bottom bar/native controls', () =
   assert.match(css, /video\{position:absolute;inset:0;width:100vw;height:100vh/);
   const appinfo = JSON.parse(fs.readFileSync(
     path.join(root, 'apps/webos/appinfo.json'), 'utf8'));
-  assert.equal(appinfo.version, '0.6.6');
+  assert.equal(appinfo.version, '0.6.7');
 });
 
 test('0.6.5 stream watchdog: stall detect, backoff, next variant', () => {
@@ -270,7 +270,7 @@ test('0.6.5 stream watchdog: stall detect, backoff, next variant', () => {
   assert.match(js, /if\(ev==='pause'&&userPaused\)showPlayerOverlay\(\)/);
   const appinfo = JSON.parse(fs.readFileSync(
     path.join(root, 'apps/webos/appinfo.json'), 'utf8'));
-  assert.equal(appinfo.version, '0.6.6');
+  assert.equal(appinfo.version, '0.6.7');
 });
 
 test('0.6.5 movies/series + topics + nav perf guards', () => {
@@ -286,4 +286,67 @@ test('0.6.5 movies/series + topics + nav perf guards', () => {
   const topics = require('../../webos/js/topics.js');
   assert.equal(topics.topicOf({ group: 'FI: URHEILU', name: 'x' }), 'Sports');
   assert.equal(topics.topicOf({ kind: 'series', group: 'Drama' }), 'Series');
+});
+
+test('0.6.7 series file sourceType mediaOption + transform + variants', () => {
+  const P = require(path.join(root, 'apps/webos/js/player.js'));
+  for (const ext of ['mp4', 'mkv', 'avi', 'mov']) {
+    const t = P.sourceType('http://127.0.0.1:9/p/abc.' + ext + '?u=x');
+    assert.match(t, /^video\/mp4;mediaOption=/, ext);
+    assert.equal(JSON.parse(decodeURI(t.split('mediaOption=')[1]))
+      .mediaTransportType, 'URI');
+  }
+  assert.equal(P.transformStreamUrl('https://h/series/u/p/71.mp4',
+    { scheme: 'http', ext: '.mkv', origExt: '.mp4', streamKind: 'series' }),
+    'http://h/series/u/p/71.mkv');
+  const variants = P.fileUrlVariants('https://h/series/u/p/71.mp4');
+  assert.equal(variants[0].url, 'https://h/series/u/p/71.mp4');
+  assert.equal(variants[1].url, 'http://h/series/u/p/71.mp4');
+  assert.ok(variants.some((v) => v.ext === '.mkv'));
+  const js = fs.readFileSync(path.join(root, 'apps/webos/js/app.js'), 'utf8');
+  assert.match(js, /proxy file native \(/);
+  assert.match(js, /fileUrlVariants/);
+});
+
+test('0.6.7 boot loading-only, pair only unpaired, back/exit, sections', () => {
+  const html = fs.readFileSync(path.join(root, 'apps/webos/index.html'), 'utf8');
+  const js = fs.readFileSync(path.join(root, 'apps/webos/js/app.js'), 'utf8');
+  assert.match(html, /id="view-loading" class="view active/);
+  assert.match(html, /id="view-pair" class="view pairView"/);
+  assert.ok(!html.includes('Connecting…'));
+  assert.match(js, /hasLocalConfig/);
+  assert.match(js, /bootHomeUnavailable/);
+  assert.match(js, /function handleBack\(\)/);
+  assert.match(js, /playerOpen\(\)\)\{closePlayer\(\);return;\}/);
+  assert.match(js, /exitConfirm/);
+  assert.match(js, /popstate/);
+  assert.match(js, /freezeFrame/);
+  assert.match(js, /seamless resume/);
+  // Hero/trending/continue home-only, compact rails, empty state.
+  assert.match(js, /var hero=section==='home'/);
+  assert.match(js, /railCompact/);
+  assert.match(js, /kindCounts\(\)\[section\]===0/);
+  assert.match(js, /emptyRefreshBtn/);
+  // Declutter + perf caps.
+  const css = fs.readFileSync(path.join(root, 'apps/webos/css/style.css'), 'utf8');
+  assert.match(css, /header \.stats\{display:none\}/);
+  assert.match(css, /\.countryRow\{position:absolute/);
+  assert.match(js, /filtered\.slice\(0,36\)/);
+  assert.match(js, /items\.slice\(0,12\)/);
+});
+
+test('0.6.7 global combine RTP1 across groups/countries', () => {
+  const D = require(path.join(root, 'apps/webos/js/channel-display.js'));
+  assert.equal(D.cleanName('PT| RTP 1 HD HEVC'), 'RTP 1');
+  const out = D.dedupe([
+    { name: 'PT| RTP 1', group: 'PT| GENERALISTAS', country: 'PT', kind: 'live',
+      streamUrlTemplate: '/live/{username}/{password}/1.m3u8' },
+    { name: 'RTP 1 HD', group: 'PT| VODAFONE', country: 'OTHER', kind: 'live',
+      streamUrlTemplate: '/live/{username}/{password}/2.m3u8' },
+    { name: 'RTP 1 FHD', group: 'Portugal', country: 'PT', kind: 'live',
+      streamUrlTemplate: '/live/{username}/{password}/3.m3u8' },
+  ]);
+  assert.equal(out.length, 1);
+  assert.equal(out[0].displayName, 'RTP 1');
+  assert.equal(out[0].variants.length, 3);
 });

@@ -36,12 +36,13 @@ var TIMEOUT_MS = 3000;
 var MAX_ATTEMPTS = 28;
 var CACHE_TTL_MS = 24 * 60 * 60 * 1000;
 
-function headersFor(uaId, headerProfile, url) {
+function headersFor(uaId, headerProfile, url, range) {
   var headers = {
     'User-Agent': USER_AGENTS[uaId] || USER_AGENTS.smartone,
     Accept: '*/*',
-    Connection: 'close'
+    Connection: 'keep-alive'
   };
+  if (range) headers.Range = range;
   if (headerProfile !== 'minimal') {
     var m = /^(https?:\/\/[^/?#]+)/i.exec(String(url || ''));
     if (m) { headers.Referer = m[1] + '/'; headers.Origin = m[1]; }
@@ -102,7 +103,17 @@ function buildUrl(parts, variant) {
 function transformUrl(raw, profile) {
   if (!profile) return raw;
   var parts = parseStreamUrl(raw);
-  if (!parts || parts.kind !== 'live') return raw;
+  if (!parts) return raw;
+  if (parts.kind !== 'live') {
+    if (profile.streamKind !== parts.kind && profile.streamKind !== 'vod') {
+      return raw;
+    }
+    var ext = (profile.ext && (!profile.origExt ||
+      profile.origExt === parts.ext)) ? profile.ext : parts.ext;
+    return buildUrl(parts, {
+      scheme: profile.scheme || parts.scheme, pathStyle: 'live', ext: ext
+    });
+  }
   return buildUrl(parts, {
     scheme: profile.scheme || parts.scheme,
     pathStyle: profile.pathStyle || 'live',
@@ -119,6 +130,8 @@ function classify(buf, contentType) {
   if (buf.length > 8 && buf.toString('ascii', 4, 8) === 'ftyp') return 'mp4';
   if (buf.length > 4 && buf[0] === 0x1a && buf[1] === 0x45 &&
       buf[2] === 0xdf && buf[3] === 0xa3) return 'mkv';
+  if (buf.length > 12 && buf.toString('ascii', 0, 4) === 'RIFF' &&
+      buf.toString('ascii', 8, 12) === 'AVI ') return 'avi';
   if (/^<!doctype|^<html/i.test(trimmed)) return 'html';
   if (/^[[{]/.test(trimmed)) return 'json';
   var ct = String(contentType || '').toLowerCase();
@@ -128,7 +141,8 @@ function classify(buf, contentType) {
   return 'binary';
 }
 function isPlayableKind(kind) {
-  return kind === 'playlist' || kind === 'ts' || kind === 'mp4' || kind === 'mkv';
+  return kind === 'playlist' || kind === 'ts' || kind === 'mp4' ||
+    kind === 'mkv' || kind === 'avi';
 }
 
 /* One bounded GET: follows redirects, samples first bytes, aborts.
@@ -154,7 +168,7 @@ function requestSample(url, uaId, headerProfile, options, redirects) {
       auth: parsed.username
         ? safeDecode(parsed.username) + ':' + safeDecode(parsed.password || '')
         : undefined,
-      headers: headersFor(uaId, headerProfile, url)
+      headers: headersFor(uaId, headerProfile, url, options.range)
     }, function (res) {
       var status = res.statusCode || 0;
       var contentType = String(res.headers['content-type'] || '');
@@ -278,10 +292,22 @@ function candidateCombos(parts, userInfo) {
       uaId: ua, headerProfile: headers });
   }
   if (parts.kind !== 'live') {
-    UA_ORDER.forEach(function (ua) { add(scheme, 'live', parts.ext, ua, 'referer'); });
-    UA_ORDER.forEach(function (ua) { add(scheme, 'live', parts.ext, ua, 'minimal'); });
-    add(flipped, 'live', parts.ext, 'smartone', 'referer');
-    add(flipped, 'live', parts.ext, 'vlc', 'referer');
+    /* VOD/series like live: scheme + UA + headers first on the
+       declared container, then flipped scheme, then container ext
+       swaps (container_extension missing/wrong is common; the
+       episode may really be mkv/avi or even HLS/TS). */
+    var origExt = parts.ext || '.mp4';
+    UA_ORDER.forEach(function (ua) { add(scheme, 'live', origExt, ua, 'referer'); });
+    UA_ORDER.forEach(function (ua) { add(flipped, 'live', origExt, ua, 'referer'); });
+    add(scheme, 'live', origExt, 'smartone', 'minimal');
+    add(scheme, 'live', origExt, 'vlc', 'minimal');
+    add(flipped, 'live', origExt, 'smartone', 'minimal');
+    ['.mp4', '.mkv', '.avi', '.m3u8', '.ts'].forEach(function (ext) {
+      if (ext === origExt) return;
+      add(scheme, 'live', ext, 'smartone', 'referer');
+      add(flipped, 'live', ext, 'smartone', 'referer');
+      add(scheme, 'live', ext, 'vlc', 'referer');
+    });
     return combos;
   }
   exts.forEach(function (e) { add(scheme, 'live', e, 'smartone', 'referer'); });
@@ -318,7 +344,10 @@ function StreamProbe(deps) {
   this.memoryCache = {};
 }
 StreamProbe.prototype.cacheKey = function (parts) {
-  return playlist.providerHashHex(parts.providerBase);
+  /* Live and VOD/series profiles differ (ext/scheme/UA gates):
+     never let a live .m3u8 profile poison episode playback. */
+  var hash = playlist.providerHashHex(parts.providerBase);
+  return hash ? hash + ':' + (parts.kind === 'live' ? 'live' : 'vod') : hash;
 };
 StreamProbe.prototype.readCache = function (parts) {
   var key = this.cacheKey(parts);
@@ -362,6 +391,7 @@ StreamProbe.prototype.probe = function (rawUrl, options) {
     }
   }
   var opts = { timeoutMs: options.timeoutMs || this.timeoutMs };
+  if (parts.kind !== 'live') opts.range = 'bytes=0-' + (SAMPLE_BYTES - 1);
   return probeUserInfo(parts, opts).then(function (userInfo) {
     var combos = candidateCombos(parts, userInfo)
       .slice(0, options.maxAttempts || self.maxAttempts);
@@ -430,7 +460,9 @@ StreamProbe.prototype.probe = function (rawUrl, options) {
       var profile = {
         scheme: combo.scheme, pathStyle: combo.pathStyle, ext: combo.ext,
         uaId: combo.uaId, headerProfile: combo.headerProfile,
-        kind: kind, userInfo: userInfo, checkedAt: Date.now()
+        kind: kind, streamKind: parts.kind,
+        origExt: parts.ext || '', userInfo: userInfo,
+        checkedAt: Date.now()
       };
       self.writeCache(parts, profile);
       return { profile: profile, attempts: attempts, userInfo: userInfo,

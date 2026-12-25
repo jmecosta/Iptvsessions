@@ -164,7 +164,7 @@
     try { el.focus({ preventScroll: true }); } catch (e) { el.focus(); }
     if (scroll !== false && el.scrollIntoView) {
       var isCard = el.classList.contains('poster');
-      el.scrollIntoView({ block: isCard ? 'center' : 'nearest',
+      el.scrollIntoView({ block: 'nearest', behavior: 'auto',
         inline: isCard ? 'center' : 'nearest' });
     }
     this.onFocus(el, id);

@@ -14,7 +14,7 @@ services:
     plan: free
     # Backend deps: pg only. Icons are generated at build time because
     # binary PNGs do not travel in the text snapshot sync to GitHub.
-    buildCommand: node backend/scripts/generate-pwa-icons.js && cd backend && npm install --omit=dev
+    buildCommand: node backend/scripts/generate-icons.js && cd backend && npm install --omit=dev
     startCommand: cd backend && npm start
     healthCheckPath: /health
     envVars:

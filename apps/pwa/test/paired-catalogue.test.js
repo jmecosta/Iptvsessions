@@ -41,7 +41,7 @@ test('combined channels with quality variants in App + Remote', () => {
 });
 
 test('PWA build bumped', () => {
-  assert.ok(html.includes('Kanalisto build 2026.12.25.18'));
+  assert.ok(html.includes('Kanalisto build 2026.12.25.19'));
 });
 
 test('email UI hidden until mailer configured', () => {

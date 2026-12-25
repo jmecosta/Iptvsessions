@@ -60,7 +60,7 @@
     var p = palette(displayName(channel));
     var url = logoUrl(channel, opts);
     var img = url
-      ? '<img class="posterImg" src="' + esc(url) + '" alt="" loading="lazy" ' +
+      ? '<img class="posterImg" src="' + esc(url) + '" alt="" loading="lazy" decoding="async" ' +
         'onerror="this.parentNode.classList.remove(\'hasLogo\');' +
         'this.previousElementSibling.style.display=\'\';this.remove()">'
       : '';

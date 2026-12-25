@@ -248,3 +248,31 @@ header{height:72px}
 .playerBtn.on{color:#ffd166;border-color:#ffd166}
 
 .emptyState{padding:48px;max-width:900px}.emptyState h2{font-size:40px;margin:0 0 12px}.emptyState p{color:#b8c2d4;font-size:22px}
+
+.loadingView{text-align:center;padding-top:22vh}
+.loadingIcon{width:180px;height:180px;border-radius:36px}
+.loadingLogo{font-size:64px;font-weight:800;margin-top:28px}
+.loadingLogo span{color:#e50914}
+.loadingText{font-size:30px;color:#b8c2d4;margin-top:14px}
+
+.railCompact .railTitle{font-size:24px}
+.railCompact .railRow{gap:12px;padding:8px 6px 12px}
+.railCompact .poster{width:180px;min-width:180px;max-width:180px;flex:0 0 180px}
+.railCompact .posterArt{width:180px;height:101px}
+.railCompact .posterTitle,.railCompact .posterMeta{width:180px;font-size:17px}
+
+.freezeFrame{position:fixed;inset:0;width:100vw;height:100vh;object-fit:cover;z-index:5;background:#000}
+.exitCard{text-align:center}.exitRow{justify-content:center;gap:24px}
+
+/* Declutter (0.6.7): logo/section header, no stats line, country
+   dropdown panel (not a duplicate chips row), one topic row. */
+header .stats{display:none}
+.logo span{color:#e50914}
+.countryRow{position:absolute;z-index:20;flex-direction:column;flex-wrap:nowrap;
+ overflow-y:auto;overflow-x:hidden;max-height:62vh;width:420px;
+ background:rgba(10,16,30,.97);border:1px solid #33415e;border-radius:18px;
+ padding:14px;margin-top:8px}
+.countryRow .chip{text-align:left;width:100%}
+.groups{flex-wrap:nowrap;overflow-x:auto;scrollbar-width:none}
+.groups::-webkit-scrollbar{display:none}
+.groups .chip{white-space:nowrap;flex:0 0 auto}
