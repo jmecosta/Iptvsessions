@@ -64,10 +64,37 @@ function templatizeStreamUrl(url) {
   return out;
 }
 
+// Credential-free storage: keep ONLY the path template. Scheme + provider
+// hostname are dropped, so the backend cannot reveal (or leak) which
+// provider a catalogue came from. The TV stores the provider base URL and
+// credentials locally and reassembles the playable URL at play time.
+function toPathTemplate(url) {
+  const templated = templatizeStreamUrl(String(url || ''));
+  try {
+    const u = new URL(templated);
+    return (u.pathname + u.search)
+      .replace(/%7Busername%7D/gi, '{username}')
+      .replace(/%7Bpassword%7D/gi, '{password}');
+  } catch {
+    return templated.startsWith('/') ? templated : `/${templated.replace(/^[^/]*\//, '')}`;
+  }
+}
+
+// Shared-cache matching without storing the hostname: hash the normalized
+// host (optionally salted per deployment via KANALISTO_PROVIDER_SALT).
+// Clients may compute this themselves and send only the hash.
+function providerHash(urlOrHost, salt = process.env.KANALISTO_PROVIDER_SALT || '') {
+  let host = String(urlOrHost || '').trim().toLowerCase();
+  if (host.includes('://')) { try { host = new URL(host).host.toLowerCase(); } catch { /* fall through */ } }
+  host = host.replace(/^[^/]*\/\//, '').split('/')[0].split('@').pop();
+  if (!host) return '';
+  return require('node:crypto').createHash('sha256').update(`${salt}:${host}`).digest('hex');
+}
+
 function injectCredentials(template, { username = '', password = '' } = {}) {
   return String(template || '')
     .replaceAll('{username}', encodeURIComponent(username))
     .replaceAll('{password}', encodeURIComponent(password));
 }
 
-module.exports = { parseM3U, parseAttributes, templatizeStreamUrl, injectCredentials };
+module.exports = { parseM3U, parseAttributes, templatizeStreamUrl, toPathTemplate, providerHash, injectCredentials };

@@ -1,0 +1,28 @@
+'use strict';
+// Repository interface (duck-typed, dependency-inverted): services depend on
+// these methods, not on storage details. Production swaps this in-memory
+// implementation for a DB-backed one (devices, pairing codes with TTL,
+// claim-failure counters) without touching service code.
+//
+// Interface:
+//   saveDevice(device), getDevice(id), countDevices()
+//   saveCode(code, entry), getCode(code), deleteCode(code)
+//   getClaimFailures(sourceKey), saveClaimFailures(sourceKey, timestamps)
+
+class InMemoryDeviceRepository {
+  constructor() {
+    this.devices = new Map();
+    this.codes = new Map();
+    this.claimFailures = new Map();
+  }
+  saveDevice(device) { this.devices.set(device.id, device); return device; }
+  getDevice(id) { return this.devices.get(id) || null; }
+  countDevices() { return this.devices.size; }
+  saveCode(code, entry) { this.codes.set(code, entry); }
+  getCode(code) { return this.codes.get(code) || null; }
+  deleteCode(code) { this.codes.delete(code); }
+  getClaimFailures(sourceKey) { return this.claimFailures.get(sourceKey) || []; }
+  saveClaimFailures(sourceKey, timestamps) { this.claimFailures.set(sourceKey, timestamps); }
+}
+
+module.exports = { InMemoryDeviceRepository };

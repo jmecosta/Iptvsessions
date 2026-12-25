@@ -17,3 +17,5 @@ textarea{width:100%;font-size:21px;line-height:1.35}.status{font-size:25px;color
 .player{position:fixed;inset:0;background:#000;z-index:10}.hidden{display:none!important}
 video{width:1920px;height:960px;background:#000}.playerbar{height:120px;display:flex;gap:28px;align-items:center;padding:0 48px;background:#0b1220;font-size:28px}
 .playerbar strong{font-size:34px}.playerbar span{color:#9fb2d8;flex:1}
+
+.pairCode{font-size:130px;font-weight:800;letter-spacing:20px;color:#38e1c6;margin:36px 0}

@@ -6,6 +6,14 @@ var group='All', filtered=[], source='Sample catalogue';
 try{var saved=JSON.parse(localStorage.getItem('kanalisto.catalogue')||'null');
  if(saved&&saved.length){catalogue=saved;source='Imported catalogue (credentials stripped)';}}catch(e){}
 $('apiBase').value=localStorage.getItem('kanalisto.apiBase')||'';
+/* Credential-free pairing: credentials + provider base live ONLY on this TV. */
+var deviceId=localStorage.getItem('kanalisto.deviceId')||'',
+ deviceToken=localStorage.getItem('kanalisto.deviceToken')||'',
+ current=null, polling=false,
+ favourites=JSON.parse(localStorage.getItem('kanalisto.favourites')||'[]');
+$('providerBase').value=localStorage.getItem('kanalisto.providerBase')||'';
+$('tvUser').value=localStorage.getItem('kanalisto.username')||'';
+$('tvPass').value=localStorage.getItem('kanalisto.password')||'';
 
 function fold(s){return (s||'').toLowerCase().normalize? (s||'').toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g,''):(s||'').toLowerCase();}
 function groups(){var seen={},out=['All'];catalogue.forEach(function(c){if(!seen[c.group]){seen[c.group]=1;out.push(c.group);}});return out;}
@@ -34,7 +42,10 @@ function renderResults(){var box=$('results');box.innerHTML='';
  if(!filtered.length)box.innerHTML='<p>No channels match. Try another search or group.</p>';}
 function inject(url,u,p){return (url||'').split('{username}').join(encodeURIComponent(u||''))
  .split('{password}').join(encodeURIComponent(p||''));}
-function play(c){var u=$('plUser').value,p=$('plPass').value,url=inject(c.url,u,p);
+function buildStreamUrl(c){var tpl=c.streamUrlTemplate||c.url||'';
+ var url=tpl.charAt(0)==='/'?$('providerBase').value.replace(/\/$/,'')+tpl:tpl;
+ return inject(url,$('tvUser').value||$('plUser').value,$('tvPass').value||$('plPass').value);}
+function play(c){current=c;var url=buildStreamUrl(c);reportState('playing');
  $('player').classList.remove('hidden');$('nowPlaying').textContent=c.name;
  $('playNote').textContent=(url.indexOf('example.com')>-1)
   ?'Sample stream (example.com) — import your own playlist for real playback.'
@@ -42,7 +53,7 @@ function play(c){var u=$('plUser').value,p=$('plPass').value,url=inject(c.url,u,
  var v=$('video');v.src=url;var pr=v.play();if(pr&&pr.catch)pr.catch(function(){
   $('playNote').textContent='Playback failed. Check stream format/credentials. webOS plays HLS (.m3u8) natively; some providers/codecs may not be supported.';});
  $('closePlayer').focus();}
-function closePlayer(){var v=$('video');v.pause();v.removeAttribute('src');v.load();
+function closePlayer(){var v=$('video');v.pause();v.removeAttribute('src');v.load();reportState('stopped');
  $('player').classList.add('hidden');var f=document.querySelector('#results .card');if(f)f.focus();}
 $('closePlayer').onclick=closePlayer;
 $('video').addEventListener('error',function(){
@@ -91,7 +102,10 @@ $('genBtn').onclick=function(){var limit=Math.max(1,parseInt($('plLimit').value,
  $('plOut').focus();};
 
 $('saveApi').onclick=function(){localStorage.setItem('kanalisto.apiBase',$('apiBase').value.trim());
- $('apiStatus').textContent='Saved.';};
+ localStorage.setItem('kanalisto.providerBase',$('providerBase').value.trim());
+ localStorage.setItem('kanalisto.username',$('tvUser').value.trim());
+ localStorage.setItem('kanalisto.password',$('tvPass').value);
+ $('apiStatus').textContent='Saved on this TV.';pollCommands();};
 $('syncApi').onclick=function(){var base=$('apiBase').value.trim().replace(/\/$/,'');
  if(!base){$('apiStatus').textContent='Set a backend URL first.';return;}
  $('apiStatus').textContent='Syncing…';
@@ -101,6 +115,47 @@ $('syncApi').onclick=function(){var base=$('apiBase').value.trim().replace(/\/$/
   var list=rows.map(function(c){return{name:c.name,group:c.group||'Other',tvgId:c.tvgId||c.tvg_id||'',url:templatize(c.url||c.streamUrl||'')};});
   setCatalogue(list,'Backend catalogue');})
  .catch(function(e){$('apiStatus').textContent='Sync failed: '+e.message;});};
+
+
+/* ---- pairing + phone remote (backend never sees credentials/host) ---- */
+function apiBase(){return ($('apiBase').value||'').trim().replace(/\/$/,'');}
+function api(path,opts){opts=opts||{};opts.headers={'Content-Type':'application/json'};
+ if(deviceToken)opts.headers.Authorization='Bearer '+deviceToken;
+ return fetch(apiBase()+path,opts).then(function(r){return r.json().then(function(j){
+  if(!r.ok)throw new Error(j.error||('HTTP '+r.status));return j;});});}
+function reportState(status){if(!deviceId||!apiBase())return;
+ api('/devices/'+deviceId+'/state',{method:'POST',body:JSON.stringify({status:status,
+  nowPlaying:current?{id:current.id||'',name:current.name,group:current.group||''}:null,
+  favourites:favourites})}).catch(function(){});}
+function executeCommand(cmd){var v=$('video');
+ if(cmd.type==='play'&&cmd.channel){var found=null;
+  catalogue.forEach(function(c){if((c.id&&c.id===cmd.channel.id)||fold(c.name)===fold(cmd.channel.name))found=c;});
+  play(found||{name:cmd.channel.name,group:cmd.channel.group,streamUrlTemplate:cmd.channel.streamUrlTemplate});}
+ else if(cmd.type==='pause'){v.pause();reportState('paused');}
+ else if(cmd.type==='resume'){v.play();reportState('playing');}
+ else if(cmd.type==='stop'){closePlayer();}
+ else if(cmd.type==='channel_up'||cmd.type==='channel_down'){
+  var list=filtered.length?filtered:catalogue,i=current?list.indexOf(current):-1;
+  i=(i+(cmd.type==='channel_up'?1:-1)+list.length)%list.length;play(list[i]);}
+ else if(cmd.type==='favourite'&&cmd.channel){var key=cmd.channel.id||fold(cmd.channel.name);
+  var at=favourites.indexOf(key);if(at>=0)favourites.splice(at,1);else favourites.push(key);
+  localStorage.setItem('kanalisto.favourites',JSON.stringify(favourites));
+  reportState(current?'playing':'idle');}}
+function pollCommands(){if(polling||!deviceId||!apiBase())return;polling=true;
+ api('/devices/'+deviceId+'/commands?wait=10000').then(function(data){
+  (data.commands||[]).forEach(function(cmd){executeCommand(cmd);
+   api('/devices/'+deviceId+'/commands/'+cmd.id+'/ack',{method:'POST',body:'{}'}).catch(function(){});});
+ }).catch(function(){}).then(function(){polling=false;setTimeout(pollCommands,2000);});}
+$('pairBtn').onclick=function(){if(!apiBase()){$('pairStatus').textContent='Set backend URL in Settings first.';return;}
+ $('pairStatus').textContent='Getting code…';
+ api('/pairing',{method:'POST',body:JSON.stringify({deviceName:'LG TV',platform:'webos'})})
+ .then(function(data){deviceId=data.deviceId;deviceToken=data.deviceToken;
+  localStorage.setItem('kanalisto.deviceId',deviceId);
+  localStorage.setItem('kanalisto.deviceToken',deviceToken);
+  $('pairCode').textContent=data.pairingCode;
+  $('pairStatus').textContent='Phone: Kanalisto → Remote → enter code. Expires in 5 min, works once.';
+  pollCommands();reportState('idle');})
+ .catch(function(e){$('pairStatus').textContent='Pairing failed: '+e.message;});};
 
 function showView(name){document.querySelectorAll('.view').forEach(function(v){
   v.classList.toggle('active',v.id==='view-'+name);});
@@ -138,5 +193,5 @@ document.addEventListener('keydown',function(e){
 document.addEventListener('mouseover',function(e){
  if(e.target.classList&&e.target.classList.contains('focusable'))e.target.focus();});
 
-renderGroups();search();$('search').focus();
+renderGroups();search();$('search').focus();pollCommands();
 })();

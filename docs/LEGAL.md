@@ -12,8 +12,13 @@ Kanalisto is a **bring-your-own-playlist speed tool**:
   provider to the user's device.
 - It **never shares playlists or accounts between users**. Uploaded
   catalogues are private to their uploader; only generic sample data is shared.
-- Playlist **credentials are stripped to placeholders on import and never
-  stored** in the shared cache. A user's own credentials are injected only
+- Playlist **credentials and provider hostnames never reach the backend**:
+  clients strip them locally, the backend stores only channel metadata,
+  stream path templates, and a hashed provider identity, and rejects
+  credential-bearing payloads. Credentials live only on the user's TV and
+  are injected locally at play time. (Earlier wording: credentials stripped
+  to placeholders on import and never stored in the shared cache; a user's
+  own credentials are injected only
   into a playlist generated for that user.
 - Marketing must never suggest Kanalisto gives access to content, help users
   find pirate providers, or target pirate/reseller communities.

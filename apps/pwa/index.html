@@ -43,13 +43,19 @@ textarea{min-height:150px;font-family:ui-monospace,Menlo,Consolas,monospace;font
 .grid{display:grid;gap:12px}@media(min-width:620px){.grid{grid-template-columns:1fr 1fr}}
 .badge{display:inline-block;background:#14532d;color:#bbf7d0;padding:3px 9px;border-radius:999px;font-size:12px;font-weight:700}
 details{border-top:1px solid var(--line);padding:12px 0}summary{cursor:pointer;font-weight:700}
-nav{position:fixed;left:0;right:0;bottom:0;z-index:10;display:grid;grid-template-columns:1fr 1fr 1fr;background:rgba(11,15,20,.98);border-top:1px solid var(--line);padding-bottom:env(safe-area-inset-bottom)}
+nav{position:fixed;left:0;right:0;bottom:0;z-index:10;display:grid;grid-template-columns:1fr 1fr 1fr 1fr;background:rgba(11,15,20,.98);border-top:1px solid var(--line);padding-bottom:env(safe-area-inset-bottom)}
 nav button{background:none;border:0;color:var(--muted);padding:10px 4px 9px;font-size:13px;cursor:pointer}
 nav button span{display:block;font-size:20px;line-height:1.1}
 nav button.on{color:var(--accent);font-weight:800}
 .view{display:none}.view.on{display:block}
 video{width:100%;aspect-ratio:16/9;background:#000;border-radius:14px}
 .note{background:#172554;border:1px solid #1d4ed8;color:#bfdbfe;border-radius:12px;padding:12px;line-height:1.5;font-size:14px}
+.remoteBar{display:flex;gap:8px;justify-content:center;margin:14px 0}
+.remoteBar button{flex:1;background:var(--card2);color:var(--text);border:1px solid var(--line);border-radius:14px;padding:16px 4px;font-size:22px;cursor:pointer}
+.remoteBar button:active{background:var(--accent);color:#04150a}
+.nowPlaying{text-align:center;font-size:18px;font-weight:800;margin:8px 0 2px}
+.codeInput{text-transform:uppercase;letter-spacing:6px;font-size:24px;text-align:center;font-weight:800}
+.favBtn{margin-left:8px;background:none;border:0;color:var(--muted);font-size:20px;cursor:pointer;padding:6px}
 .hidden{display:none!important}.mono{font-family:ui-monospace,Menlo,Consolas,monospace;font-size:12px;word-break:break-all;color:var(--muted)}
 </style>
 </head>
@@ -115,6 +121,35 @@ video{width:100%;aspect-ratio:16/9;background:#000;border-radius:14px}
     </div>
   </section>
 
+
+  <!-- REMOTE -->
+  <section id="view-remote" class="view">
+    <div class="card" id="pairCard">
+      <h2>Pair TV</h2>
+      <p>On the TV: Pair phone. Enter the code here. Playlist password stays on the TV — never sent to Kanalisto.</p>
+      <label for="pairCode">Pairing code</label>
+      <input id="pairCode" class="codeInput" maxlength="6" autocomplete="off" placeholder="ABC123">
+      <button class="btn" id="pairBtn">Pair</button>
+      <div id="pairStatus" class="status" role="status"></div>
+    </div>
+    <div class="card hidden" id="remoteCard">
+      <div class="nowPlaying" id="nowPlaying">TV idle</div>
+      <div class="meta" style="text-align:center" id="tvState"></div>
+      <div class="remoteBar">
+        <button data-cmd="channel_down" aria-label="Channel down">⏮</button>
+        <button data-cmd="pause" aria-label="Pause">⏸</button>
+        <button data-cmd="resume" aria-label="Play">▶</button>
+        <button data-cmd="stop" aria-label="Stop">⏹</button>
+        <button data-cmd="channel_up" aria-label="Channel up">⏭</button>
+      </div>
+      <input id="remoteSearch" type="search" placeholder="Search — tap plays on TV" autocomplete="off" aria-label="Search channels to play on TV">
+      <div id="remoteMeta" class="meta"></div>
+      <div id="remoteList" class="list"></div>
+      <button class="btn secondary" id="unpairBtn">Unpair</button>
+      <div id="remoteStatus" class="status" role="status"></div>
+    </div>
+  </section>
+
   <!-- PRICING -->
   <section id="view-pricing" class="view">
     <div class="card"><span class="badge">Free for testers</span>
@@ -138,6 +173,7 @@ video{width:100%;aspect-ratio:16/9;background:#000;border-radius:14px}
 <nav aria-label="Main">
   <button data-tab="app" class="on"><span>▶</span>App</button>
   <button data-tab="playlist"><span>☰</span>Playlist</button>
+  <button data-tab="remote"><span>📺</span>Remote</button>
   <button data-tab="pricing"><span>€</span>Pricing</button>
 </nav>
 
@@ -317,6 +353,84 @@ $("pingBtn").onclick=async()=>{
 };
 
 render();
+
+// ---- Phone remote: pair with TV, tap channel = play on TV ----
+// Backend only ever sees channel metadata + path templates, never credentials.
+let paired = JSON.parse(localStorage.getItem("kanalisto_paired") || "null"); // {deviceId, controllerToken, deviceName}
+function apiBaseUrl(){ return ($("apiBase").value.trim() || localStorage.getItem("kanalisto_api_base") || "").replace(/\/+$/,""); }
+async function apiCall(path, opts = {}, token = paired && paired.controllerToken){
+  const base = apiBaseUrl();
+  if(!base) throw new Error("Set backend URL in Playlist tab first.");
+  const res = await fetch(base + path, { ...opts,
+    headers: { "Content-Type": "application/json", ...(token ? { Authorization: "Bearer " + token } : {}) } });
+  const data = await res.json().catch(() => ({}));
+  if(!res.ok) throw new Error(data.error || ("HTTP " + res.status));
+  return data;
+}
+function channelTemplate(c){
+  // Strip host + credentials client-side; send path template only.
+  let url = stripCredentials(c.url || c.streamUrlTemplate || "", $("username").value.trim(), $("password").value);
+  try { const u = new URL(url); url = u.pathname + u.search; } catch(e) {}
+  return url;
+}
+async function sendCommand(type, channel){
+  if(!paired) return;
+  try {
+    await apiCall(`/devices/${paired.deviceId}/commands`, { method: "POST",
+      body: JSON.stringify(channel ? { type, channel } : { type }) });
+    $("remoteStatus").textContent = "";
+    setTimeout(refreshTvState, 1200);
+  } catch(e){ $("remoteStatus").textContent = e.message; $("remoteStatus").className = "status err"; }
+}
+function renderRemote(){
+  const q = $("remoteSearch").value.trim().toLowerCase();
+  const rows = channels.filter(c => !q || c.name.toLowerCase().includes(q) || (c.group||"").toLowerCase().includes(q)).slice(0, 100);
+  $("remoteMeta").textContent = rows.length + " channels · tap = play on TV";
+  $("remoteList").innerHTML = rows.map(c =>
+    '<div class="chan" data-name="'+esc(c.name)+'"><span class="avatar">'+esc(c.name.slice(0,1))+'</span>'+
+    '<span><b>'+esc(c.name)+'</b><small>'+esc(c.group||"Other")+'</small></span>'+
+    '<button class="favBtn" data-fav="'+esc(c.name)+'" aria-label="Favourite">☆</button><span class="play">▶</span></div>').join("");
+  document.querySelectorAll("#remoteList .chan").forEach(el => el.onclick = () => {
+    const c = channels.find(x => x.name === el.dataset.name);
+    if(c) sendCommand("play", { id: c.id || "", name: c.name, group: c.group || "", streamUrlTemplate: channelTemplate(c) });
+  });
+  document.querySelectorAll("#remoteList .favBtn").forEach(b => b.onclick = e => {
+    e.stopPropagation();
+    const c = channels.find(x => x.name === b.dataset.fav);
+    if(c) sendCommand("favourite", { id: c.id || "", name: c.name, group: c.group || "" });
+  });
+}
+async function refreshTvState(){
+  if(!paired) return;
+  try {
+    const st = await apiCall(`/devices/${paired.deviceId}/state`);
+    $("nowPlaying").textContent = st.nowPlaying ? st.nowPlaying.name : "TV idle";
+    $("tvState").textContent = (paired.deviceName || "TV") + " · " + st.status +
+      (st.favourites && st.favourites.length ? " · ★ " + st.favourites.length : "");
+  } catch(e){ $("tvState").textContent = e.message; }
+}
+function showRemote(){
+  $("pairCard").classList.toggle("hidden", !!paired);
+  $("remoteCard").classList.toggle("hidden", !paired);
+  if(paired){ renderRemote(); refreshTvState(); }
+}
+$("pairBtn").onclick = async () => {
+  const code = $("pairCode").value.trim().toUpperCase();
+  if(code.length < 6){ $("pairStatus").textContent = "Enter the 6-character code from the TV."; return; }
+  $("pairStatus").className = "status"; $("pairStatus").textContent = "Pairing…";
+  try {
+    paired = await apiCall("/pairing/claim", { method: "POST",
+      body: JSON.stringify({ code, controllerName: "Phone" }) }, null);
+    localStorage.setItem("kanalisto_paired", JSON.stringify(paired));
+    showRemote();
+  } catch(e){ $("pairStatus").className = "status err"; $("pairStatus").textContent = e.message; }
+};
+$("unpairBtn").onclick = () => { paired = null; localStorage.removeItem("kanalisto_paired"); showRemote(); };
+document.querySelectorAll("[data-cmd]").forEach(b => b.onclick = () => sendCommand(b.dataset.cmd));
+$("remoteSearch").addEventListener("input", renderRemote);
+setInterval(() => { if(paired && $("view-remote").classList.contains("on")) refreshTvState(); }, 3000);
+showRemote();
+
 if("serviceWorker" in navigator){
   window.addEventListener("load",()=>navigator.serviceWorker.register("sw.js").catch(()=>{}));
 }

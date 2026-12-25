@@ -410,17 +410,8 @@ public class MainActivity extends Activity {
         startActivity(Intent.createChooser(i, "Share filtered playlist"));
     }
 
-    /** Strip credentials from a stream URL -> {username}/{password} placeholders. */
-    static String templatize(String url) {
-        String u = url;
-        u = u.replaceAll("(?i)([?&](?:username|user)=)[^&]+", "$1{username}");
-        u = u.replaceAll("(?i)([?&](?:password|pass)=)[^&]+", "$1{password}");
-        u = u.replaceAll("^(https?://)[^/@:]+:[^/@]+@", "$1{username}:{password}@");
-        // Xtream style /live/<user>/<pass>/, /movie/<user>/<pass>/, /series/<user>/<pass>/
-        Matcher m = Pattern.compile("^(https?://[^/]+/(?:live|movie|series)/)[^/]+/[^/]+(/.*)$").matcher(u);
-        if (m.matches()) u = m.group(1) + "{username}/{password}" + m.group(2);
-        return u;
-    }
+    /** Delegates to CredentialTemplates (single-responsibility extraction). */
+    static String templatize(String url) { return CredentialTemplates.templatize(url); }
 
     void importM3u(String urlStr) {
         if (urlStr.isEmpty()) { Toast.makeText(this, "Paste an M3U URL first", Toast.LENGTH_SHORT).show(); return; }

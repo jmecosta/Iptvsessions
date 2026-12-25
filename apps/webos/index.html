@@ -10,6 +10,7 @@
   <button class="focusable navbtn" data-view="browse">Browse</button>
   <button class="focusable navbtn" data-view="import">Import M3U</button>
   <button class="focusable navbtn" data-view="playlist">Filtered playlist</button>
+  <button class="focusable navbtn" data-view="pair">Pair phone</button>
   <button class="focusable navbtn" data-view="settings">Settings</button>
  </nav>
 </header>
@@ -50,10 +51,22 @@
  <textarea id="plOut" class="focusable" rows="16" readonly placeholder="Generated playlist appears here"></textarea>
 </main>
 
+<main id="view-pair" class="view">
+ <h1>Pair phone</h1>
+ <p>Control this TV from your phone: search there, tap, it plays here. Your playlist password never leaves this TV.</p>
+ <div class="row"><button id="pairBtn" class="focusable primary">Get pairing code</button></div>
+ <div id="pairCode" class="pairCode"></div>
+ <div id="pairStatus" class="status">Set backend URL in Settings first if empty.</div>
+</main>
+
 <main id="view-settings" class="view">
  <h1>Settings</h1>
  <label>Kanalisto backend API base URL (optional)</label>
  <input id="apiBase" class="focusable wide" type="text" placeholder="https://kanalisto.onrender.com">
+ <label>Provider base URL + login (stored only on this TV, never sent to Kanalisto)</label>
+ <input id="providerBase" class="focusable wide" type="text" placeholder="https://provider.example:8080">
+ <div class="row"><input id="tvUser" class="focusable" type="text" placeholder="Playlist username">
+ <input id="tvPass" class="focusable" type="password" placeholder="Playlist password"></div>
  <div class="row"><button id="saveApi" class="focusable primary">Save</button>
  <button id="syncApi" class="focusable">Sync sample catalogue from backend</button></div>
  <div id="apiStatus" class="status">Empty = fully local sample/imported catalogue. Backend search endpoint expected: GET /catalogues/sample/search?q=&amp;group=&amp;limit=</div>

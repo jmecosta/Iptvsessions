@@ -1,6 +1,8 @@
 'use strict';
 
-const { parseM3U, templatizeStreamUrl } = require('./parser');
+const crypto = require('node:crypto');
+const { parseM3U, toPathTemplate, providerHash } = require('./parser');
+const { assertNoCredentials, assertPathTemplate } = require('./validation');
 
 function normalizeText(s) {
   return String(s || '').trim().replace(/\s+/g, ' ');
@@ -14,9 +16,11 @@ function tokenize(s) {
 }
 
 class Catalogue {
-  constructor(id, name, rawChannels) {
+  constructor(id, name, rawChannels, providerHashValue = '') {
     this.id = id;
     this.name = name || id;
+    // Hashed provider identity for shared-cache matching; hostname never stored.
+    this.providerHash = providerHashValue || providerHash((rawChannels.find((c) => c.streamUrl) || {}).streamUrl || '');
     this.createdAt = new Date().toISOString();
     this.channels = [];
     this.groups = new Map(); // group name -> count
@@ -29,10 +33,16 @@ class Catalogue {
         name: normalizeText(raw.name) || 'Unnamed channel',
         group: normalizeText(raw.group) || 'Ungrouped',
         tvgId: normalizeText(raw.tvgId),
-        logo: normalizeText(raw.logo),
-        // Shared catalogue stores only a template, never real credentials.
-        streamUrlTemplate: templatizeStreamUrl(raw.streamUrl || ''),
+        // Logo URLs can reveal the provider host; never store them server-side.
+        logo: '',
+        // Shared catalogue stores only a path template: no host, no credentials.
+        streamUrlTemplate: raw.streamUrlTemplate
+          ? assertPathTemplate(raw.streamUrlTemplate)
+          : toPathTemplate(raw.streamUrl || ''),
       };
+      channel.id = crypto.createHash('sha256')
+        .update(`${fold(channel.tvgId || channel.name)}|${fold(channel.group)}|${channel.streamUrlTemplate}`)
+        .digest('hex').slice(0, 16);
       const key = channel.tvgId
         ? `id:${fold(channel.tvgId)}`
         : `name:${fold(channel.name)}|${fold(channel.group)}`;
@@ -53,9 +63,25 @@ class Catalogue {
     return new Catalogue(id, name, parseM3U(m3uText));
   }
 
+  // Preferred credential-free ingest: client strips credentials + hostname
+  // locally and uploads metadata + path templates + provider hash only.
+  static fromMetadata(id, name, channels, providerHashValue) {
+    assertNoCredentials({ channels });
+    if (!Array.isArray(channels) || !channels.length) {
+      throw Object.assign(new Error('channels[] metadata required'), { status: 400 });
+    }
+    if (providerHashValue && !/^[a-f0-9]{64}$/.test(providerHashValue)) {
+      throw Object.assign(new Error('providerHash must be a sha256 hex digest'), { status: 400 });
+    }
+    return new Catalogue(id, name, channels.map((c) => ({
+      name: c.name, group: c.group, tvgId: c.tvgId, streamUrlTemplate: c.streamUrlTemplate,
+    })), providerHashValue || '');
+  }
+
   summary() {
     return {
       id: this.id, name: this.name, createdAt: this.createdAt,
+      providerHash: this.providerHash,
       channelCount: this.channels.length,
       groupCount: this.groups.size,
       ...this.stats,
@@ -109,9 +135,10 @@ class Catalogue {
     }
     scored.sort((a, b) => b.score - a.score || a.channel.name.localeCompare(b.channel.name));
     return scored.slice(0, max).map(({ channel, score }) => ({
-      name: channel.name, group: channel.group,
+      id: channel.id, name: channel.name, group: channel.group,
       tvgId: channel.tvgId, logo: channel.logo, score,
-      // Note: no stream URL / credentials in search results.
+      // Path template only: TV adds its local provider base + credentials.
+      streamUrlTemplate: channel.streamUrlTemplate,
     }));
   }
 
@@ -123,16 +150,5 @@ class Catalogue {
   }
 }
 
-class CatalogueStore {
-  constructor() { this.map = new Map(); this.counter = 0; }
-  add(name, m3uText, forcedId) {
-    const id = forcedId || `cat-${++this.counter}`;
-    const catalogue = Catalogue.fromM3U(id, name, m3uText);
-    this.map.set(id, catalogue);
-    return catalogue;
-  }
-  get(id) { return this.map.get(id); }
-  list() { return [...this.map.values()].map((c) => c.summary()); }
-}
 
-module.exports = { Catalogue, CatalogueStore, fold, tokenize };
+module.exports = { Catalogue, fold, tokenize };

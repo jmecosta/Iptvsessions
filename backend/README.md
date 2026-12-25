@@ -14,7 +14,7 @@ Zero dependencies. Node.js ≥ 18 only.
 ```bash
 cd iptv-cloud-prototype
 node server.js            # http://localhost:3000, sample catalogue auto-loaded
-npm test                  # 6 tests, node:test runner
+npm test                  # 16 tests, node:test runner
 node generate-sample.js   # regenerate sample.m3u (200 fake channels)
 ```
 
@@ -23,34 +23,43 @@ node generate-sample.js   # regenerate sample.m3u (200 fake channels)
 ```bash
 curl localhost:3000/health
 curl localhost:3000/catalogues/sample/groups
-curl "localhost:3000/catalogues/sample/search?q=euro&limit=5"
-curl "localhost:3000/catalogues/sample/search?q=yle&group=Finland"
+curl "localhost:3000/catalogues/sample/search?q=sports&limit=5"
 
-# Small dynamic playlist for an existing Samsung/LG app (Smart IPTV, IBO, SS IPTV):
-curl "localhost:3000/catalogues/sample/playlist.m3u?group=Sports&limit=50&username=YOURS&password=YOURS"
+# Filtered playlist of path templates (TV/client adds provider base + credentials locally):
+curl "localhost:3000/catalogues/sample/playlist.m3u?group=Sports&limit=50"
 
-# Ingest a playlist (raw M3U text, JSON {"name","m3u"}, or JSON {"name","url"}):
-curl -X POST -H 'Content-Type: text/plain' --data-binary @my-playlist.m3u \
-  "localhost:3000/catalogues?name=My%20provider"
-curl -X POST -H 'Content-Type: application/json' \
-  -d '{"name":"My provider","url":"https://example.com/playlist.m3u"}' \
-  localhost:3000/catalogues
+# Credential-free ingest: metadata + path templates + hashed provider identity.
+# Clients strip credentials/hostname locally first; backend rejects credential fields.
+curl -X POST -H 'Content-Type: application/json' -d '{"name":"My catalogue","providerHash":"<sha256-hex>","channels":[{"name":"Sports One","group":"Sports","streamUrlTemplate":"/live/{username}/{password}/42.m3u8"}]}' \
+  localhost:3000/catalogues/metadata
+
+# Pairing + phone remote (see ../docs/ARCHITECTURE.md):
+curl -X POST -H 'Content-Type: application/json' -d '{"deviceName":"LG TV","platform":"webos"}' localhost:3000/pairing
+curl -X POST -H 'Content-Type: application/json' -d '{"code":"ABC123"}' localhost:3000/pairing/claim
 ```
 
-Credentials can also be sent as headers (`x-iptv-username`, `x-iptv-password`),
-which is preferred over query params. In this demo they are used only to build
-the response and are **never stored or logged**.
+**Credential-free:** the backend never accepts, stores, or logs playlist
+credentials or provider hostnames, and never fetches credentialed playlist
+URLs. Raw M3U POST (`POST /catalogues`) is demo-only and stripped to path
+templates before storage. SOLID layering is mandatory — see `../AGENTS.md`:
+`server.js` composition root, `src/http/routes.js` thin HTTP,
+`src/services/*` use-cases, `src/repositories/*` storage interfaces.
 
 ## API
 
 | Endpoint | Purpose |
 |---|---|
-| `GET /health` | Liveness + catalogue count |
-| `POST /catalogues` | Ingest M3U text / JSON `m3u` / JSON `url`; returns summary |
-| `GET /catalogues` | List catalogues |
-| `GET /catalogues/:id/groups` | Groups with channel counts |
-| `GET /catalogues/:id/search?q=&group=&limit=` | Ranked search (exact > prefix > token-prefix > substring > group); no stream URLs in results |
-| `GET /catalogues/:id/playlist.m3u?group=&q=&limit=` | Dynamic filtered M3U with per-user credential injection |
+| `GET /health` | Liveness + catalogue/device counts |
+| `POST /catalogues/metadata` | Credential-free ingest (metadata + path templates + providerHash) |
+| `POST /catalogues` | Raw M3U, demo-only, stripped before storage |
+| `GET /catalogues` / `GET /catalogues/:id/groups` | List catalogues / groups |
+| `GET /catalogues/:id/search?q=&group=&limit=` | Ranked search; results carry path templates only |
+| `GET /catalogues/:id/playlist.m3u?group=&q=&limit=` | Filtered M3U of path templates, no credentials |
+| `POST /pairing` / `POST /pairing/claim` | TV pairing code (5 min, single-use) / phone claim |
+| `POST /devices/:id/commands` | Controller: play/pause/resume/stop/channel_up/channel_down/favourite |
+| `GET /devices/:id/commands?wait=` | TV long-poll for commands |
+| `POST /devices/:id/commands/:id/ack` | TV acknowledges command |
+| `POST`/`GET /devices/:id/state` | TV reports / phone reads now-playing state |
 
 ## How it works
 

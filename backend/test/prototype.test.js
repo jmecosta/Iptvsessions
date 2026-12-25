@@ -38,7 +38,9 @@ test('shared catalogue never stores real credentials', () => {
   const stored = JSON.stringify(cat.channels);
   assert.ok(!stored.includes('alice'), 'username must not be stored');
   assert.ok(!stored.includes('secret1'), 'password must not be stored');
-  assert.ok(stored.includes('{username}'));
+  assert.ok(!stored.includes('example.com'), 'provider hostname must not be stored');
+  assert.ok(stored.includes('/live/{username}/{password}/'));
+  assert.match(cat.providerHash, /^[a-f0-9]{64}$/);
 });
 
 test('templatize + inject round-trip', () => {
@@ -67,6 +69,10 @@ test('filtered playlist is small and injects per-user credentials', () => {
   assert.equal((m3u.match(/#EXTINF/g) || []).length, 2);
   assert.ok(m3u.includes('/live/dave/pw123/transsport.m3u8'));
   assert.ok(m3u.includes('username=dave&password=pw123'));
+  // Backend path (no credentials): placeholders kept, nothing filled in.
+  const bare = generatePlaylist(channels, {});
+  assert.ok(bare.includes('/live/{username}/{password}/transsport.m3u8'));
+  assert.ok(!bare.includes('dave'));
   assert.ok(!m3u.includes('alice'));
   assert.ok(!m3u.includes('Finland One'));
 });
