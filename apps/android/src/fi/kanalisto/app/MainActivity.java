@@ -166,7 +166,7 @@ public class MainActivity extends Activity {
         LinearLayout tabs = new LinearLayout(this);
         tabs.setOrientation(LinearLayout.HORIZONTAL);
         tabs.setBackgroundColor(CARD);
-        tabApp = tabButton("App"); tabPlaylist = tabButton("Playlist"); tabPricing = tabButton("Pricing");
+        tabApp = tabButton("App"); tabPlaylist = tabButton("TV"); tabPricing = tabButton("Pricing");
         tabs.addView(tabApp); tabs.addView(tabPlaylist); tabs.addView(tabPricing);
         tabApp.setOnClickListener(v -> showTab(0));
         tabPlaylist.setOnClickListener(v -> showTab(1));
@@ -319,6 +319,70 @@ public class MainActivity extends Activity {
         l.setOrientation(LinearLayout.VERTICAL);
         l.setPadding(dp(16), dp(8), dp(16), dp(16));
 
+        // Phone-first TV onboarding: sign in -> pair code -> add playlist.
+        // Server URL is baked in (TvCompanion.DEFAULT_API_BASE); no typing it.
+        SharedPreferences companionPrefs = getSharedPreferences("kanalisto", MODE_PRIVATE);
+        TvCompanion companion = new TvCompanion(
+                companionPrefs.getString("apiBase", ""),
+                companionPrefs.getString("sessionToken", ""),
+                companionPrefs.getString("pairedDeviceId", ""));
+        l.addView(label("Set up your TV", 18, TEXT, true));
+        l.addView(label("Your TV shows a code. Sign in here, enter the code, add your playlist — nothing to type on the TV. Your provider login is encrypted to your TV only.", 12, MUTED, false));
+        EditText emailField = input("Email", false);
+        EditText accountPassField = input("Kanalisto password (10+ characters)", true);
+        l.addView(emailField); l.addView(accountPassField);
+        Button loginBtn = button("Sign in");
+        Button registerBtn = button("Create account");
+        l.addView(loginBtn); l.addView(registerBtn);
+        EditText pairCodeField = input("Code from TV (6 characters)", false);
+        l.addView(pairCodeField);
+        Button pairBtn = button("Pair TV");
+        l.addView(pairBtn);
+        EditText tvM3uField = input("M3U URL to send to TV", false);
+        l.addView(tvM3uField);
+        Button sendToTvBtn = button("Send playlist to TV");
+        l.addView(sendToTvBtn);
+        TextView companionStatus = label(
+                companion.paired() ? "TV paired. Add your playlist above."
+                : companion.signedIn() ? "Signed in. Enter the code from your TV."
+                : "Sign in to pair your TV.", 12, MUTED, false);
+        l.addView(companionStatus);
+        TvCompanion.Status companionUiStatus = text -> runOnUiThread(() -> companionStatus.setText(text));
+        java.util.function.BiConsumer<String, Boolean> doLogin = (unused, register) -> new Thread(() -> {
+            try {
+                String email = companion.login(emailField.getText().toString().trim(),
+                        accountPassField.getText().toString(), register, companionUiStatus);
+                companionPrefs.edit().putString("sessionToken", companion.sessionToken()).apply();
+                runOnUiThread(() -> companionStatus.setText("Signed in as " + email + ". Enter the code from your TV."));
+            } catch (Exception e) {
+                runOnUiThread(() -> companionStatus.setText(e.getMessage()));
+            }
+        }).start();
+        loginBtn.setOnClickListener(v -> doLogin.accept("", false));
+        registerBtn.setOnClickListener(v -> doLogin.accept("", true));
+        pairBtn.setOnClickListener(v -> new Thread(() -> {
+            try {
+                String tvName = companion.claimPairing(pairCodeField.getText().toString(), companionUiStatus);
+                companionPrefs.edit().putString("pairedDeviceId", companion.deviceId()).apply();
+                runOnUiThread(() -> companionStatus.setText(tvName + " paired. Now add your playlist above."));
+            } catch (Exception e) {
+                runOnUiThread(() -> companionStatus.setText(e.getMessage()));
+            }
+        }).start());
+        sendToTvBtn.setOnClickListener(v -> new Thread(() -> {
+            try {
+                int count = companion.addPlaylistFromUrl(
+                        tvM3uField.getText().toString().trim(), companionUiStatus);
+                runOnUiThread(() -> {
+                    tvM3uField.setText("");
+                    companionStatus.setText("Sent " + count + " channels. Your TV is loading them now.");
+                });
+            } catch (Exception e) {
+                runOnUiThread(() -> companionStatus.setText("Failed: " + e.getMessage()));
+            }
+        }).start());
+
+        l.addView(label("On this phone only", 18, TEXT, true));
         l.addView(label("Import your playlist", 18, TEXT, true));
         l.addView(label("Paste your M3U URL. Credentials in stream URLs are stripped to placeholders and never stored.", 12, MUTED, false));
         importField = input("https://provider.example/get.php?username=…&password=…&type=m3u", false);
@@ -345,12 +409,13 @@ public class MainActivity extends Activity {
         });
         l.addView(copy);
 
-        l.addView(label("Backend API", 18, TEXT, true));
+        l.addView(label("Advanced", 18, TEXT, true));
+        l.addView(label("Server is built in — nothing to set up. Override below is for development only; leave empty.", 12, MUTED, false));
         SharedPreferences prefs = getSharedPreferences("kanalisto", MODE_PRIVATE);
-        apiField = input("https://kanalisto.onrender.com", false);
+        apiField = input("Built-in server", false);
         apiField.setText(prefs.getString("apiBase", ""));
         l.addView(apiField);
-        Button saveApi = button("Save API base URL");
+        Button saveApi = button("Save override");
         saveApi.setOnClickListener(v -> {
             prefs.edit().putString("apiBase", apiField.getText().toString().trim()).apply();
             Toast.makeText(this, "Saved", Toast.LENGTH_SHORT).show();

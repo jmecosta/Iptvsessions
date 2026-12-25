@@ -29,8 +29,17 @@ const ENDPOINTS = [
   'POST /catalogues (session, raw M3U demo-only, stripped before storage)',
   'GET /catalogues (public demo + own private when signed in)',
   'GET /catalogues/:id/groups|search?q=&group=&limit=|playlist.m3u (demo public, private owner-only)',
-  'POST /pairing {deviceName, platform} -> {deviceId, deviceToken, pairingCode, expiresAt}',
-  'POST /pairing/claim (session) {code, controllerName} -> {deviceId, controllerToken}',
+  'POST /pairing {deviceName, platform, publicKeyJwk} -> {deviceId, deviceToken, pairingCode, expiresAt}',
+  'POST /pairing/claim (session) {code, controllerName} -> {deviceId, controllerToken, publicKeyJwk, onboardingStatus}',
+  'GET /devices/:id (session owner) -> device + publicKeyJwk + onboardingStatus',
+  'PUT /devices/:id/public-key (device token) {publicKeyJwk}',
+  'GET /devices/:id/onboarding (device token or session owner) -> onboarding status',
+  'POST /devices/:id/playlist (session owner) {name, providerHash, channels, encryptedCredentials} — phone adds playlist, ciphertext only',
+  'POST /devices/:id/credential-relay (session owner) {algorithm, wrappedKey|ephemeralPublicKeyJwk, iv, ciphertext}',
+  'GET /devices/:id/credential-relay (device token) — single delivery, ciphertext only',
+  'POST /devices/:id/credential-relay/ack (device token) {relayId} — deletes relay',
+  'GET /devices/:id/catalogue?offset=&limit= (device token) — assigned catalogue metadata page',
+  'POST /devices/:id/onboarding/ready (device token)',
   'GET /devices (session) — own TVs',
   'DELETE /devices/:id (session) — revoke own TV',
   'POST /devices/:id/commands (session, own device) {type, channel?}',
@@ -72,7 +81,7 @@ function bearer(req) {
   return m ? m[1].trim() : '';
 }
 
-function createRouter({ authService, oauthService, pairingService, remoteService, catalogueService, allowedOrigins }) {
+function createRouter({ authService, oauthService, pairingService, remoteService, catalogueService, onboardingService, credentialRelayService, allowedOrigins }) {
   const origins = Array.isArray(allowedOrigins) ? allowedOrigins : parseAllowedOrigins(allowedOrigins);
   function corsHeaders(req) {
     const origin = req.headers.origin;
@@ -80,7 +89,7 @@ function createRouter({ authService, oauthService, pairingService, remoteService
     return {
       ...(allow ? { 'Access-Control-Allow-Origin': allow } : {}),
       'Access-Control-Allow-Headers': 'Content-Type, Authorization',
-      'Access-Control-Allow-Methods': 'GET, POST, DELETE, OPTIONS',
+      'Access-Control-Allow-Methods': 'GET, POST, PUT, DELETE, OPTIONS',
       Vary: 'Origin',
     };
   }
@@ -248,6 +257,66 @@ function createRouter({ authService, oauthService, pairingService, remoteService
           return pairingService.revokeDevice(deviceId, user.id)
             ? sendJson(req, res, 200, { revoked: deviceId })
             : sendJson(req, res, 404, { error: 'Device not found' });
+        }
+        if (req.method === 'GET' && parts.length === 2) {
+          const user = requireUser(req, res);
+          if (!user) return;
+          const device = pairingService.getDeviceForOwner(deviceId, user.id);
+          return device ? sendJson(req, res, 200, device)
+            : sendJson(req, res, 404, { error: 'Device not found' });
+        }
+        if (req.method === 'PUT' && parts[2] === 'public-key') {
+          if (!pairingService.deviceExists(deviceId)) return sendJson(req, res, 404, { error: 'Device not found' });
+          if (!requireDeviceRole(req, res, deviceId, ['device'])) return;
+          const data = await readJson(req);
+          return sendJson(req, res, 200, pairingService.registerPublicKey(deviceId, data.publicKeyJwk));
+        }
+        if (req.method === 'GET' && parts[2] === 'onboarding' && parts.length === 3) {
+          const user = optionalUser(req);
+          const isDevice = pairingService.authenticate(deviceId, bearer(req)) === 'device';
+          if (!isDevice && !(user && pairingService.isOwner(deviceId, user.id))) {
+            return sendJson(req, res, user ? 404 : 401, { error: user ? 'Device not found' : 'Sign in required' });
+          }
+          return sendJson(req, res, 200, onboardingService.status(deviceId));
+        }
+        if (req.method === 'POST' && parts[2] === 'onboarding' && parts[3] === 'ready') {
+          if (!pairingService.deviceExists(deviceId)) return sendJson(req, res, 404, { error: 'Device not found' });
+          if (!requireDeviceRole(req, res, deviceId, ['device'])) return;
+          return sendJson(req, res, 200, onboardingService.markReady(deviceId));
+        }
+        if (req.method === 'POST' && parts[2] === 'playlist' && parts.length === 3) {
+          const user = requireDeviceOwner(req, res, deviceId);
+          if (!user) return;
+          return sendJson(req, res, 201, onboardingService.addPlaylist(deviceId, user.id, await readJson(req)));
+        }
+        if (req.method === 'POST' && parts[2] === 'credential-relay' && parts.length === 3) {
+          const user = requireDeviceOwner(req, res, deviceId);
+          if (!user) return;
+          return sendJson(req, res, 201, credentialRelayService.upload(deviceId, user.id, await readJson(req)));
+        }
+        if (req.method === 'GET' && parts[2] === 'credential-relay' && parts.length === 3) {
+          if (!pairingService.deviceExists(deviceId)) return sendJson(req, res, 404, { error: 'Device not found' });
+          if (!requireDeviceRole(req, res, deviceId, ['device'])) return;
+          const relay = credentialRelayService.fetch(deviceId);
+          return relay ? sendJson(req, res, 200, relay)
+            : sendJson(req, res, 404, { error: 'No credential relay pending' });
+        }
+        if (req.method === 'POST' && parts[2] === 'credential-relay' && parts[3] === 'ack') {
+          if (!pairingService.deviceExists(deviceId)) return sendJson(req, res, 404, { error: 'Device not found' });
+          if (!requireDeviceRole(req, res, deviceId, ['device'])) return;
+          const data = await readJson(req);
+          return credentialRelayService.ack(deviceId, data.relayId)
+            ? sendJson(req, res, 200, { acked: true })
+            : sendJson(req, res, 404, { error: 'Credential relay not found' });
+        }
+        if (req.method === 'GET' && parts[2] === 'catalogue' && parts.length === 3) {
+          if (!pairingService.deviceExists(deviceId)) return sendJson(req, res, 404, { error: 'Device not found' });
+          if (!requireDeviceRole(req, res, deviceId, ['device'])) return;
+          const page = onboardingService.deviceCatalogue(deviceId, {
+            offset: url.searchParams.get('offset'), limit: url.searchParams.get('limit'),
+          });
+          return page ? sendJson(req, res, 200, page)
+            : sendJson(req, res, 404, { error: 'No catalogue assigned to this TV yet' });
         }
         if (req.method === 'POST' && parts[2] === 'commands' && parts.length === 3) {
           if (!requireDeviceOwner(req, res, deviceId)) return;

@@ -14,7 +14,7 @@ Zero dependencies. Node.js ≥ 18 only.
 ```bash
 cd iptv-cloud-prototype
 node server.js            # http://localhost:3000, sample catalogue auto-loaded
-npm test                  # 29 tests, node:test runner
+npm test                  # 44 tests, node:test runner
 node generate-sample.js   # regenerate sample.m3u (200 fake channels)
 ```
 
@@ -37,9 +37,12 @@ curl -X POST -H 'Content-Type: application/json' -d '{"name":"My catalogue","pro
 curl -X POST -H 'Content-Type: application/json' -d '{"email":"you@example.fi","password":"long-enough-1"}' localhost:3000/auth/register
 # -> {user, token, expiresAt}; send token as Authorization: Bearer <token>
 
-# Pairing + phone remote (see ../docs/ARCHITECTURE.md):
-curl -X POST -H 'Content-Type: application/json' -d '{"deviceName":"LG TV","platform":"webos"}' localhost:3000/pairing
+# Phone-first onboarding (see ../docs/ARCHITECTURE.md): TV registers its
+# public key with the pairing code; phone claims, then adds the playlist
+# (metadata + credentials encrypted to the TV — ciphertext relay only).
+curl -X POST -H 'Content-Type: application/json' -d '{"deviceName":"LG TV","platform":"webos","publicKeyJwk":{...}}' localhost:3000/pairing
 curl -X POST -H 'Content-Type: application/json' -H 'Authorization: Bearer <session-token>' -d '{"code":"ABC123"}' localhost:3000/pairing/claim
+curl -X POST -H 'Content-Type: application/json' -H 'Authorization: Bearer <session-token>' -d '{"name":"My playlist","providerHash":"<sha256>","channels":[...],"encryptedCredentials":{...}}' localhost:3000/devices/<id>/playlist
 ```
 
 **Credential-free:** the backend never accepts, stores, or logs playlist
@@ -60,7 +63,12 @@ templates before storage. SOLID layering is mandatory — see `../AGENTS.md`:
 | `GET /catalogues` / `GET /catalogues/:id/groups` | Public demo + own private catalogues / groups |
 | `GET /catalogues/:id/search?q=&group=&limit=` | Ranked search (demo public, private owner-only); path templates only |
 | `GET /catalogues/:id/playlist.m3u?group=&q=&limit=` | Filtered M3U of path templates, no credentials |
-| `POST /pairing` / `POST /pairing/claim` | TV pairing code (5 min, single-use) / signed-in phone claim |
+| `POST /pairing` / `POST /pairing/claim` | TV pairing code + public key (5 min, single-use) / signed-in phone claim |
+| `POST /devices/:id/playlist` | Phone adds playlist: metadata + encrypted credentials, assigns catalogue to TV |
+| `GET /devices/:id/onboarding` / `POST …/onboarding/ready` | TV status poll / ready confirm |
+| `POST`/`GET /devices/:id/credential-relay`, `POST …/ack` | Ciphertext relay: upload (owner), single delivery (TV), ack deletes |
+| `GET /devices/:id/catalogue` | TV loads assigned catalogue metadata page |
+| `GET /devices/:id` / `PUT /devices/:id/public-key` | Owner device view / TV key rotation |
 | `GET /devices` / `DELETE /devices/:id` | List / revoke own TVs |
 | `POST /devices/:id/commands` | Owner session: play/pause/resume/stop/channel_up/channel_down/favourite |
 | `GET /devices/:id/commands?wait=` | TV long-poll for commands |

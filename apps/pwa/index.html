@@ -124,9 +124,10 @@ video{width:100%;aspect-ratio:16/9;background:#000;border-radius:14px}
     </div>
 
     <div class="card">
-      <h2>Backend</h2>
-      <label for="apiBase">Backend API base URL (saved on this device)</label>
-      <input id="apiBase" type="url" placeholder="https://your-kanalisto-backend.example" autocomplete="off">
+      <h2>Advanced</h2>
+      <p>Server is built in — nothing to set up. Override below is for development only; leave empty.</p>
+      <label for="apiBase">Backend API override (optional, saved on this device)</label>
+      <input id="apiBase" type="url" placeholder="Built-in server" autocomplete="off">
       <button class="btn" id="saveApiBtn">Save</button>
       <button class="btn secondary" id="pingBtn">Ping /health</button>
       <div id="apiStatus" class="status" role="status"></div>
@@ -139,7 +140,7 @@ video{width:100%;aspect-ratio:16/9;background:#000;border-radius:14px}
     <div class="card" id="authCard">
       <h2>Account</h2>
       <div id="authLoggedOut">
-        <p>Sign in to pair and control your TV. Kanalisto account only — playlist password stays on the TV.</p>
+        <p>Sign in, enter the code from your TV, add your playlist here. Playlist password is encrypted to your TV only.</p>
         <label for="authEmail">Email</label>
         <input id="authEmail" type="email" autocomplete="email" placeholder="you@example.fi">
         <label for="authPassword">Password (10+ characters)</label>
@@ -163,11 +164,25 @@ video{width:100%;aspect-ratio:16/9;background:#000;border-radius:14px}
     </div>
     <div class="card hidden" id="pairCard">
       <h2>Pair TV</h2>
-      <p>On the TV: Pair phone. Enter the code here. Playlist password stays on the TV — never sent to Kanalisto.</p>
+      <p>Your TV shows a code. Enter it here, then add your playlist on this phone. Nothing to type on the TV.</p>
       <label for="pairCode">Pairing code</label>
       <input id="pairCode" class="codeInput" maxlength="6" autocomplete="off" placeholder="ABC123">
       <button class="btn" id="pairBtn">Pair</button>
       <div id="pairStatus" class="status" role="status"></div>
+    </div>
+    <div class="card hidden" id="addPlaylistCard">
+      <h2>Add playlist to TV</h2>
+      <p>Paste your M3U URL, upload the file, or paste its text — here on the phone, never on the TV.
+      Kanalisto parses it on this phone, sends only channel names + templates to the backend, and encrypts
+      your provider login to your TV. The backend never sees it in plaintext.</p>
+      <label for="tvM3uUrl">M3U URL</label>
+      <input id="tvM3uUrl" type="url" placeholder="https://provider.example/get.php?username=…&amp;password=…&amp;type=m3u_plus" autocomplete="off">
+      <label for="tvM3uFile">…or upload .m3u file</label>
+      <input id="tvM3uFile" type="file" accept=".m3u,.m3u8,text/plain">
+      <label for="tvM3uText">…or paste M3U text</label>
+      <textarea id="tvM3uText" placeholder="#EXTM3U&#10;#EXTINF:-1 group-title=&quot;Finland&quot;,Channel&#10;https://…"></textarea>
+      <button class="btn" id="addToTvBtn">Send playlist to TV</button>
+      <div id="addToTvStatus" class="status" role="status"></div>
     </div>
     <div class="card hidden" id="remoteCard">
       <div class="nowPlaying" id="nowPlaying">TV idle</div>
@@ -214,6 +229,8 @@ video{width:100%;aspect-ratio:16/9;background:#000;border-radius:14px}
   <button data-tab="pricing"><span>€</span>Pricing</button>
 </nav>
 
+<script src="js/config.js"></script>
+<script src="js/crypto-relay.js"></script>
 <script>
 "use strict";
 const BASES = {
@@ -383,7 +400,6 @@ $("saveApiBtn").onclick=()=>{const v=$("apiBase").value.trim().replace(/\/+$/,""
   $("apiStatus").textContent=v?("Saved: "+v):"Cleared.";};
 $("pingBtn").onclick=async()=>{
   const base=($("apiBase").value.trim()||localStorage.getItem("kanalisto_api_base")||"").replace(/\/+$/,"");
-  if(!base){$("apiStatus").textContent="Set a backend URL first.";return;}
   $("apiStatus").textContent="Pinging "+base+"/health …";
   try{const r=await fetch(base+"/health");$("apiStatus").textContent="Backend responded HTTP "+r.status+".";}
   catch(e){$("apiStatus").textContent="No response ("+e.message+"). Backend may be offline or blocking CORS.";}
@@ -395,12 +411,20 @@ render();
 // Backend only ever sees channel metadata + path templates, never credentials.
 let paired = JSON.parse(localStorage.getItem("kanalisto_paired") || "null"); // {deviceId, controllerToken, deviceName}
 let session = JSON.parse(localStorage.getItem("kanalisto_session") || "null"); // {token, email, expiresAt}
-function apiBaseUrl(){ return ($("apiBase").value.trim() || localStorage.getItem("kanalisto_api_base") || "").replace(/\/+$/,""); }
-async function apiCall(path, opts = {}, token = session && session.token){
+function apiBaseUrl(){ return ($("apiBase").value.trim() || localStorage.getItem("kanalisto_api_base") ||
+  (window.KANALISTO_CONFIG && window.KANALISTO_CONFIG.apiBaseDefault) || "https://kanalisto.onrender.com").replace(/\/+$/,""); }
+async function apiCall(path, opts = {}, token = session && session.token, attempt = 0){
   const base = apiBaseUrl();
-  if(!base) throw new Error("Set backend URL in Playlist tab first.");
-  const res = await fetch(base + path, { ...opts,
-    headers: { "Content-Type": "application/json", ...(token ? { Authorization: "Bearer " + token } : {}) } });
+  let res;
+  try {
+    res = await fetch(base + path, { ...opts,
+      headers: { "Content-Type": "application/json", ...(token ? { Authorization: "Bearer " + token } : {}) } });
+  } catch(e) {
+    // Free-tier server may be asleep: wake + retry, never ask for a URL.
+    if(attempt >= 6) throw new Error("Server is waking up — try again in a minute.");
+    await new Promise(r => setTimeout(r, Math.min(3000 + attempt * 2500, 12000)));
+    return apiCall(path, opts, token, attempt + 1);
+  }
   const data = await res.json().catch(() => ({}));
   if(res.status === 401 && session){ clearSession(); throw new Error("Session expired — sign in again."); }
   if(!res.ok) throw new Error(data.error || ("HTTP " + res.status));
@@ -560,6 +584,7 @@ async function refreshTvState(){
 }
 function showRemote(){
   $("pairCard").classList.toggle("hidden", !session || !!paired);
+  $("addPlaylistCard").classList.toggle("hidden", !session || !paired);
   $("remoteCard").classList.toggle("hidden", !session || !paired);
   if(session && paired){ renderRemote(); refreshTvState(); }
 }
@@ -571,7 +596,10 @@ $("pairBtn").onclick = async () => {
     paired = await apiCall("/pairing/claim", { method: "POST",
       body: JSON.stringify({ code, controllerName: "Phone" }) });
     localStorage.setItem("kanalisto_paired", JSON.stringify(paired));
+    $("pairStatus").textContent = "";
     showRemote();
+    $("addToTvStatus").textContent = "TV paired. Now add your playlist below.";
+    $("addPlaylistCard").scrollIntoView({ behavior: "smooth" });
   } catch(e){ $("pairStatus").className = "status err"; $("pairStatus").textContent = e.message; }
 };
 $("unpairBtn").onclick = () => { paired = null; localStorage.removeItem("kanalisto_paired"); showRemote(); };
@@ -581,6 +609,98 @@ refreshSocialProviders(); handleOAuthCallback();
 setInterval(() => { if(session && paired && $("view-remote").classList.contains("on")) refreshTvState(); }, 3000);
 showAuth();
 showRemote();
+
+
+// ---- Add playlist to TV (phone-first onboarding) ----
+// Parse locally, upload metadata/templates only, encrypt credentials to TV.
+function extractProviderAndCredentials(m3uUrl, parsed){
+  let providerBase = "", username = $("username").value.trim(), password = $("password").value;
+  const fromUrl = (raw) => {
+    try {
+      const u = new URL(raw);
+      if(!providerBase) providerBase = u.origin;
+      username = username || u.searchParams.get("username") || u.searchParams.get("user") || "";
+      password = password || u.searchParams.get("password") || u.searchParams.get("pass") || "";
+      if(u.username) username = username || decodeURIComponent(u.username);
+      if(u.password) password = password || decodeURIComponent(u.password);
+      const m = /\/(?:live|movie|series)\/([^/]+)\/([^/]+)\//i.exec(u.pathname);
+      if(m && m[1] !== "{username}"){ username = username || decodeURIComponent(m[1]); password = password || decodeURIComponent(m[2]); }
+    } catch(e) {}
+  };
+  if(m3uUrl) fromUrl(m3uUrl);
+  // Parsed stream URLs are already templatized; recover host + any
+  // non-Xtream credential shapes from the raw text lines instead.
+  const rawLines = ($("tvM3uText").value || "").split(/\r?\n/).map(l => l.trim()).filter(l => /^https?:\/\//i.test(l));
+  if(rawLines.length) fromUrl(rawLines[0]);
+  if(!providerBase && parsed.length){
+    try { providerBase = new URL(parsed[0].url).origin; } catch(e) {}
+  }
+  return { providerBase, username, password };
+}
+async function sha256Hex(text){
+  const digest = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(":" + text.toLowerCase()));
+  return [...new Uint8Array(digest)].map(b => b.toString(16).padStart(2, "0")).join("");
+}
+$("addToTvBtn").onclick = async () => {
+  const st = $("addToTvStatus");
+  if(!session || !paired){ st.textContent = "Sign in and pair your TV first."; st.className = "status err"; return; }
+  st.className = "status"; $("addToTvBtn").disabled = true;
+  try {
+    let text = $("tvM3uText").value.trim();
+    const m3uUrl = $("tvM3uUrl").value.trim();
+    const file = $("tvM3uFile").files && $("tvM3uFile").files[0];
+    if(file){ st.textContent = "Reading file…"; text = await file.text(); $("tvM3uText").value = text; }
+    if(!text && m3uUrl){
+      st.textContent = "Fetching playlist on this phone…";
+      const res = await fetch(m3uUrl);
+      if(!res.ok) throw new Error("Playlist fetch failed: HTTP " + res.status);
+      text = await res.text(); $("tvM3uText").value = text;
+    }
+    if(!text) throw new Error("Paste an M3U URL, upload a file, or paste M3U text.");
+    const creds = extractProviderAndCredentials(m3uUrl, []);
+    const parsed = parseM3U(text, creds.username, creds.password);
+    if(!parsed.length) throw new Error("No channels found — is that an M3U playlist?");
+    const full = extractProviderAndCredentials(m3uUrl, parsed);
+    if(!full.providerBase) throw new Error("Could not find provider address in that playlist.");
+    const channelsMeta = parsed.map(c => {
+      let tpl = stripCredentials(c.url || "", full.username, full.password);
+      try { const u = new URL(tpl); tpl = u.pathname + u.search; } catch(e) {}
+      tpl = tpl.replace(/%7Busername%7D/gi, "{username}").replace(/%7Bpassword%7D/gi, "{password}");
+      return { name: c.name, group: c.group || "Other", tvgId: c.tvgId || "", streamUrlTemplate: tpl };
+    }).filter(c => c.streamUrlTemplate.startsWith("/"));
+    if(!channelsMeta.length) throw new Error("No usable channel URLs in that playlist.");
+    st.textContent = "Encrypting login to your TV…";
+    let publicKeyJwk = paired.publicKeyJwk;
+    if(!publicKeyJwk){
+      const device = await apiCall("/devices/" + paired.deviceId);
+      publicKeyJwk = device.publicKeyJwk;
+      paired.publicKeyJwk = publicKeyJwk;
+      localStorage.setItem("kanalisto_paired", JSON.stringify(paired));
+    }
+    const encryptedCredentials = await KanalistoCrypto.encryptForTv(publicKeyJwk, full);
+    const host = new URL(full.providerBase).host;
+    st.textContent = "Sending " + channelsMeta.length + " channels…";
+    const added = await apiCall("/devices/" + paired.deviceId + "/playlist", {
+      method: "POST",
+      body: JSON.stringify({
+        name: "My playlist",
+        providerHash: await sha256Hex(host),
+        channels: channelsMeta,
+        encryptedCredentials
+      })
+    });
+    // Local copy for phone remote search; templates only, no credentials.
+    channels = parsed; activeGroup = "All"; query = ""; $("search").value = "";
+    sourceLabel = "your playlist (on TV)";
+    render(); renderRemote();
+    $("tvM3uUrl").value = ""; $("tvM3uText").value = ""; $("tvM3uFile").value = "";
+    st.textContent = "Sent " + added.catalogue.channelCount + " channels. Your TV is loading them now.";
+  } catch(e) {
+    st.className = "status err";
+    st.textContent = "Failed: " + e.message +
+      (/fetch|CORS|Failed/i.test(e.message) ? " If the provider blocks browser fetch, download the .m3u and upload/paste it here instead." : "");
+  } finally { $("addToTvBtn").disabled = false; }
+};
 
 // Install prompt + service worker registration live in install.js.
 // Manifest shortcut deep-link: ./?tab=remote

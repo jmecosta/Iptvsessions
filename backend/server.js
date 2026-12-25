@@ -19,6 +19,9 @@ const { InMemoryIdentityRepository } = require('./src/repositories/in-memory-ide
 const { PairingService } = require('./src/services/pairing-service');
 const { RemoteService } = require('./src/services/remote-service');
 const { CatalogueService } = require('./src/services/catalogue-service');
+const { CredentialRelayService } = require('./src/services/credential-relay-service');
+const { OnboardingService } = require('./src/services/onboarding-service');
+const { InMemoryRelayRepository } = require('./src/repositories/in-memory-relay-repository');
 const { createRouter } = require('./src/http/routes');
 
 function buildServer(opts = {}) {
@@ -28,7 +31,17 @@ function buildServer(opts = {}) {
   const catalogueService = new CatalogueService({
     catalogueRepository: new InMemoryCatalogueRepository(),
   });
-  const pairingService = new PairingService({ deviceRepository, now: opts.now });
+  const relayRepository = new InMemoryRelayRepository();
+  const credentialRelayService = new CredentialRelayService({
+    relayRepository, deviceRepository, now: opts.now,
+  });
+  const pairingService = new PairingService({
+    deviceRepository, now: opts.now,
+    onRevokeDevice: (deviceId) => credentialRelayService.deleteForDevice(deviceId),
+  });
+  const onboardingService = new OnboardingService({
+    deviceRepository, catalogueService, credentialRelayService, now: opts.now,
+  });
   const remoteService = new RemoteService({ deviceRepository, now: opts.now });
   const identityRepository = new InMemoryIdentityRepository();
   let oauthService; // assigned below; delete cascade references it lazily
@@ -72,11 +85,13 @@ function buildServer(opts = {}) {
   } catch { /* sample.m3u missing: run node generate-sample.js */ }
   const handle = createRouter({
     authService, oauthService, pairingService, remoteService, catalogueService,
+    onboardingService, credentialRelayService,
     allowedOrigins: opts.allowedOrigins ?? process.env.ALLOWED_ORIGINS,
   });
   return {
     server: http.createServer(handle),
     authService, oauthService, pairingService, remoteService, catalogueService,
+    onboardingService, credentialRelayService, relayRepository,
     userRepository, sessionRepository, deviceRepository, identityRepository,
   };
 }

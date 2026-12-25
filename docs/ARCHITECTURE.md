@@ -1,4 +1,4 @@
-# Kanalisto architecture — account auth, credential-free pairing + phone remote
+# Kanalisto architecture — phone-first onboarding, credential-free pairing + phone remote
 
 ## Principle
 
@@ -16,8 +16,9 @@ useless templates — no playable URLs, no logins, no provider list.
 | Channel names, groups, tvg-id | ✅ metadata | cached | cached |
 | Stream path templates `{username}/{password}` | ✅ | ✅ | sent in play commands |
 | Provider hostname | ❌ (SHA-256 hash only) | ✅ local only | transient on import |
-| Playlist username/password | ❌ never | ✅ local only | ❌ never stored |
-| Raw M3U playlist | ❌ | transient parse | transient parse |
+| Playlist username/password | ❌ ciphertext relay only, TTL + single delivery | ✅ local only | transient on add, never stored |
+| TV private key | ❌ never (public key JWK only) | ✅ local only | ❌ |
+| Raw M3U playlist | ❌ | ❌ never | transient parse on phone |
 | Logo URLs (can reveal provider host) | ❌ dropped | local only | local only |
 | Kanalisto account email | ✅ | ❌ | sign-in form |
 | Kanalisto account password | scrypt hash only | ❌ never typed on TV | sign-in form |
@@ -65,20 +66,61 @@ trusted proxy are required before launch. Session tokens in PWA
 `localStorage` are XSS-sensitive; httpOnly cookies are a production option
 once web + API share a domain.
 
-## Pairing flow
+## Onboarding flow (phone-first — no typing on the TV)
 
-1. TV app → `POST /pairing {deviceName, platform}` → `{deviceId, deviceToken, pairingCode, expiresAt}`.
-   Code: 6 chars, unambiguous alphabet, **5-minute expiry, single-use**.
-2. TV shows the code big. Signed-in phone/browser companion → Remote tab →
-   enter code → `POST /pairing/claim {code, controllerName}` (session token)
-   → `{deviceId, controllerToken}`; the TV is linked to that account.
-   Claim failures rate-limited (10 per source per 10 min → 429). A device
-   owned by another account cannot be re-claimed.
-3. Tokens are bearer tokens (`Authorization: Bearer …`); backend stores only
-   SHA-256 hashes. Device token ≠ controller token (separate roles).
-4. Optional future: encrypted credential relay (phone encrypts to TV public
-   key, backend relays ciphertext) — stub only, not implemented; typing
-   credentials on the TV once is the current path.
+The backend URL is **baked into every client**
+(`https://kanalisto.onrender.com`, single config module per client:
+`apps/*/js/config.js`, `TvCompanion.DEFAULT_API_BASE` on Android). Users
+never type a server/API URL; an advanced override exists in Settings for
+development only. **TODO(owner): one Render Blueprint deploy**
+(`docs/DEPLOY-RENDER.md`) makes the baked URL live. Until then / while the
+free tier sleeps, clients show a friendly "Connecting… / Waking server…"
+retry state instead of asking for a URL.
+
+```
+TV first launch                Phone (PWA/Android)              Backend
+---------------                -------------------              -------
+generate keypair (WebCrypto)
+POST /pairing {publicKeyJwk} ------------------------------->  device +
+show big 6-char code           sign in (email/Google/FB)       code (5 min)
+                               POST /pairing/claim {code} --->  TV linked to
+  status: paired, waiting      Add playlist: paste URL /       account
+  for playlist                 upload / paste M3U text
+                               parse ON PHONE, strip creds
+                               + hostname -> metadata +
+                               path templates + providerHash
+                               encrypt {providerBase,
+                                 username, password} to
+                                 TV public key (hybrid
+                                 RSA-OAEP-256+A256GCM or
+                                 ECDH-ES+A256GCM)
+                               POST /devices/:id/playlist --->  private catalogue
+                                 {metadata, ciphertext}         assigned to TV,
+poll GET .../onboarding <------------------------------------  relay stored
+GET .../credential-relay  <--- ciphertext, single delivery
+decrypt locally, store creds
+only on TV, POST .../ack  ---------------------------------->  relay deleted
+GET .../catalogue (pages) <--- metadata + templates
+POST .../onboarding/ready ---------------------------------->  status: ready
+Browse/search, remote commands, play provider -> TV direct
+```
+
+Device `onboardingStatus`: `waiting_pair` → `paired_waiting_playlist` →
+`loading_catalogue` → `ready`. Re-adding a playlist from the phone returns
+the TV to `loading_catalogue`; the TV picks it up on its next poll.
+Pairing codes remain 6 chars, **5-minute expiry, single-use**, claim
+rate-limited; an expired code is auto-refreshed by the TV. Claim returns
+the TV `publicKeyJwk` so the phone can encrypt to it.
+
+Credential relay rules (`CredentialRelayService`): ciphertext only —
+plaintext credential/provider fields are rejected with 400 and nothing is
+logged; **10-minute TTL**, **single delivery** (second fetch → 410),
+**deleted on ack**; upload requires the owner's session, fetch/ack require
+the TV's device token; other accounts' devices answer 404. Public-key JWKs
+with private components are rejected, so a private key can never be
+uploaded. If the TV has no WebCrypto, onboarding stops with a clear error —
+there is deliberately **no plaintext fallback** (documented fallback:
+newer TV/firmware, or demo channels only).
 
 ## Remote protocol
 
@@ -90,6 +132,15 @@ once web + API share a domain.
 | `POST /devices/:id/state` `{status, nowPlaying, favourites}` | device | report now-playing |
 | `GET /devices/:id/state` | session (owner) or device | phone reads TV state |
 | `GET /devices` / `DELETE /devices/:id` | session | list / revoke own TVs |
+| `GET /devices/:id` | session (owner) | device + `publicKeyJwk` + onboarding status |
+| `PUT /devices/:id/public-key` | device | register/rotate TV public key |
+| `GET /devices/:id/onboarding` | device or session (owner) | onboarding status poll |
+| `POST /devices/:id/playlist` | session (owner) | phone adds playlist: metadata + encrypted credentials |
+| `POST /devices/:id/credential-relay` | session (owner) | upload ciphertext relay |
+| `GET /devices/:id/credential-relay` | device | single-delivery ciphertext fetch |
+| `POST /devices/:id/credential-relay/ack` | device | ack deletes relay |
+| `GET /devices/:id/catalogue?offset=&limit=` | device | assigned catalogue metadata page |
+| `POST /devices/:id/onboarding/ready` | device | TV confirms loaded + ready |
 | `POST /auth/register` / `login` / `logout`, `GET`/`DELETE /auth/me` | session for me/logout/delete | account auth (see above) |
 
 `play`/`favourite` channel payload: `{id, name, group, streamUrlTemplate}`
@@ -110,14 +161,14 @@ remains demo-only and is stripped to path templates before storage.
 ```
 backend/server.js                 composition root only (DI wiring + listen)
 backend/src/http/routes.js        thin HTTP layer, no business logic
-backend/src/services/             AuthService, OAuthService + providers, PairingService, RemoteService, CatalogueService, mailer stub
+backend/src/services/             AuthService, OAuthService + providers, PairingService, RemoteService, CatalogueService, OnboardingService, CredentialRelayService, mailer stub
 backend/src/repositories/         storage interfaces + in-memory implementations
 backend/src/catalogue.js          domain: indexing/ranking, template storage
 backend/src/parser.js             M3U parsing, templating, provider hashing
 backend/src/validation.js         credential-free payload validation
 backend/src/tokens.js             token generation/hashing
-apps/tizen, apps/webos            pairing screen, command polling, local injection
-apps/pwa                          phone companion: pair, search, tap-to-play, controls
+apps/tizen, apps/webos            pair screen first, onboarding poll, decrypt relay, local injection (js/config.js baked API, js/crypto-relay.js)
+apps/pwa                          phone companion: sign in, pair, add playlist, search, tap-to-play, controls
 apps/android                      CredentialTemplates extracted; UI in MainActivity
 ```
 
@@ -127,8 +178,13 @@ apps/android                      CredentialTemplates extracted; UI in MainActiv
   WebSockets/SSE behind `RemoteService`, plus DB persistence with TTLs.
 - **In-memory backend:** restart clears accounts/sessions/devices/private
   catalogues except the public sample (see `docs/DEPLOY-RENDER.md`).
-- **TV credential storage:** `localStorage` is plaintext on the TV. Production
-  should use platform secure storage where available and warn users.
+- **TV credential storage:** `localStorage` is plaintext on the TV (playlist
+  credentials and the TV private-key JWK). Production should use platform
+  secure storage / non-extractable IndexedDB keys where available.
+- **WebCrypto on TVs:** RSA-OAEP/ECDH availability varies by webOS/Tizen
+  version and is unverified on Jorge's LG model yet; the app errors clearly
+  and never falls back to plaintext. Android companion encrypts RSA only
+  (EC-key TVs: add playlist from the web app).
 - **Volume control:** not implemented — TV volume is usually controlled by the
   physical remote/IR and is not reliably exposed to web apps (Tizen/webOS).
   Play/pause/stop/channel/favourite are supported.

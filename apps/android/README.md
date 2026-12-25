@@ -14,15 +14,18 @@ This is a debug-signed APK for testing, not a Play Store release.
 
 ## What's in it
 
-Bottom tabs **App | Playlist | Pricing**, app-first, no marketing scroll.
+Bottom tabs **App | TV | Pricing**, app-first, no marketing scroll.
 
 - **App:** search with live timing (ms), group chips (All/Finland/Sports/Movies/News/Kids),
   200 fake sample channels (example.com — they won't play, on purpose),
   tap a channel → player view (VideoView + external-player option).
-- **Playlist:** import your M3U by URL (credentials stripped, never stored),
+- **TV:** phone companion — sign in, enter the code from your TV, send your
+  M3U playlist to the TV (metadata to backend, login encrypted to the TV;
+  server URL baked in, nothing to type). Plus on-phone import by URL
+  (credentials stripped, never stored),
   username/password fields injected only at play/generate time,
   generate + share/copy a small filtered `.m3u` for Smart IPTV / IBO / SS IPTV,
-  backend API base URL setting.
+  advanced API override for development only (server baked in).
 - **Pricing:** planned €2.99/mo, €19.99/yr, free for testers.
 
 ## Rebuild the APK (free)
@@ -56,9 +59,12 @@ but direct M3U import can hit provider CORS limits — the native app doesn't.
 
 ## Limitations (honest)
 
-- Sample streams are fake and won't play; import your own playlist to test playback.
+- Sample streams are fake and won't play; add your own playlist to test playback.
 - VideoView HLS support varies by device/codec; external player option included.
   ExoPlayer/Media3 is the upgrade path once there's a Gradle build.
-- Catalogue is in-memory; restart returns to sample. Backend catalogue sync is the
-  cloud service's job (API base URL setting is ready for it).
-- No auth/billing yet; pricing tab is planned pricing only.
+- On-phone catalogue is in-memory; restart returns to sample. TV playlist
+  lives on the TV/backend catalogue.
+- Account auth for TV pairing is in; no billing yet, pricing tab is planned
+  pricing only. Google/Facebook sign-in is in the web app; Android uses
+  email/password. EC-key TVs: add playlist from the web app (Android
+  encrypts RSA only).

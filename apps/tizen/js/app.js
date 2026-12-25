@@ -1,6 +1,7 @@
 'use strict';
-/* Kanalisto Tizen TV app. Bring-your-own-playlist; no channels included, no video proxying.
-   Credentials are stripped to {username}/{password} placeholders on import and never stored. */
+/* Kanalisto Tizen TV app. Phone-first onboarding: TV shows a pairing code,
+   phone adds the playlist, credentials arrive encrypted to this TV only.
+   No typing/import on the TV. No channels included, no video proxying. */
 
 var state = {
   channels: (window.KANALISTO_SAMPLE || []).slice(),
@@ -8,9 +9,12 @@ var state = {
   query: '',
   results: [],
   focusIndex: 0,          // index into focusables()
-  view: 'main',           // main | player | panel
+  view: 'pair',           // pair | main | player | panel
   source: 'Sample catalogue (fake channels)',
   apiBase: localStorage.getItem('kanalisto.apiBase') || '',
+  defaultApi: (window.KANALISTO_CONFIG && window.KANALISTO_CONFIG.apiBaseDefault) || 'https://kanalisto.onrender.com',
+  onboardingBusy: false,
+  pairingExpiresAt: 0,
   // Credential-free pairing: credentials + provider base live ONLY on this TV.
   deviceId: localStorage.getItem('kanalisto.deviceId') || '',
   deviceToken: localStorage.getItem('kanalisto.deviceToken') || '',
@@ -37,30 +41,6 @@ function templatize(url){
 function inject(url, username, password){
   return String(url||'').split('{username}').join(encodeURIComponent(username||''))
                         .split('{password}').join(encodeURIComponent(password||''));
-}
-
-/* ---- M3U parsing ---- */
-function parseM3U(text){
-  var out=[], cur=null, lines=String(text||'').split(/\r?\n/);
-  for(var i=0;i<lines.length;i++){
-    var line=lines[i].trim();
-    if(line.indexOf('#EXTINF')===0){
-      var g=/group-title="([^"]*)"/.exec(line), id=/tvg-id="([^"]*)"/.exec(line);
-      cur={ name: line.indexOf(',')>=0 ? line.slice(line.indexOf(',')+1).trim() : 'Channel',
-            group: g?g[1]:'Other', tvgId: id?id[1]:'' };
-    } else if(line && line[0]!=='#' && cur){
-      cur.url=templatize(line); out.push(cur); cur=null;
-    }
-  }
-  return out;
-}
-function dedupe(channels){
-  var seen={}, out=[];
-  channels.forEach(function(c){
-    var k=(c.tvgId||fold(c.name)+'|'+fold(c.group));
-    if(!seen[k]){ seen[k]=1; out.push(c); }
-  });
-  return out;
 }
 
 /* ---- search ---- */
@@ -116,7 +96,8 @@ function renderResults(){
 
 /* ---- D-pad focus navigation ---- */
 function focusables(){
-  var root = state.view==='main' ? document : (state.view==='player' ? $('playerView') : $('panelView'));
+  var root = state.view==='main' ? document
+    : (state.view==='player' ? $('playerView') : (state.view==='pair' ? $('pairView') : $('panelView')));
   return Array.prototype.slice.call(root.querySelectorAll('.focusable')).filter(function(el){ return el.offsetParent!==null; });
 }
 function applyFocus(){
@@ -145,6 +126,7 @@ function move(dx,dy){
 function show(view){
   state.view=view;
   $('mainView').classList.toggle('hidden',view!=='main');
+  $('pairView').classList.toggle('hidden',view!=='pair');
   $('playerView').classList.toggle('hidden',view!=='player');
   $('panelView').classList.toggle('hidden',view!=='panel');
   state.focusIndex=0; applyFocus();
@@ -166,8 +148,8 @@ function play(channel){
      production should use Samsung AVPlay (webapis.avplay) for full codec/DRM-free stream support. See README. */
   v.src=buildStreamUrl(channel);
   reportState('playing');
-  var p=v.play(); if(p&&p.catch) p.catch(function(){ $('playerError').textContent='Stream did not start. Sample channels are fake; import your own playlist to play real streams.'; });
-  v.onerror=function(){ $('playerError').textContent='Playback error. Sample channels are fake (example.com); import your own playlist to play.'; };
+  var p=v.play(); if(p&&p.catch) p.catch(function(){ $('playerError').textContent='Stream did not start. Sample channels are fake; add your playlist on your phone to play real streams.'; });
+  v.onerror=function(){ $('playerError').textContent='Playback error. Sample channels are fake (example.com); add your playlist on your phone to play.'; };
 }
 function stopPlayer(){ var v=$('video'); v.pause(); v.removeAttribute('src'); v.load(); reportState('stopped'); show('main'); }
 
@@ -177,15 +159,28 @@ function stopPlayer(){ var v=$('video'); v.pause(); v.removeAttribute('src'); v.
    provider hostname are stored only in this TV's localStorage and injected
    locally at play time. NOTE: localStorage is plaintext on the TV;
    production should use platform secure storage where available. */
+function apiBase(){ return (state.apiBase || state.defaultApi).replace(/\/$/, ''); }
+function setPairStatus(text){ $('pairStatus').textContent = text; }
 function api(path, opts){
   opts = opts || {};
   opts.headers = { 'Content-Type': 'application/json' };
   if(state.deviceToken) opts.headers.Authorization = 'Bearer ' + state.deviceToken;
-  return fetch(state.apiBase.replace(/\/$/, '') + path, opts)
+  return fetch(apiBase() + path, opts)
     .then(function(r){ return r.json().then(function(j){ if(!r.ok) throw new Error(j.error || ('HTTP ' + r.status)); return j; }); });
 }
+/* Free-tier server may sleep: retry with a friendly waking state instead of
+   ever asking the user for a URL. */
+function apiRetry(path, opts, attempt){
+  attempt = attempt || 0;
+  return api(path, opts).catch(function(e){
+    if(attempt >= 8) throw e;
+    setPairStatus(attempt < 2 ? 'Connecting…' : 'Waking server… (free tier can take a minute)');
+    return new Promise(function(r){ setTimeout(r, Math.min(3000 + attempt * 2000, 12000)); })
+      .then(function(){ return apiRetry(path, opts, attempt + 1); });
+  });
+}
 function reportState(status){
-  if(!state.deviceId || !state.apiBase) return;
+  if(!state.deviceId) return;
   var now = state.current ? { id: state.current.id || '', name: state.current.name, group: state.current.group || '' } : null;
   api('/devices/' + state.deviceId + '/state', { method: 'POST',
     body: JSON.stringify({ status: status, nowPlaying: now, favourites: state.favourites }) }).catch(function(){});
@@ -214,7 +209,7 @@ function executeCommand(cmd){
   }
 }
 function pollCommands(){
-  if(state.polling || !state.deviceId || !state.apiBase) return;
+  if(state.polling || !state.deviceId) return;
   state.polling = true;
   api('/devices/' + state.deviceId + '/commands?wait=10000').then(function(data){
     (data.commands || []).forEach(function(cmd){
@@ -226,73 +221,108 @@ function pollCommands(){
     setTimeout(pollCommands, 2000); // simple polling; production: WebSocket/SSE
   });
 }
-function pairPanel(){
-  if(!state.apiBase){
-    panel('Pair phone', '<p>Set the Kanalisto backend URL in Settings first.</p>'); setFocus(0); return;
-  }
-  panel('Pair phone', '<p>Getting pairing code…</p>');
-  api('/pairing', { method: 'POST', body: JSON.stringify({ deviceName: 'Samsung TV', platform: 'tizen' }) })
-  .then(function(data){
+/* ---- phone-first onboarding: pair -> phone adds playlist -> ready ---- */
+function createPairing(){
+  show('pair'); setPairStatus('Connecting…');
+  return KanalistoCrypto.ensureTvKeyPair().then(function(record){
+    return apiRetry('/pairing', { method: 'POST', body: JSON.stringify({
+      deviceName: 'Samsung TV', platform: 'tizen', publicKeyJwk: record.publicJwk }) });
+  }).then(function(data){
     state.deviceId = data.deviceId; state.deviceToken = data.deviceToken;
+    state.pairingExpiresAt = Date.parse(data.expiresAt) || (Date.now() + 5 * 60 * 1000);
     localStorage.setItem('kanalisto.deviceId', data.deviceId);
     localStorage.setItem('kanalisto.deviceToken', data.deviceToken);
-    panel('Pair phone',
-      '<p>On your phone, sign in to Kanalisto → Remote and enter:</p>' +
-      '<div class="pairCode">' + esc(data.pairingCode) + '</div>' +
-      '<p>Code expires in 5 minutes, works once. No password typing on this TV — it uses its own device token. Your playlist password never leaves this TV.</p>');
-    pollCommands(); reportState('idle'); setFocus(0);
-  }).catch(function(e){
-    panel('Pair phone', '<p>Pairing failed: ' + esc(e.message) + '</p>'); setFocus(0);
+    localStorage.removeItem('kanalisto.ready');
+    $('pairCode').textContent = data.pairingCode;
+    setPairStatus('Waiting for your phone… Code expires in 5 minutes.');
+    pollCommands(); pollOnboarding();
+  }).catch(function(e){ setPairStatus(e.message); });
+}
+function fetchCataloguePages(offset, acc){
+  return apiRetry('/devices/' + state.deviceId + '/catalogue?offset=' + offset + '&limit=2000')
+  .then(function(page){
+    var rows = acc.concat(page.channels || []);
+    if(rows.length < page.total) return fetchCataloguePages(rows.length, rows);
+    return rows;
   });
+}
+function processPlaylist(){
+  if(state.onboardingBusy) return; state.onboardingBusy = true;
+  setPairStatus('Playlist received — loading catalogue…');
+  apiRetry('/devices/' + state.deviceId + '/credential-relay').then(function(relay){
+    return KanalistoCrypto.decryptRelay(relay).then(function(payload){
+      state.providerBase = payload.providerBase || '';
+      state.username = payload.username || ''; state.password = payload.password || '';
+      localStorage.setItem('kanalisto.providerBase', state.providerBase);
+      localStorage.setItem('kanalisto.username', state.username);
+      localStorage.setItem('kanalisto.password', state.password);
+      return apiRetry('/devices/' + state.deviceId + '/credential-relay/ack',
+        { method: 'POST', body: JSON.stringify({ relayId: relay.relayId }) }).catch(function(){});
+    });
+  }).catch(function(e){
+    if(/No credential relay/.test(e.message)) return null;
+    throw e;
+  }).then(function(){ return fetchCataloguePages(0, []); })
+  .then(function(rows){
+    state.channels = rows; state.group = 'All'; state.query = ''; $('searchInput').value = '';
+    state.source = 'Your catalogue';
+    try { localStorage.setItem('kanalisto.catalogue', JSON.stringify(rows)); } catch(e) {}
+    localStorage.setItem('kanalisto.ready', '1');
+    renderGroups(); search(); show('main');
+    return apiRetry('/devices/' + state.deviceId + '/onboarding/ready',
+      { method: 'POST', body: '{}' }).catch(function(){});
+  }).catch(function(e){ setPairStatus('Loading failed: ' + e.message + ' Retrying…'); })
+  .then(function(){ state.onboardingBusy = false; });
+}
+function pollOnboarding(){
+  if(!state.deviceId) return;
+  api('/devices/' + state.deviceId + '/onboarding').then(function(st){
+    if(st.onboardingStatus === 'waiting_pair'){
+      if(state.pairingExpiresAt && Date.now() > state.pairingExpiresAt){ createPairing(); return; }
+      setPairStatus('Waiting for your phone…');
+    } else if(st.onboardingStatus === 'paired_waiting_playlist'){
+      $('pairCode').textContent = '✓';
+      setPairStatus('Phone paired. Add your playlist on the phone: Remote → Add playlist.');
+    } else if(st.onboardingStatus === 'loading_catalogue'){
+      processPlaylist();
+    } else if(st.onboardingStatus === 'ready'){
+      if(localStorage.getItem('kanalisto.ready') !== '1') processPlaylist();
+    }
+  }).catch(function(){ setPairStatus('Connecting… waking server if needed.'); })
+  .then(function(){ setTimeout(pollOnboarding, 3000); });
+}
+function showDemo(){
+  state.channels = (window.KANALISTO_SAMPLE || []).slice();
+  state.source = 'Demo catalogue (fake channels)'; state.group = 'All';
+  renderGroups(); search(); show('main');
 }
 
 function panel(title, html){
   $('panelTitle').textContent=title; $('panelBody').innerHTML=html; show('panel');
 }
-function importPanel(){
-  panel('Import your playlist',
-    '<p>Paste your M3U URL. Kanalisto fetches it once, caches the channel catalogue, and strips your username/password to placeholders — credentials are never stored.</p>'+
-    '<input class="field focusable" id="importUrl" type="text" placeholder="https://provider.example/get.php?username=…&password=…&type=m3u_plus">'+
-    '<button class="btn focusable" id="doImport">Fetch &amp; cache catalogue</button><p id="importMsg"></p>');
-  $('doImport').addEventListener('click',function(){
-    var url=$('importUrl').value.trim(); if(!url) return;
-    $('importMsg').textContent='Fetching…';
-    fetch(url).then(function(r){ return r.text(); }).then(function(text){
-      var parsed=dedupe(parseM3U(text));
-      if(!parsed.length) throw new Error('No channels found in that playlist.');
-      state.channels=parsed; state.group='All'; state.query=''; $('searchInput').value='';
-      state.source='Your imported catalogue';
-      renderGroups(); search(); show('main');
-    }).catch(function(e){ $('importMsg').textContent='Import failed: '+e.message+' (CORS/provider may block direct fetch; the Kanalisto cloud service ingests server-side.)'; });
-  });
-  setFocus(0);
-}
-function playlistPanel(){
-  var list=state.results.slice(0,50);
-  var m3u='#EXTM3U\n'+list.map(function(c){
-    return '#EXTINF:-1 tvg-id="'+esc(c.tvgId||'')+'" group-title="'+esc(c.group)+'",'+c.name+'\n'+c.url;
-  }).join('\n');
-  panel('Filtered playlist ('+list.length+' of '+state.channels.length+' channels)',
-    '<p>This tiny playlist is what your TV downloads instead of the full list. Credentials stay as {username}/{password} placeholders here and are injected only for you at play/generation time.</p>'+
-    '<textarea class="field focusable" readonly>'+esc(m3u)+'</textarea>');
-  setFocus(0);
-}
 function settingsPanel(){
   panel('Settings',
-    '<p>Kanalisto cloud API base URL (shared catalogue search / dynamic playlist endpoints):</p>'+
-    '<input class="field focusable" id="apiBase" type="text" value="'+esc(state.apiBase)+'" placeholder="https://your-backend.example">'+
-    '<p>Provider base URL + login — stored only on this TV, never sent to Kanalisto:</p>'+
-    '<input class="field focusable" id="providerBase" type="text" value="'+esc(state.providerBase)+'" placeholder="https://provider.example:8080">'+
-    '<input class="field focusable" id="tvUser" type="text" value="'+esc(state.username)+'" placeholder="Playlist username">'+
-    '<input class="field focusable" id="tvPass" type="password" value="'+esc(state.password)+'" placeholder="Playlist password">'+
-    '<button class="btn focusable" id="saveApi">Save</button>'+
-    '<p style="margin-top:18px">Positioning: bring-your-own-playlist accelerator. No channels included, no shared accounts, no video proxying.</p>');
-  $('saveApi').addEventListener('click',function(){
-    state.apiBase=$('apiBase').value.trim(); localStorage.setItem('kanalisto.apiBase',state.apiBase);
-    state.providerBase=$('providerBase').value.trim(); localStorage.setItem('kanalisto.providerBase',state.providerBase);
-    state.username=$('tvUser').value.trim(); localStorage.setItem('kanalisto.username',state.username);
-    state.password=$('tvPass').value; localStorage.setItem('kanalisto.password',state.password);
-    pollCommands(); show('main');
+    '<p>Add or change your playlist on your phone: Remote → Add playlist. Nothing to type here.</p>' +
+    '<button class="btn focusable" id="demoBtn">Browse demo channels</button>' +
+    '<button class="btn focusable" id="resetPair">Unpair / reset this TV</button>' +
+    '<p style="margin-top:24px">Advanced (development only): backend API override. Leave empty — the built-in server is used automatically.</p>' +
+    '<input class="field focusable" id="apiBase" type="text" value="' + esc(state.apiBase) + '" placeholder="Built-in server">' +
+    '<button class="btn focusable" id="saveApi">Save override</button>' +
+    '<p style="margin-top:18px">Bring-your-own-playlist accelerator. No channels included, no shared accounts, no video proxying. Playlist credentials live only on this TV.</p>');
+  $('demoBtn').addEventListener('click', showDemo);
+  $('resetPair').addEventListener('click', function(){
+    ['kanalisto.deviceId','kanalisto.deviceToken','kanalisto.ready','kanalisto.catalogue',
+     'kanalisto.providerBase','kanalisto.username','kanalisto.password','kanalisto.tvKeyJwk']
+     .forEach(function(k){ localStorage.removeItem(k); });
+    state.deviceId = ''; state.deviceToken = '';
+    state.providerBase = ''; state.username = ''; state.password = '';
+    createPairing();
+  });
+  $('saveApi').addEventListener('click', function(){
+    state.apiBase = $('apiBase').value.trim();
+    if(state.apiBase) localStorage.setItem('kanalisto.apiBase', state.apiBase);
+    else localStorage.removeItem('kanalisto.apiBase');
+    show('main');
   });
   setFocus(0);
 }
@@ -303,7 +333,7 @@ document.addEventListener('keydown',function(e){
   var typing=document.activeElement===$('searchInput')||document.activeElement.classList.contains('field');
   if(e.keyCode===KEY.RETURN||e.keyCode===KEY.BACK||e.keyCode===KEY.ESC){
     if(state.view==='player'){ stopPlayer(); e.preventDefault(); }
-    else if(state.view==='panel'){ show('main'); e.preventDefault(); }
+    else if(state.view==='panel'){ show(localStorage.getItem('kanalisto.ready')==='1' ? 'main' : 'pair'); e.preventDefault(); }
     else if(window.tizen&&tizen.application){ try{tizen.application.getCurrentApplication().exit();}catch(err){} }
     return;
   }
@@ -331,11 +361,28 @@ try{
 }catch(err){}
 
 $('searchInput').addEventListener('input',function(){ state.query=this.value; search(); });
-$('btnImport').addEventListener('click',importPanel);
-$('btnPlaylist').addEventListener('click',playlistPanel);
+$('btnDemo').addEventListener('click',showDemo);
+$('btnDemo2').addEventListener('click',showDemo);
+$('btnNewCode').addEventListener('click',createPairing);
 $('btnSettings').addEventListener('click',settingsPanel);
-$('btnPair').addEventListener('click',pairPanel);
+$('btnPair').addEventListener('click',function(){
+  if(state.deviceId && localStorage.getItem('kanalisto.ready')==='1'){ show('pair'); pollOnboarding(); }
+  else createPairing();
+});
 $('btnClosePlayer').addEventListener('click',stopPlayer);
 $('btnClosePanel').addEventListener('click',function(){ show('main'); });
 
-renderGroups(); search(); setFocus(0); pollCommands();
+try {
+  var savedCatalogue = JSON.parse(localStorage.getItem('kanalisto.catalogue') || 'null');
+  if(savedCatalogue && savedCatalogue.length){
+    state.channels = savedCatalogue; state.source = 'Your catalogue';
+  }
+} catch(e) {}
+renderGroups(); search();
+if(localStorage.getItem('kanalisto.ready') === '1' && state.deviceId){
+  show('main'); setFocus(0); pollCommands(); pollOnboarding();
+} else {
+  show('pair'); setFocus(0);
+  if(state.deviceId && state.deviceToken){ pollCommands(); pollOnboarding(); }
+  else createPairing();
+}

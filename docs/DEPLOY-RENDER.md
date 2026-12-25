@@ -36,21 +36,18 @@ changes needed: the backend is zero-dependency Node, binds `0.0.0.0:$PORT`
 - 750 free instance-hours/month, 512 MB RAM — plenty for metadata-only
   traffic (video never goes through the backend).
 
-## Point the apps at it
+## Apps are already pointed at it — nothing to type
 
-Use the service URL (no trailing slash) as the **Backend API base URL**:
+Every client has `https://kanalisto.onrender.com` **baked in**
+(`apps/*/js/config.js`, Android `TvCompanion.DEFAULT_API_BASE`). Users never
+enter a server/API URL. **This one Blueprint deploy is the only step that
+makes the baked URL live.** If Render assigns a different hostname (name
+taken), update the config constants in one commit — do not make users type
+it. An advanced override exists in app Settings for development only.
 
-- **PWA / phone companion:** Playlist tab → Backend → paste
-  `https://kanalisto.onrender.com` → Save. Then Remote tab → sign in →
-  enter the TV pairing code.
-- **Samsung Tizen:** Settings → Backend API base URL → same URL → save →
-  Pair phone.
-- **LG webOS:** Settings → Backend API base URL → same URL → save →
-  Pair phone.
-
-The TV never asks for your Kanalisto password: it shows a pairing code, you
-claim it from the signed-in phone, and the TV uses its own scoped device
-token afterwards.
+First run after deploy: open the TV app (pairing code appears) → phone
+Kanalisto → Remote → sign in → enter code → Add playlist. While the free
+tier wakes, apps show "Connecting… / Waking server…" and retry.
 
 ## Later (with revenue)
 

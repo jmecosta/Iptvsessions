@@ -3,8 +3,11 @@
 Thin TV client for Kanalisto, the cloud-cached IPTV playlist accelerator.
 **Bring your own playlist. No channels included, no shared accounts, no video proxying** — streams go provider → TV directly.
 
-First screen is the tool: search box, group chips, channel grid, remote (D-pad) navigation.
-Sample catalogue = 200 clearly fake channels (`example.com` URLs) that will not play; import your own M3U URL to use real channels. Credentials in imported playlists are stripped to `{username}`/`{password}` placeholders and never stored.
+First launch is the pair screen only: a big code, no typing on the TV, no
+server URL to enter (backend baked in, `js/config.js`). Sign in on your phone,
+enter the code, add your playlist there — the TV decrypts its login locally
+and loads your channels. Demo catalogue = 200 clearly fake channels
+(`example.com` URLs) that will not play, behind a secondary button.
 
 ## Project layout
 
@@ -12,12 +15,15 @@ Sample catalogue = 200 clearly fake channels (`example.com` URLs) that will not 
 config.xml          Tizen TV widget config (app id KanalistoApp.Kanalisto, internet + tv.inputdevice privileges)
 index.html          UI shell
 css/style.css       1920×1080 dark theme, big text, focus states
-js/app.js           D-pad navigation, search w/ timing, M3U import/parse, filtered playlist, player, settings
+js/app.js           D-pad navigation, onboarding poll, search w/ timing, player, settings
+js/config.js        baked-in backend URL (users never type it)
+js/crypto-relay.js  TV keypair + decrypt one-time credential relay (WebCrypto)
 js/sample-data.js   200 fake sample channels (Finland/Sports/Movies/News/Kids)
 images/icon.png     512×512 icon
 ```
 
-Settings contains the Kanalisto cloud API base URL (default placeholder `https://kanalisto.example/api`) for later wiring to the shared catalogue search / dynamic playlist endpoints.
+Settings has demo/reset plus a hidden advanced API override for development
+only; the built-in server is used automatically.
 
 ## Install free on your Samsung TV (developer mode sideload)
 
@@ -51,8 +57,9 @@ This build uses the HTML5 `<video>` element. Tizen's browser engine supports HLS
 
 ## Limitations
 
-- Sample channels are fake and cannot play.
-- Direct M3U fetch from the TV can be blocked by provider CORS/TLS; production ingestion happens server-side in the Kanalisto cloud catalogue.
-- No auth/billing in the TV app yet; account + tester signup live in the web service.
-- Search currently runs on the locally cached catalogue; cloud search via the API base URL is the next wiring step.
+- Demo channels are fake and cannot play.
+- Onboarding needs WebCrypto (RSA-OAEP or ECDH) in the TV browser; if absent
+  the app says so and never falls back to plaintext credentials.
+- No billing in the TV app; account auth lives on the phone companion.
+- Search runs on the locally cached assigned catalogue (metadata/templates).
 - Unsigned .wgt will not install on retail TVs without Tizen Studio signing + Developer Mode.

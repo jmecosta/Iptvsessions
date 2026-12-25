@@ -19,3 +19,5 @@ video{width:1920px;height:960px;background:#000}.playerbar{height:120px;display:
 .playerbar strong{font-size:34px}.playerbar span{color:#9fb2d8;flex:1}
 
 .pairCode{font-size:130px;font-weight:800;letter-spacing:20px;color:#38e1c6;margin:36px 0}
+.pairView{text-align:center;padding-top:70px}.pairView p{font-size:32px}.pairView .row{justify-content:center}.pairView .status{font-size:30px}
+details{margin-top:36px}summary{font-size:26px;color:#9fb2d8;cursor:pointer}

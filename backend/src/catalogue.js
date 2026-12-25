@@ -149,6 +149,20 @@ class Catalogue {
     }));
   }
 
+  // Paged channel metadata for a paired TV loading its assigned catalogue.
+  listChannels({ offset = 0, limit = 1000 } = {}) {
+    const start = Math.max(parseInt(offset, 10) || 0, 0);
+    const max = Math.min(Math.max(parseInt(limit, 10) || 1000, 1), 5000);
+    return {
+      offset: start,
+      total: this.channels.length,
+      channels: this.channels.slice(start, start + max).map((c) => ({
+        id: c.id, name: c.name, group: c.group, tvgId: c.tvgId,
+        streamUrlTemplate: c.streamUrlTemplate,
+      })),
+    };
+  }
+
   // Channels (with templates) matching a filter, for playlist generation.
   select({ q = '', group = '', limit = 200 } = {}) {
     const results = this.search({ q, group, limit });

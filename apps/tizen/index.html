@@ -22,15 +22,28 @@
     </label>
     <nav id="groups" class="groups" aria-label="Groups"></nav>
     <nav class="actions">
-      <button class="btn focusable" id="btnImport">Import M3U URL</button>
-      <button class="btn focusable" id="btnPlaylist">Filtered playlist</button>
+      <button class="btn focusable" id="btnDemo">Demo channels</button>
       <button class="btn focusable" id="btnPair">Pair phone</button>
       <button class="btn focusable" id="btnSettings">Settings</button>
     </nav>
   </section>
   <section id="results" class="results" aria-label="Channels"></section>
-  <footer class="hint">▲▼◀▶ move &nbsp;·&nbsp; OK select/play &nbsp;·&nbsp; Return back &nbsp;·&nbsp; Sample channels are fake (example.com) and will not play</footer>
+  <footer class="hint">▲▼◀▶ move &nbsp;·&nbsp; OK select/play &nbsp;·&nbsp; Return back &nbsp;·&nbsp; Add/change playlist on your phone · Demo channels are fake</footer>
 </main>
+
+<!-- First launch: pair screen only. No typing on the TV, ever. -->
+<section id="pairView" class="overlay hidden">
+  <div class="panel" style="text-align:center">
+    <h2>Pair your phone</h2>
+    <p>Open Kanalisto on your phone, sign in, tap <b>Remote</b>, enter this code.<br>
+    Then add your playlist on the phone — it arrives here automatically.</p>
+    <div id="pairCode" class="pairCode">······</div>
+    <p id="pairStatus">Connecting…</p>
+    <button class="btn focusable" id="btnNewCode">New code</button>
+    <button class="btn focusable" id="btnDemo2">Browse demo channels</button>
+    <p style="margin-top:20px">No channels included. Bring your own playlist. Your playlist password is encrypted to this TV and never stored by Kanalisto.</p>
+  </div>
+</section>
 
 <section id="playerView" class="overlay hidden">
   <video id="video" controls autoplay></video>
@@ -48,6 +61,8 @@
   </div>
 </section>
 
+<script src="js/config.js"></script>
+<script src="js/crypto-relay.js"></script>
 <script src="js/sample-data.js"></script>
 <script src="js/app.js"></script>
 </body>

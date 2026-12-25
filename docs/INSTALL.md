@@ -9,6 +9,21 @@ included, credentials never stored on the backend.
 > install prompt and service worker. Plain HTTP on a LAN IP will not offer
 > install in Chrome.
 
+## First run (all platforms) — no typing on the TV, no server URL
+
+1. Open the TV app: it shows a big pairing code. Nothing to type, no
+   server/API address to enter — the backend URL
+   (`https://kanalisto.onrender.com`) is baked into every app.
+2. On your phone, open Kanalisto → **Remote** → sign in (email or
+   Google/Facebook) → enter the TV code.
+3. **Add playlist** on the phone: paste M3U URL, upload the file, or paste
+   its text. The TV loads it automatically and shows your channels.
+
+Owner TODO: the baked URL goes live with **one Render Blueprint deploy**
+(`docs/DEPLOY-RENDER.md` — Render → New → Blueprint → connect the private
+repo → Apply). That is the only step; users never type a URL. While the
+free tier sleeps, apps show "Connecting… / Waking server…" and retry.
+
 ## Phone
 
 ### Android (Chrome/Edge)
@@ -76,7 +91,8 @@ free route for phones.
 
 ## What install does/doesn't cache
 - Service worker (`apps/pwa/sw.js`, scope = PWA folder) caches **only the
-  static shell**: index, install.js, manifest, icons — offline start.
+  static shell**: index, install.js, js/config.js, js/crypto-relay.js,
+  manifest, icons — offline start.
 - **Never cached:** auth/API responses, pairing/remote traffic, playlists,
   credentials, tokens, video. Non-GET, cross-origin, `Authorization`-header,
   and `/auth|/devices|/pairing|/catalogues|/health` requests bypass the

@@ -41,6 +41,8 @@ class CatalogueService {
       .map((c) => c.summary());
   }
 
+  deleteById(id) { return this.catalogues.delete(id); }
+
   // Account-deletion cascade.
   deleteForUser(userId) { return this.catalogues.deleteByOwner(userId); }
 

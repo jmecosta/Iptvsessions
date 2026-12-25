@@ -4,22 +4,26 @@ Free developer build of the Kanalisto TV app: cloud-cached, bring-your-own-playl
 IPTV accelerator for LG TVs. No channels included, no shared accounts, no video
 proxying — streams go provider → TV directly.
 
-First screen is the tool: search (with timing), group chips, channel grid,
-OK to play. Magic Remote pointer and D-pad both work; Back (keyCode 461) returns.
+First launch is the pair screen only: a big code, no typing on the TV, no
+server URL to enter (backend baked in, `js/config.js`). Sign in on your phone,
+enter the code, add your playlist there — the TV decrypts its login locally
+and loads your channels. Demo channels are a secondary button. Magic Remote
+pointer and D-pad both work; Back (keyCode 461) returns.
 
 ## What's inside
 
 - `appinfo.json` — id `com.kanalisto.app`, type `web`, main `index.html`
 - `index.html`, `css/style.css`, `js/app.js` — app (no dependencies, ES5-friendly)
+- `js/config.js` — baked-in backend URL (single config module; users never type it)
+- `js/crypto-relay.js` — TV keypair + decrypt one-time credential relay (WebCrypto)
 - `js/sample-data.js` — 200 fake sample channels (Finland/Sports/Movies/News/Kids,
   `example.com` URLs — they do not play, by design)
 - `icon.png` (80×80), `largeIcon.png` (130×130), `assets/splash.png` (1920×1080)
-- Features: fast local search with ms timing, group filter, HTML5 video playback
-  (webOS plays HLS `.m3u8` natively), M3U URL/paste import with credential
-  stripping (username/password → `{username}`/`{password}` placeholders, password
-  never stored), filtered .m3u generation with credentials injected only into the
-  generated text, optional Kanalisto backend API base URL + catalogue sync
-  (`GET /catalogues/sample/search?q=&group=&limit=`).
+- Features: phone-first onboarding (pair code → phone adds playlist →
+  encrypted credential relay → catalogue auto-loads), fast local search with
+  ms timing, group filter, HTML5 video playback (webOS plays HLS `.m3u8`
+  natively), phone remote commands. No M3U import/typing on the TV; Settings
+  has only demo/reset + a hidden advanced API override for development.
 
 ## Install free on your LG TV (Developer Mode)
 
@@ -52,8 +56,9 @@ on the same network.
    ares-install --device livingroom com.kanalisto.app_0.1.0_all.ipk
    ares-launch --device livingroom com.kanalisto.app
    ```
-6. Kanalisto appears in the TV launcher. Import your own M3U URL in the app to
-   test real playback.
+6. Kanalisto appears in the TV launcher. Open it: it shows a pairing code.
+   On your phone, sign in to Kanalisto → Remote → enter the code → Add
+   playlist. Channels appear on the TV automatically.
 
 No ares CLI available in the build environment where this was made, so no `.ipk`
 is included — `kanalisto-webos.zip` (next to this folder) contains this exact app
@@ -75,16 +80,17 @@ Outline only — verify current terms at https://webostv.developer.lge.com:
 
 ## Limitations (v0.1.0)
 
-- Sample streams are fake and will show a stream error — import a real playlist.
-- M3U URL fetch can fail if the provider blocks the TV user-agent or CORS;
-  paste import and backend sync are fallbacks. A production build should fetch
-  via the Kanalisto backend instead.
+- Demo streams are fake and will show a stream error — add a real playlist
+  from your phone.
+- Onboarding needs WebCrypto (RSA-OAEP or ECDH) in the TV browser; if absent
+  the app says so and never falls back to plaintext credentials. Unverified
+  per webOS version/model yet.
 - Playback depends on webOS native codecs: HLS H.264/AAC works broadly;
   HEVC, AC3, DRM, and some Xtream variants vary by TV model/year.
 - Catalogue is stored in localStorage (metadata + credential templates only);
   very large lists (30k+) should live in the backend cache, with the TV asking
   for search results — that is the Kanalisto architecture.
-- No EPG, favourites sync, auth, or billing in this build.
+- No EPG or billing in this build; account auth lives on the phone companion.
 - Dev-mode installs expire and are single-TV; store distribution needs review.
 
 ## Verify locally
