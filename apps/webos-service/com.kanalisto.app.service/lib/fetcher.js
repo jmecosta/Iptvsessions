@@ -64,7 +64,7 @@ function fetchOnce(url, opts, redirectsLeft, onProgress) {
       auth: u.auth || undefined,
       headers: {
         'User-Agent': USER_AGENT,
-        Accept: 'application/x-mpegurl, audio/x-mpegurl, text/plain, */*',
+        Accept: opts.accept || 'application/x-mpegurl, audio/x-mpegurl, text/plain, */*',
         'Accept-Encoding': 'gzip, deflate, br',
         'Accept-Language': 'en',
         Connection: 'close'
@@ -156,7 +156,8 @@ function fetchPlaylistText(rawUrl, options) {
   options = options || {};
   var opts = {
     maxBytes: options.maxBytes || MAX_BYTES,
-    timeoutMs: options.timeoutMs || TIMEOUT_MS
+    timeoutMs: options.timeoutMs || TIMEOUT_MS,
+    accept: options.accept || null
   };
   var onProgress = options.onProgress || null;
   var list = variants(rawUrl);
@@ -182,7 +183,31 @@ function fetchPlaylistText(rawUrl, options) {
   return attempt(0, null);
 }
 
+/* Generic native text fetch (Xtream player_api.php JSON etc.):
+   one URL, scheme-flip retry on tls/network/http errors, safe codes. */
+function fetchText(rawUrl, options) {
+  options = options || {};
+  var opts = {
+    maxBytes: options.maxBytes || MAX_BYTES,
+    timeoutMs: options.timeoutMs || TIMEOUT_MS,
+    accept: options.accept || null
+  };
+  var url = String(rawUrl || '').trim();
+  var flipped = /^https:\/\//i.test(url) ? 'http://' + url.slice(8)
+    : (/^http:\/\//i.test(url) ? 'https://' + url.slice(7) : null);
+  return fetchOnce(url, opts, 5, options.onProgress || null).catch(function (err) {
+    var retryable = err && (err.code === 'tls' || err.code === 'network' ||
+      /^http_status_/.test(err.code || ''));
+    if (retryable && flipped && flipped !== url) {
+      return fetchOnce(flipped, opts, 5, options.onProgress || null)
+        .catch(function () { throw err; });
+    }
+    throw err;
+  });
+}
+
 module.exports = {
+  fetchText: fetchText,
   fetchPlaylistText: fetchPlaylistText,
   variants: variants,
   parseUrl: parseUrl,

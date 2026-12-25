@@ -3,14 +3,16 @@
    fetch (native, no CORS) -> parse/index locally -> store credentials
    TV-only -> sync metadata/templates/providerHash to backend.
    Dependencies injected for tests. Progress stages are real, reported
-   as they happen: downloading(bytes) -> parsing -> syncing -> done. */
+   as they happen: xtream_auth/live/vod/series or downloading(bytes) -> parsing -> syncing -> done. */
 var playlist = require('./playlist');
 var fetcher = require('./fetcher');
 var sync = require('./sync');
+var xtream = require('./xtream');
 
 function PlaylistJob(deps) {
   deps = deps || {};
   this.fetchText = deps.fetchText || fetcher.fetchPlaylistText;
+  this.fetchXtream = deps.fetchXtream || xtream.loadCatalogue;
   this.syncCatalogue = deps.syncCatalogue || sync.syncCatalogue;
   this.store = deps.store || null;
   this.state = { status: 'idle', stage: 'idle', channels: 0, bytes: 0, error: null, code: null };
@@ -52,51 +54,87 @@ PlaylistJob.prototype.load = function (payload) {
     return Promise.reject(new Error('No playlist URL received.'));
   }
   this.emit({ status: 'loading', stage: 'downloading', channels: 0, bytes: 0, error: null, code: null });
-  var lastEmit = 0;
-  return this.fetchText(payload.playlistUrl, {
-    onProgress: function (bytes) {
-      var now = Date.now();
-      if (now - lastEmit > 500) { lastEmit = now; self.emit({ bytes: bytes }); }
-    }
-  }).then(function (text) {
-    self.emit({ stage: 'parsing', bytes: text.length });
-    var fromUrl = playlist.extractFromUrl(payload.playlistUrl);
-    var username = payload.username || fromUrl.username;
-    var password = payload.password || fromUrl.password;
-    var providerBase = payload.providerBase || fromUrl.providerBase;
-    if (!username || !password || !providerBase) {
-      var first = (text.match(/^https?:\/\/\S+/m) || [])[0] || '';
-      var fromStream = playlist.extractFromUrl(first);
-      username = username || fromStream.username;
-      password = password || fromStream.password;
-      providerBase = providerBase || fromStream.providerBase;
-    }
-    var parsed = playlist.parseToMetadata(text, username, password);
+  var fromUrl = playlist.extractFromUrl(payload.playlistUrl);
+  var creds = {
+    providerBase: payload.providerBase || fromUrl.providerBase,
+    username: payload.username || fromUrl.username,
+    password: payload.password || fromUrl.password
+  };
+  var finishParsed = function (parsed, finalCreds) {
     if (!parsed.channels.length) {
       var e = new Error('No channels found in the playlist this TV downloaded.');
       e.code = 'bad_content';
       throw e;
     }
     self.index = playlist.buildIndex(parsed.channels);
-    self.localLogos = parsed.localLogos;
-    self.credentials = { providerBase: providerBase, username: username, password: password };
-    var providerHash = playlist.providerHashHex(providerBase);
+    self.localLogos = parsed.localLogos || {};
+    self.credentials = finalCreds;
+    var providerHash = playlist.providerHashHex(finalCreds.providerBase);
     if (self.store) {
       /* Credentials + index persist TV-only (jail storage). */
       self.store.writeJson('credentials.json', self.credentials, 0o600);
       self.store.writeJson('catalogue.json', {
         channels: parsed.channels, providerHash: providerHash, savedAt: Date.now()
       });
-      self.store.writeJson('local-logos.json', parsed.localLogos);
+      self.store.writeJson('local-logos.json', self.localLogos);
     }
     self.emit({ stage: 'syncing', channels: parsed.channels.length });
-    var finish = function () {
+    var done = function () {
       return self.emit({ status: 'done', stage: 'done', channels: parsed.channels.length });
     };
-    if (!payload.apiBase || !payload.deviceId || !payload.deviceToken) return finish();
+    if (!payload.apiBase || !payload.deviceId || !payload.deviceToken) return done();
     return self.syncCatalogue(payload.apiBase, payload.deviceId, payload.deviceToken,
-      'My playlist', providerHash, parsed.channels).then(finish);
-  }).catch(function (err) {
+      'My playlist', providerHash, parsed.channels).then(done);
+  };
+  var loadM3u = function () {
+    self.emit({ stage: 'downloading', bytes: 0 });
+    var lastEmit = 0;
+    return self.fetchText(payload.playlistUrl, {
+      onProgress: function (bytes) {
+        var now = Date.now();
+        if (now - lastEmit > 500) { lastEmit = now; self.emit({ bytes: bytes }); }
+      }
+    }).then(function (text) {
+      self.emit({ stage: 'parsing', bytes: text.length });
+      var finalCreds = {
+        providerBase: creds.providerBase,
+        username: creds.username, password: creds.password
+      };
+      if (!finalCreds.username || !finalCreds.password || !finalCreds.providerBase) {
+        var first = (text.match(/^https?:\/\/\S+/m) || [])[0] || '';
+        var fromStream = playlist.extractFromUrl(first);
+        finalCreds.username = finalCreds.username || fromStream.username;
+        finalCreds.password = finalCreds.password || fromStream.password;
+        finalCreds.providerBase = finalCreds.providerBase || fromStream.providerBase;
+      }
+      var parsed = playlist.parseToMetadata(text, finalCreds.username, finalCreds.password);
+      return finishParsed(parsed, finalCreds);
+    });
+  };
+  /* Xtream first when the link carries a login: player_api.php is
+     what native players use and answers where get.php is blocked or
+     glacial. M3U download is the fallback; if both fail, surface
+     BOTH safe codes so the phone/TV show the exact reason. */
+  var attempt;
+  if (creds.providerBase && creds.username && creds.password) {
+    attempt = self.fetchXtream(creds, {
+      onStage: function (stage, channels) {
+        self.emit({ stage: stage, channels: channels || 0 });
+      }
+    }).then(function (parsed) {
+      return finishParsed(parsed, creds);
+    }).catch(function (xtreamErr) {
+      return loadM3u().catch(function (m3uErr) {
+        var e = new Error('Xtream API failed (' + (xtreamErr.code || 'network') +
+          '); M3U download failed (' + (m3uErr.code || 'network') + ').');
+        e.code = xtreamErr.code || m3uErr.code || 'network';
+        throw e;
+      });
+    });
+  } else {
+    attempt = loadM3u();
+  }
+  return attempt.catch(function (err) {
     self.emit({
       status: 'error', stage: 'error',
       error: String(err && err.message || err).replace(/https?:\/\/\S+/gi, '[url]').slice(0, 300),

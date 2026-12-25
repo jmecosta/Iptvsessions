@@ -257,7 +257,11 @@ function processPlaylist(){
           username:payload.username,password:payload.password,
           apiBase:apiBase(),deviceId:deviceId,deviceToken:deviceToken
          },function(st){
-          if(st.stage==='downloading')setPairStatus('Downloading playlist on this TV… '+
+          if(st.stage==='xtream_auth')setPairStatus('Signing in to provider (Xtream)…');
+          else if(st.stage==='xtream_live')setPairStatus('Loading live channels (Xtream)…');
+          else if(st.stage==='xtream_vod')setPairStatus('Loading movies… '+st.channels+' so far');
+          else if(st.stage==='xtream_series')setPairStatus('Loading series… '+st.channels+' so far');
+          else if(st.stage==='downloading')setPairStatus('Downloading playlist on this TV… '+
            Math.round((st.bytes||0)/1048576*10)/10+' MB');
           else if(st.stage==='parsing')setPairStatus('Reading channels on this TV…');
           else if(st.stage==='syncing')setPairStatus('Syncing '+st.channels+' channels…');
@@ -297,10 +301,10 @@ function processPlaylist(){
   return apiRetry('/devices/'+deviceId+'/onboarding/ready',{method:'POST',body:'{}'}).catch(function(){});
  }).catch(function(e){
   if(isLostDevice(e)){recoverLostDevice();return;}
-  setPairStatus('Loading failed: '+e.message);
+  setPairStatus('Loading failed: '+e.message+(e.code?' (code: '+e.code+')':''));
   if(tvFetch){ /* tell the phone; it offers upload/paste instead */
    api('/devices/'+deviceId+'/onboarding/error',{method:'POST',
-    body:JSON.stringify({message:e.message})}).catch(function(){});}
+    body:JSON.stringify({message:e.message,code:e.code||null})}).catch(function(){});}
  }).then(function(){onboardingBusy=false;});
 }
 function pollOnboarding(){

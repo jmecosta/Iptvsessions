@@ -14,6 +14,7 @@ const playlist = require(path.join(svcRoot, 'lib', 'playlist'));
 const fetcher = require(path.join(svcRoot, 'lib', 'fetcher'));
 const { PlaylistJob } = require(path.join(svcRoot, 'lib', 'job'));
 const { Store } = require(path.join(svcRoot, 'lib', 'store'));
+const xtream = require(path.join(svcRoot, 'lib', 'xtream'));
 
 const M3U = [
   '#EXTM3U',
@@ -95,6 +96,7 @@ test('job: fetch -> parse/index -> sync metadata only, credentials TV-only', asy
   const stages = [];
   const job = new PlaylistJob({
     store: new Store(),
+    fetchXtream: async () => { const e = new Error('no'); e.code = 'network'; throw e; },
     fetchText: async (url, opts) => { opts.onProgress(1234); return M3U; },
     syncCatalogue: async (apiBase, deviceId, token, name, hash, channels) => {
       synced = { apiBase, deviceId, name, hash, channels };
@@ -136,7 +138,7 @@ test('packaging files: service id begins with app id, commands match', () => {
   assert.equal(pkg.main, 'service.js');
   assert.equal(services.id, pkg.name);
   assert.ok(pkg.name.startsWith(appinfo.id + '.'));
-  assert.equal(appinfo.version, '0.5.0');
+  assert.equal(appinfo.version, '0.5.1');
   const names = services.services[0].commands.map((c) => c.name);
   for (const n of ['ping', 'loadPlaylist', 'getStatus', 'search', 'getChannels', 'clear'])
     assert.ok(names.includes(n), n);
@@ -144,4 +146,90 @@ test('packaging files: service id begins with app id, commands match', () => {
   const entry = fs.readFileSync(path.join(svcRoot, 'service.js'), 'utf8');
   assert.match(entry, /require\('webos-service'\)/);
   for (const n of names) assert.ok(entry.includes("'" + n + "'"), n);
+});
+
+test('xtream: auth + live/vod/series -> templates, caps, stages, no credentials synced', async () => {
+  const actions = [];
+  const { server, port } = await serve((req, res) => {
+    const u = new URL(req.url, 'http://x');
+    const action = u.searchParams.get('action') || 'auth';
+    actions.push(action);
+    assert.equal(u.pathname, '/player_api.php');
+    assert.equal(u.searchParams.get('username'), 'demo-user');
+    const json = (v) => { res.writeHead(200, { 'Content-Type': 'application/json' });
+      res.end(JSON.stringify(v)); };
+    if (action === 'auth') return json({ user_info: { auth: 1, status: 'Active' } });
+    if (action === 'get_live_categories') return json([{ category_id: '1', category_name: 'Finland' }]);
+    if (action === 'get_live_streams') return json([
+      { name: 'Finland One HD', stream_id: 101, category_id: '1',
+        epg_channel_id: 'fin1', stream_icon: 'http://provider.example/logos/fin1.png' },
+      { name: 'Sports One', stream_id: 202, category_id: '9' }]);
+    if (action === 'get_vod_categories') return json([{ category_id: '2', category_name: 'Movies' }]);
+    if (action === 'get_vod_streams') return json([
+      { name: 'Movie One', stream_id: 303, category_id: '2', container_extension: 'mkv' }]);
+    if (action === 'get_series_categories') return json([{ category_id: '3', category_name: 'Series' }]);
+    if (action === 'get_series') return json([
+      { name: 'Series One', series_id: 404, category_id: '3', cover: 'http://provider.example/c.jpg' }]);
+    res.writeHead(404); res.end('{}');
+  });
+  try {
+    const stages = [];
+    const out = await xtream.loadCatalogue(
+      { providerBase: `http://127.0.0.1:${port}`, username: 'demo-user', password: 'demo-pass' },
+      { onStage: (st) => stages.push(st) });
+    assert.deepEqual(stages, ['xtream_auth', 'xtream_live', 'xtream_vod', 'xtream_series']);
+    assert.deepEqual(out.counts, { live: 2, vod: 1, series: 1 });
+    assert.equal(out.channels[0].streamUrlTemplate, '/live/{username}/{password}/101.ts');
+    assert.equal(out.channels[0].group, 'Finland');
+    assert.equal(out.channels[0].tvgId, 'fin1');
+    assert.equal(out.channels[2].streamUrlTemplate, '/movie/{username}/{password}/303.mkv');
+    assert.equal(out.channels[3].streamUrlTemplate, '/series/{username}/{password}/404.mp4');
+    const stored = JSON.stringify(out.channels);
+    assert.ok(!stored.includes('demo-user') && !stored.includes('demo-pass'));
+    assert.ok(!stored.includes('127.0.0.1') && !stored.includes('provider.example'));
+    assert.ok(actions.includes('get_live_streams') && actions.includes('get_series'));
+  } finally { server.close(); }
+});
+
+test('xtream auth rejection + http error carry exact safe codes', async () => {
+  await assert.rejects(xtream.loadCatalogue(
+    { providerBase: 'http://provider.example', username: 'demo-user', password: 'demo-pass' },
+    { fetchJson: async () => ({ user_info: { auth: 0 } }) }),
+    (err) => err.code === 'http_status_401' && !err.message.includes('demo-pass'));
+  const { server, port } = await serve((req, res) => { res.writeHead(403); res.end('no'); });
+  try {
+    await assert.rejects(xtream.loadCatalogue(
+      { providerBase: `http://127.0.0.1:${port}`, username: 'demo-user', password: 'demo-pass' }),
+      (err) => err.code === 'http_status_403' && !err.message.includes('demo-pass'));
+  } finally { server.close(); }
+});
+
+test('job: xtream success skips M3U; both failing surfaces both codes', async () => {
+  let synced = null;
+  const job = new PlaylistJob({
+    fetchXtream: async (creds, opts) => {
+      opts.onStage('xtream_live', 1);
+      return { channels: [{ name: 'Finland One', group: 'Finland', tvgId: '',
+        streamUrlTemplate: '/live/{username}/{password}/101.ts', logoPathTemplate: '' }],
+        localLogos: {}, counts: { live: 1, vod: 0, series: 0 } };
+    },
+    fetchText: async () => { throw new Error('M3U must not be fetched'); },
+    syncCatalogue: async (a, d, t, n, hash, channels) => { synced = channels; }
+  });
+  const done = await job.load({
+    playlistUrl: 'http://provider.example/get.php?username=demo-user&password=demo-pass',
+    apiBase: 'https://kanalisto.example', deviceId: 'dev1', deviceToken: 'tok' });
+  assert.equal(done.channels, 1);
+  assert.ok(!JSON.stringify(synced).includes('demo-pass'));
+
+  const failing = new PlaylistJob({
+    fetchXtream: async () => { const e = new Error('x'); e.code = 'timeout'; throw e; },
+    fetchText: async () => { const e = new Error('y'); e.code = 'dns'; throw e; }
+  });
+  await assert.rejects(failing.load({
+    playlistUrl: 'http://provider.example/get.php?username=demo-user&password=demo-pass' }),
+    (err) => err.code === 'timeout' &&
+      err.message.includes('(timeout)') && err.message.includes('(dns)') &&
+      !err.message.includes('demo-pass'));
+  assert.equal(failing.snapshot().code, 'timeout');
 });

@@ -21,7 +21,7 @@
 //  re-adding a playlist from the phone returns the device to that state.)
 
 const { parseM3U, toPathTemplate, providerHash } = require('../parser');
-const { SafePlaylistFetcher } = require('./safe-playlist-fetcher');
+const { SafePlaylistFetcher, isSafeDiagnosticCode } = require('./safe-playlist-fetcher');
 const { TvCredentialEncryptor } = require('./tv-credential-encryptor');
 const { InMemoryRateLimiter } = require('../rate-limiter');
 
@@ -101,6 +101,7 @@ class OnboardingService {
       credentialRelayPending: this.relay.hasPending(deviceId),
       credentialRelayPurpose: this.relay.pendingPurpose(deviceId),
       onboardingError: device.onboardingError || null,
+      onboardingErrorCode: device.onboardingErrorCode || null,
       updatedAt: device.onboardingUpdatedAt || null,
     };
   }
@@ -129,6 +130,7 @@ class OnboardingService {
       });
       device.onboardingStatus = 'loading_catalogue';
       device.onboardingError = null;
+      device.onboardingErrorCode = null;
       device.onboardingUpdatedAt = new Date(this.now()).toISOString();
       this.devices.saveDevice(device);
       return {
@@ -153,6 +155,7 @@ class OnboardingService {
     device.catalogueId = catalogue.id;
     device.onboardingStatus = 'loading_catalogue';
     device.onboardingError = null;
+    device.onboardingErrorCode = null;
     device.onboardingUpdatedAt = new Date(this.now()).toISOString();
     this.devices.saveDevice(device);
     return {
@@ -230,6 +233,7 @@ class OnboardingService {
       device.catalogueId = catalogue.id;
       device.onboardingStatus = 'loading_catalogue';
       device.onboardingError = null;
+      device.onboardingErrorCode = null;
       device.onboardingUpdatedAt = new Date(this.now()).toISOString();
       this.devices.saveDevice(device);
       return {
@@ -266,6 +270,7 @@ class OnboardingService {
     device.catalogueId = catalogue.id;
     device.onboardingStatus = 'loading_catalogue';
     device.onboardingError = null;
+    device.onboardingErrorCode = null;
     device.onboardingUpdatedAt = new Date(this.now()).toISOString();
     this.devices.saveDevice(device);
     return { catalogue: catalogue.summary(), onboardingStatus: device.onboardingStatus };
@@ -275,10 +280,13 @@ class OnboardingService {
   // message to the phone and return to paired_waiting_playlist so the user
   // can retry (upload/paste) instead of staring at a spinner. The TV must
   // never include the playlist URL or credentials in the message.
-  reportError(deviceId, message) {
+  reportError(deviceId, message, code) {
     const device = this._device(deviceId);
     device.onboardingError = String(message || 'TV could not load the playlist.')
       .replace(/https?:\/\/\S+/gi, '[url]').slice(0, 300);
+    // Exact safe diagnostic code from the TV (dns/tls/timeout/
+    // http_status_N/bad_content/...); whitelist shape only.
+    device.onboardingErrorCode = isSafeDiagnosticCode(code) ? code : null;
     device.onboardingStatus = device.ownerUserId ? 'paired_waiting_playlist' : 'waiting_pair';
     device.onboardingUpdatedAt = new Date(this.now()).toISOString();
     this.devices.saveDevice(device);
@@ -307,6 +315,7 @@ class OnboardingService {
     const device = this._device(deviceId);
     device.onboardingStatus = 'ready';
     device.onboardingError = null;
+    device.onboardingErrorCode = null;
     device.onboardingUpdatedAt = new Date(this.now()).toISOString();
     device.lastSeenAt = device.onboardingUpdatedAt;
     this.devices.saveDevice(device);

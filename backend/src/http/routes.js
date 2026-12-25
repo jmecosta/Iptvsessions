@@ -39,7 +39,7 @@ const ENDPOINTS = [
   'POST /devices/:id/playlist (session owner) {name, providerHash, channels, encryptedCredentials} — phone adds playlist, ciphertext only; or {mode:"tv-fetch", encryptedCredentials} — TV downloads M3U itself (playlistUrl inside ciphertext only)',
   'POST /devices/:id/playlist/fetch (session owner, rate limited) {playlistUrl, name?} — browser-only add: backend fetches transiently (SSRF-hardened), stores metadata/templates only, encrypts credentials to TV, discards plaintext, never logs it',
   'POST /devices/:id/catalogue (device token) {name, providerHash, channels} — TV uploads metadata/templates it parsed locally (tv-fetch)',
-  'POST /devices/:id/onboarding/error (device token) {message} — TV reports tv-fetch failure for the phone',
+  'POST /devices/:id/onboarding/error (device token) {message,code} — TV reports tv-fetch failure for the phone',
   'POST /devices/:id/credential-relay (session owner) {algorithm, wrappedKey|ephemeralPublicKeyJwk, iv, ciphertext}',
   'GET /devices/:id/credential-relay (device token) — single delivery, ciphertext only',
   'POST /devices/:id/credential-relay/ack (device token) {relayId} — deletes relay',
@@ -300,7 +300,7 @@ function createRouter({ authService, oauthService, pairingService, remoteService
           if (!pairingService.deviceExists(deviceId)) return sendJson(req, res, 404, { error: 'Device not found' });
           if (!requireDeviceRole(req, res, deviceId, ['device'])) return;
           const data = await readJson(req);
-          return sendJson(req, res, 200, onboardingService.reportError(deviceId, data.message));
+          return sendJson(req, res, 200, onboardingService.reportError(deviceId, data.message, data.code));
         }
         if (req.method === 'POST' && parts[2] === 'catalogue' && parts.length === 3) {
           if (!pairingService.deviceExists(deviceId)) return sendJson(req, res, 404, { error: 'Device not found' });

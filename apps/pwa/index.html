@@ -9,11 +9,11 @@
 <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
 <meta name="apple-mobile-web-app-title" content="Kanalisto">
 <meta name="description" content="Kanalisto — bring-your-own-playlist IPTV catalogue accelerator. No channels included.">
-<meta name="kanalisto-build" content="2026.12.25.6">
+<meta name="kanalisto-build" content="2026.12.25.7">
 <title>Kanalisto</title>
-<link rel="manifest" href="manifest.webmanifest?v=2026.12.25.6">
-<link rel="icon" href="icon-192.png?v=2026.12.25.6">
-<link rel="apple-touch-icon" href="icon-192.png?v=2026.12.25.6">
+<link rel="manifest" href="manifest.webmanifest?v=2026.12.25.7">
+<link rel="icon" href="icon-192.png?v=2026.12.25.7">
+<link rel="apple-touch-icon" href="icon-192.png?v=2026.12.25.7">
 <style>
 :root{--bg:#070b14;--card:#141b24;--card2:#1a2431;--text:#f2f6fb;--muted:#9fb0c3;--accent:#e50914;--accent2:#ff4d4d;--line:#263244;--danger:#f87171}
 *{box-sizing:border-box}html,body{margin:0;background:var(--bg);color:var(--text);font-family:system-ui,-apple-system,Segoe UI,Roboto,Helvetica,Arial,sans-serif}
@@ -338,7 +338,7 @@ nav button.on{color:#ff4d4d}
       <details><summary>How do I install this app?</summary><p>Use <b>Install app</b> on the App tab. Android/desktop Chrome or Edge: install prompt or address-bar install icon. iPhone/iPad: Safari Share → <b>Add to Home Screen</b>. TV browsers generally cannot install web apps — bookmark the page, or use the native TV app (Developer Mode). Full guide: docs/INSTALL.md in the repo.</p></details>
     </div>
   </section>
-  <footer class="buildFooter">Kanalisto build 2026.12.25.6</footer>
+  <footer class="buildFooter">Kanalisto build 2026.12.25.7</footer>
 </main>
 
 <nav aria-label="Main">
@@ -348,12 +348,12 @@ nav button.on{color:#ff4d4d}
   <button data-tab="pricing"><span>€</span>Pricing</button>
 </nav>
 
-<script src="js/config.js?v=2026.12.25.6"></script>
-<script src="js/crypto-relay.js?v=2026.12.25.6"></script>
-<script src="js/poster.js?v=2026.12.25.6"></script>
-<script src="js/qr.js?v=2026.12.25.6"></script>
-<script src="js/pairing-state.js?v=2026.12.25.6"></script>
-<script src="js/playlist-progress.js?v=2026.12.25.6"></script>
+<script src="js/config.js?v=2026.12.25.7"></script>
+<script src="js/crypto-relay.js?v=2026.12.25.7"></script>
+<script src="js/poster.js?v=2026.12.25.7"></script>
+<script src="js/qr.js?v=2026.12.25.7"></script>
+<script src="js/pairing-state.js?v=2026.12.25.7"></script>
+<script src="js/playlist-progress.js?v=2026.12.25.7"></script>
 <script>
 "use strict";
 const BASES = {
@@ -1120,6 +1120,7 @@ $("addToTvBtn").onclick = async () => {
           }
           if(st2.onboardingStatus === "paired_waiting_playlist" && st2.onboardingError){
             const err = new Error(st2.onboardingError);
+            if(st2.onboardingErrorCode) err.errorCode = st2.onboardingErrorCode;
             $("openM3uBtn").classList.remove("hidden");
             $("m3uGuide").classList.remove("hidden");
             throw err;
@@ -1193,7 +1194,7 @@ $("addToTvBtn").onclick = async () => {
 <script>
 (function registerKanalistoServiceWorker(){
   if(!("serviceWorker" in navigator)) return;
-  var build = "2026.12.25.6";
+  var build = "2026.12.25.7";
   var hadController = !!navigator.serviceWorker.controller;
   var reloadKey = "kanalisto_sw_reloaded_" + build;
   navigator.serviceWorker.addEventListener("controllerchange", function() {
@@ -1212,6 +1213,6 @@ $("addToTvBtn").onclick = async () => {
     .catch(function() {});
 })();
 </script>
-<script src="install.js?v=2026.12.25.6" defer></script>
+<script src="install.js?v=2026.12.25.7" defer></script>
 </body>
 </html>

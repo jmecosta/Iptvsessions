@@ -310,10 +310,13 @@ test('tv-fetch failure: TV error report returns to waiting, message sanitized', 
   const encryptedCredentials = await encryptForTv(claim.publicKeyJwk, FAKE_FETCH);
   app.onboardingService.addPlaylist(tv.deviceId, user.id, { mode: 'tv-fetch', encryptedCredentials });
   const st = app.onboardingService.reportError(tv.deviceId,
-    'Fetch failed for https://provider.invalid/get.php?password=fake-pass-1 (CORS)');
+    'Fetch failed for https://provider.invalid/get.php?password=fake-pass-1 (CORS)', 'timeout');
   assert.equal(st.onboardingStatus, 'paired_waiting_playlist');
   assert.ok(!st.onboardingError.includes('provider.invalid'));
   assert.ok(!st.onboardingError.includes('fake-pass-1'));
+  assert.equal(st.onboardingErrorCode, 'timeout');
+  assert.equal(app.onboardingService.reportError(tv.deviceId, 'x', 'bogus;code')
+    .onboardingErrorCode, null);
   // A fresh attempt clears the error.
   app.onboardingService.addPlaylist(tv.deviceId, user.id, { mode: 'tv-fetch', encryptedCredentials });
   assert.equal(app.onboardingService.status(tv.deviceId).onboardingError, null);

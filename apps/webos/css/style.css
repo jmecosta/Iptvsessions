@@ -77,3 +77,14 @@ header{padding:0 3vw;gap:2vw}header .stats{white-space:nowrap;overflow:hidden;te
 .pairCode{font-size:clamp(56px,7vw,130px);letter-spacing:.12em;margin:2vh 0;white-space:nowrap}
 .pairView .hint{font-size:clamp(16px,1.2vw,22px)}
 @media (max-width:1100px){.pairRow{flex-direction:column;gap:2vh}.pairQr svg{width:min(40vmin,300px)}}
+
+/* Overscan-proof pairing (real LG clipped both sides): keep all
+   pairing content inside a centred 86vw safe area, no main offset. */
+main{padding-left:0}
+.pairView{width:86vw;max-width:1500px;margin:0 auto;padding:3vh 2vw;overflow:hidden}
+.pairView p{max-width:100%;overflow-wrap:break-word}
+.pairView .hint{max-width:100%;overflow-wrap:break-word}
+.pairRow{max-width:100%}
+header{padding:0 5vw}
+.home,.toolbar{padding-left:5vw}
+.results{padding-left:5vw}
