@@ -91,5 +91,5 @@ test('app wiring: paged grid/results, load more, D-pad + scroll expand', () => {
   assert.match(index, /js\/grid-paging\.js/);
   const appinfo = JSON.parse(fs.readFileSync(
     path.join(root, 'apps/webos/appinfo.json'), 'utf8'));
-  assert.equal(appinfo.version, '0.6.40');
+  assert.equal(appinfo.version, '0.6.41');
 });

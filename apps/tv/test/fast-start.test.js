@@ -16,5 +16,5 @@ test('direct starts synchronously, proxy lazy, local profile cache',()=>{
  assert.match(app,/readLocalProfile/);
  assert.doesNotMatch(app,/Promise\.all\(jobs\)/);
  assert.match(app,/Interleave variants/);});
-test('version 0.6.40',()=>{
- assert.equal(JSON.parse(fs.readFileSync(path.join(root,'apps/webos/appinfo.json'),'utf8')).version,'0.6.40');});
+test('version 0.6.41',()=>{
+ assert.equal(JSON.parse(fs.readFileSync(path.join(root,'apps/webos/appinfo.json'),'utf8')).version,'0.6.41');});

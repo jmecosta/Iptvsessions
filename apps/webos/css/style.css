@@ -393,3 +393,18 @@ body.booting .sideNav,body.booting header,body.booting main{visibility:hidden}
 .streamDiag.prominent{left:24px;top:20px;max-width:900px;
  background:rgba(3,6,12,.88);border:2px solid rgba(255,255,255,.35);
  font-size:24px;font-weight:700;line-height:1.5;z-index:13}
+
+/* 0.6.41 focused-card clipping: portrait cards scale on focus/hover
+   and overflowed their scroll containers — first column cut on the
+   left (results/rail padding-left was 0/6px), bottom row cut at the
+   scroller edge (scrollIntoView nearest + scale, no scroll margin).
+   Gentler portrait scale, real padding inside every scroller, and
+   scroll-margin/padding so the scaled card + outline stay visible. */
+.poster{scroll-margin:28px 20px}
+.poster.focused,.poster:focus{position:relative;z-index:3}
+.posterPortrait.focused,.posterPortrait:focus{transform:scale(1.03)}
+.railRow{padding:18px 18px 26px}
+.railCompact .railRow{padding:14px 18px 20px}
+.railTitle{margin-left:18px}
+.results{padding:18px 18px 32px;scroll-padding:28px 20px}
+.home{padding-bottom:76px;scroll-padding:28px 20px 44px}

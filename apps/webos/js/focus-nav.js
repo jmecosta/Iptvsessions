@@ -114,6 +114,20 @@
     return this.current();
   };
 
+  /* How far a scroller must move so rect sits inside bounds with
+     margin to spare (0.6.41: focused portrait cards were cut at the
+     left/bottom edge — scrollIntoView 'nearest' aligns the unscaled
+     box to the edge, then the focus scale + outline overflow it, and
+     older webOS Chromium ignores scroll-margin). Pure, unit tested. */
+  function scrollDelta(rect, bounds, margin) {
+    var x = 0, y = 0;
+    if (rect.bottom > bounds.bottom - margin) y = rect.bottom - (bounds.bottom - margin);
+    else if (rect.top < bounds.top + margin) y = rect.top - (bounds.top + margin);
+    if (rect.right > bounds.right - margin) x = rect.right - (bounds.right - margin);
+    else if (rect.left < bounds.left + margin) x = rect.left - (bounds.left + margin);
+    return { x: x, y: y };
+  }
+
   /* DOM adapter: scans [data-nav-row] elements in the given roots. */
   function FocusManager(options) {
     options = options || {};
@@ -166,9 +180,30 @@
       var isCard = el.classList.contains('poster');
       el.scrollIntoView({ block: 'nearest', behavior: 'auto',
         inline: isCard ? 'center' : 'nearest' });
+      if (isCard) this.ensureVisible(el);
     }
     this.onFocus(el, id);
     return el;
+  };
+  /* Nudge every scrollable ancestor so the focused card (scaled,
+     outline included via the margin) is fully inside it. Margin
+     also covers the scale still animating when measured. */
+  FocusManager.prototype.ensureVisible = function (el) {
+    var margin = 20;
+    var node = el.parentElement || el.parentNode;
+    while (node && node !== document.body) {
+      if (node.getBoundingClientRect) {
+        var canY = node.scrollHeight > node.clientHeight + 1;
+        var canX = node.scrollWidth > node.clientWidth + 1;
+        if (canY || canX) {
+          var d = scrollDelta(el.getBoundingClientRect(),
+            node.getBoundingClientRect(), margin);
+          if (canY && d.y) node.scrollTop += d.y;
+          if (canX && d.x) node.scrollLeft += d.x;
+        }
+      }
+      node = node.parentElement || node.parentNode;
+    }
   };
   FocusManager.prototype.focusId = function (id) {
     if (!this.elements[id]) this.refresh();
@@ -192,7 +227,8 @@
   };
   FocusManager.prototype.currentId = function () { return this.model.current(); };
 
-  var api = { FocusModel: FocusModel, FocusManager: FocusManager };
+  var api = { FocusModel: FocusModel, FocusManager: FocusManager,
+    scrollDelta: scrollDelta };
   global.KanalistoFocus = api;
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
 })(typeof window !== 'undefined' ? window : globalThis);
