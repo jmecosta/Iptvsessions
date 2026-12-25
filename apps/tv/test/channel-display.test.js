@@ -63,13 +63,13 @@ test('poster card: clean title, quality badge, contained logo CSS', () => {
   for (const css of [tvCss, pwa]) {
     assert.ok(css.includes('aspect-ratio:16/9'));
     assert.ok(css.includes('object-fit:contain'));
-    assert.ok(!/\.posterImg\{[^}]*object-fit:cover/.test(css));
+    assert.ok(!/(^|\n)\.posterImg\{[^}]*object-fit:cover/.test(css)); /* live logos contained; portrait VOD art covers */
   }
   assert.ok(tvCss.includes('flex:0 0 242px')); /* 6-7 visible on TV */
   assert.match(pwa, /channel-display\.js\?v=2026\.12\.25\.\d+/);
   const appinfo = JSON.parse(fs.readFileSync(
     path.join(root, 'apps/webos/appinfo.json'), 'utf8'));
-  assert.equal(appinfo.version, '0.6.18');
+  assert.equal(appinfo.version, '0.6.20');
   /* Shared modules verbatim across clients. */
   for (const f of ['channel-display.js', 'poster.js']) {
     const webos = fs.readFileSync(path.join(root, 'apps/webos/js', f), 'utf8');

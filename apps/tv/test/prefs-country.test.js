@@ -4,7 +4,7 @@ const fs=require('node:fs');const path=require('node:path');
 const app=fs.readFileSync(path.join(__dirname,'../../webos/js/app.js'),'utf8');
 const pwa=fs.readFileSync(path.join(__dirname,'../../pwa/index.html'),'utf8');
 const {sanitize}=require('../../../backend/src/services/preferences-service');
-test('0.6.18 Portugal-only sanitize is consistent',()=>{
+test('0.6.20 Portugal-only sanitize is consistent',()=>{
  assert.deepEqual(sanitize({visibleCountries:['PT','FI'],hideOtherCountries:true,defaultCountry:'PT'}),
   {...sanitize({}),visibleCountries:['PT'],hideOtherCountries:true,defaultCountry:'PT'});
  const single=sanitize({visibleCountries:['pt'],defaultCountry:'FI'});
@@ -12,7 +12,7 @@ test('0.6.18 Portugal-only sanitize is consistent',()=>{
  const multi=sanitize({visibleCountries:['PT','ES'],defaultCountry:'FI'});
  assert.equal(multi.defaultCountry,'PT');assert.equal(multi.hideOtherCountries,false);
 });
-test('0.6.18 TV enforces default/restricted country on merge+apply',()=>{
+test('0.6.20 TV enforces default/restricted country on merge+apply',()=>{
  for(const n of ['enforceCountrySelection','preferredCountry','countryRestricted',
   'countryRestricted()?list:'])
   assert.ok(app.includes(n),n);
@@ -20,7 +20,7 @@ test('0.6.18 TV enforces default/restricted country on merge+apply',()=>{
  assert.match(app,/applyPreferences[\s\S]*enforceCountrySelection\(\)/);
  assert.ok(app.includes("'Country config: '"));
 });
-test('0.6.18 PWA save re-resolves TV and verifies response',()=>{
+test('0.6.20 PWA save re-resolves TV and verifies response',()=>{
  assert.ok(pwa.includes('Re-resolve the account'));
  assert.ok(pwa.includes('customPrefs=saved.preferences'));
  assert.ok(pwa.includes('customPrefs.visibleCountries=[customPrefs.defaultCountry]'));

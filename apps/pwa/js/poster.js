@@ -91,15 +91,19 @@
   function artHtml(channel, opts) {
     var p = palette(displayName(channel));
     var url = logoUrl(channel, opts);
+    if (url && opts.brokenLogos && opts.brokenLogos[url]) url = '';
     var img = url
-      ? '<img class="posterImg" src="' + esc(url) + '" alt="" decoding="async" ' +
+      ? '<img class="posterImg" src="' + esc(url) + '" data-logo-url="' +
+        esc(url) + '" alt="" decoding="async" ' +
+        'onload="this.classList.add(\'loaded\');' +
+        'this.previousElementSibling.style.display=\'none\'" ' +
         'onerror="if(window.KanalistoLogoError&&KanalistoLogoError(this))return;' +
         'this.parentNode.classList.remove(\'hasLogo\');' +
         'this.previousElementSibling.style.display=\'\';this.remove()">'
       : '';
     return '<span class="posterArt' + (url ? ' hasLogo' : '') +
       '" style="background:linear-gradient(150deg,' + p[0] + ',' + p[1] + ')">' +
-      '<span class="posterInitials"' + (url ? ' style="display:none"' : '') + '>' +
+      '<span class="posterInitials">' +
       esc(initials(displayName(channel))) + '</span>' + img + '</span>';
   }
   /* Full poster card button. extra: small badge text (e.g. "▶ 1.2k"). */
@@ -107,7 +111,7 @@
     opts = opts || {};
     var quality = channel.qualityLabel ||
       (global.KanalistoDisplay ? global.KanalistoDisplay.qualityOf(channel.name).label : '');
-    return '<button class="poster focusable" data-name="' + esc(displayName(channel)) +
+    return '<button class="poster focusable' + (opts.portrait ? ' posterPortrait' : '') + '" data-name="' + esc(displayName(channel)) +
       '" data-key="' + esc(channel.displayKey || '') + '"' +
       (opts.index != null ? ' data-i="' + opts.index + '"' : '') +
       (opts.navRow ? ' data-nav-row="' + esc(opts.navRow) + '" data-nav-order="' +
@@ -117,7 +121,7 @@
       '<span class="posterMeta">' + esc(opts.meta || channel.group || '') +
       (quality ? ' <b class="qualityBadge">' + esc(quality) + '</b>' : '') +
       (channel.variants && channel.variants.length > 1
-        ? ' <span class="variantCount">' + channel.variants.length + ' qualities</span>' : '') +
+        ? ' <span class="variantCount">' + channel.variants.length + ' ' + esc(opts.variantLabel || 'qualities') + '</span>' : '') +
       (opts.badge ? ' <b class="posterBadge">' + esc(opts.badge) + '</b>' : '') + '</span></button>';
   }
   function formatPlays(n) {

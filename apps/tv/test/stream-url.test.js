@@ -51,18 +51,20 @@ test('stream-url + poster modules verbatim across TV/PWA; players use fallback',
   }
 });
 
-test('poster initials hidden completely when a logo exists, fallback on error', () => {
+test('poster initials until logo loads, fallback on error, no broken outline', () => {
   const withLogo = Poster.artHtml(
     { name: 'CANAL 11', group: 'PT', logo: 'https://cdn.example/c11.png' }, {});
   assert.ok(withLogo.includes('posterArt hasLogo'));
-  assert.ok(withLogo.includes('posterInitials" style="display:none"'));
+  assert.ok(withLogo.includes('posterInitials">C1<')); /* until load */
+  assert.ok(withLogo.includes("classList.add('loaded')"));
+  assert.ok(withLogo.includes("previousElementSibling.style.display='none'"));
   assert.ok(withLogo.includes("classList.remove('hasLogo')")); // error -> fallback
   const noLogo = Poster.artHtml({ name: 'YLE TV1', group: 'FI' }, {});
   assert.ok(!noLogo.includes('hasLogo'));
   assert.ok(noLogo.includes('posterInitials">YT<'));
   for (const css of ['apps/webos/css/style.css', 'apps/tizen/css/style.css', 'apps/pwa/index.html']) {
     assert.ok(fs.readFileSync(path.join(root, css), 'utf8')
-      .includes('.posterArt.hasLogo .posterInitials{display:none!important}'), css);
+      .includes('.posterArt.hasLogo .posterInitials'), css);
   }
 });
 
@@ -220,7 +222,7 @@ test('0.6.3 player overlay icons auto-hide, no bottom bar/native controls', () =
   assert.match(css, /video\{position:absolute;inset:0;width:100vw;height:100vh/);
   const appinfo = JSON.parse(fs.readFileSync(
     path.join(root, 'apps/webos/appinfo.json'), 'utf8'));
-  assert.equal(appinfo.version, '0.6.18');
+  assert.equal(appinfo.version, '0.6.20');
 });
 
 test('0.6.5 stream watchdog: stall detect, backoff, next variant', () => {
@@ -270,7 +272,7 @@ test('0.6.5 stream watchdog: stall detect, backoff, next variant', () => {
   assert.match(js, /if\(ev==='pause'&&userPaused\)showPlayerOverlay\(\)/);
   const appinfo = JSON.parse(fs.readFileSync(
     path.join(root, 'apps/webos/appinfo.json'), 'utf8'));
-  assert.equal(appinfo.version, '0.6.18');
+  assert.equal(appinfo.version, '0.6.20');
 });
 
 test('0.6.5 movies/series + topics + nav perf guards', () => {

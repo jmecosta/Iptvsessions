@@ -80,11 +80,42 @@
      HEVC, Play+ Raw...). Kind stays in the key so a live channel and
      a movie with the same title never merge. Variants keep their own
      group so group filtering / quality picker can show provenance. */
+  function vodTitle(name) {
+    var s = cleanName(String(name || '')
+      .replace(/\[[^\]]*\]/g, ' ')
+      .replace(/\|[^|]*$/, ' ')
+      .replace(/\b(19|20)\d{2}\b/g, ' '));
+    return s.replace(/\s+/g, ' ').trim();
+  }
+  function cleanGenre(group) {
+    var s = String(group || '').trim()
+      .replace(/^\|?\s*[A-Z]{2,3}\s*\|\s*/i, '')
+      .replace(/^\[\s*[A-Z]{2,3}\s*\]\s*/i, '')
+      .replace(/^[A-Z]{2,3}\s*[:\-–]\s+/i, '')
+      .replace(/\b(movies?|series|vod|4k|uhd|fhd|hd|hevc)\b/gi, ' ')
+      .replace(/[_|]+/g, ' ').replace(/\s+/g, ' ').trim();
+    if (!s || /^(en|pt|uk|us|other|general)$/i.test(s)) return 'Other';
+    if (/top.*(imdb|oscar)|imdb|oscar/i.test(s)) return 'Top rated';
+    if (/science fiction|fantasty|fantasy|sci[ -]?fi/i.test(s))
+      return 'Sci-Fi & Fantasy';
+    if (/broadway|musical/i.test(s)) return 'Musical';
+    return s.toLowerCase().replace(/\b[a-z]/g, function (c) {
+      return c.toUpperCase(); }).replace(/\s*\/\s*/g, ' / ');
+  }
   function baseKey(channel) {
-    var year = kindOf(channel) !== 'live'
-      ? ((String(channel.name || '').match(/\b(19|20)\d{2}\b/) || [''])[0]) : '';
-    return fold(channel.country || '') + '|' + kindOf(channel) + '|' +
-      fold(cleanName(channel.name)) + (year ? '|' + year : '');
+    var kind = kindOf(channel);
+    if (kind !== 'live') {
+      /* One entry per movie/series across every provider/language/
+         genre list: country and provider tags never split a title.
+         Year stays in the key so remakes stay separate. */
+      var year = (String(channel.name || '')
+        .match(/\b(19|20)\d{2}\b/) || [''])[0];
+      return '|' + kind + '|' +
+        fold(vodTitle(channel.name)).replace(/[^a-z0-9]+/g, '') +
+        (year ? '|' + year : '');
+    }
+    return fold(channel.country || '') + '|live|' +
+      fold(cleanName(channel.name));
   }
   /* Collapse variants; keep best-quality channel fields for playback,
      retain every variant for quality switching. Order preserved. */
@@ -126,8 +157,13 @@
           playbackRank: q.playbackRank, codec: q.codec, hevc: q.hevc });
       var existing = byKey[key];
       if (!existing) {
+        var yr = kindOf(c) !== 'live'
+          ? (String(c.name || '').match(/\b(19|20)\d{2}\b/) || [''])[0] : '';
         var display = Object.assign({}, c, {
-          displayName: cleanName(c.name), displayKey: key,
+          displayName: kindOf(c) !== 'live'
+            ? vodTitle(c.name) + (yr ? ' (' + yr + ')' : '')
+            : cleanName(c.name),
+          displayKey: key,
           qualityLabel: q.label, qualityRank: q.rank,
           playbackRank: q.playbackRank, codec: q.codec, hevc: q.hevc,
           variants: [variant], variantIndex: 0
@@ -180,7 +216,8 @@
     return selectVariant(channel,
       ((channel.variantIndex || 0) + 1) % channel.variants.length);
   }
-  var api = { cleanName: cleanName, qualityOf: qualityOf,
+  var api = { cleanName: cleanName, vodTitle: vodTitle, cleanGenre: cleanGenre,
+    qualityOf: qualityOf,
     isSeparator: isSeparator, baseKey: baseKey, kindOf: kindOf, dedupe: dedupe,
     cycleVariant: cycleVariant, selectVariant: selectVariant };
   global.KanalistoDisplay = api;

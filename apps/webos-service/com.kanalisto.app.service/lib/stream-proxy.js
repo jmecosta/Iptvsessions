@@ -16,6 +16,7 @@ var https = require('https');
 var crypto = require('crypto');
 var zlib = require('zlib');
 var streamProbe = require('./stream-probe');
+var ImageCache = require('./image-cache').ImageCache;
 
 var MAX_PLAYLIST_BYTES = 2 * 1024 * 1024;
 var HEADER_TIMEOUT_MS = 20000;
@@ -100,10 +101,15 @@ function StreamProxy(options) {
   this.segmentCacheBytes = 0;
   this.prefetching = {};
   this.prefetchWaiters = {};
+  this.imageCache = options.imageCache || new ImageCache(options.store);
 }
 StreamProxy.prototype.sign = function (target) {
   return crypto.createHmac('sha256', this.secret).update(String(target))
     .digest('hex').slice(0, 32);
+};
+StreamProxy.prototype.proxyUrlForImage = function (target) {
+  return 'http://127.0.0.1:' + this.port + '/img/' + this.sign(target) +
+    '?u=' + b64urlEncode(target);
 };
 StreamProxy.prototype.proxyUrlFor = function (target) {
   return 'http://127.0.0.1:' + this.port + '/p/' + this.sign(target) +
@@ -219,7 +225,50 @@ StreamProxy.prototype.prepareImage = function (target) {
   }
   var self = this;
   return this.start().then(function () {
-    return { returnValue: true, proxyUrl: self.proxyUrlFor(url) };
+    var proxyUrl = self.proxyUrlForImage(url);
+    if (self.imageCache.has(url)) {
+      return { returnValue: true, proxyUrl: proxyUrl, cached: true };
+    }
+    /* Warm the disk cache now (preload hero/trending/continue), so
+       the card paints from TV disk, not the provider CDN. */
+    return new Promise(function (resolve) {
+      self.fetchImageBuffer(url, function (err, img) {
+        resolve({ returnValue: true, proxyUrl: proxyUrl,
+          cached: !err && !!img, code: err ? (err.code || 'network') : 'ok' });
+      });
+    });
+  });
+};
+StreamProxy.prototype.fetchImageBuffer = function (url, cb) {
+  var cached = this.imageCache.get(url);
+  if (cached) return cb(null, cached);
+  var self = this;
+  this.fetchUpstream(url, undefined, MAX_REDIRECTS, function (err, up) {
+    if (err || !up) return cb(err || fail('network', 'Image unavailable.'));
+    var chunks = [], size = 0;
+    var encoding = String(up.res.headers['content-encoding'] || '').toLowerCase();
+    var stream = up.res;
+    try {
+      if (encoding.indexOf('gzip') >= 0) stream = up.res.pipe(zlib.createGunzip());
+      else if (encoding.indexOf('deflate') >= 0) stream = up.res.pipe(zlib.createInflate());
+      else if (encoding.indexOf('br') >= 0 && zlib.createBrotliDecompress) {
+        stream = up.res.pipe(zlib.createBrotliDecompress());
+      }
+    } catch (e) { stream = up.res; }
+    stream.on('data', function (c) {
+      chunks.push(c); size += c.length;
+      if (size > 2 * 1024 * 1024) { try { up.res.destroy(); } catch (e) {} }
+    });
+    stream.on('end', function () {
+      var body = Buffer.concat(chunks);
+      var ct = String(up.res.headers['content-type'] || '');
+      if (!self.imageCache.put(url, body, ct)) {
+        return cb(fail('not_image', 'Artwork was not a usable image.'));
+      }
+      cb(null, self.imageCache.get(url) ||
+        { body: body, contentType: ct || 'image/png', cached: false });
+    });
+    stream.on('error', function () { cb(fail('network', 'Image unavailable.')); });
   });
 };
 StreamProxy.prototype.rewritePlaylist = function (text, baseUrl) {
@@ -298,14 +347,15 @@ StreamProxy.prototype.handle = function (req, res) {
     });
     return res.end();
   }
-  var m = /^\/p\/([a-f0-9]+)(?:\.[a-z0-9]+)?\?u=([^&]+)/i.exec(req.url || '');
+  var m = /^\/(p|img)\/([a-f0-9]+)(?:\.[a-z0-9]+)?\?u=([^&]+)/i.exec(req.url || '');
   var target = '';
-  try { target = m ? b64urlDecode(decodeURIComponent(m[2])) : ''; } catch (e) { target = ''; }
-  if (!m || !/^https?:\/\//i.test(target) || !this.verify(m[1], target)) {
+  try { target = m ? b64urlDecode(decodeURIComponent(m[3])) : ''; } catch (e) { target = ''; }
+  if (!m || !/^https?:\/\//i.test(target) || !this.verify(m[2], target)) {
     this.note({ status: 403, contentType: '', code: 'proxy_forbidden' });
     res.writeHead(403, { 'Content-Type': 'text/plain' });
     return res.end('forbidden');
   }
+  if (m[1] === 'img') return this.serveImage(req, res, target);
   var isTsTarget = /\.ts(\?|$)/i.test(target);
   this.note({ kind: isTsTarget ? 'proxy-ts'
       : /\.(png|jpe?g|gif|webp|svg)(\?|$)/i.test(target) ? 'proxy-image'
@@ -370,6 +420,23 @@ StreamProxy.prototype.handle = function (req, res) {
       return res.end('stream unavailable');
     }
     self.serve(req, res, target, up);
+  });
+};
+StreamProxy.prototype.serveImage = function (req, res, target) {
+  var self = this;
+  this.fetchImageBuffer(target, function (err, img) {
+    if (err || !img) {
+      res.writeHead(502, { 'Content-Type': 'text/plain',
+        'Access-Control-Allow-Origin': '*' });
+      return res.end('image unavailable');
+    }
+    res.writeHead(200, {
+      'Content-Type': img.contentType,
+      'Content-Length': img.body.length,
+      'Cache-Control': 'public, max-age=604800, immutable',
+      'Access-Control-Allow-Origin': '*'
+    });
+    return res.end(req.method === 'HEAD' ? undefined : img.body);
   });
 };
 StreamProxy.prototype.fetchUpstream = function (url, range, redirectsLeft, cb) {
