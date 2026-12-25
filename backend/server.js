@@ -30,13 +30,16 @@ const { createRouter } = require('./src/http/routes');
 const { StaticFileService } = require('./src/services/static-file-service');
 
 function buildServer(opts = {}) {
-  const deviceRepository = new InMemoryDeviceRepository();
-  const userRepository = new InMemoryUserRepository();
-  const sessionRepository = new InMemorySessionRepository();
+  // Storage behind repository interfaces: Postgres adapters when
+  // DATABASE_URL is set (see buildServerAsync), in-memory otherwise.
+  const repos = opts.repositories || {};
+  const deviceRepository = repos.deviceRepository || new InMemoryDeviceRepository();
+  const userRepository = repos.userRepository || new InMemoryUserRepository();
+  const sessionRepository = repos.sessionRepository || new InMemorySessionRepository();
   const catalogueService = new CatalogueService({
-    catalogueRepository: new InMemoryCatalogueRepository(),
+    catalogueRepository: repos.catalogueRepository || new InMemoryCatalogueRepository(),
   });
-  const relayRepository = new InMemoryRelayRepository();
+  const relayRepository = repos.relayRepository || new InMemoryRelayRepository();
   const credentialRelayService = new CredentialRelayService({
     relayRepository, deviceRepository, now: opts.now,
   });
@@ -51,11 +54,11 @@ function buildServer(opts = {}) {
     fetchRateLimiter: opts.fetchRateLimiter,
   });
   const remoteService = new RemoteService({ deviceRepository, now: opts.now });
-  const trendingRepository = new InMemoryTrendingRepository();
+  const trendingRepository = repos.trendingRepository || new InMemoryTrendingRepository();
   const trendingService = new TrendingService({ trendingRepository, now: opts.now });
   const preferencesService = new PreferencesService({
-    preferencesRepository: new InMemoryPreferencesRepository(), now: opts.now });
-  const identityRepository = new InMemoryIdentityRepository();
+    preferencesRepository: repos.preferencesRepository || new InMemoryPreferencesRepository(), now: opts.now });
+  const identityRepository = repos.identityRepository || new InMemoryIdentityRepository();
   let oauthService; // assigned below; delete cascade references it lazily
   const authService = new AuthService({
     userRepository,
@@ -93,7 +96,7 @@ function buildServer(opts = {}) {
   });
   try {
     const sample = fs.readFileSync(path.join(__dirname, 'sample.m3u'), 'utf8');
-    catalogueService.addFromM3U('Sample (fake data)', sample, 'sample');
+    if (!catalogueService.get('sample')) catalogueService.addFromM3U('Sample (fake data)', sample, 'sample');
   } catch { /* sample.m3u missing: run node generate-sample.js */ }
   // Same-origin phone flow: GET / serves the PWA (sign in, pair, add
   // playlist, remote), /landing the marketing page, API paths stay API.
@@ -114,6 +117,7 @@ function buildServer(opts = {}) {
     authService, oauthService, pairingService, remoteService, catalogueService,
     onboardingService, credentialRelayService, trendingService, preferencesService, staticFileService,
     allowedOrigins: opts.allowedOrigins ?? process.env.ALLOWED_ORIGINS,
+    storageMode: opts.storageMode || (opts.repositories ? 'postgres' : 'memory'),
   });
   return {
     server: http.createServer(handle),
@@ -123,12 +127,36 @@ function buildServer(opts = {}) {
   };
 }
 
-const { server } = buildServer();
+/* With DATABASE_URL set, accounts/devices/catalogues/preferences/
+   trending/oauth identities persist in Postgres across restarts
+   (free Neon setup: docs/PERSISTENCE.md). Without it, everything is
+   in-memory and resets on restart (local dev default). */
+async function buildServerAsync(opts = {}) {
+  const databaseUrl = opts.databaseUrl ?? process.env.DATABASE_URL;
+  if (!databaseUrl && !opts.pgPool) return buildServer(opts);
+  const { PostgresStore, createPool } = require('./src/repositories/postgres-store');
+  const { createPostgresRepositories } = require('./src/repositories/postgres-repositories');
+  const store = new PostgresStore({ pool: opts.pgPool || createPool(databaseUrl) });
+  const repositories = await createPostgresRepositories(store, { now: opts.now });
+  const built = buildServer({ ...opts, repositories, storageMode: 'postgres' });
+  built.postgresStore = store;
+  return built;
+}
 
 if (require.main === module) {
   const port = process.env.PORT || 3000;
-  server.listen(port, '0.0.0.0', () => {
-    console.log(`Kanalisto listening on http://localhost:${port} (phone app at /, API same-origin)`);
-  });
+  buildServerAsync()
+    .then(({ server, postgresStore }) => {
+      server.listen(port, '0.0.0.0', () => {
+        console.log(`Kanalisto listening on http://localhost:${port} ` +
+          `(phone app at /, API same-origin, storage: ${postgresStore ? 'postgres' : 'memory'})`);
+      });
+    })
+    .catch((err) => {
+      // Fail loudly: silently falling back to memory would lose accounts.
+      console.error(`Database init failed (${err.code || err.message}). ` +
+        'Check DATABASE_URL (docs/PERSISTENCE.md).');
+      process.exit(1);
+    });
 }
-module.exports = { server, buildServer };
+module.exports = { buildServer, buildServerAsync };

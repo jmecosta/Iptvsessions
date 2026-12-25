@@ -138,7 +138,7 @@ test('packaging files: service id begins with app id, commands match', () => {
   assert.equal(pkg.main, 'service.js');
   assert.equal(services.id, pkg.name);
   assert.ok(pkg.name.startsWith(appinfo.id + '.'));
-  assert.equal(appinfo.version, '0.5.4');
+  assert.equal(appinfo.version, '0.5.5');
   const names = services.services[0].commands.map((c) => c.name);
   for (const n of ['ping', 'loadPlaylist', 'getStatus', 'search', 'getChannels', 'clear'])
     assert.ok(names.includes(n), n);
@@ -179,7 +179,7 @@ test('xtream: auth + live/vod/series -> templates, caps, stages, no credentials 
       { onStage: (st) => stages.push(st) });
     assert.deepEqual(stages, ['xtream_auth', 'xtream_live', 'xtream_vod', 'xtream_series']);
     assert.deepEqual(out.counts, { live: 2, vod: 1, series: 1 });
-    assert.equal(out.channels[0].streamUrlTemplate, '/live/{username}/{password}/101.ts');
+    assert.equal(out.channels[0].streamUrlTemplate, '/live/{username}/{password}/101.m3u8'); // HLS: webOS <video> cannot play raw .ts
     assert.equal(out.channels[0].group, 'Finland');
     assert.equal(out.channels[0].tvgId, 'fin1');
     assert.equal(out.channels[2].streamUrlTemplate, '/movie/{username}/{password}/303.mkv');

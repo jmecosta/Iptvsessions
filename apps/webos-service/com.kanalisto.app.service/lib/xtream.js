@@ -69,7 +69,7 @@ function liveChannels(streams, cats, creds, localLogos, cap) {
     if (!s || s.stream_id === undefined || out.length >= cap) return;
     out.push(channel(s.name, cats[String(s.category_id)] || 'Live',
       s.epg_channel_id,
-      '/live/{username}/{password}/' + encodeURIComponent(String(s.stream_id)) + '.ts',
+      '/live/{username}/{password}/' + encodeURIComponent(String(s.stream_id)) + '.m3u8',
       s.stream_icon, creds, localLogos));
   });
   return out;

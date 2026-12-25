@@ -9,11 +9,11 @@
 <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
 <meta name="apple-mobile-web-app-title" content="Kanalisto">
 <meta name="description" content="Kanalisto — bring-your-own-playlist IPTV catalogue accelerator. No channels included.">
-<meta name="kanalisto-build" content="2026.12.25.9">
+<meta name="kanalisto-build" content="2026.12.25.10">
 <title>Kanalisto</title>
-<link rel="manifest" href="manifest.webmanifest?v=2026.12.25.9">
-<link rel="icon" href="icon-192.png?v=2026.12.25.9">
-<link rel="apple-touch-icon" href="icon-192.png?v=2026.12.25.9">
+<link rel="manifest" href="manifest.webmanifest?v=2026.12.25.10">
+<link rel="icon" href="icon-192.png?v=2026.12.25.10">
+<link rel="apple-touch-icon" href="icon-192.png?v=2026.12.25.10">
 <style>
 :root{--bg:#070b14;--card:#141b24;--card2:#1a2431;--text:#f2f6fb;--muted:#9fb0c3;--accent:#e50914;--accent2:#ff4d4d;--line:#263244;--danger:#f87171}
 *{box-sizing:border-box}html,body{margin:0;background:var(--bg);color:var(--text);font-family:system-ui,-apple-system,Segoe UI,Roboto,Helvetica,Arial,sans-serif}
@@ -122,6 +122,7 @@ main{max-width:1100px}
 .posterArt{position:relative;display:block;height:auto;aspect-ratio:16/9;border-radius:12px;background:#0b1220;overflow:hidden;box-shadow:0 10px 26px rgba(0,0,0,.5)}
 .posterInitials{position:absolute;inset:0;display:grid;place-items:center;font-size:34px;font-weight:900;color:rgba(255,255,255,.92)}
 .posterImg{position:absolute;inset:0;width:100%;height:100%;object-fit:contain;padding:10px 14px}
+.posterArt.hasLogo{background:#0b1220!important}.posterArt.hasLogo .posterInitials{display:none!important}
 .posterTitle{display:block;font-size:14px;font-weight:700;margin:8px 2px 1px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .posterMeta{display:block;font-size:12px;color:var(--muted);margin:0 2px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .posterBadge{color:#ff4d4d}
@@ -240,6 +241,7 @@ nav button.on{color:#ff4d4d}
         <button class="btn secondary hidden" id="linkGoogleBtn">Link Google</button>
         <button class="btn secondary hidden" id="linkFacebookBtn">Link Facebook</button>
         <div id="myDevices" class="meta"></div>
+        <div id="accountInfo" class="meta"></div>
         <button class="btn secondary" id="logoutBtn">Sign out</button>
         <button class="btn secondary" id="deleteAccountBtn">Delete account</button>
       </div>
@@ -360,7 +362,7 @@ nav button.on{color:#ff4d4d}
       <details><summary>How do I install this app?</summary><p>Use <b>Install app</b> on the App tab. Android/desktop Chrome or Edge: install prompt or address-bar install icon. iPhone/iPad: Safari Share → <b>Add to Home Screen</b>. TV browsers generally cannot install web apps — bookmark the page, or use the native TV app (Developer Mode). Full guide: docs/INSTALL.md in the repo.</p></details>
     </div>
   </section>
-  <footer class="buildFooter">Kanalisto build 2026.12.25.9</footer>
+  <footer class="buildFooter">Kanalisto build 2026.12.25.10</footer>
 </main>
 
 <nav aria-label="Main">
@@ -370,14 +372,14 @@ nav button.on{color:#ff4d4d}
   <button data-tab="pricing"><span>€</span>Pricing</button>
 </nav>
 
-<script src="js/config.js?v=2026.12.25.9"></script>
-<script src="js/crypto-relay.js?v=2026.12.25.9"></script>
-<script src="js/country.js?v=2026.12.25.9"></script>
-<script src="js/channel-display.js?v=2026.12.25.9"></script>
-<script src="js/poster.js?v=2026.12.25.9"></script>
-<script src="js/qr.js?v=2026.12.25.9"></script>
-<script src="js/pairing-state.js?v=2026.12.25.9"></script>
-<script src="js/playlist-progress.js?v=2026.12.25.9"></script>
+<script src="js/config.js?v=2026.12.25.10"></script>
+<script src="js/crypto-relay.js?v=2026.12.25.10"></script>
+<script src="js/country.js?v=2026.12.25.10"></script>
+<script src="js/channel-display.js?v=2026.12.25.10"></script>
+<script src="js/poster.js?v=2026.12.25.10"></script>
+<script src="js/qr.js?v=2026.12.25.10"></script>
+<script src="js/pairing-state.js?v=2026.12.25.10"></script>
+<script src="js/playlist-progress.js?v=2026.12.25.10"></script>
 <script>
 "use strict";
 const BASES = {
@@ -703,6 +705,7 @@ async function refreshMyDevices(){
       : "No TVs paired yet.";
     if(paired && !data.devices.some(d => d.deviceId === paired.deviceId))
       resetPaired("That TV pairing expired (server restarted). Enter the new code from your TV.");
+    refreshAccountInfo(data.devices);
     document.querySelectorAll("[data-revoke]").forEach(b => b.onclick = async () => {
       try {
         await apiCall("/devices/" + b.dataset.revoke, { method: "DELETE" });
@@ -711,6 +714,29 @@ async function refreshMyDevices(){
       } catch(e){ $("authStatus").textContent = e.message; $("authStatus").className = "status err"; }
     });
   } catch(e){ $("myDevices").textContent = e.message; }
+}
+/* Account page details: paired TV, catalogue count/last sync, storage
+   mode, app build. No credentials shown. */
+async function refreshAccountInfo(devices){
+  const box = $("accountInfo"); if(!box) return;
+  const lines = ["App build " + document.querySelector('meta[name="kanalisto-build"]').content];
+  try {
+    const health = await apiCall("/health");
+    lines.push("Server storage: " + (health.storage === "postgres"
+      ? "Postgres (accounts persist)" : "in-memory (resets on restart)"));
+  } catch(e) {}
+  const tv = (paired && devices.find(d => d.deviceId === paired.deviceId)) || devices[0];
+  if(tv){
+    lines.push("TV: " + tv.deviceName + " · " + tv.platform + " · id " + String(tv.deviceId).slice(0,8) + "…");
+    try {
+      const info = await apiCall("/devices/" + tv.deviceId + "/info");
+      if(info.catalogue) lines.push("Catalogue: " + info.catalogue.channelCount.toLocaleString() +
+        " channels · last sync " + (info.catalogue.lastSyncAt
+          ? new Date(info.catalogue.lastSyncAt).toLocaleString() : "—"));
+      else lines.push("Catalogue: none synced yet");
+    } catch(e) {}
+  }
+  box.innerHTML = lines.map(esc).join("<br>");
 }
 async function authSubmit(path){
   const email = $("authEmail").value.trim(), password = $("authPassword").value;
@@ -1372,7 +1398,7 @@ $("saveCustomizeBtn").onclick=async()=>{
 <script>
 (function registerKanalistoServiceWorker(){
   if(!("serviceWorker" in navigator)) return;
-  var build = "2026.12.25.9";
+  var build = "2026.12.25.10";
   var hadController = !!navigator.serviceWorker.controller;
   var reloadKey = "kanalisto_sw_reloaded_" + build;
   navigator.serviceWorker.addEventListener("controllerchange", function() {
@@ -1391,6 +1417,6 @@ $("saveCustomizeBtn").onclick=async()=>{
     .catch(function() {});
 })();
 </script>
-<script src="install.js?v=2026.12.25.9" defer></script>
+<script src="install.js?v=2026.12.25.10" defer></script>
 </body>
 </html>

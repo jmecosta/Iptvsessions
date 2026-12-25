@@ -196,9 +196,10 @@ function play(channel){
   $('playerMeta').textContent=channel.group+' · stream goes provider → TV directly, Kanalisto never proxies video';
   $('playerError').textContent='';
   var v=$('video');
-  /* Native <video> + HLS: Tizen supports HLS in the browser engine on most models;
-     production should use Samsung AVPlay (webapis.avplay) for full codec/DRM-free stream support. See README. */
-  v.src=buildStreamUrl(channel);
+  /* Live Xtream: HLS (.m3u8) first, then .ts, then no extension, each
+     as a <source> with proper MIME type. Production should use Samsung
+     AVPlay (webapis.avplay) for full codec support. See README. */
+  startPlayback(buildStreamUrl(channel));
   reportState('playing');
   state.recent=[{name:channel.name,group:channel.group||'',at:Date.now()}].concat(
     state.recent.filter(function(r){ return fold(r.name)!==fold(channel.name); })).slice(0,20);
@@ -206,10 +207,29 @@ function play(channel){
   if(state.shareTrending && state.deviceId && v.src.indexOf('example.com')===-1){
     api('/devices/'+state.deviceId+'/trending/play',{method:'POST',
       body:JSON.stringify({title:channel.name,group:channel.group||'Other'})}).catch(function(){}); }
-  var p=v.play(); if(p&&p.catch) p.catch(function(){ $('playerError').textContent='Stream did not start. Sample channels are fake; add your playlist on your phone to play real streams.'; });
-  v.onerror=function(){ $('playerError').textContent='Playback error. Sample channels are fake (example.com); add your playlist on your phone to play.'; };
 }
-function stopPlayer(){ var v=$('video'); v.pause(); v.removeAttribute('src'); v.load(); reportState('stopped'); search(); show('main',document.querySelector('#heroPlay')?'heroPlay':'result-0'); }
+var playAttempt=0;
+function startPlayback(url){
+  var v=$('video'), list=KanalistoStreamUrl.candidates(url), token=++playAttempt, idx=0;
+  function attempt(){
+    if(token!==playAttempt) return;
+    if(idx>=list.length){
+      var code=v.error&&v.error.code?' (media error '+v.error.code+')':'';
+      $('playerError').textContent='Playback failed'+code+'. Tried '+
+        list.map(function(x){return x.label;}).join(', ')+
+        '. Sample channels are fake; check real channels in another player.';
+      reportState('stopped'); return; }
+    var cand=list[idx++],settled=false;
+  function fail(){if(!settled){settled=true;attempt();}}v._playFail=fail;
+    $('playerError').textContent='Trying '+cand.label+'…';
+    v.pause(); v.removeAttribute('src'); v.innerHTML='';
+    var src=document.createElement('source'); src.src=cand.url;
+    if(cand.type) src.type=cand.type;
+    v.appendChild(src); v.load();
+    var pr=v.play(); if(pr&&pr.catch) pr.catch(fail); }
+  v.onerror=function(){ if(v._playFail) v._playFail(); };
+  attempt(); }
+function stopPlayer(){ playAttempt++; var v=$('video'); v.pause(); v.removeAttribute('src'); v.innerHTML=''; v.load(); reportState('stopped'); search(); show('main',document.querySelector('#heroPlay')?'heroPlay':'result-0'); }
 
 
 /* ---- credential-free pairing + phone remote ----

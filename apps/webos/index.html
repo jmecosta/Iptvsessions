@@ -45,6 +45,8 @@
 
 <main id="view-settings" class="view">
  <h1>Settings</h1>
+ <h2>Account</h2>
+ <div id="accountInfo" class="status">Loading…</div>
  <div id="settingsStatus" class="status"></div>
  <div class="row">
   <button id="sampleBtn" class="focusable" data-nav-row="settings-actions" data-nav-order="10" data-focus-id="sampleBtn">Browse demo channels</button>
@@ -60,7 +62,7 @@
   <div id="apiStatus" class="status"></div>
  </details>
  <h2>About</h2>
- <p>Kanalisto is a bring-your-own-playlist accelerator. No channels included, no shared accounts, no video proxying. Playlist credentials live only on this TV. Version 0.5.4.</p>
+ <p>Kanalisto is a bring-your-own-playlist accelerator. No channels included, no shared accounts, no video proxying. Playlist credentials live only on this TV. Version 0.5.5.</p>
 </main>
 
 <section id="player" class="player hidden">
@@ -75,6 +77,7 @@
 <script src="js/tv-service.js"></script>
 <script src="js/country.js"></script>
 <script src="js/channel-display.js"></script>
+<script src="js/stream-url.js"></script>
 <script src="js/poster.js"></script>
 <script src="js/focus-nav.js"></script>
 <script src="js/qr.js"></script>

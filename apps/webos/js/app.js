@@ -191,18 +191,40 @@ function play(c){current=c;var url=buildStreamUrl(c);reportState('playing');
   api('/devices/'+deviceId+'/trending/play',{method:'POST',
    body:JSON.stringify({title:c.name,group:c.group||'Other'})}).catch(function(){});}
  $('player').classList.remove('hidden');$('nowPlaying').textContent=(c.displayName||c.name)+(c.qualityLabel?' · '+c.qualityLabel:'');
- $('playNote').textContent=(url.indexOf('example.com')>-1)
-  ?'Sample stream (example.com) — add your playlist on your phone for real playback.'
-  :'Playing direct from provider. Back returns to channels.';
- var v=$('video');v.src=url;var pr=v.play();if(pr&&pr.catch)pr.catch(function(){
-  $('playNote').textContent='Playback failed. Check stream format/credentials. webOS plays HLS (.m3u8) natively; some providers/codecs may not be supported.';});
+ if(url.indexOf('example.com')>-1){
+  $('playNote').textContent='Sample stream (example.com) — add your playlist on your phone for real playback.';}
+ startPlayback(url);
  refreshNav('closePlayer');}
-function closePlayer(){var v=$('video');v.pause();v.removeAttribute('src');v.load();reportState('stopped');
+/* Live Xtream: HLS (.m3u8) first — webOS <video> cannot play raw .ts —
+   then .ts, then no extension. Each attempt uses a <source> with the
+   proper MIME type; diagnostics name the format being tried. */
+var playAttempt=0;
+function startPlayback(url){
+ var v=$('video'),list=KanalistoStreamUrl.candidates(url),token=++playAttempt,idx=0;
+ function attempt(){
+  if(token!==playAttempt)return;
+  if(idx>=list.length){
+   var code=v.error&&v.error.code?' (media error '+v.error.code+')':'';
+   $('playNote').textContent='Playback failed'+code+'. Tried '+
+    list.map(function(x){return x.label;}).join(', ')+
+    '. Check the channel works in another player / connection limit.';
+   reportState('stopped');return;}
+  var cand=list[idx++],settled=false;
+  function fail(){if(!settled){settled=true;attempt();}}v._playFail=fail;
+  if(url.indexOf('example.com')===-1)
+   $('playNote').textContent='Playing direct from provider ('+cand.label+'). Back returns to channels.';
+  v.pause();v.removeAttribute('src');v.innerHTML='';
+  var src=document.createElement('source');src.src=cand.url;
+  if(cand.type)src.type=cand.type;
+  v.appendChild(src);v.load();
+  var pr=v.play();
+  if(pr&&pr.catch)pr.catch(fail);}
+ v.onerror=function(){if(v._playFail)v._playFail();};
+ attempt();}
+function closePlayer(){playAttempt++;var v=$('video');v.pause();v.removeAttribute('src');v.innerHTML='';v.load();reportState('stopped');
  $('player').classList.add('hidden');search();
  refreshNav(document.querySelector('#heroPlay')?'heroPlay':'result-0');}
 $('closePlayer').onclick=closePlayer;
-$('video').addEventListener('error',function(){
- $('playNote').textContent='Stream error. Sample URLs do not play; real HLS should play natively on webOS.';});
 
 /* No playlist import on the TV: the phone adds it (see onboarding below).
    Sample/demo catalogue is secondary only. */
@@ -460,7 +482,38 @@ function renderTrendingToggle(){$('trendingToggle').textContent=
  'Share trending: '+(shareTrending?'on':'off');}
 $('trendingToggle').onclick=function(){shareTrending=!shareTrending;
  localStorage.setItem('kanalisto.shareTrending',shareTrending?'1':'0');
- renderTrendingToggle();};
+ renderTrendingToggle();
+/* Settings > Account: paired account email, device, catalogue, versions,
+   storage mode. No credentials are ever shown. */
+var APP_VERSION='0.5.5';
+function fmtDate(iso){if(!iso)return '—';var d=new Date(iso);
+ return isNaN(d)?'—':d.toLocaleString();}
+function loadAccountInfo(){
+ var box=$('accountInfo');if(!box)return;
+ var local=['App version: '+APP_VERSION,
+  'Channels on this TV: '+catalogue.length];
+ if(!deviceId||!deviceToken){
+  box.innerHTML='Not paired yet.<br>'+local.join('<br>');return;}
+ box.textContent='Loading…';
+ var serviceP=window.KanalistoTvService?KanalistoTvService.ping():Promise.resolve(null);
+ Promise.all([api('/devices/'+deviceId+'/info'),serviceP]).then(function(r){
+  var info=r[0],pong=r[1],lines=[];
+  lines.push('Account: '+((info.account&&info.account.email)||'not paired to an account'));
+  lines.push('Device: '+(info.device.deviceName||'TV')+' · '+info.device.platform+
+   ' · id '+String(info.device.deviceId).slice(0,8)+'…');
+  lines.push(info.catalogue
+   ?'Catalogue: '+info.catalogue.channelCount.toLocaleString()+' channels · last sync '+fmtDate(info.catalogue.lastSyncAt)
+   :'Catalogue: none synced yet');
+  lines.push('App version: '+APP_VERSION+
+   (pong&&pong.version?' · TV service: '+pong.version:''));
+  lines.push('Server storage: '+(info.storage==='postgres'
+   ?'Postgres (accounts persist)':'in-memory (resets on restart)'));
+  box.innerHTML=lines.map(function(l){return escHtml(l);}).join('<br>');
+ }).catch(function(){
+  box.innerHTML=['Could not reach server.'].concat(local)
+   .map(function(l){return escHtml(l);}).join('<br>');});}
+function escHtml(s){return String(s).replace(/[&<>"]/g,function(c){
+ return {'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c];});}};
 renderTrendingToggle();
 $('saveApi').onclick=function(){
  var v=$('apiBase').value.trim();
@@ -475,7 +528,8 @@ $('resetPairBtn').onclick=function(){
  catalogue=(window.KANALISTO_SAMPLE||[]).slice();source='Demo catalogue (fake channels)';
  renderGroups();search();showView('pair');createPairing();};
 
-function showView(name,preferred){document.querySelectorAll('.view').forEach(function(v){
+function showView(name,preferred){if(name==='settings')loadAccountInfo();
+ document.querySelectorAll('.view').forEach(function(v){
   v.classList.toggle('active',v.id==='view-'+name);});
  /* Predictable entry focus per view; browse starts on hero Play. */
  var entry=preferred||(name==='browse'

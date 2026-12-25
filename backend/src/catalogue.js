@@ -95,6 +95,24 @@ class Catalogue {
     })), providerHashValue || '', ownerUserId);
   }
 
+  /* Persistence (Postgres adapter): plain JSON, metadata/templates only.
+     Restore rebuilds groups/index via the constructor. */
+  serialize() {
+    return {
+      id: this.id, name: this.name, ownerUserId: this.ownerUserId,
+      providerHash: this.providerHash, createdAt: this.createdAt,
+      stats: this.stats, channels: this.channels,
+    };
+  }
+
+  static restore(data) {
+    const catalogue = new Catalogue(
+      data.id, data.name, data.channels || [], data.providerHash || '', data.ownerUserId || null);
+    if (data.createdAt) catalogue.createdAt = data.createdAt;
+    if (data.stats) catalogue.stats = data.stats;
+    return catalogue;
+  }
+
   summary() {
     return {
       id: this.id, name: this.name, createdAt: this.createdAt,

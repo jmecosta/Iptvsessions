@@ -132,3 +132,5 @@ main{padding-left:0}
 .results{grid-template-columns:repeat(6,1fr);gap:22px 14px}
 .results .posterArt{height:auto;aspect-ratio:16/9}
 .poster.focused,.poster:focus{transform:scale(1.045)}
+.posterArt.hasLogo{background:#0b1220!important}
+.posterArt.hasLogo .posterInitials{display:none!important}

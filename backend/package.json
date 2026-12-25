@@ -1,5 +1,5 @@
 {
-  "description": "Kanalisto prototype: cloud-cached IPTV catalogue \u2014 huge playlist in, fast search, tiny filtered playlist out. Bring-your-own-playlist; no channels included.",
+  "description": "Kanalisto cloud-cached IPTV catalogue — huge playlist in, fast search, tiny filtered playlist out. Bring-your-own-playlist; no channels included.",
   "engines": {
     "node": ">=18"
   },
@@ -10,5 +10,11 @@
     "start": "node server.js",
     "test": "node --test"
   },
-  "version": "0.1.0"
+  "version": "0.1.0",
+  "dependencies": {
+    "pg": "^8.13.1"
+  },
+  "devDependencies": {
+    "pg-mem": "^3.0.14"
+  }
 }

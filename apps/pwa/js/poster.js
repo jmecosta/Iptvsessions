@@ -48,8 +48,9 @@
     }
     return '';
   }
-  /* Poster art HTML: gradient tile always rendered; logo img overlays it
-     and removes itself on error so the tile shows through. */
+  /* Poster art HTML: with a logo URL the initial tile is hidden
+     completely (transparent logos must not show letters through them);
+     it only appears as fallback when there is no logo or it errors. */
   function displayName(channel) {
     return (channel && channel.displayName) ||
       (global.KanalistoDisplay ? global.KanalistoDisplay.cleanName(channel && channel.name)
@@ -59,10 +60,14 @@
     var p = palette(displayName(channel));
     var url = logoUrl(channel, opts);
     var img = url
-      ? '<img class="posterImg" src="' + esc(url) + '" alt="" loading="lazy" onerror="this.remove()">'
+      ? '<img class="posterImg" src="' + esc(url) + '" alt="" loading="lazy" ' +
+        'onerror="this.parentNode.classList.remove(\'hasLogo\');' +
+        'this.previousElementSibling.style.display=\'\';this.remove()">'
       : '';
-    return '<span class="posterArt" style="background:linear-gradient(150deg,' + p[0] + ',' + p[1] + ')">' +
-      '<span class="posterInitials">' + esc(initials(displayName(channel))) + '</span>' + img + '</span>';
+    return '<span class="posterArt' + (url ? ' hasLogo' : '') +
+      '" style="background:linear-gradient(150deg,' + p[0] + ',' + p[1] + ')">' +
+      '<span class="posterInitials"' + (url ? ' style="display:none"' : '') + '>' +
+      esc(initials(displayName(channel))) + '</span>' + img + '</span>';
   }
   /* Full poster card button. extra: small badge text (e.g. "▶ 1.2k"). */
   function cardHtml(channel, opts) {

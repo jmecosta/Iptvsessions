@@ -34,6 +34,7 @@ const ENDPOINTS = [
   'POST /pairing {deviceName, platform, publicKeyJwk} -> {deviceId, deviceToken, pairingCode, expiresAt}',
   'POST /pairing/claim (session) {code, controllerName} -> {deviceId, controllerToken, publicKeyJwk, onboardingStatus}',
   'GET /devices/:id (session owner) -> device + publicKeyJwk + onboardingStatus',
+  'GET /devices/:id/info (device token or session owner) -> paired account email, device, catalogue count/last sync, storage mode (no credentials)',
   'PUT /devices/:id/public-key (device token) {publicKeyJwk}',
   'GET /devices/:id/onboarding (device token or session owner) -> onboarding status',
   'POST /devices/:id/playlist (session owner) {name, providerHash, channels, encryptedCredentials} — phone adds playlist, ciphertext only; or {mode:"tv-fetch", encryptedCredentials} — TV downloads M3U itself (playlistUrl inside ciphertext only)',
@@ -93,7 +94,7 @@ function bearer(req) {
   return m ? m[1].trim() : '';
 }
 
-function createRouter({ authService, oauthService, pairingService, remoteService, catalogueService, onboardingService, credentialRelayService, trendingService, preferencesService, allowedOrigins, staticFileService }) {
+function createRouter({ authService, oauthService, pairingService, remoteService, catalogueService, onboardingService, credentialRelayService, trendingService, preferencesService, allowedOrigins, staticFileService, storageMode = 'memory' }) {
   const origins = Array.isArray(allowedOrigins) ? allowedOrigins : parseAllowedOrigins(allowedOrigins);
   function corsHeaders(req) {
     const origin = req.headers.origin;
@@ -175,7 +176,7 @@ function createRouter({ authService, oauthService, pairingService, remoteService
         return sendJson(req, res, 200, {
           status: 'ok', catalogues: catalogueService.count(),
           devices: pairingService.countDevices(),
-          uptimeSeconds: Math.round(process.uptime()),
+          uptimeSeconds: Math.round(process.uptime()), storage: storageMode,
         });
       }
 
@@ -285,6 +286,31 @@ function createRouter({ authService, oauthService, pairingService, remoteService
           const device = pairingService.getDeviceForOwner(deviceId, user.id);
           return device ? sendJson(req, res, 200, device)
             : sendJson(req, res, 404, { error: 'Device not found' });
+        }
+        if (req.method === 'GET' && parts[2] === 'info' && parts.length === 3) {
+          const user = optionalUser(req);
+          const isDevice = pairingService.authenticate(deviceId, bearer(req)) === 'device';
+          if (!isDevice && !(user && pairingService.isOwner(deviceId, user.id))) {
+            return sendJson(req, res, user ? 404 : 401, { error: user ? 'Device not found' : 'Sign in required' });
+          }
+          const info = pairingService.infoForDevice(deviceId);
+          if (!info) return sendJson(req, res, 404, { error: 'Device not found' });
+          const owner = info.ownerUserId ? authService.getAccountById(info.ownerUserId) : null;
+          const catalogue = info.catalogueId ? catalogueService.get(info.catalogueId) : null;
+          return sendJson(req, res, 200, {
+            account: owner ? { email: owner.email } : null,
+            device: {
+              deviceId: info.deviceId, deviceName: info.deviceName, platform: info.platform,
+              createdAt: info.createdAt, lastSeenAt: info.lastSeenAt,
+              onboardingStatus: info.onboardingStatus,
+            },
+            catalogue: catalogue ? {
+              id: catalogue.id, name: catalogue.name,
+              channelCount: catalogue.channels.length,
+              createdAt: catalogue.createdAt, lastSyncAt: info.lastSyncAt,
+            } : null,
+            storage: storageMode,
+          });
         }
         if (req.method === 'PUT' && parts[2] === 'public-key') {
           if (!pairingService.deviceExists(deviceId)) return sendJson(req, res, 404, { error: 'Device not found' });

@@ -12,7 +12,7 @@ services:
     name: kanalisto
     runtime: node
     plan: free
-    # Zero-dependency backend. Icons are generated at build time because
+    # Backend deps: pg only. Icons are generated at build time because
     # binary PNGs do not travel in the text snapshot sync to GitHub.
     buildCommand: node backend/scripts/generate-pwa-icons.js && cd backend && npm install --omit=dev
     startCommand: cd backend && npm start
@@ -24,6 +24,11 @@ services:
       # Phone PWA is same-origin (served at /); CORS only gates other
       # browser origins. Unset = allow all (bearer tokens, not cookies).
       - key: ALLOWED_ORIGINS
+        sync: false
+      # Postgres persistence (docs/PERSISTENCE.md): free Neon connection
+      # string, set in the Render dashboard only — never commit it.
+      # Unset = in-memory storage, accounts reset on restart.
+      - key: DATABASE_URL
         sync: false
       # Social login (docs/AUTH-SOCIAL.md). Set values in Render dashboard;
       # buttons stay disabled until all of a provider's vars exist.

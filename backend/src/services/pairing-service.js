@@ -144,6 +144,22 @@ class PairingService {
   }
   countDevices() { return this.devices.countDevices(); }
 
+  // Safe device facts for Settings/account screens (no tokens, no
+  // credentials, no provider data). ownerUserId is for the HTTP layer
+  // to resolve the paired account email; it is not sent to clients.
+  infoForDevice(deviceId) {
+    const device = this.devices.getDevice(deviceId);
+    if (!device) return null;
+    return {
+      deviceId: device.id, deviceName: device.name, platform: device.platform,
+      createdAt: device.createdAt, lastSeenAt: device.lastSeenAt,
+      onboardingStatus: device.onboardingStatus || 'waiting_pair',
+      catalogueId: device.catalogueId || null,
+      lastSyncAt: device.onboardingUpdatedAt || null,
+      ownerUserId: device.ownerUserId || null,
+    };
+  }
+
   // Authorization: a user may only see/control devices they own.
   isOwner(deviceId, userId) {
     const device = this.devices.getDevice(deviceId);

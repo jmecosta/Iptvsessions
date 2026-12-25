@@ -61,10 +61,10 @@ test('poster card: clean title, quality badge, contained logo CSS', () => {
     assert.ok(!/\.posterImg\{[^}]*object-fit:cover/.test(css));
   }
   assert.ok(tvCss.includes('flex:0 0 242px')); /* 6-7 visible on TV */
-  assert.ok(pwa.includes('channel-display.js?v=2026.12.25.9'));
+  assert.ok(pwa.includes('channel-display.js?v=2026.12.25.10'));
   const appinfo = JSON.parse(fs.readFileSync(
     path.join(root, 'apps/webos/appinfo.json'), 'utf8'));
-  assert.equal(appinfo.version, '0.5.4');
+  assert.equal(appinfo.version, '0.5.5');
   /* Shared modules verbatim across clients. */
   for (const f of ['channel-display.js', 'poster.js']) {
     const webos = fs.readFileSync(path.join(root, 'apps/webos/js', f), 'utf8');

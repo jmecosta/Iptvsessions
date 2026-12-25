@@ -48,7 +48,8 @@ playlist, no marketing to pirate communities) remains essential. Not legal advic
 ## Account auth
 
 Email + password Kanalisto accounts (`AuthService`, SOLID: injected
-`UserRepository`/`SessionRepository` interfaces, in-memory implementations,
+`UserRepository`/`SessionRepository` interfaces; Postgres implementations
+when `DATABASE_URL` is set, in-memory otherwise (docs/PERSISTENCE.md),
 rate limiters, clock, mailer). Passwords are scrypt-hashed with per-password
 salt (`src/passwords.js`), never stored/logged in plaintext. Session bearer
 tokens are random, stored hash-only, expire after 7 days, are revoked on
@@ -130,8 +131,9 @@ and auto-pairs after sign-in. The phone Remote tab always shows the
 1 Pair / 2 Add playlist / 3 Watch steps with the pair + sync sections
 visible.
 
-Stale-state recovery (backend storage is in-memory; a free-tier restart
-wipes accounts + devices): the TV treats 401/404 while polling as "device
+Stale-state recovery (without `DATABASE_URL` backend storage is in-memory
+and a free-tier restart wipes accounts + devices; with Postgres this is
+only a fallback): the TV treats 401/404 while polling as "device
 record gone", re-registers, and shows a fresh code + QR instead of
 spinning on "Connecting…". The phone verifies its saved TV against
 `GET /devices/:id/onboarding` (and the account device list); on 404 it
@@ -239,7 +241,7 @@ remains demo-only and is stripped to path templates before storage.
 backend/server.js                 composition root only (DI wiring + listen)
 backend/src/http/routes.js        thin HTTP layer, no business logic
 backend/src/services/             AuthService, OAuthService + providers, PairingService, RemoteService, CatalogueService, OnboardingService, CredentialRelayService, TrendingService, mailer stub
-backend/src/repositories/         storage interfaces + in-memory implementations
+backend/src/repositories/         storage interfaces + in-memory/Postgres implementations
 backend/src/catalogue.js          domain: indexing/ranking, template storage
 backend/src/parser.js             M3U parsing, templating, provider hashing
 backend/src/validation.js         credential-free payload validation
