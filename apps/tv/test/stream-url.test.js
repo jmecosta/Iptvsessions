@@ -113,13 +113,12 @@ test('0.6.2 player: strict non-HEVC first, Starfish mediaOption, diag', () => {
   const html = fs.readFileSync(path.join(root, 'apps/webos/index.html'), 'utf8');
   const js = fs.readFileSync(path.join(root, 'apps/webos/js/app.js'), 'utf8');
   assert.ok(html.includes('js/player.js'));
-  assert.ok(html.includes('js/vendor/hls.light.min.js'));
+  assert.ok(!html.includes('js/vendor/hls.light.min.js')); // native-only 0.6.34
   assert.ok(html.includes('id="testStreamBtn"'));
   assert.ok(fs.existsSync(path.join(root,
     'apps/webos/js/vendor/LICENSE-hls.js.txt')));
   assert.match(js, /proxy HLS native/);
-  assert.match(js, /proxy HLS MSE/);
-  assert.match(js, /new Hls\(/);
+  assert.doesNotMatch(js, /proxy HLS MSE|new Hls\(/);
   assert.match(js, /formatProxyDiag/);
   assert.match(js, /orderVariants\(channel,!!explicitQuality\)/);
 });
@@ -222,7 +221,7 @@ test('0.6.3 player overlay icons auto-hide, no bottom bar/native controls', () =
   assert.match(css, /video\{position:absolute;inset:0;width:100vw;height:100vh/);
   const appinfo = JSON.parse(fs.readFileSync(
     path.join(root, 'apps/webos/appinfo.json'), 'utf8'));
-  assert.equal(appinfo.version, '0.6.33');
+  assert.equal(appinfo.version, '0.6.34');
 });
 
 test('0.6.5 stream watchdog: stall detect, backoff, next variant', () => {
@@ -264,15 +263,15 @@ test('0.6.5 stream watchdog: stall detect, backoff, next variant', () => {
   assert.match(js, /action==='next-candidate'/);
   assert.match(js, /refreshProxy\(\)\.then\(function\(fresh\)/);
   assert.match(js, /prep\(cand\.upstream,cand\.profile\|\|null\)/);
-  assert.match(js, /v\.oncanplay=function\(\)\{if\(isRecovery&&!vodPlay\)seekLiveEdge\(\);/);
-  assert.match(js, /activeHls\.liveSyncPosition/);
+  assert.match(js, /v\.oncanplay=function\(\)\{markTiming\('canplayMs'\);\s+if\(isRecovery&&!vodPlay\)seekLiveEdge\(\);/);
+  assert.doesNotMatch(js, /activeHls/);
   assert.match(js, /'Watchdog recoveries: '\+recoveries/);
   assert.match(js, /textContent='Reconnecting/);
   assert.doesNotMatch(js, /ev==='waiting'\)showPlayerOverlay/);
   assert.match(js, /if\(ev==='pause'&&userPaused\)showPlayerOverlay\(\)/);
   const appinfo = JSON.parse(fs.readFileSync(
     path.join(root, 'apps/webos/appinfo.json'), 'utf8'));
-  assert.equal(appinfo.version, '0.6.33');
+  assert.equal(appinfo.version, '0.6.34');
 });
 
 test('0.6.5 movies/series + topics + nav perf guards', () => {

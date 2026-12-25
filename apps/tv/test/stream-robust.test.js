@@ -31,11 +31,11 @@ test('0.6.26 candidate order: direct original first, proxy fallback', () => {
   const profile = js.slice(js.indexOf('function profileCandidates'),
     js.indexOf('function fallbackCandidates'));
   const order = ['direct original native (', 'proxy native (',
-    'direct native (', 'proxy MSE (', 'direct MSE (']
+    'direct native (']
     .map((s) => profile.indexOf(s));
   assert.ok(order.every((i) => i >= 0), 'all live candidates present');
   assert.deepEqual(order, order.slice().sort((a, b) => a - b),
-    'direct original -> proxy -> direct transformed -> proxy MSE -> direct MSE');
+    'direct original -> proxy -> direct transformed, native only');
   const fb = js.slice(js.indexOf('function fallbackCandidates'),
     js.indexOf('function buildAndPlay'));
   assert.ok(fb.indexOf("c.engine==='native'") >= 0 &&
@@ -49,7 +49,7 @@ test('0.6.26 connection limit: old stream freed, probe cache invalidated', () =>
   const js = read('apps/webos/js/app.js');
   const start = js.slice(js.indexOf('function startPlayback'),
     js.indexOf('var variants='));
-  assert.match(start, /destroyHls\(\);[\s\S]*?v\.pause\(\)/,
+  assert.match(start, /teardownVideo\(v\);/,
     'previous stream stopped before probe/play');
   // Exhausted candidates re-probe even when the winner was fresh.
   assert.match(js, /if\(probeProfile&&!probeReprobed&&/);
@@ -90,7 +90,7 @@ test('0.6.26 proxy: 2 upstream sockets, playlist rewrite variants', async () => 
   assert.equal(opt.option.adaptiveStreaming.seamlessPlay, true);
   assert.equal(opt.option.adaptiveStreaming.adaptiveResolution, true);
   const appinfo = JSON.parse(read('apps/webos/appinfo.json'));
-  assert.equal(appinfo.version, '0.6.33');
+  assert.equal(appinfo.version, '0.6.34');
 });
 
 test('0.6.26 prefs sync: enforce before search, content-change poll, counters', () => {

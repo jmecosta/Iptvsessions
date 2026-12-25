@@ -1,7 +1,8 @@
 /* Kanalisto webOS playback policy (single responsibility, pure logic).
-   Native Starfish pipeline first via LG mediaOption, bundled hls.js/MSE
-   as fallback. No DOM here except the optional Hls constructor check in
-   app.js; this module is unit-tested in apps/tv/test/stream-url.test.js.
+   Native Starfish pipeline only via LG mediaOption (0.6.34): webOS has
+   one hardware media pipeline, and hls.js/MSE transmuxing on the TV CPU
+   was a stall source, not an escape from it. No DOM here; this module
+   is unit-tested in apps/tv/test/stream-url.test.js.
 
    LG webOS mediaOption (developer.lge.com mediaOption Parameters):
    source type is "<mime>;mediaOption=" + encodeURI(JSON.stringify({
@@ -15,6 +16,10 @@
 (function (global) {
   'use strict';
   var TEST_STREAM_URL = 'https://test-streams.mux.dev/x36xhzz/x36xhzz.m3u8';
+  /* LG mediaOption adaptiveStreaming.bps.start: begin multivariant HLS
+     at a modest bitrate so first frame is fast, then let Starfish
+     adapt up. Single-variant IPTV playlists ignore it harmlessly. */
+  var START_BPS = 2500000;
 
   function isHevc(variant) {
     if (!variant) return false;
@@ -50,7 +55,8 @@
     if (transport === 'HLS') {
       option.adaptiveStreaming = {
         audioOnly: false, adaptiveResolution: true,
-        seamlessPlay: true, maxWidth: 1920, maxHeight: 1080
+        seamlessPlay: true, maxWidth: 1920, maxHeight: 1080,
+        bps: { start: START_BPS }
       };
     }
     return encodeURI(JSON.stringify({
@@ -248,7 +254,7 @@
      NEVER reload the same live candidate and never skip the rest of
      a channel. First stall: soft resume in place. Any further stall
      or media error: move to the NEXT candidate (direct -> proxy ->
-     MSE -> next quality), so every engine/path for the channel is
+     next quality), so every native path for the channel is
      actually tried before giving up / re-probing. VOD keeps
      resume-position reloads (file Range), then next candidate. */
   function recoveryAction(state) {
@@ -318,15 +324,32 @@
     if (next >= count) return allowOff ? -1 : 0;
     return next;
   }
-  /* Fast start (0.6.33): fail a silent candidate quickly, but if
+  /* Fast start (0.6.34): fail a silent candidate quickly, but if
      bytes/metadata are arriving give buffering time — no blocks
      from an over-eager timeout. */
   function startTimeout(vod, progress) {
     return vod ? (progress ? 25000 : 10000) : (progress ? 12000 : 6000);
   }
+  /* Playback timing diagnostics (0.6.34): elapsed ms from the play
+     request to each native pipeline milestone. Safe fields only. */
+  function formatTiming(t) {
+    if (!t) return 'Timing: unavailable';
+    function ms(v) {
+      return v === null || v === undefined ? '-' : Math.round(v) + 'ms';
+    }
+    return 'Timing: total ' + ms(t.totalMs) +
+      ' · probe ' + ms(t.probeMs) +
+      ' · candidate ' + ms(t.candidateMs) +
+      ' · progress ' + ms(t.progressMs) +
+      ' · metadata ' + ms(t.metadataMs) +
+      ' · canplay ' + ms(t.canplayMs) +
+      ' · playing ' + ms(t.playingMs) +
+      ' · start ' + (START_BPS / 1000000) + 'Mbps native-only';
+  }
   var api = {
     STALL_MS: STALL_MS, MAX_RECOVERIES: MAX_RECOVERIES,
     VOD_STALL_MS: VOD_STALL_MS, MAX_RECOVERIES_VOD: MAX_RECOVERIES_VOD,
+    START_BPS: START_BPS, formatTiming: formatTiming,
     backoffDelay: backoffDelay, startTimeout: startTimeout, stallReason: stallReason,
     recoveryAction: recoveryAction,
     nextVariantIndex: nextVariantIndex,
