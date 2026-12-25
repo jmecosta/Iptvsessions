@@ -28,27 +28,46 @@
     if (t.indexOf('/series/') >= 0) return 'series';
     return 'live';
   }
-  /* Latest releases first (0.6.39): Movies/Series default order is
-     release year descending, then title A-Z, so this year's titles
-     lead and older years follow. Year lives in the provider name
-     ("Title (2026)"); a parenthesised year wins over a year that is
-     part of the title itself ("1917 (2019)" -> 2019), the last one
-     when several appear. No year sorts last. Typed search keeps
-     relevance order and never uses this. */
+  /* Latest releases first (0.6.39, year rules 0.6.43): Movies/
+     Series default order is release year descending, then title
+     A-Z. The year comes from the title only; provider date fields
+     (year/releaseYear) are ignored because they are often added or
+     updated dates. A parenthesised/bracketed year wins over a year
+     inside the title ("Blade Runner 2049 (2017)" -> 2017); otherwise
+     the last bare year is the release suffix. Years after next year
+     cannot be releases yet: "(2046)" sorts undated, never on top.
+     No year sorts last. Typed search keeps relevance order.
+     Keep in sync with channel-display.js vodYearInfo. */
+  function titleYearInfo(name) {
+    var s = String(name || '');
+    var cap = new Date().getFullYear() + 1;
+    function lastValid(years) {
+      for (var i = years.length - 1; i >= 0; i--) {
+        var y = Number(years[i]);
+        if (y >= 1900 && y <= cap) return y;
+      }
+      return 0;
+    }
+    var boxed = [], m;
+    var re = /[\(\[]\s*((?:19|20)\d{2}(?:\s*[-\u2013/]\s*(?:19|20)\d{2})?)\s*[\)\]]/g;
+    while ((m = re.exec(s)))
+      boxed = boxed.concat(m[1].match(/(?:19|20)\d{2}/g) || []);
+    var year = lastValid(boxed);
+    if (year) return { year: year, boxed: true };
+    return { year: lastValid(s.match(/\b(?:19|20)\d{2}\b/g) || []),
+      boxed: false };
+  }
   function yearOf(c) {
     if (!c) return 0;
-    var explicit = Number(c.year || c.releaseYear || 0);
-    if (explicit >= 1900 && explicit <= 2099) return explicit;
     var names = [c.displayName, c.name];
     (c.variants || []).forEach(function (v) { names.push(v && v.name); });
     var bare = 0;
     for (var i = 0; i < names.length; i++) {
-      var s = String(names[i] || ''), m, paren = 0;
-      var re = /\((19|20)\d{2}\)/g;
-      while ((m = re.exec(s))) paren = Number(m[0].slice(1, 5));
-      if (paren) return paren;
-      var all = s.match(/\b(19|20)\d{2}\b/g);
-      if (all && !bare) bare = Number(all[all.length - 1]);
+      var info = titleYearInfo(names[i]);
+      /* A boxed year anywhere (incl. a variant, when a stale cached
+         displayName carries a bogus future year) beats bare years. */
+      if (info.boxed) return info.year;
+      if (info.year && !bare) bare = info.year;
     }
     return bare;
   }

@@ -167,7 +167,7 @@ test('0.6.42 app wiring: MULTI SUB scan, picker, CC badge', () => {
   assert.match(tv, /getEmbeddedSubtitles: getEmbeddedSubtitles/);
 });
 
-test('version 0.6.42', () => {
+test('version 0.6.43', () => {
   assert.equal(JSON.parse(read('apps/webos/appinfo.json')).version,
-    '0.6.42');
+    '0.6.43');
 });

@@ -101,12 +101,51 @@
      HEVC, Play+ Raw...). Kind stays in the key so a live channel and
      a movie with the same title never merge. Variants keep their own
      group so group filtering / quality picker can show provenance. */
+  /* Release year from the title only (0.6.43). Provider date fields
+     are ignored: they are often added/updated dates, not releases.
+     A parenthesised/bracketed year is release metadata and wins over
+     a year that is part of the title ("Blade Runner 2049 (2017)" ->
+     2017, "1917 (2019)" -> 2019); otherwise the last bare year is
+     the release suffix ("Harbour 2024 HD"). Years after next year
+     are never releases yet, so "(2046)" is bogus metadata and a bare
+     2049 is title text: both sort as undated, never above new titles.
+     Keep in sync with catalogue-index.js yearOf. */
+  function vodYearInfo(name) {
+    var s = String(name || '');
+    var cap = new Date().getFullYear() + 1;
+    function lastValid(years) {
+      for (var i = years.length - 1; i >= 0; i--) {
+        var y = Number(years[i]);
+        if (y >= 1900 && y <= cap) return y;
+      }
+      return 0;
+    }
+    var boxed = [], m;
+    var re = /[\(\[]\s*((?:19|20)\d{2}(?:\s*[-\u2013/]\s*(?:19|20)\d{2})?)\s*[\)\]]/g;
+    while ((m = re.exec(s)))
+      boxed = boxed.concat(m[1].match(/(?:19|20)\d{2}/g) || []);
+    var year = lastValid(boxed);
+    if (year) return { year: year, boxed: true };
+    return { year: lastValid(s.match(/\b(?:19|20)\d{2}\b/g) || []),
+      boxed: false };
+  }
+  function vodYear(name) { return vodYearInfo(name).year; }
   function vodTitle(name) {
-    var s = cleanName(String(name || '')
+    var info = vodYearInfo(name);
+    var s = String(name || '')
       .replace(/\[[^\]]*\]/g, ' ')
       .replace(/\|[^|]*$/, ' ')
-      .replace(/\(\s*(19|20)\d{2}\s*\)/g, ' ')
-      .replace(/\b(19|20)\d{2}\b/g, ' '), true);
+      /* Boxed years are release metadata (valid or bogus future):
+         drop them; bare title years like 2049/1917 stay. */
+      .replace(/\(\s*(?:19|20)\d{2}(?:\s*[-\u2013/]\s*(?:19|20)\d{2})?\s*\)/g, ' ');
+    if (info.year && !info.boxed) {
+      /* Bare release suffix: remove only its last occurrence so an
+         identical year inside the title itself survives. */
+      var re = new RegExp('\\b' + info.year + '\\b', 'g'), m, at = -1;
+      while ((m = re.exec(s))) at = m.index;
+      if (at >= 0) s = s.slice(0, at) + ' ' + s.slice(at + 4);
+    }
+    s = cleanName(s, true);
     return s.replace(/\s+/g, ' ').trim();
   }
   function cleanGenre(group) {
@@ -130,8 +169,7 @@
       /* One entry per movie/series across every provider/language/
          genre list: country and provider tags never split a title.
          Year stays in the key so remakes stay separate. */
-      var year = (String(channel.name || '')
-        .match(/\b(19|20)\d{2}\b/) || [''])[0];
+      var year = vodYear(channel.name) || '';
       return '|' + kind + '|' +
         fold(vodTitle(channel.name)).replace(/[^a-z0-9]+/g, '') +
         (year ? '|' + year : '');
@@ -211,8 +249,7 @@
         { qualityLabel: q.label || 'SD', qualityRank: q.rank,
           playbackRank: q.playbackRank, codec: q.codec, hevc: q.hevc });
       if (!existing) {
-        var yr = kindOf(c) !== 'live'
-          ? (String(c.name || '').match(/\b(19|20)\d{2}\b/) || [''])[0] : '';
+        var yr = kindOf(c) !== 'live' ? (vodYear(c.name) || '') : '';
         var display = Object.assign({}, c, {
           displayName: kindOf(c) !== 'live'
             ? vodTitle(c.name) + (yr ? ' (' + yr + ')' : '')
@@ -310,7 +347,8 @@
     return selectVariant(channel,
       ((channel.variantIndex || 0) + 1) % channel.variants.length);
   }
-  var api = { cleanName: cleanName, vodTitle: vodTitle, cleanGenre: cleanGenre,
+  var api = { cleanName: cleanName, vodTitle: vodTitle, vodYear: vodYear,
+    cleanGenre: cleanGenre,
     qualityOf: qualityOf,
     isSeparator: isSeparator, baseKey: baseKey, kindOf: kindOf, dedupe: dedupe, createCombiner: createCombiner,
     cycleVariant: cycleVariant, selectVariant: selectVariant };

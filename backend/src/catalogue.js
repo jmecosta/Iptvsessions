@@ -26,6 +26,26 @@ function kindOf(channel) {
 function tokenize(s) {
   return fold(s).split(/[^a-z0-9]+/).filter(Boolean);
 }
+/* Release year from the title only (0.6.43): boxed year wins over a
+   year inside the title, last bare year is the release suffix, and
+   years after next year are bogus metadata, never a release. Keep in
+   sync with channel-display.js vodYearInfo. */
+function titleYear(name) {
+  const s = String(name || '');
+  const cap = new Date().getFullYear() + 1;
+  const lastValid = (years) => {
+    for (let i = years.length - 1; i >= 0; i--) {
+      const y = Number(years[i]);
+      if (y >= 1900 && y <= cap) return y;
+    }
+    return 0;
+  };
+  const boxed = [];
+  for (const m of s.matchAll(/[\(\[]\s*((?:19|20)\d{2}(?:\s*[-\u2013/]\s*(?:19|20)\d{2})?)\s*[\)\]]/g))
+    boxed.push(...(m[1].match(/(?:19|20)\d{2}/g) || []));
+  return lastValid(boxed) ||
+    lastValid(s.match(/\b(?:19|20)\d{2}\b/g) || []);
+}
 
 class Catalogue {
   constructor(id, name, rawChannels, providerHashValue = '', ownerUserId = null) {
@@ -66,8 +86,7 @@ class Catalogue {
       channel.id = crypto.createHash('sha256')
         .update(`${fold(channel.tvgId || channel.name)}|${fold(channel.group)}|${channel.streamUrlTemplate}`)
         .digest('hex').slice(0, 16);
-      const year = channel.kind !== 'live'
-        ? ((channel.name.match(/\b(?:19|20)\d{2}\b/) || [''])[0]) : '';
+      const year = channel.kind !== 'live' ? (titleYear(channel.name) || '') : '';
       const key = channel.tvgId && channel.kind === 'live'
         ? `id:${fold(channel.tvgId)}`
         : `${channel.kind}|${fold(channel.name)}|${fold(channel.group)}|${year}`;
@@ -243,4 +262,4 @@ class Catalogue {
 }
 
 
-module.exports = { Catalogue, fold, tokenize, kindOf };
+module.exports = { Catalogue, fold, tokenize, kindOf, titleYear };

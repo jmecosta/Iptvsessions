@@ -70,7 +70,10 @@ test('0.6.39 yearOf: parenthesised year beats year inside title', () => {
   assert.equal(Index.yearOf({ displayName: 'New Shore (2026)' }), 2026);
   assert.equal(Index.yearOf({ name: 'EN - Harbour 2024 HD' }), 2024);
   assert.equal(Index.yearOf({ name: 'Undated Reel' }), 0);
-  assert.equal(Index.yearOf({ name: 'Reel', year: 2023 }), 2023);
+  /* Provider date fields are ignored: title year only. */
+  assert.equal(Index.yearOf({ name: 'Reel', year: 2023 }), 0);
+  assert.equal(Index.yearOf({ name: 'Reel (2024)', year: 2046,
+    releaseYear: 2046 }), 2024);
 });
 
 test('0.6.39 Live default order untouched by latest sort', () => {
@@ -88,6 +91,49 @@ test('0.6.39 Live default order untouched by latest sort', () => {
   assert.match(app, /sortRecentFirst\(filtered\.slice\(\)\)/);
 });
 
-test('version 0.6.42', () => {
-  assert.equal(JSON.parse(read('apps/webos/appinfo.json')).version, '0.6.42');
+test('version 0.6.43', () => {
+  assert.equal(JSON.parse(read('apps/webos/appinfo.json')).version, '0.6.43');
+});
+
+test('0.6.43 future years never categorise as latest', () => {
+  const cap = new Date().getFullYear() + 1;
+  assert.equal(Index.yearOf({ name: 'Future Reel (2046)' }), 0);
+  assert.equal(Index.yearOf({ name: 'Future Reel 2046' }), 0);
+  assert.equal(Index.yearOf({ name: `Next Reel (${cap})` }), cap);
+  assert.equal(Index.yearOf({ name: `Too Soon (${cap + 1})` }), 0);
+  /* Year inside the title is not the release year. */
+  assert.equal(Index.yearOf({ name: 'Blade Runner 2049 (2017)' }), 2017);
+  assert.equal(Index.yearOf({ name: '2046 (2004)' }), 2004);
+  assert.equal(Index.yearOf({ name: 'Harbour [2025]' }), 2025);
+  /* Stale cached displayName with bogus year: variant title wins. */
+  assert.equal(Index.yearOf({ displayName: 'Blade Runner (2049)',
+    name: 'Blade Runner 2049 (2017)',
+    variants: [{ name: 'Blade Runner 2049 (2017)' }] }), 2017);
+  const idx = indexWith([
+    movie('Future Reel (2046)'),
+    movie('New Shore (2026)'),
+    movie('Blade Runner 2049 (2017)'),
+    movie('Middle Road (2024)'),
+  ]);
+  const out = idx.query('movies|All|All|', '', () => true, { kind: 'movies' });
+  assert.deepEqual(names(out), [
+    'New Shore (2026)', 'Middle Road (2024)',
+    'Blade Runner 2049 (2017)', 'Future Reel',
+  ]);
+});
+
+test('0.6.43 display names keep title years, drop bogus release years', () => {
+  const display = (name) => Display.dedupe([movie(name)])[0].displayName;
+  assert.equal(display('Blade Runner 2049 (2017)'),
+    'Blade Runner 2049 (2017)');
+  assert.equal(display('1917 (2019)'), '1917 (2019)');
+  assert.equal(display('2046 (2004)'), '2046 (2004)');
+  assert.equal(display('Future Reel (2046)'), 'Future Reel');
+  assert.equal(display('EN - Harbour 2024 HD'), 'Harbour (2024)');
+  assert.equal(Display.vodYear('Future Reel (2046)'), 0);
+  /* Remakes stay separate; bogus future year does not split/merge. */
+  assert.notEqual(Display.baseKey(movie('Harbour (2024)')),
+    Display.baseKey(movie('Harbour (2046)')));
+  assert.notEqual(Display.baseKey(movie('Blade Runner 2049 (2017)')),
+    Display.baseKey(movie('Blade Runner (2017)')));
 });
