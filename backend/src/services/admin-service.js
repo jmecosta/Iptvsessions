@@ -39,7 +39,7 @@ class AdminService {
       emailVerified: !!u.emailVerified,
       totpEnabled: !!u.totpEnabled,
       hasPassword: !!u.passwordHash,
-      plan: u.plan || 'free',
+      plan: u.plan || 'trial',
       status: u.disabled ? 'disabled' : 'active',
       isAdmin: this.authService.isAdmin(u.id),
       devices: this.pairingService.devices.listDevicesByOwner(u.id).length,

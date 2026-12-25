@@ -34,6 +34,8 @@ const { DataExportService } = require('./src/services/data-export-service');
 const { AdminService } = require('./src/services/admin-service');
 const { mailerFromEnv } = require('./src/services/mailer');
 const { StaticFileService } = require('./src/services/static-file-service');
+const { BillingService } = require('./src/services/billing-service');
+const { PaddleClient } = require('./src/services/paddle-client');
 
 function buildServer(opts = {}) {
   // Storage behind repository interfaces: Postgres adapters when
@@ -122,6 +124,16 @@ function buildServer(opts = {}) {
   const adminService = new AdminService({
     authService, pairingService, catalogueService, oauthService, protector, audit,
   });
+  // Billing: 7-day trial + Paddle hosted checkout (sandbox default).
+  // Env-only config (docs/PAYMENTS.md); gating enforces only when
+  // Paddle keys/prices are set, so unconfigured deploys never lock out.
+  const billingService = opts.billingService || new BillingService({
+    userRepository,
+    paddle: opts.paddle || PaddleClient.fromEnv(opts.env || process.env),
+    now: opts.now, audit,
+    enforced: opts.billingEnforced
+      ?? (/^(1|true)$/i.test(String((opts.env || process.env).BILLING_ENFORCED || '')) ? true : null),
+  });
   const retentionService = new RetentionService({
     sessionRepository, deviceRepository, relayRepository, trendingService, now: opts.now,
   });
@@ -148,7 +160,7 @@ function buildServer(opts = {}) {
   const handle = createRouter({
     authService, oauthService, pairingService, remoteService, catalogueService,
     onboardingService, credentialRelayService, trendingService, preferencesService, staticFileService,
-    dataExportService, adminService, audit,
+    dataExportService, adminService, audit, billingService,
     allowedOrigins: opts.allowedOrigins ?? process.env.ALLOWED_ORIGINS,
     storageMode: opts.storageMode || (opts.repositories ? 'postgres' : 'memory'),
   });
@@ -157,7 +169,7 @@ function buildServer(opts = {}) {
     authService, oauthService, pairingService, remoteService, catalogueService,
     onboardingService, credentialRelayService, trendingService, preferencesService, trendingRepository, relayRepository,
     userRepository, sessionRepository, deviceRepository, identityRepository, staticFileService,
-    protector, audit, retentionService, dataExportService, adminService,
+    protector, audit, retentionService, dataExportService, adminService, billingService,
   };
 }
 

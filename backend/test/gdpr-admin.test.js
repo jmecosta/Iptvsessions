@@ -184,7 +184,7 @@ test('admin: allowlist + mandatory 2FA, pseudonymous list, disable/delete audite
     assert.equal(list.status, 200);
     assert.equal(list.json.users.length, 2);
     assert.ok(!JSON.stringify(list.json).includes('admin@example.fi') && !JSON.stringify(list.json).includes('user@example.fi'), 'masked only');
-    assert.ok(list.json.users[0].idHash && list.json.users[0].plan === 'free');
+    assert.ok(list.json.users[0].idHash && list.json.users[0].plan === 'trial');
     const target = list.json.users.find((u) => !u.isAdmin);
     const disable = await call(app.base, `/admin/users/${target.id}/disable`,
       { method: 'POST', token: adminLogin.json.token, body: {} });

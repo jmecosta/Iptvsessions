@@ -63,3 +63,19 @@ services:
         sync: false
       - key: MAIL_FROM
         sync: false
+      # Billing: 7-day trial + Paddle hosted checkout (docs/PAYMENTS.md).
+      # Sandbox first; gating enforces only once keys+prices are set.
+      - key: PADDLE_ENVIRONMENT
+        value: sandbox
+      - key: PADDLE_API_KEY
+        sync: false
+      - key: PADDLE_CLIENT_TOKEN
+        sync: false
+      - key: PADDLE_WEBHOOK_SECRET
+        sync: false
+      - key: PADDLE_PRICE_MONTHLY
+        sync: false
+      - key: PADDLE_PRICE_YEARLY
+        sync: false
+      - key: BILLING_ENFORCED
+        sync: false

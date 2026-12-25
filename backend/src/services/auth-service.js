@@ -27,7 +27,9 @@ function publicUser(user, displayEmail = null) {
   // login/register/Google profile value or the AES-GCM display copy.
   return {
     id: user.id, email: displayEmail, emailVerified: !!user.emailVerified,
-    createdAt: user.createdAt, plan: user.plan || 'free',
+    createdAt: user.createdAt, plan: user.plan || 'trial',
+    trialEndsAt: (user.billing && user.billing.trialEndsAt) || null,
+    subscriptionStatus: (user.billing && user.billing.status) || null,
     status: user.disabled ? 'disabled' : 'active',
     totpEnabled: !!user.totpEnabled,
     // 2FA is mandatory for every account (email + Google): until TOTP
@@ -143,7 +145,8 @@ class AuthService {
       emailEnc: this.protector.encryptString(normalized),
       passwordHash: hashPassword(password, this.passwordParams),
       emailVerified: false,
-      plan: 'free', disabled: false, lastLoginAt: null,
+      plan: 'trial', disabled: false, lastLoginAt: null,
+      billing: { trialEndsAt: new Date(this.now() + 7 * 24 * 60 * 60 * 1000).toISOString() },
       totpEnabled: false, totpSecretEnc: null, recoveryCodeHashes: [],
       createdAt: new Date(this.now()).toISOString(),
     });
@@ -508,7 +511,8 @@ class AuthService {
       emailEnc: this.protector.encryptString(normalized),
       passwordHash: null, // social-only until a password is set
       emailVerified: !!emailVerified, // Google asserts verification
-      plan: 'free', disabled: false, lastLoginAt: null,
+      plan: 'trial', disabled: false, lastLoginAt: null,
+      billing: { trialEndsAt: new Date(this.now() + 7 * 24 * 60 * 60 * 1000).toISOString() },
       totpEnabled: false, totpSecretEnc: null, recoveryCodeHashes: [],
       createdAt: new Date(this.now()).toISOString(),
     });

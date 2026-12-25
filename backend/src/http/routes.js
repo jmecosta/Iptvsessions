@@ -65,6 +65,9 @@ const ENDPOINTS = [
   'GET /devices/:id/commands?wait=20000 (device token, long-poll)',
   'POST /devices/:id/commands/:commandId/ack (device token)',
   'POST /devices/:id/state (device token) {status, nowPlaying, favourites}',
+  'GET /billing/status (session) — trial/subscription entitlement',
+  'POST /billing/checkout (session) {plan: monthly|yearly} — Paddle hosted checkout transaction, no card data',
+  'POST /billing/webhook/paddle — Paddle notification, signature-verified, unlocks plan',
   'GET /trending?limit=20 — anonymous aggregate play counts (title+group only, no identity/host/URL)',
   'POST /trending/play (session) {title, group} — anonymous aggregate play event, rate limited',
   'POST /devices/:id/trending/play (device token) {title, group} — same, from TV',
@@ -103,7 +106,7 @@ function bearer(req) {
   return m ? m[1].trim() : '';
 }
 
-function createRouter({ authService, oauthService, pairingService, remoteService, catalogueService, onboardingService, credentialRelayService, trendingService, preferencesService, allowedOrigins, staticFileService, storageMode = 'memory', dataExportService = null, adminService = null, audit = null }) {
+function createRouter({ authService, oauthService, pairingService, remoteService, catalogueService, onboardingService, credentialRelayService, trendingService, preferencesService, allowedOrigins, staticFileService, storageMode = 'memory', dataExportService = null, adminService = null, audit = null, billingService = null }) {
   const origins = Array.isArray(allowedOrigins) ? allowedOrigins : parseAllowedOrigins(allowedOrigins);
   function corsHeaders(req) {
     const origin = req.headers.origin;
@@ -152,6 +155,20 @@ function createRouter({ authService, oauthService, pairingService, remoteService
       sendJson(req, res, 403, {
         error: 'Set up two-factor authentication first — it is required for every account',
         errorCode: 'totp_setup_required',
+      });
+      return false;
+    }
+    return true;
+  }
+  // Trial/subscription gate: 7-day trial, then Paddle subscription.
+  // Enforced only when billing is configured (see BillingService).
+  function requireEntitled(req, res, user) {
+    // Session user is a public copy (no billing fields): load stored.
+    const stored = user && authService.getAccountById(user.id);
+    if (billingService && stored && !billingService.isEntitled(stored)) {
+      sendJson(req, res, 402, {
+        error: 'Your 7-day trial has ended — subscribe in Pricing to continue',
+        errorCode: 'trial_expired',
       });
       return false;
     }
@@ -208,7 +225,7 @@ function createRouter({ authService, oauthService, pairingService, remoteService
       // (/) and landing (/landing) statically. API prefixes are reserved
       // first so auth/API responses are never served from disk or cached
       // as static assets.
-      const API_PREFIXES = ['health', 'auth', 'admin', 'devices', 'pairing', 'catalogues', 'trending'];
+      const API_PREFIXES = ['health', 'auth', 'admin', 'devices', 'pairing', 'catalogues', 'trending', 'billing'];
       if (staticFileService && (req.method === 'GET' || req.method === 'HEAD')
         && !API_PREFIXES.includes(parts[0])) {
         if (await staticFileService.serve(req, res, url.pathname)) return;
@@ -382,13 +399,30 @@ function createRouter({ authService, oauthService, pairingService, remoteService
         return sendJson(req, res, 200, oauthService.unlink(user.id, parts[2]));
       }
 
+      // Billing: 7-day trial + Paddle hosted checkout (no card data).
+      if (billingService && req.method === 'GET' && url.pathname === '/billing/status') {
+        const user = requireUser(req, res);
+        if (!user) return;
+        return sendJson(req, res, 200, billingService.status(authService.getAccountById(user.id)));
+      }
+      if (billingService && req.method === 'POST' && url.pathname === '/billing/checkout') {
+        const user = requireUser(req, res);
+        if (!user || !requireTotp(req, res, user)) return;
+        return sendJson(req, res, 201, await billingService.checkout(authService.getAccountById(user.id), await readJson(req)));
+      }
+      if (billingService && req.method === 'POST' && url.pathname === '/billing/webhook/paddle') {
+        const raw = await readBody(req);
+        return sendJson(req, res, 200,
+          billingService.handleWebhook(raw, req.headers['paddle-signature']));
+      }
+
       // Pairing + remote control
       if (req.method === 'POST' && url.pathname === '/pairing') {
         return sendJson(req, res, 201, pairingService.createPairing(await readJson(req)));
       }
       if (req.method === 'POST' && url.pathname === '/pairing/claim') {
         const user = requireUser(req, res);
-        if (!user || !requireTotp(req, res, user) || !requireVerified(req, res, user)) return;
+        if (!user || !requireTotp(req, res, user) || !requireVerified(req, res, user) || !requireEntitled(req, res, user)) return;
         const data = await readJson(req);
         return sendJson(req, res, 200, pairingService.claimPairing(data.code, {
           controllerName: data.controllerName,
@@ -474,12 +508,12 @@ function createRouter({ authService, oauthService, pairingService, remoteService
         }
         if (req.method === 'POST' && parts[2] === 'playlist' && parts.length === 3) {
           const user = requireDeviceOwner(req, res, deviceId);
-          if (!user || !requireTotp(req, res, user) || !requireVerified(req, res, user)) return;
+          if (!user || !requireTotp(req, res, user) || !requireVerified(req, res, user) || !requireEntitled(req, res, user)) return;
           return sendJson(req, res, 201, onboardingService.addPlaylist(deviceId, user.id, await readJson(req)));
         }
         if (req.method === 'POST' && parts[2] === 'playlist' && parts[3] === 'fetch' && parts.length === 4) {
           const user = requireDeviceOwner(req, res, deviceId);
-          if (!user || !requireTotp(req, res, user) || !requireVerified(req, res, user)) return;
+          if (!user || !requireTotp(req, res, user) || !requireVerified(req, res, user) || !requireEntitled(req, res, user)) return;
           const data = await readJson(req);
           return sendJson(req, res, 201, await onboardingService.addPlaylistFromUrl(
             deviceId, user.id, { playlistUrl: data.playlistUrl, name: data.name }, { sourceKey }));
@@ -546,7 +580,7 @@ function createRouter({ authService, oauthService, pairingService, remoteService
         }
         if (preferencesService && req.method === 'PUT' && parts[2] === 'preferences' && parts.length === 3) {
           const user = requireDeviceOwner(req, res, deviceId);
-          if (!user || !requireTotp(req, res, user)) return;
+          if (!user || !requireTotp(req, res, user) || !requireEntitled(req, res, user)) return;
           const data = await readJson(req);
           const siblings = pairingService.listDevicesForUser(user.id)
             .map((d) => d.deviceId);
@@ -561,7 +595,7 @@ function createRouter({ authService, oauthService, pairingService, remoteService
         }
         if (req.method === 'POST' && parts[2] === 'commands' && parts.length === 3) {
           const cmdUser = requireDeviceOwner(req, res, deviceId);
-          if (!cmdUser || !requireTotp(req, res, cmdUser)) return;
+          if (!cmdUser || !requireTotp(req, res, cmdUser) || !requireEntitled(req, res, cmdUser)) return;
           return sendJson(req, res, 201, remoteService.enqueueCommand(deviceId, await readJson(req)));
         }
         if (req.method === 'GET' && parts[2] === 'commands' && parts.length === 3) {
@@ -609,14 +643,14 @@ function createRouter({ authService, oauthService, pairingService, remoteService
       // generic demo catalogue stays readable without an account.
       if (req.method === 'POST' && url.pathname === '/catalogues/metadata') {
         const user = requireUser(req, res);
-        if (!user || !requireTotp(req, res, user) || !requireVerified(req, res, user)) return;
+        if (!user || !requireTotp(req, res, user) || !requireVerified(req, res, user) || !requireEntitled(req, res, user)) return;
         const data = await readJson(req);
         return sendJson(req, res, 201,
           catalogueService.addFromMetadata(data.name || 'Untitled catalogue', data.channels, data.providerHash, user.id).summary());
       }
       if (req.method === 'POST' && url.pathname === '/catalogues') {
         const user = requireUser(req, res);
-        if (!user || !requireTotp(req, res, user)) return;
+        if (!user || !requireTotp(req, res, user) || !requireEntitled(req, res, user)) return;
         return await handleCreateCatalogue(req, res, url, user);
       }
       if (req.method === 'GET' && url.pathname === '/catalogues') {
@@ -659,7 +693,7 @@ function createRouter({ authService, oauthService, pairingService, remoteService
         .replace(/https?:\/\/\S+/gi, '[url]');
       // Safe diagnostic code only (dns/tls/http_status_403/…): whitelisted
       // shape, never a URL/host/credential, so the phone can show it.
-      const KNOWN_CODES = ['totp_required', 'totp_setup_required', 'admin_totp_required', 'email_unverified', 'mailer_not_configured', 'email_send_failed'];
+      const KNOWN_CODES = ['totp_required', 'totp_setup_required', 'admin_totp_required', 'email_unverified', 'mailer_not_configured', 'email_send_failed', 'trial_expired', 'billing_not_configured', 'billing_unavailable'];
       const errorCode = err && (isSafeDiagnosticCode(err.code) || KNOWN_CODES.includes(err.code))
         ? err.code : undefined;
       return sendJson(req, res, err.status || 500,
