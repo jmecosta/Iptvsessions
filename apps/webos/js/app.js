@@ -715,7 +715,7 @@ function buildStreamUrl(c){var tpl=c.streamUrlTemplate||c.url||'';
 function openQualityPicker(c){
  if(!c||!c.variants||c.variants.length<2){
   $('stats').textContent='Only one quality for this channel';return;}
- qualityChannel=c;
+ qualityChannel=c;pickerMode='quality';
  var vod=channelKind(c)!=='live';
  $('qualityTitle').textContent=(c.displayName||c.name)+' \u00b7 '+
   (vod?'quality / source':'quality');
@@ -736,9 +736,12 @@ function openQualityPicker(c){
   box.appendChild(b);});
  $('qualityPicker').classList.remove('hidden');
  refreshNav('quality-'+(c.variantIndex||0));}
+var pickerMode='quality';
 function closeQualityPicker(){
  $('qualityPicker').classList.add('hidden');qualityChannel=null;
- if(!$('player').classList.contains('hidden'))showPlayerOverlay('playerQuality');
+ var focus=pickerMode==='subs'?'playerSubs':'playerQuality';
+ pickerMode='quality';
+ if(!$('player').classList.contains('hidden'))showPlayerOverlay(focus);
  else refreshNav(homeFocusId());}
 function selectQuality(i,playNow){
  if(!qualityChannel)return;
@@ -764,6 +767,7 @@ function playEpisode(series,eps,i){
  play({name:(series.displayName||series.name)+' S'+ep.season+'E'+ep.episode,
   displayName:(series.displayName||series.name)+' S'+ep.season+'E'+ep.episode,
   group:series.group,kind:'series',_episode:true,
+  subtitles:ep.subtitles||[],
   streamUrlTemplate:ep.streamUrlTemplate,
   logoPathTemplate:series.logoPathTemplate},true);}
 function nextEpisode(){
@@ -771,6 +775,7 @@ function nextEpisode(){
  return KanalistoPlayer.nextEpisode(seriesContext.episodes,
   seriesContext.index);}
 function openEpisodePicker(c){
+ pickerMode='quality';
  var id=seriesIdOf(c);
  $('qualityTitle').textContent=(c.displayName||c.name)+' \u00b7 episodes';
  var box=$('qualityList');
@@ -829,6 +834,7 @@ function refreshPlaylist(){
 function play(c,explicitQuality,focusId,opts){opts=opts||{};
  if(channelKind(c)==='series'&&!c._episode){openEpisodePicker(c);return;}
  current=c;if(!c._episode)seriesContext=null;
+ resetSubtitles(c);
  userPaused=false;var url=buildStreamUrl(c);reportState('playing');
  recent=[{name:c.name,group:c.group||'',key:recentKey(c),at:Date.now()}].concat(
   recent.filter(function(r){
@@ -1351,14 +1357,139 @@ function isFavourite(c){return !!c&&(favourites.indexOf(channelKey(c))>=0||
 function isVodCurrent(){
  return !!(current&&window.KanalistoPlayer&&
   KanalistoPlayer.isVod(current));}
-function subtitleTracks(){
- var v=$('video'),out=[];
+/* Subtitles (0.6.39): embedded textTracks + external sidecars from
+   the provider (movie get_vod_info / episode info, fetched and
+   SRT->WebVTT converted by the TV service). Picker lists Off +
+   every track, PT first then EN; the stored preference (default
+   PT, EN fallback) auto-applies when tracks appear. */
+var externalSubs=[],activeSubKey='',subBlobUrl='',externalVtt={};
+function subtitlePref(){
+ try{return localStorage.getItem('kanalisto.subtitleLang')||'pt';}
+ catch(e){return 'pt';}}
+function embeddedSubtitleTracks(){
+ var v=$('video'),out=[],els=v.querySelectorAll?
+  v.querySelectorAll('track[data-kanalisto-external]'):[];
  try{for(var i=0;i<v.textTracks.length;i++){
-  var t=v.textTracks[i];
-  if(t.kind==='subtitles'||t.kind==='captions')
+  var t=v.textTracks[i],ours=false;
+  for(var j=0;j<els.length;j++)if(els[j].track===t)ours=true;
+  if(!ours&&(t.kind==='subtitles'||t.kind==='captions'))
    out.push({label:t.label||t.language||('Subs '+(out.length+1)),
-    track:t,active:t.mode==='showing'});}}catch(e){}
+    language:window.KanalistoSubtitles?
+     KanalistoSubtitles.langOf(t.language||t.label):'',
+    track:t,external:false,active:t.mode==='showing'});}}catch(e){}
  return out;}
+function subtitleTracks(){
+ var all=embeddedSubtitleTracks().concat(externalSubs.map(function(t){
+  return Object.assign({},t,{active:subKey(t)===activeSubKey});}));
+ return window.KanalistoSubtitles?
+  KanalistoSubtitles.sortTracks(all):all;}
+function subKey(t){
+ return t.external?'ext:'+(t.urlTemplate||t.label)
+  :'emb:'+(t.language||'')+':'+t.label;}
+function clearExternalTrackEl(){
+ var v=$('video');
+ try{var els=v.querySelectorAll('track[data-kanalisto-external]');
+  for(var i=0;i<els.length;i++)els[i].parentNode.removeChild(els[i]);}
+ catch(e){}
+ if(subBlobUrl){try{URL.revokeObjectURL(subBlobUrl);}catch(e){}
+  subBlobUrl='';}}
+function showExternalTrack(t,vtt){
+ clearExternalTrackEl();
+ var v=$('video'),el=document.createElement('track');
+ el.kind='subtitles';el.label=t.label||'Subtitles';
+ el.srclang=t.language||'und';el.default=true;
+ el.setAttribute('data-kanalisto-external','1');
+ subBlobUrl=URL.createObjectURL(
+  new Blob([vtt],{type:'text/vtt'}));
+ el.src=subBlobUrl;v.appendChild(el);
+ try{el.track.mode='showing';}catch(e){}}
+function applySubtitle(t,remember){
+ var v=$('video');
+ embeddedSubtitleTracks().forEach(function(x){
+  if(x.track)x.track.mode='hidden';});
+ if(!t){activeSubKey='';clearExternalTrackEl();
+  if(remember)try{localStorage.setItem(
+   'kanalisto.subtitleLang','off');}catch(e){}
+  $('playNote').textContent='Subtitles off';renderPlayerOverlay();return;}
+ activeSubKey=subKey(t);
+ if(remember&&t.language)try{localStorage.setItem(
+  'kanalisto.subtitleLang',t.language);}catch(e){}
+ $('playNote').textContent='Subtitles: '+
+  (window.KanalistoSubtitles?KanalistoSubtitles.labelOf(t):t.label);
+ if(!t.external){clearExternalTrackEl();
+  if(t.track)t.track.mode='showing';renderPlayerOverlay();return;}
+ var cached=externalVtt[t.urlTemplate];
+ if(cached){showExternalTrack(t,cached);renderPlayerOverlay();return;}
+ if(!window.KanalistoTvService||!KanalistoTvService.getSubtitleText){
+  $('playNote').textContent='Subtitles unavailable';return;}
+ var key=activeSubKey;
+ KanalistoTvService.getSubtitleText(t.urlTemplate).then(function(r){
+  externalVtt[t.urlTemplate]=r.vtt||'';
+  if(activeSubKey===key&&playerOpen()){
+   showExternalTrack(t,externalVtt[t.urlTemplate]);
+   renderPlayerOverlay();}
+ }).catch(function(){
+  if(activeSubKey===key)
+   $('playNote').textContent='Subtitle file could not be loaded';});
+ renderPlayerOverlay();}
+function autoApplySubtitles(){
+ if(!isVodCurrent()||!window.KanalistoSubtitles)return;
+ if(activeSubKey){
+  /* Candidate teardown wipes <track> children: re-add the chosen
+     external track from cached WebVTT, never refetch. */
+  var cur=externalSubs.filter(function(t){
+   return subKey(t)===activeSubKey;})[0];
+  if(cur&&externalVtt[cur.urlTemplate]&&
+     !$('video').querySelector('track[data-kanalisto-external]'))
+   showExternalTrack(cur,externalVtt[cur.urlTemplate]);
+  return;}
+ var pick=KanalistoSubtitles.pickPreferred(
+  subtitleTracks(),subtitlePref());
+ if(pick)applySubtitle(pick,false);}
+function resetSubtitles(c){
+ externalSubs=(c&&c.subtitles)||[];activeSubKey='';
+ clearExternalTrackEl();
+ if(!c||channelKind(c)!=='movies')return;
+ var ref=c.refId||((/\/movie\/\{username\}\/\{password\}\/(\d+)/
+  .exec(c.streamUrlTemplate||''))||[])[1];
+ if(!ref||!window.KanalistoTvService||
+    !KanalistoTvService.getSubtitles)return;
+ var forChannel=c;
+ KanalistoTvService.getSubtitles('movie',ref).then(function(r){
+  if(current!==forChannel)return;
+  externalSubs=(r&&r.subtitles)||[];
+  autoApplySubtitles();renderPlayerOverlay();
+ }).catch(function(){});}
+function openSubtitlePicker(){
+ pickerMode='subs';
+ $('qualityTitle').textContent='Subtitles';
+ document.querySelector('#qualityPicker .hint').textContent=
+  'Portuguese first, then English. Your choice is remembered on this TV.';
+ var box=$('qualityList');box.innerHTML='';
+ var tracks=subtitleTracks();
+ var options=[{label:'Off',off:true}].concat(tracks);
+ options.forEach(function(t,i){
+  var b=document.createElement('button');
+  var on=t.off?!activeSubKey:subKey(t)===activeSubKey;
+  b.className='focusable qualityOption'+(on?' on':'');
+  b.setAttribute('data-nav-row','quality-'+i);
+  b.setAttribute('data-nav-order',String(80+i));
+  b.setAttribute('data-focus-id','quality-'+i);
+  b.innerHTML='<span class="qLabel">'+escHtml(t.off?'Off':
+    (window.KanalistoSubtitles?KanalistoSubtitles.labelOf(t):t.label))+
+    '</span><span class="qGroup">'+
+    (t.off?'No subtitles':t.external?'External':'Embedded')+'</span>';
+  b.onclick=function(){
+   applySubtitle(t.off?null:t,true);closeQualityPicker();};
+  box.appendChild(b);});
+ if(!tracks.length){
+  var p=document.createElement('p');p.className='status';
+  p.textContent='No subtitle tracks in this title.';
+  box.appendChild(p);}
+ $('qualityPicker').classList.remove('hidden');
+ var at=options.findIndex(function(t){
+  return t.off?!activeSubKey:subKey(t)===activeSubKey;});
+ refreshNav('quality-'+Math.max(0,at));}
 function audioTracks(){
  var v=$('video'),out=[];
  try{if(v.audioTracks)for(var i=0;i<v.audioTracks.length;i++){
@@ -1388,10 +1519,14 @@ function renderPlayerOverlay(){
  $('playerTimeline').classList.toggle('hidden',!vod);
  $('playerNextEp').classList.toggle('hidden',!(vod&&nextEpisode()));
  var subs=vod?subtitleTracks():[],audio=vod?audioTracks():[];
- $('playerSubs').classList.toggle('hidden',!subs.length);
+ /* Always visible for movies/series: picker shows embedded +
+    external tracks, or honestly says none. */
+ $('playerSubs').classList.toggle('hidden',!vod);
  $('playerAudio').classList.toggle('hidden',audio.length<2);
- if(subs.length){var on=subs.filter(function(t){return t.active;})[0];
-  $('playerSubsLabel').textContent=on?('Subs: '+on.label):'Subs off';
+ if(vod){var on=subs.filter(function(t){return t.active;})[0];
+  $('playerSubsLabel').textContent=on?('Subs: '+
+   (window.KanalistoSubtitles?KanalistoSubtitles.labelOf(on):on.label))
+   :'Subs';
   $('playerSubs').classList.toggle('on',!!on);}
  if(audio.length>1){var aon=audio.filter(function(t){return t.active;})[0];
   $('playerAudioLabel').textContent=aon?('Audio: '+aon.label):'Audio';}
@@ -1549,15 +1684,7 @@ function seekBy(delta,focusId){
  try{v.currentTime=KanalistoPlayer.seekTarget(
   v.currentTime||0,delta,v.duration);}catch(e){}
  updateTimeline();showPlayerOverlay(focusId);}
-function cycleSubtitles(){
- var subs=subtitleTracks();if(!subs.length)return;
- var cur=-1;subs.forEach(function(t,i){if(t.active)cur=i;});
- var next=KanalistoPlayer.cycleTrack(cur,subs.length,true);
- subs.forEach(function(t,i){
-  if(t.track)t.track.mode=i===next?'showing':'hidden';});
- $('playNote').textContent=next<0?'Subtitles off':
-  'Subtitles: '+subs[next].label;
- showPlayerOverlay('playerSubs');}
+function cycleSubtitles(){openSubtitlePicker();}
 function cycleAudio(){
  var audio=audioTracks();if(audio.length<2)return;
  var cur=0;audio.forEach(function(t,i){if(t.active)cur=i;});
@@ -1572,7 +1699,7 @@ function togglePlayPause(){
   reportState('playing');}
  else{userPaused=true;v.pause();reportState('paused');}
  showPlayerOverlay('playerPlayPause');}
-function closePlayer(){playAttempt++;userPaused=false;closeChannelList();streamDiag([]);$('freezeFrame').classList.add('hidden');
+function closePlayer(){playAttempt++;userPaused=false;closeChannelList();streamDiag([]);activeSubKey='';externalSubs=[];clearExternalTrackEl();$('freezeFrame').classList.add('hidden');
  hidePlayerOverlay();
  var v=$('video');$('playerPoster').classList.add('hidden');
   teardownVideo(v);reportState('stopped');
@@ -1605,7 +1732,8 @@ $('video').addEventListener('click',function(){
  else showPlayerOverlay('playerPlayPause');});
 ['timeupdate','durationchange','progress','loadedmetadata'].forEach(
  function(ev){$('video').addEventListener(ev,function(){
-  if(playerOpen()){renderPlayerOverlay();}});});
+  if(playerOpen()){if(ev==='loadedmetadata')autoApplySubtitles();
+   renderPlayerOverlay();}});});
 ['play','playing','pause','waiting','ended'].forEach(function(ev){
  $('video').addEventListener(ev,function(){
   if(!playerOpen())return;
@@ -2081,7 +2209,7 @@ if(diagnosticsToggle)diagnosticsToggle.onclick=function(){
 renderDiagnosticsToggle();
 /* Settings > Account: paired account email, device, catalogue, versions,
    storage mode. No credentials are ever shown. */
-var APP_VERSION='0.6.38';
+var APP_VERSION='0.6.39';
 /* Installed version visible everywhere: header (home/browse), side rail,
    pairing screen, settings About. Service version appended when it answers. */
 function renderVersionBadges(serviceVersion){

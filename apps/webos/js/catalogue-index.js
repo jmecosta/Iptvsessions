@@ -28,6 +28,41 @@
     if (t.indexOf('/series/') >= 0) return 'series';
     return 'live';
   }
+  /* Latest releases first (0.6.39): Movies/Series default order is
+     release year descending, then title A-Z, so this year's titles
+     lead and older years follow. Year lives in the provider name
+     ("Title (2026)"); a parenthesised year wins over a year that is
+     part of the title itself ("1917 (2019)" -> 2019), the last one
+     when several appear. No year sorts last. Typed search keeps
+     relevance order and never uses this. */
+  function yearOf(c) {
+    if (!c) return 0;
+    var explicit = Number(c.year || c.releaseYear || 0);
+    if (explicit >= 1900 && explicit <= 2099) return explicit;
+    var names = [c.displayName, c.name];
+    (c.variants || []).forEach(function (v) { names.push(v && v.name); });
+    var bare = 0;
+    for (var i = 0; i < names.length; i++) {
+      var s = String(names[i] || ''), m, paren = 0;
+      var re = /\((19|20)\d{2}\)/g;
+      while ((m = re.exec(s))) paren = Number(m[0].slice(1, 5));
+      if (paren) return paren;
+      var all = s.match(/\b(19|20)\d{2}\b/g);
+      if (all && !bare) bare = Number(all[all.length - 1]);
+    }
+    return bare;
+  }
+  function titleKey(c) {
+    return fold(c.displayName || c.name)
+      .replace(/\((19|20)\d{2}\)/g, ' ').replace(/\s+/g, ' ').trim();
+  }
+  function compareLatest(a, b) {
+    var ya = a._year == null ? (a._year = yearOf(a)) : a._year;
+    var yb = b._year == null ? (b._year = yearOf(b)) : b._year;
+    if (yb !== ya) return yb - ya;
+    var ta = titleKey(a), tb = titleKey(b);
+    return ta < tb ? -1 : ta > tb ? 1 : 0;
+  }
   function score(c, q) {
     var n = c._fold || fold(c.displayName || c.name);
     var g = c._gfold || fold(c.group);
@@ -177,6 +212,11 @@
         if (s > 0) scored.push({ c: c, s: s });
       }
       if (q) scored.sort(function (a, b) { return b.s - a.s; });
+      else if (hint && (hint.kind === 'movies' || hint.kind === 'series'))
+        /* Default VOD browse (incl. genre filter): latest first.
+           Sorted once here so the filtered cache serves it; typed
+           search above stays relevance-ranked. */
+        scored.sort(function (a, b) { return compareLatest(a.c, b.c); });
       var out = scored.map(function (x) { return x.c; });
       /* Bounded cache: a handful of section/country/group/query
          combos, never an unbounded map of 28k-row arrays. */
@@ -256,7 +296,8 @@
     };
   }
 
-  var api = { create: create, fold: fold, kindOf: kindOf, score: score };
+  var api = { create: create, fold: fold, kindOf: kindOf, score: score,
+    yearOf: yearOf, compareLatest: compareLatest };
   global.KanalistoCatalogueIndex = api;
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
 })(typeof window !== 'undefined' ? window : globalThis);

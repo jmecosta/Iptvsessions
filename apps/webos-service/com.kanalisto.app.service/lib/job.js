@@ -8,6 +8,7 @@ var playlist = require('./playlist');
 var fetcher = require('./fetcher');
 var sync = require('./sync');
 var xtream = require('./xtream');
+var subtitleLib = require('./subtitles');
 var Display = require('./channel-display');
 var Country = require('./country');
 
@@ -320,6 +321,44 @@ PlaylistJob.prototype.getSeriesInfo = function (seriesId) {
     self._seriesCache[key] = result;
     return result;
   });
+};
+
+/* External subtitles for a movie (get_vod_info), cached per id.
+   Failure is an empty list: embedded tracks may still exist. */
+PlaylistJob.prototype.getSubtitles = function (kind, refId) {
+  if (kind !== 'movie' || !refId) return Promise.resolve({ subtitles: [] });
+  if (!this._subtitleCache) this._subtitleCache = {};
+  var key = String(refId);
+  if (this._subtitleCache[key]) return Promise.resolve(this._subtitleCache[key]);
+  var self = this;
+  var fetchSubs = this.fetchVodSubtitles || xtream.getVodSubtitles;
+  return fetchSubs(this.credentials, refId).then(function (result) {
+    self._subtitleCache[key] = result;
+    return result;
+  }).catch(function () { return { subtitles: [] }; });
+};
+
+/* Fetch one sidecar (template rebuilt with TV-only credentials)
+   and return WebVTT text for a Blob <track>. SRT is converted;
+   size capped, errors carry no URL/host/credentials. */
+PlaylistJob.prototype.getSubtitleText = function (urlTemplate) {
+  var creds = this.credentials || {};
+  var tpl = String(urlTemplate || '');
+  if (!tpl || tpl.length > 2048) {
+    var bad = new Error('No subtitle file selected.');
+    bad.code = 'invalid_url';
+    return Promise.reject(bad);
+  }
+  var url = tpl.charAt(0) === '/'
+    ? String(creds.providerBase || '').replace(/\/+$/, '') + tpl : tpl;
+  url = url.split('{username}').join(encodeURIComponent(creds.username || ''))
+    .split('{password}').join(encodeURIComponent(creds.password || ''));
+  var fetchText = this.fetchSubtitleText || fetcher.fetchText;
+  return fetchText(url, { timeoutMs: 15000, maxBytes: 2 * 1024 * 1024,
+    accept: 'text/vtt, application/x-subrip, text/plain, */*' })
+    .then(function (text) {
+      return { vtt: subtitleLib.srtToVtt(text) };
+    });
 };
 
 PlaylistJob.prototype.clear = function () {

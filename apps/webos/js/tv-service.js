@@ -162,6 +162,13 @@
   function getSeriesInfo(seriesId) {
     return call('getSeriesInfo', { seriesId: String(seriesId) }, 60000);
   }
+  function getSubtitles(kind, refId) {
+    return call('getSubtitles',
+      { kind: String(kind), refId: String(refId) }, 20000);
+  }
+  function getSubtitleText(urlTemplate) {
+    return call('getSubtitleText', { urlTemplate: String(urlTemplate) }, 20000);
+  }
   var api = {
     available: available, call: call, ping: ping,
     loadPlaylist: loadPlaylist, search: search,
@@ -172,6 +179,7 @@
     getStreamDiagnostics: getStreamDiagnostics, prepareImage: prepareImage,
     prepareImages: prepareImages,
     refreshPlaylist: refreshPlaylist, getSeriesInfo: getSeriesInfo,
+    getSubtitles: getSubtitles, getSubtitleText: getSubtitleText,
     SERVICE: SERVICE
   };
   global.KanalistoTvService = api;

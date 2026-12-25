@@ -51,6 +51,6 @@ test('diagnostics timing milestones',()=>{
  assert.match(app,/timing\.probeMs=Date\.now\(\)-probeStartedAt/);
  assert.match(app,/timingLine\(\),/);});
 
-test('version 0.6.38',()=>{
- assert.equal(JSON.parse(read('apps/webos/appinfo.json')).version,'0.6.38');
- assert.match(html,/0\.6\.38/);});
+test('version 0.6.39',()=>{
+ assert.equal(JSON.parse(read('apps/webos/appinfo.json')).version,'0.6.39');
+ assert.match(html,/0\.6\.39/);});

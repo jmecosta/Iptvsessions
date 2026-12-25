@@ -105,6 +105,7 @@
     var s = cleanName(String(name || '')
       .replace(/\[[^\]]*\]/g, ' ')
       .replace(/\|[^|]*$/, ' ')
+      .replace(/\(\s*(19|20)\d{2}\s*\)/g, ' ')
       .replace(/\b(19|20)\d{2}\b/g, ' '), true);
     return s.replace(/\s+/g, ' ').trim();
   }

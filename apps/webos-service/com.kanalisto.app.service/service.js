@@ -13,7 +13,7 @@ var StreamProxy = require('./lib/stream-proxy').StreamProxy;
 var StreamProbe = require('./lib/stream-probe').StreamProbe;
 
 var SERVICE_ID = 'com.kanalisto.app.service';
-var VERSION = '0.6.38';
+var VERSION = '0.6.39';
 
 var store = new Store();
 var job = new PlaylistJob({ store: store });
@@ -192,6 +192,27 @@ function register(service) {
       message.respond({
         returnValue: false, code: err.code || 'network',
         error: String(err && err.message || err)
+      });
+    });
+  });
+
+  service.register('getSubtitles', function (message) {
+    var p = message.payload || {};
+    job.getSubtitles(p.kind, p.refId).then(function (result) {
+      message.respond(Object.assign({ returnValue: true }, result));
+    }).catch(function () {
+      message.respond({ returnValue: true, subtitles: [] });
+    });
+  });
+
+  service.register('getSubtitleText', function (message) {
+    var p = message.payload || {};
+    job.getSubtitleText(p.urlTemplate).then(function (result) {
+      message.respond(Object.assign({ returnValue: true }, result));
+    }).catch(function (err) {
+      message.respond({
+        returnValue: false, code: err.code || 'network',
+        error: 'Subtitle file could not be loaded.'
       });
     });
   });

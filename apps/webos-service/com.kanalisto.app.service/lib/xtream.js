@@ -8,6 +8,7 @@
    credentials; errors carry safe codes (dns/tls/timeout/http_status_N). */
 var fetcher = require('./fetcher');
 var playlist = require('./playlist');
+var subtitles = require('./subtitles');
 
 var CAPS = { live: 30000, vod: 20000, series: 10000 };
 var TIMEOUT_MS = 60000; /* VOD/series JSON can be tens of MB */
@@ -249,7 +250,7 @@ function loadCatalogue(creds, options) {
 /* get_series_info: episodes for one series. Returns episode metadata +
    /series/{username}/{password}/<episode_id>.<ext> templates only;
    credentials stay on the TV. Seasons may be object or array shaped. */
-function parseEpisodes(data) {
+function parseEpisodes(data, creds) {
   var episodes = [];
   var raw = data && data.episodes;
   var seasons = Array.isArray(raw) ? raw.map(function (eps, i) {
@@ -270,7 +271,11 @@ function parseEpisodes(data) {
         streamUrlTemplate: '/series/{username}/{password}/' +
           encodeURIComponent(String(id)) + '.' +
           cleanExt(ep.container_extension ||
-            (ep.info && ep.info.container_extension), 'mp4')
+            (ep.info && ep.info.container_extension), 'mp4'),
+        /* External sidecar subtitles when the panel lists them;
+           templates only, credentials stay on this TV. */
+        subtitles: subtitles.parseExternal(
+          ep.subtitles || (ep.info && ep.info.subtitles), creds)
       });
     });
   });
@@ -289,7 +294,7 @@ function getSeriesInfo(creds, seriesId, options) {
   var url = apiUrl(creds.providerBase, creds.username, creds.password,
     'get_series_info') + '&series_id=' + encodeURIComponent(String(seriesId));
   return fetchJson(url).then(function (data) {
-    var episodes = parseEpisodes(data);
+    var episodes = parseEpisodes(data, creds);
     if (!episodes.length) {
       throw fail('bad_content', 'Provider returned no episodes for this series.');
     }
@@ -297,9 +302,27 @@ function getSeriesInfo(creds, seriesId, options) {
   });
 }
 
+/* get_vod_info: external subtitle sidecars for one movie. Panels
+   without them return an empty list, never an error to the UI. */
+function getVodSubtitles(creds, vodId, options) {
+  options = options || {};
+  var fetchJson = makeFetchJson(options);
+  if (!creds || !creds.providerBase || !creds.username || !creds.password) {
+    return Promise.reject(fail('invalid_url', 'No Xtream login stored on this TV.'));
+  }
+  var url = apiUrl(creds.providerBase, creds.username, creds.password,
+    'get_vod_info') + '&vod_id=' + encodeURIComponent(String(vodId));
+  return fetchJson(url, { timeoutMs: 15000, maxBytes: 4 * 1024 * 1024 })
+    .then(function (data) {
+      return { vodId: String(vodId),
+        subtitles: subtitles.fromVodInfo(data, creds) };
+    });
+}
+
 module.exports = {
   loadCatalogue: loadCatalogue,
   getSeriesInfo: getSeriesInfo,
+  getVodSubtitles: getVodSubtitles,
   parseEpisodes: parseEpisodes,
   apiUrl: apiUrl,
   CAPS: CAPS
