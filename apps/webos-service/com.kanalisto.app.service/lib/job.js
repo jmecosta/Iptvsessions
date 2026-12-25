@@ -15,7 +15,7 @@ function PlaylistJob(deps) {
   this.fetchXtream = deps.fetchXtream || xtream.loadCatalogue;
   this.syncCatalogue = deps.syncCatalogue || sync.syncCatalogue;
   this.store = deps.store || null;
-  this.state = { status: 'idle', stage: 'idle', channels: 0, bytes: 0, error: null, code: null };
+  this.state = { status: 'idle', stage: 'idle', channels: 0, bytes: 0, error: null, code: null, counts: null, errors: null };
   this.index = null;
   this.localLogos = {};
   this.credentials = null;
@@ -45,6 +45,17 @@ PlaylistJob.prototype.snapshot = function () {
    inside the encrypted relay decrypted by the TV app; it is passed
    app -> local service over the Luna bus and never leaves the TV
    except to the provider itself. */
+function kindCounts(channels) {
+  var counts = { live: 0, vod: 0, series: 0 };
+  (channels || []).forEach(function (c) {
+    var t = c.streamUrlTemplate || '';
+    if (c.kind === 'movie' || t.indexOf('/movie/') >= 0) counts.vod++;
+    else if (c.kind === 'series' || t.indexOf('/series/') >= 0) counts.series++;
+    else counts.live++;
+  });
+  return counts;
+}
+
 PlaylistJob.prototype.load = function (payload) {
   var self = this;
   if (this.state.status === 'loading') {
@@ -78,9 +89,13 @@ PlaylistJob.prototype.load = function (payload) {
       });
       self.store.writeJson('local-logos.json', self.localLogos);
     }
-    self.emit({ stage: 'syncing', channels: parsed.channels.length });
+    self.emit({ stage: 'syncing', channels: parsed.channels.length,
+      counts: parsed.counts || kindCounts(parsed.channels),
+      errors: parsed.errors || null });
     var done = function () {
-      return self.emit({ status: 'done', stage: 'done', channels: parsed.channels.length });
+      return self.emit({ status: 'done', stage: 'done', channels: parsed.channels.length,
+        counts: parsed.counts || kindCounts(parsed.channels),
+        errors: parsed.errors || null });
     };
     if (!payload.apiBase || !payload.deviceId || !payload.deviceToken) return done();
     return self.syncCatalogue(payload.apiBase, payload.deviceId, payload.deviceToken,
@@ -152,7 +167,8 @@ PlaylistJob.prototype.restore = function () {
   this.index = playlist.buildIndex(saved.channels);
   this.localLogos = this.store.readJson('local-logos.json') || {};
   this.credentials = credentials;
-  this.emit({ status: 'done', stage: 'done', channels: saved.channels.length });
+  this.emit({ status: 'done', stage: 'done', channels: saved.channels.length,
+    counts: kindCounts(saved.channels) });
   return true;
 };
 
@@ -174,6 +190,43 @@ PlaylistJob.prototype.localLogosPage = function (offset, limit) {
   keys.slice(offset, offset + limit).forEach(function (k) { entries[k] = this.localLogos[k]; }, this);
   return { total: keys.length, offset: offset, entries: entries };
 };
+/* Re-run Xtream/M3U load with credentials already stored on the TV
+   (e.g. catalogue predates VOD/series or a VOD fetch failed silently).
+   No phone re-pair / playlist re-add needed. */
+PlaylistJob.prototype.refresh = function (payload) {
+  payload = payload || {};
+  var creds = this.credentials;
+  if (!creds || !creds.providerBase || !creds.username || !creds.password) {
+    var e = new Error('No playlist stored on this TV yet. Add it from your phone.');
+    e.code = 'invalid_url';
+    return Promise.reject(e);
+  }
+  var url = String(creds.providerBase).replace(/\/+$/, '') +
+    '/get.php?username=' + encodeURIComponent(creds.username) +
+    '&password=' + encodeURIComponent(creds.password) +
+    '&type=m3u_plus&output=ts';
+  return this.load({
+    playlistUrl: url,
+    providerBase: creds.providerBase,
+    username: creds.username,
+    password: creds.password,
+    apiBase: payload.apiBase, deviceId: payload.deviceId,
+    deviceToken: payload.deviceToken
+  });
+};
+
+PlaylistJob.prototype.getSeriesInfo = function (seriesId) {
+  if (!this._seriesCache) this._seriesCache = {};
+  var key = String(seriesId);
+  if (this._seriesCache[key]) return Promise.resolve(this._seriesCache[key]);
+  var self = this;
+  var fetchInfo = this.fetchSeriesInfo || xtream.getSeriesInfo;
+  return fetchInfo(this.credentials, seriesId).then(function (result) {
+    self._seriesCache[key] = result;
+    return result;
+  });
+};
+
 PlaylistJob.prototype.clear = function () {
   this.index = null;
   this.localLogos = {};
@@ -187,4 +240,4 @@ PlaylistJob.prototype.clear = function () {
   return this.emit({ status: 'idle', stage: 'idle', channels: 0, bytes: 0, error: null, code: null });
 };
 
-module.exports = { PlaylistJob: PlaylistJob };
+module.exports = { PlaylistJob: PlaylistJob, kindCounts: kindCounts };

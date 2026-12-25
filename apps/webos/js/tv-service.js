@@ -102,7 +102,8 @@
      Resolves null when unavailable so the app falls back to direct. */
   function prepareStream(url, profile) {
     return call('prepareStream', { url: url, profile: profile || undefined,
-      mode: /\.ts(\?|$)/i.test(url) ? 'ts' : 'hls' }, 10000)
+      mode: /\.ts(\?|$)/i.test(url) ? 'ts'
+        : /\.(mp4|mkv|avi|mov)(\?|$)/i.test(url) ? 'file' : 'hls' }, 10000)
       .catch(function () { return null; });
   }
   /* Provider stream-access probe (variants/UA/headers + user_info).
@@ -117,6 +118,32 @@
       .catch(function () { return null; });
   }
 
+  function refreshPlaylist(payload, onProgress) {
+    /* Same progress subscription shape as loadPlaylist. */
+    var sub = bridge(); var progressTimer = null;
+    function stopProgress() {
+      if (progressTimer) { clearInterval(progressTimer); progressTimer = null; }
+      if (sub) { try { sub.cancel(); } catch (e) { /* ignore */ } sub = null; }
+    }
+    if (sub && onProgress) {
+      sub.onservicecallback = function (msg) {
+        try { onProgress(JSON.parse(msg)); } catch (e) { /* ignore */ }
+      };
+      try { sub.call(SERVICE + '/getStatus', JSON.stringify({ subscribe: true })); }
+      catch (e) { sub = null; }
+      progressTimer = setInterval(function () {
+        call('getStatus', {}, 5000).then(function (st) {
+          if (onProgress) onProgress(st);
+        }).catch(function () { /* busy */ });
+      }, 2000);
+    }
+    return call('refreshPlaylist', payload || {}, 10 * 60 * 1000).then(
+      function (r) { stopProgress(); return r; },
+      function (err) { stopProgress(); throw err; });
+  }
+  function getSeriesInfo(seriesId) {
+    return call('getSeriesInfo', { seriesId: String(seriesId) }, 60000);
+  }
   var api = {
     available: available, call: call, ping: ping,
     loadPlaylist: loadPlaylist, search: search,
@@ -124,6 +151,7 @@
     getCredentials: getCredentials, clear: clear,
     prepareStream: prepareStream, probeStream: probeStream,
     getStreamDiagnostics: getStreamDiagnostics,
+    refreshPlaylist: refreshPlaylist, getSeriesInfo: getSeriesInfo,
     SERVICE: SERVICE
   };
   global.KanalistoTvService = api;

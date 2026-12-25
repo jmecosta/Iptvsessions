@@ -55,7 +55,7 @@ const ENDPOINTS = [
   'POST /devices/:id/credential-relay/ack (device token) {relayId} — deletes relay',
   'GET /devices/:id/catalogue?offset=&limit= (device token) — assigned catalogue metadata page',
   'GET /devices/:id/catalogue/summary (session owner) — group+country counts for customization',
-  'GET /devices/:id/catalogue/search?q=&group=&country=&limit=&offset= (session owner) — paged phone browse/search, returns total',
+  'GET /devices/:id/catalogue/search?q=&group=&country=&kind=&topic=&limit=&offset= (session owner) — paged phone browse/search, returns total',
   'GET /devices/:id/preferences (session owner or device token) — display customization',
   'PUT /devices/:id/preferences (session owner) {visibleCountries,countryOrder,hiddenGroups,groupOrder,hideOtherCountries,defaultCountry,favourites}',
   'POST /devices/:id/onboarding/ready (device token)',
@@ -515,7 +515,8 @@ function createRouter({ authService, oauthService, pairingService, remoteService
           if (!user || !requireTotp(req, res, user)) return;
           const found = onboardingService.catalogueSearch(deviceId, user.id, {
             q: url.searchParams.get('q') || '', group: url.searchParams.get('group') || '',
-            country: url.searchParams.get('country') || '', limit: url.searchParams.get('limit') || 50,
+            country: url.searchParams.get('country') || '', kind: url.searchParams.get('kind') || '',
+            topic: url.searchParams.get('topic') || '', limit: url.searchParams.get('limit') || 50,
             offset: url.searchParams.get('offset') || 0,
           });
           return found ? sendJson(req, res, 200, found)

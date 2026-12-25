@@ -10,7 +10,7 @@ var fetcher = require('./fetcher');
 var playlist = require('./playlist');
 
 var CAPS = { live: 30000, vod: 20000, series: 10000 };
-var TIMEOUT_MS = 30000;
+var TIMEOUT_MS = 60000; /* VOD/series JSON can be tens of MB */
 var MAX_BYTES = 64 * 1024 * 1024;
 
 function fail(code, message) {
@@ -28,7 +28,15 @@ function apiUrl(providerBase, username, password, action) {
     (action ? '&action=' + encodeURIComponent(action) : '');
 }
 
-function asArray(v) { return Array.isArray(v) ? v : []; }
+/* Some panels return objects keyed by id instead of arrays. */
+function asArray(v) {
+  if (Array.isArray(v)) return v;
+  if (v && typeof v === 'object') {
+    return Object.keys(v).map(function (k) { return v[k]; })
+      .filter(function (x) { return x && typeof x === 'object'; });
+  }
+  return [];
+}
 
 function categoryMap(list) {
   var map = {};
@@ -46,7 +54,7 @@ function cleanExt(ext, fallback) {
 }
 
 /* Build one metadata channel; logo full URL stays TV-local. */
-function channel(name, group, tvgId, template, logo, creds, localLogos) {
+function channel(name, group, tvgId, template, logo, creds, localLogos, kind, refId) {
   var logoTpl = logo ? playlist.toPathTemplate(logo, creds.username, creds.password) : '';
   if (logo && /^https?:\/\//i.test(logo)) {
     localLogos[String(name).toLowerCase() + '|' + String(group).toLowerCase()] =
@@ -55,6 +63,8 @@ function channel(name, group, tvgId, template, logo, creds, localLogos) {
         .split('{password}').join(encodeURIComponent(creds.password));
   }
   return {
+    kind: kind || 'live',
+    refId: refId === undefined ? '' : String(refId),
     name: String(name || 'Unknown'),
     group: String(group || 'Other'),
     tvgId: String(tvgId || ''),
@@ -70,7 +80,7 @@ function liveChannels(streams, cats, creds, localLogos, cap) {
     out.push(channel(s.name, cats[String(s.category_id)] || 'Live',
       s.epg_channel_id,
       '/live/{username}/{password}/' + encodeURIComponent(String(s.stream_id)) + '.m3u8',
-      s.stream_icon, creds, localLogos));
+      s.stream_icon, creds, localLogos, 'live', s.stream_id));
   });
   return out;
 }
@@ -78,11 +88,12 @@ function liveChannels(streams, cats, creds, localLogos, cap) {
 function vodChannels(streams, cats, creds, localLogos, cap) {
   var out = [];
   asArray(streams).forEach(function (s) {
-    if (!s || s.stream_id === undefined || out.length >= cap) return;
+    var id = s.stream_id !== undefined ? s.stream_id : s.id;
+    if (!s || id === undefined || out.length >= cap) return;
     out.push(channel(s.name, cats[String(s.category_id)] || 'Movies', '',
-      '/movie/{username}/{password}/' + encodeURIComponent(String(s.stream_id)) +
+      '/movie/{username}/{password}/' + encodeURIComponent(String(id)) +
         '.' + cleanExt(s.container_extension, 'mp4'),
-      s.stream_icon, creds, localLogos));
+      s.stream_icon || s.cover, creds, localLogos, 'movie', id));
   });
   return out;
 }
@@ -94,10 +105,11 @@ function vodChannels(streams, cats, creds, localLogos, cap) {
 function seriesChannels(list, cats, creds, localLogos, cap) {
   var out = [];
   asArray(list).forEach(function (s) {
-    if (!s || s.series_id === undefined || out.length >= cap) return;
+    var id = s.series_id !== undefined ? s.series_id : s.id;
+    if (!s || id === undefined || out.length >= cap) return;
     out.push(channel(s.name, cats[String(s.category_id)] || 'Series', '',
-      '/series/{username}/{password}/' + encodeURIComponent(String(s.series_id)) + '.mp4',
-      s.cover, creds, localLogos));
+      '/series/{username}/{password}/' + encodeURIComponent(String(id)) + '.mp4',
+      s.cover || s.cover_big || s.stream_icon, creds, localLogos, 'series', id));
   });
   return out;
 }
@@ -139,8 +151,14 @@ function loadCatalogue(creds, options) {
   var call = function (action) {
     return fetchJson(apiUrl(creds.providerBase, creds.username, creds.password, action));
   };
-  var optional = function (promise) {
-    return promise.catch(function () { return []; });
+  var errors = {};
+  var optional = function (action, key) {
+    return call(action).catch(function () {
+      return call(action); /* one retry: VOD/series payloads are huge */
+    }).catch(function (err) {
+      errors[key] = (err && err.code) || 'network';
+      return [];
+    });
   };
 
   onStage('xtream_auth', 0);
@@ -152,7 +170,7 @@ function loadCatalogue(creds, options) {
     }
     onStage('xtream_live', 0);
     return Promise.all([
-      optional(call('get_live_categories')),
+      optional('get_live_categories', 'liveCategories'),
       call('get_live_streams')
     ]);
   }).then(function (pair) {
@@ -161,8 +179,8 @@ function loadCatalogue(creds, options) {
     channels = channels.concat(live);
     onStage('xtream_vod', channels.length);
     return Promise.all([
-      optional(call('get_vod_categories')),
-      optional(call('get_vod_streams'))
+      optional('get_vod_categories', 'vodCategories'),
+      optional('get_vod_streams', 'vod')
     ]);
   }).then(function (pair) {
     var vod = vodChannels(pair[1], categoryMap(pair[0]), creds, localLogos, caps.vod);
@@ -170,8 +188,8 @@ function loadCatalogue(creds, options) {
     channels = channels.concat(vod);
     onStage('xtream_series', channels.length);
     return Promise.all([
-      optional(call('get_series_categories')),
-      optional(call('get_series'))
+      optional('get_series_categories', 'seriesCategories'),
+      optional('get_series', 'series')
     ]);
   }).then(function (pair) {
     var series = seriesChannels(pair[1], categoryMap(pair[0]), creds, localLogos, caps.series);
@@ -180,12 +198,64 @@ function loadCatalogue(creds, options) {
     if (!channels.length) {
       throw fail('bad_content', 'Xtream API returned no channels for this login.');
     }
-    return { channels: channels, localLogos: localLogos, counts: counts };
+    return { channels: channels, localLogos: localLogos, counts: counts, errors: errors };
+  });
+}
+
+/* get_series_info: episodes for one series. Returns episode metadata +
+   /series/{username}/{password}/<episode_id>.<ext> templates only;
+   credentials stay on the TV. Seasons may be object or array shaped. */
+function parseEpisodes(data) {
+  var episodes = [];
+  var raw = data && data.episodes;
+  var seasons = Array.isArray(raw) ? raw.map(function (eps, i) {
+    return { season: i + 1, episodes: asArray(eps) };
+  }) : Object.keys(raw || {}).map(function (k) {
+    return { season: Number(k) || 1, episodes: asArray(raw[k]) };
+  });
+  seasons.sort(function (a, b) { return a.season - b.season; });
+  seasons.forEach(function (s) {
+    s.episodes.forEach(function (ep, i) {
+      var id = ep && (ep.id !== undefined ? ep.id : ep.stream_id);
+      if (id === undefined || id === null) return;
+      var num = Number(ep.episode_num) || i + 1;
+      episodes.push({
+        season: Number(ep.season) || s.season,
+        episode: num,
+        title: String(ep.title || ('Episode ' + num)),
+        streamUrlTemplate: '/series/{username}/{password}/' +
+          encodeURIComponent(String(id)) + '.' +
+          cleanExt(ep.container_extension, 'mp4')
+      });
+    });
+  });
+  episodes.sort(function (a, b) {
+    return a.season - b.season || a.episode - b.episode;
+  });
+  return episodes;
+}
+
+function getSeriesInfo(creds, seriesId, options) {
+  options = options || {};
+  var fetchJson = makeFetchJson(options);
+  if (!creds || !creds.providerBase || !creds.username || !creds.password) {
+    return Promise.reject(fail('invalid_url', 'No Xtream login stored on this TV.'));
+  }
+  var url = apiUrl(creds.providerBase, creds.username, creds.password,
+    'get_series_info') + '&series_id=' + encodeURIComponent(String(seriesId));
+  return fetchJson(url).then(function (data) {
+    var episodes = parseEpisodes(data);
+    if (!episodes.length) {
+      throw fail('bad_content', 'Provider returned no episodes for this series.');
+    }
+    return { seriesId: String(seriesId), episodes: episodes };
   });
 }
 
 module.exports = {
   loadCatalogue: loadCatalogue,
+  getSeriesInfo: getSeriesInfo,
+  parseEpisodes: parseEpisodes,
   apiUrl: apiUrl,
   CAPS: CAPS
 };

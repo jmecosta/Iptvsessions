@@ -9,11 +9,11 @@
 <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
 <meta name="apple-mobile-web-app-title" content="Kanalisto">
 <meta name="description" content="Kanalisto — bring-your-own-playlist IPTV catalogue accelerator. No channels included.">
-<meta name="kanalisto-build" content="2026.12.25.16">
+<meta name="kanalisto-build" content="2026.12.25.17">
 <title>Kanalisto</title>
-<link rel="manifest" href="manifest.webmanifest?v=2026.12.25.16">
-<link rel="icon" href="icon-192.png?v=2026.12.25.16">
-<link rel="apple-touch-icon" href="icon-192.png?v=2026.12.25.16">
+<link rel="manifest" href="manifest.webmanifest?v=2026.12.25.17">
+<link rel="icon" href="icon-192.png?v=2026.12.25.17">
+<link rel="apple-touch-icon" href="icon-192.png?v=2026.12.25.17">
 <style>
 :root{--bg:#070b14;--card:#141b24;--card2:#1a2431;--text:#f2f6fb;--muted:#9fb0c3;--accent:#e50914;--accent2:#ff4d4d;--line:#263244;--danger:#f87171}
 *{box-sizing:border-box}html,body{margin:0;background:var(--bg);color:var(--text);font-family:system-ui,-apple-system,Segoe UI,Roboto,Helvetica,Arial,sans-serif}
@@ -138,7 +138,7 @@ nav button.on{color:#ff4d4d}
 .checkRow{display:flex;gap:10px;align-items:center;margin:10px 0}
 .customList{display:grid;gap:8px;margin:10px 0;max-height:320px;overflow:auto}
 .customRow{display:flex;gap:10px;align-items:center;background:rgba(255,255,255,.04);border-radius:12px;padding:10px 12px}
-.customRow .grow{flex:1}.customRow button{padding:6px 10px}
+.customRow .grow{flex:1}.countryBadge{display:inline-block;min-width:34px;text-align:center;background:rgba(255,255,255,.12);border-radius:6px;padding:2px 6px;font-weight:700;font-size:12px}.customRow button{padding:6px 10px}
 .totpGate{position:fixed;inset:0;z-index:60;background:rgba(3,6,12,.92);overflow:auto;padding:18px 14px calc(18px + env(safe-area-inset-bottom))}
 .totpGateCard{max-width:520px;margin:4vh auto;background:var(--card);border:1px solid var(--line);border-radius:20px;padding:22px}
 .totpGateCard h2{margin:0 0 8px;font-size:24px}
@@ -166,7 +166,9 @@ nav button.on{color:#ff4d4d}
         <input id="search" type="search" placeholder="Search 200 sample channels…" autocomplete="off" aria-label="Search channels">
         <div id="timing">— ms</div>
       </div>
+      <div id="kindChips" class="chips" role="tablist" aria-label="Live, movies, series"></div>
       <div id="countryChips" class="chips" role="tablist" aria-label="Countries"></div>
+      <div id="topicChips" class="chips" role="tablist" aria-label="Topics"></div>
       <div id="chips" class="chips" role="tablist" aria-label="Groups"></div>
       <div id="sourceBanner" class="meta" role="status"></div>
       <div id="meta" class="meta"></div>
@@ -337,9 +339,12 @@ nav button.on{color:#ff4d4d}
     </div>
     <div class="card hidden" id="customizeCard">
       <h2>Customize TV</h2>
-      <p class="meta">Countries, groups and favourites sync to your TV.</p>
-      <label class="checkRow"><input type="checkbox" id="hideOtherCountries"> Only my country on TV</label>
+      <p class="meta">Countries and topics sync to your TV and phone. Movies/series always show.</p>
+      <label class="checkRow">Default country
+        <select id="defaultCountry"></select></label>
+      <label class="checkRow"><input type="checkbox" id="hideOtherCountries"> Only my country on TV (live)</label>
       <h3>Countries</h3><div id="customCountries" class="customList"></div>
+      <h3>Topics</h3><div id="customTopics" class="customList"></div>
       <h3>Groups</h3>
       <input id="customGroupSearch" type="search" placeholder="Filter groups…" autocomplete="off">
       <div id="customGroups" class="customList"></div>
@@ -387,7 +392,7 @@ nav button.on{color:#ff4d4d}
       <details><summary>How do I install this app?</summary><p>Use <b>Install app</b> on the App tab. Android/desktop Chrome or Edge: install prompt or address-bar install icon. iPhone/iPad: Safari Share → <b>Add to Home Screen</b>. TV browsers generally cannot install web apps — bookmark the page, or use the native TV app (Developer Mode). Full guide: docs/INSTALL.md in the repo.</p></details>
     </div>
   </section>
-  <footer class="buildFooter">Kanalisto build 2026.12.25.16</footer>
+  <footer class="buildFooter">Kanalisto build 2026.12.25.17</footer>
 </main>
 
 <div id="totpEmailResetLanding" class="totpGate hidden" role="dialog" aria-modal="true" aria-labelledby="totpEmailResetTitle">
@@ -438,14 +443,15 @@ nav button.on{color:#ff4d4d}
   <button data-tab="pricing"><span>€</span>Pricing</button>
 </nav>
 
-<script src="js/config.js?v=2026.12.25.16"></script>
-<script src="js/crypto-relay.js?v=2026.12.25.16"></script>
-<script src="js/country.js?v=2026.12.25.16"></script>
-<script src="js/channel-display.js?v=2026.12.25.16"></script>
-<script src="js/poster.js?v=2026.12.25.16"></script>
-<script src="js/qr.js?v=2026.12.25.16"></script>
-<script src="js/pairing-state.js?v=2026.12.25.16"></script>
-<script src="js/playlist-progress.js?v=2026.12.25.16"></script>
+<script src="js/config.js?v=2026.12.25.17"></script>
+<script src="js/crypto-relay.js?v=2026.12.25.17"></script>
+<script src="js/country.js?v=2026.12.25.17"></script>
+<script src="js/topics.js?v=2026.12.25.17"></script>
+<script src="js/channel-display.js?v=2026.12.25.17"></script>
+<script src="js/poster.js?v=2026.12.25.17"></script>
+<script src="js/qr.js?v=2026.12.25.17"></script>
+<script src="js/pairing-state.js?v=2026.12.25.17"></script>
+<script src="js/playlist-progress.js?v=2026.12.25.17"></script>
 <script>
 "use strict";
 const BASES = {
@@ -474,10 +480,10 @@ let channels = setChannels(sampleChannels());
    known; then 'paired' = server-paged browse/search of the real 38k
    catalogue. 'local' = explicit phone import/sample override. */
 let catalogueMode = "demo", localOverride = false;
-let pairedTotal = 0, pairedGroups = [], pairedCountries = [];
+let pairedTotal = 0, pairedGroups = [], pairedCountries = [], pairedTopics = [], pairedKindCounts = null;
 let serverRaw = [], serverOffset = 0, serverTotal = 0, browseSeq = 0, browseLoading = false;
 let remoteChannels = [], remoteSeq = 0;
-let activeGroup = "All", activeCountry = "FI", query = "", sourceLabel = "DEMO catalogue — 200 fake sample channels (example.com). Pair your TV + add a playlist for your real channels.";
+let activeGroup = "All", activeCountry = "FI", activeKind = "all", activeTopic = "All", query = "", sourceLabel = "DEMO catalogue — 200 fake sample channels (example.com). Pair your TV + add a playlist for your real channels.";
 let recent = JSON.parse(localStorage.getItem("kanalisto_recent") || "[]");
 let favourites = JSON.parse(localStorage.getItem("kanalisto_favourites") || "[]");
 let trending = [];
@@ -494,10 +500,33 @@ function filtered(){
   const q=query.trim().toLowerCase();
   return channels.filter(c=>{
     KanalistoCountry.annotate(c);
-    return (activeCountry==="All"||(c.country||"OTHER")===activeCountry)
+    const kind=KanalistoTopics.kindOf(c);
+    return (activeKind==="all"||kind===activeKind)
+      &&(activeTopic==="All"||KanalistoTopics.topicOf(c)===activeTopic)
+      &&(kind!=="live"||activeCountry==="All"||(c.country||"OTHER")===activeCountry)
       &&(activeGroup==="All"||c.group===activeGroup)
       &&(!q||(c.displayName||c.name).toLowerCase().includes(q)||c.name.toLowerCase().includes(q)||(c.group||"").toLowerCase().includes(q));
   });
+}
+function renderKindChips(){
+  const kinds=[["all","All"],["live","Live"],["movie","Movies"],["series","Series"]];
+  const counts=pairedKindCounts||{};
+  $("kindChips").innerHTML=kinds.map(([k,label])=>{
+    const n=k==="all"?pairedTotal:(counts[k]||0);
+    return '<button class="chip'+(k===activeKind?" on":"")+'" data-kind="'+k+'">'+
+      label+(catalogueMode==="paired"&&n?" "+n.toLocaleString():"")+'</button>';}).join("");
+  document.querySelectorAll("#kindChips .chip").forEach(b=>b.onclick=()=>{
+    activeKind=b.dataset.kind;activeGroup="All";
+    if(activeKind==="movie"||activeKind==="series")activeCountry="All";
+    if(catalogueMode==="paired")fetchBrowse(true);else render();});
+  const topics=catalogueMode==="paired"&&pairedTopics.length?pairedTopics
+    :KanalistoTopics.summarize(channels);
+  $("topicChips").innerHTML=[{name:"All",count:0}].concat(topics)
+    .map(t=>'<button class="chip'+(t.name===activeTopic?" on":"")+'" data-topic="'+esc(t.name)+'">'+
+      esc(t.name)+(t.count?" "+t.count.toLocaleString():"")+'</button>').join("");
+  document.querySelectorAll("#topicChips .chip").forEach(b=>b.onclick=()=>{
+    activeTopic=b.dataset.topic;activeGroup="All";
+    if(catalogueMode==="paired")fetchBrowse(true);else render();});
 }
 function renderCountryChips(){
   const list=catalogueMode==="paired" ? pairedCountries
@@ -589,7 +618,7 @@ function renderHome(){
 function render(){
   const t0=performance.now();
   const rows=filtered();
-  if(!query.trim() && activeGroup==="All"){ renderHome(); }
+  if(!query.trim() && activeGroup==="All" && activeKind==="all" && activeTopic==="All"){ renderHome(); }
   else{
     $("home").classList.add("hidden"); $("list").classList.remove("hidden");
     $("list").innerHTML = rows.slice(0,catalogueMode==="paired"?600:120).map(c=>KanalistoPoster.cardHtml(c,{meta:(c.group||"Other")+(c.variants&&c.variants.length>1?" · "+c.variants.length+" qualities":"")})).join("")
@@ -599,14 +628,14 @@ function render(){
   const ms=performance.now()-t0;
   $("timing").textContent=ms.toFixed(1)+" ms";
   $("sourceBanner").textContent = catalogueMode==="paired"
-    ? "Your TV catalogue — "+pairedTotal.toLocaleString()+" channels"
+    ? "Your TV catalogue — "+pairedTotal.toLocaleString()+" channels"+(pairedKindCounts?" · "+pairedKindCounts.live.toLocaleString()+" live · "+pairedKindCounts.movie.toLocaleString()+" movies · "+pairedKindCounts.series.toLocaleString()+" series":"")
     : sourceLabel;
   $("meta").textContent = catalogueMode==="paired"
     ? channels.length+" shown (combined) · "+serverTotal.toLocaleString()+" matching · tap = play on TV"
     : rows.length+" of "+channels.length+" · "+sourceLabel;
   $("loadMoreBtn").classList.toggle("hidden",
     !(catalogueMode==="paired" && serverOffset<serverTotal));
-  renderCountryChips(); renderChips();
+  renderKindChips(); renderCountryChips(); renderChips();
 }
 function fillCreds(url){
   const u=$("username").value.trim(), p=$("password").value;
@@ -1241,6 +1270,7 @@ function toPhoneChannel(c){
   return { id:c.id, name:c.name, group:c.group||"Other", tvgId:c.tvgId||"",
     country:c.country, countryName:c.countryName, flag:c.flag,
     logo:"", logoPathTemplate:c.logoPathTemplate||"",
+    kind:c.kind||"live", topic:c.topic||"",
     url:c.streamUrlTemplate||"", streamUrlTemplate:c.streamUrlTemplate||"",
     sample:false };
 }
@@ -1261,7 +1291,10 @@ async function fetchBrowse(reset){
   try{
     const params=new URLSearchParams({ q:query.trim(), limit:"300",
       offset:String(serverOffset) });
-    if(activeCountry!=="All") params.set("country",activeCountry);
+    if(activeKind!=="all") params.set("kind",activeKind);
+    if(activeTopic!=="All") params.set("topic",activeTopic);
+    if(activeCountry!=="All"&&activeKind!=="movie"&&activeKind!=="series")
+      params.set("country",activeCountry);
     if(activeGroup!=="All") params.set("group",activeGroup);
     const data=await apiCall("/devices/"+paired.deviceId+
       "/catalogue/search?"+params.toString());
@@ -1288,6 +1321,8 @@ async function loadPairedCatalogue(force){
     const summary=await apiCall("/devices/"+paired.deviceId+"/catalogue/summary");
     pairedTotal=summary.catalogue.channelCount;
     pairedGroups=summary.groups||[]; pairedCountries=summary.countries||[];
+    pairedTopics=summary.topics||[];
+    pairedKindCounts=(summary.catalogue&&summary.catalogue.kindCounts)||null;
     catalogueMode="paired"; localOverride=false;
     pairedCatalogueFor=paired.deviceId;
     playlistReady=true; localStorage.setItem("kanalisto_playlist_ready","1");
@@ -1309,7 +1344,9 @@ async function renderRemote(keepRows){
     $("remoteMeta").textContent="Loading your channels…";
     try{
       const params=new URLSearchParams({ q, limit:"200", offset:"0" });
-      if(!q && activeCountry!=="All") params.set("country",activeCountry);
+      if(activeKind!=="all") params.set("kind",activeKind);
+      if(activeTopic!=="All") params.set("topic",activeTopic);
+      if(!q && activeCountry!=="All"&&activeKind!=="movie"&&activeKind!=="series") params.set("country",activeCountry);
       const data=await apiCall("/devices/"+paired.deviceId+
         "/catalogue/search?"+params.toString());
       if(seq!==remoteSeq) return;
@@ -1803,6 +1840,12 @@ function moveItem(list,index,dir){
 function renderCustomize(){
   if(!customSummary||!customPrefs)return;
   $("hideOtherCountries").checked=!!customPrefs.hideOtherCountries;
+  const dc=$("defaultCountry");
+  dc.innerHTML=customSummary.countries.filter(c=>c.code!=="OTHER")
+    .map(c=>'<option value="'+esc(c.code)+'"'+
+      (c.code===(customPrefs.defaultCountry||"FI")?" selected":"")+'>'+
+      esc(c.flag+" "+c.name+" ("+c.code+")")+'</option>').join("");
+  dc.onchange=()=>{customPrefs.defaultCountry=dc.value;};
   const order=customPrefs.countryOrder&&customPrefs.countryOrder.length
     ?customPrefs.countryOrder:customSummary.countries.map(c=>c.code);
   const byCode={}; customSummary.countries.forEach(c=>byCode[c.code]=c);
@@ -1813,7 +1856,8 @@ function renderCustomize(){
     const c=byCode[code];
     const visible=!customPrefs.visibleCountries||customPrefs.visibleCountries.includes(code);
     return '<div class="customRow"><input type="checkbox" data-country-visible="'+esc(code)+'"'+(visible?" checked":"")+'>'+
-      '<span class="grow">'+esc(c.flag+" "+c.name+" · "+c.count)+'</span>'+
+      '<span class="grow"><span class="countryBadge">'+esc(code==="OTHER"?"ALL":code)+'</span> '+
+        esc(c.flag+" "+c.name+" · "+c.count.toLocaleString())+'</span>'+
       '<button data-country-up="'+i+'" aria-label="Move up">↑</button>'+
       '<button data-country-down="'+i+'" aria-label="Move down">↓</button></div>';
   }).join("");
@@ -1828,7 +1872,34 @@ function renderCustomize(){
     customPrefs.countryOrder=moveItem(customPrefs.countryOrder,+b.dataset.countryUp,-1);renderCustomize();});
   document.querySelectorAll("[data-country-down]").forEach(b=>b.onclick=()=>{
     customPrefs.countryOrder=moveItem(customPrefs.countryOrder,+b.dataset.countryDown,1);renderCustomize();});
-  renderCustomGroups(); renderCustomFavs();
+  renderCustomTopics(); renderCustomGroups(); renderCustomFavs();
+}
+function renderCustomTopics(){
+  const topics=customSummary.topics||[];
+  const order=(customPrefs.topicOrder&&customPrefs.topicOrder.length
+    ?customPrefs.topicOrder:topics.map(t=>t.name));
+  const byName={}; topics.forEach(t=>byName[t.name]=t);
+  const ordered=order.filter(n=>byName[n]).concat(
+    topics.map(t=>t.name).filter(n=>!order.includes(n)));
+  customPrefs.topicOrder=ordered;
+  $("customTopics").innerHTML=ordered.map((name,i)=>{
+    const t=byName[name];
+    const visible=!(customPrefs.hiddenTopics||[]).includes(name);
+    return '<div class="customRow"><input type="checkbox" data-topic-visible="'+esc(name)+'"'+(visible?" checked":"")+'>'+
+      '<span class="grow">'+esc(name+" · "+t.count.toLocaleString())+'</span>'+
+      '<button data-topic-up="'+i+'" aria-label="Move up">↑</button>'+
+      '<button data-topic-down="'+i+'" aria-label="Move down">↓</button></div>';
+  }).join("")||'<p class="meta">No topics yet.</p>';
+  document.querySelectorAll("[data-topic-visible]").forEach(box=>box.onchange=()=>{
+    let hidden=(customPrefs.hiddenTopics||[]).slice();
+    if(box.checked)hidden=hidden.filter(n=>n!==box.dataset.topicVisible);
+    else if(!hidden.includes(box.dataset.topicVisible))hidden.push(box.dataset.topicVisible);
+    customPrefs.hiddenTopics=hidden;
+  });
+  document.querySelectorAll("[data-topic-up]").forEach(b=>b.onclick=()=>{
+    customPrefs.topicOrder=moveItem(customPrefs.topicOrder,+b.dataset.topicUp,-1);renderCustomize();});
+  document.querySelectorAll("[data-topic-down]").forEach(b=>b.onclick=()=>{
+    customPrefs.topicOrder=moveItem(customPrefs.topicOrder,+b.dataset.topicDown,1);renderCustomize();});
 }
 function renderCustomGroups(){
   const q=$("customGroupSearch").value.trim().toLowerCase();
@@ -1878,6 +1949,7 @@ $("customFavSearch").addEventListener("input",()=>{
 $("saveCustomizeBtn").onclick=async()=>{
   if(!paired||!customPrefs)return;
   customPrefs.hideOtherCountries=$("hideOtherCountries").checked;
+  customPrefs.defaultCountry=$("defaultCountry").value||customPrefs.defaultCountry||"FI";
   if(!customPrefs.defaultCountry)customPrefs.defaultCountry="FI";
   try{
     await apiCall("/devices/"+paired.deviceId+"/preferences",{
@@ -1900,7 +1972,7 @@ $("saveCustomizeBtn").onclick=async()=>{
 <script>
 (function registerKanalistoServiceWorker(){
   if(!("serviceWorker" in navigator)) return;
-  var build = "2026.12.25.16";
+  var build = "2026.12.25.17";
   var hadController = !!navigator.serviceWorker.controller;
   var reloadKey = "kanalisto_sw_reloaded_" + build;
   navigator.serviceWorker.addEventListener("controllerchange", function() {
@@ -1919,6 +1991,6 @@ $("saveCustomizeBtn").onclick=async()=>{
     .catch(function() {});
 })();
 </script>
-<script src="install.js?v=2026.12.25.16" defer></script>
+<script src="install.js?v=2026.12.25.17" defer></script>
 </body>
 </html>

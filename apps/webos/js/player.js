@@ -167,7 +167,7 @@
         ' seg ' + (a.segments || 0) + ' ' + (a.bytes || 0) + 'B';
     });
   }
-  /* Stream watchdog policy (0.6.4): a live stream that dies mid-play
+  /* Stream watchdog policy (0.6.5): a live stream that dies mid-play
      (provider drops the connection, segment 403s, pipeline wedges)
      must reconnect by itself instead of sitting on a frozen/black
      frame. Pure decision logic; app.js owns timers/DOM. */

@@ -7,6 +7,7 @@ function logoToPathTemplate(logo) {
 }
 const { assertNoCredentials, assertPathTemplate } = require('./validation');
 const Country = require('./country');
+const Topics = require('./topics');
 
 function normalizeText(s) {
   return String(s || '').trim().replace(/\s+/g, ' ');
@@ -14,6 +15,13 @@ function normalizeText(s) {
 function fold(s) {
   // Lowercase + strip diacritics so "finland" matches "Finland", "paa" matches "Pää".
   return normalizeText(s).toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '');
+}
+function kindOf(channel) {
+  if (channel && ['live', 'movie', 'series'].includes(channel.kind)) return channel.kind;
+  const t = String((channel && (channel.streamUrlTemplate || channel.streamUrl)) || '');
+  if (t.includes('/movie/')) return 'movie';
+  if (t.includes('/series/')) return 'series';
+  return 'live';
 }
 function tokenize(s) {
   return fold(s).split(/[^a-z0-9]+/).filter(Boolean);
@@ -37,6 +45,8 @@ class Catalogue {
     const seen = new Set();
     for (const raw of rawChannels) {
       const channel = {
+        kind: kindOf(raw),
+        country: raw.country || '',
         name: normalizeText(raw.name) || 'Unnamed channel',
         group: normalizeText(raw.group) || 'Ungrouped',
         tvgId: normalizeText(raw.tvgId),
@@ -56,9 +66,11 @@ class Catalogue {
       channel.id = crypto.createHash('sha256')
         .update(`${fold(channel.tvgId || channel.name)}|${fold(channel.group)}|${channel.streamUrlTemplate}`)
         .digest('hex').slice(0, 16);
-      const key = channel.tvgId
+      const year = channel.kind !== 'live'
+        ? ((channel.name.match(/\b(?:19|20)\d{2}\b/) || [''])[0]) : '';
+      const key = channel.tvgId && channel.kind === 'live'
         ? `id:${fold(channel.tvgId)}`
-        : `name:${fold(channel.name)}|${fold(channel.group)}`;
+        : `${channel.kind}|${fold(channel.name)}|${fold(channel.group)}|${year}`;
       if (seen.has(key)) { this.stats.duplicatesRemoved++; continue; }
       seen.add(key);
 
@@ -90,7 +102,7 @@ class Catalogue {
       throw Object.assign(new Error('providerHash must be a sha256 hex digest'), { status: 400 });
     }
     return new Catalogue(id, name, channels.map((c) => ({
-      name: c.name, group: c.group, tvgId: c.tvgId, country: c.country,
+      name: c.name, group: c.group, tvgId: c.tvgId, country: c.country, kind: c.kind,
       streamUrlTemplate: c.streamUrlTemplate, logoPathTemplate: c.logoPathTemplate,
     })), providerHashValue || '', ownerUserId);
   }
@@ -119,9 +131,16 @@ class Catalogue {
       providerHash: this.providerHash,
       visibility: this.isPublic() ? 'public' : 'private',
       channelCount: this.channels.length,
+      kindCounts: this.kindCounts(),
       groupCount: this.groups.size,
       ...this.stats,
     };
+  }
+
+  kindCounts() {
+    const counts = { live: 0, movie: 0, series: 0 };
+    for (const c of this.channels) counts[c.kind || 'live']++;
+    return counts;
   }
 
   listGroups() {
@@ -131,12 +150,13 @@ class Catalogue {
   }
 
   listCountries() { return Country.summarize(this.channels); }
+  listTopics() { return Topics.summarize(this.channels); }
 
   search(args = {}) { return this.searchPage(args).results; }
 
   // Paged search for the phone: 38k catalogues are browsed/searched
   // server-side in pages, never dumped to the phone in one response.
-  searchPage({ q = '', group = '', country = '', limit = 50, offset = 0 } = {}) {
+  searchPage({ q = '', group = '', country = '', kind = '', topic = '', limit = 50, offset = 0 } = {}) {
     const max = Math.min(Math.max(parseInt(limit, 10) || 50, 1), 500);
     const start = Math.max(parseInt(offset, 10) || 0, 0);
     const query = fold(q);
@@ -163,7 +183,12 @@ class Catalogue {
     for (const i of pool) {
       const ch = this.channels[i];
       if (wantedGroup && fold(ch.group) !== wantedGroup) continue;
-      if (country && ch.country !== String(country).toUpperCase()) continue;
+      if (kind && ch.kind !== String(kind).toLowerCase()) continue;
+      if (topic && Topics.topicOf(ch) !== topic) continue;
+      /* Country default (FI) must not hide movies/series: VOD titles
+         rarely carry a country prefix, so they sat in OTHER. */
+      if (country && ch.kind === 'live'
+          && ch.country !== String(country).toUpperCase()) continue;
       let score = 0;
       if (!query) score = 1;
       else {
@@ -180,8 +205,9 @@ class Catalogue {
     scored.sort((a, b) => b.score - a.score || a.channel.name.localeCompare(b.channel.name));
     const total = scored.length;
     const results = scored.slice(start, start + max).map(({ channel, score }) => ({
-      id: channel.id, name: channel.name, group: channel.group,
+      id: channel.id, kind: channel.kind, name: channel.name, group: channel.group,
       country: channel.country, countryName: channel.countryName, flag: channel.flag,
+      topic: Topics.topicOf(channel),
       tvgId: channel.tvgId, logoPathTemplate: channel.logoPathTemplate, score,
       // Path template only: TV adds its local provider base + credentials.
       streamUrlTemplate: channel.streamUrlTemplate,
@@ -197,7 +223,7 @@ class Catalogue {
       offset: start,
       total: this.channels.length,
       channels: this.channels.slice(start, start + max).map((c) => ({
-        id: c.id, name: c.name, group: c.group, tvgId: c.tvgId,
+        id: c.id, kind: c.kind, name: c.name, group: c.group, tvgId: c.tvgId,
         country: c.country, countryName: c.countryName, flag: c.flag,
         streamUrlTemplate: c.streamUrlTemplate, logoPathTemplate: c.logoPathTemplate,
       })),
@@ -213,4 +239,4 @@ class Catalogue {
 }
 
 
-module.exports = { Catalogue, fold, tokenize };
+module.exports = { Catalogue, fold, tokenize, kindOf };

@@ -138,7 +138,7 @@ test('packaging files: service id begins with app id, commands match', () => {
   assert.equal(pkg.main, 'service.js');
   assert.equal(services.id, pkg.name);
   assert.ok(pkg.name.startsWith(appinfo.id + '.'));
-  assert.equal(appinfo.version, '0.6.4');
+  assert.equal(appinfo.version, '0.6.5');
   const names = services.services[0].commands.map((c) => c.name);
   for (const n of ['ping', 'loadPlaylist', 'getStatus', 'search', 'getChannels', 'clear'])
     assert.ok(names.includes(n), n);
@@ -423,4 +423,41 @@ test('stream proxy: profile UA/headers applied, attempt history retained', async
     assert.equal(diag.attempts[1].code, 'ok');
     assert.ok(!JSON.stringify(diag).includes('demo-pass'));
   } finally { proxy.stop(); server.close(); }
+});
+
+test('0.6.5 xtream: object-shaped vod/series, kind/posters, vod error surfaced', async () => {
+  const out = await xtream.loadCatalogue(
+    { providerBase: 'http://provider.example', username: 'demo-user', password: 'demo-pass' },
+    { fetchJson: async (url) => {
+      const action = new URL(url).searchParams.get('action') || 'auth';
+      if (action === 'auth') return { user_info: { auth: 1 } };
+      if (action === 'get_live_categories') return [{ category_id: '1', category_name: 'Finland' }];
+      if (action === 'get_live_streams') return [{ name: 'Finland One', stream_id: 1, category_id: '1' }];
+      if (action === 'get_vod_categories') return { 2: { category_id: '2', category_name: 'Action' } };
+      if (action === 'get_vod_streams') return { 9: { name: 'Movie One (2024)', stream_id: 9, category_id: '2', container_extension: 'mkv', stream_icon: 'http://cdn.example/p.jpg' } };
+      if (action === 'get_series_categories') return [{ category_id: '3', category_name: 'Drama' }];
+      if (action === 'get_series') return { 7: { name: 'Series One', series_id: 7, category_id: '3', cover_big: 'http://cdn.example/s.jpg' } };
+      return [];
+    } });
+  assert.deepEqual(out.counts, { live: 1, vod: 1, series: 1 });
+  assert.equal(out.channels[1].kind, 'movie');
+  assert.equal(out.channels[2].kind, 'series');
+  assert.equal(out.channels[2].refId, '7');
+  assert.ok(Object.values(out.localLogos).some((u) => u.includes('cdn.example/s.jpg')));
+  assert.ok(!JSON.stringify(out.channels).includes('demo-pass'));
+});
+
+test('0.6.5 get_series_info episodes -> templates, no credentials', async () => {
+  const result = await xtream.getSeriesInfo(
+    { providerBase: 'http://provider.example', username: 'demo-user', password: 'demo-pass' }, 7,
+    { fetchJson: async (url) => {
+      assert.ok(url.includes('action=get_series_info'));
+      assert.ok(url.includes('series_id=7'));
+      return { episodes: { 1: [
+        { id: 71, episode_num: 1, title: 'Pilot', container_extension: 'mkv' },
+        { id: 72, episode_num: 2, title: 'Next', container_extension: 'mp4' }] } };
+    } });
+  assert.equal(result.episodes.length, 2);
+  assert.equal(result.episodes[0].streamUrlTemplate, '/series/{username}/{password}/71.mkv');
+  assert.ok(!JSON.stringify(result).includes('demo-pass'));
 });

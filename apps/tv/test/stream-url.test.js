@@ -220,10 +220,10 @@ test('0.6.3 player overlay icons auto-hide, no bottom bar/native controls', () =
   assert.match(css, /video\{position:absolute;inset:0;width:100vw;height:100vh/);
   const appinfo = JSON.parse(fs.readFileSync(
     path.join(root, 'apps/webos/appinfo.json'), 'utf8'));
-  assert.equal(appinfo.version, '0.6.4');
+  assert.equal(appinfo.version, '0.6.5');
 });
 
-test('0.6.4 stream watchdog: stall detect, backoff, next variant', () => {
+test('0.6.5 stream watchdog: stall detect, backoff, next variant', () => {
   const P = require('../../webos/js/player.js');
   const now = 100000;
   // Healthy / user-paused / already-recovering: no recovery.
@@ -270,5 +270,20 @@ test('0.6.4 stream watchdog: stall detect, backoff, next variant', () => {
   assert.match(js, /if\(ev==='pause'&&userPaused\)showPlayerOverlay\(\)/);
   const appinfo = JSON.parse(fs.readFileSync(
     path.join(root, 'apps/webos/appinfo.json'), 'utf8'));
-  assert.equal(appinfo.version, '0.6.4');
+  assert.equal(appinfo.version, '0.6.5');
+});
+
+test('0.6.5 movies/series + topics + nav perf guards', () => {
+  const fs = require('node:fs'); const path = require('node:path');
+  const app = fs.readFileSync(path.join(__dirname, '../../webos/js/app.js'), 'utf8');
+  assert.match(app, /country='All'/);
+  assert.match(app, /openEpisodePicker/);
+  assert.match(app, /getSeriesInfo/);
+  assert.match(app, /refreshPlaylist/);
+  assert.match(app, /requestAnimationFrame/);
+  assert.match(app, /cache\.filtered/);
+  assert.match(app, /hiddenTopics/);
+  const topics = require('../../webos/js/topics.js');
+  assert.equal(topics.topicOf({ group: 'FI: URHEILU', name: 'x' }), 'Sports');
+  assert.equal(topics.topicOf({ kind: 'series', group: 'Drama' }), 'Series');
 });

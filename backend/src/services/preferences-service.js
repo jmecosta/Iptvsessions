@@ -3,12 +3,15 @@
    countries/groups, order, hide-other-countries, favourites.
    Sanitized + size-capped; contains no credentials by construction. */
 const { assertNoCredentials, assertNoCardData } = require('../validation');
+const TOPICS = require('../topics').TOPICS;
 
 const DEFAULTS = {
   visibleCountries: null, // null = all
   countryOrder: [],
   hiddenGroups: [],
   groupOrder: [],
+  hiddenTopics: [],
+  topicOrder: [],
   hideOtherCountries: false,
   defaultCountry: 'FI',
   favourites: [],
@@ -34,6 +37,10 @@ function sanitize(input = {}) {
     countryOrder: [...new Set(strings(input.countryOrder, 120, 8).map((c) => c.toUpperCase()))],
     hiddenGroups: strings(input.hiddenGroups, 500, 200),
     groupOrder: strings(input.groupOrder, 500, 200),
+    hiddenTopics: strings(input.hiddenTopics, 20, 40)
+      .filter((t) => TOPICS.includes(t)),
+    topicOrder: strings(input.topicOrder, 20, 40)
+      .filter((t) => TOPICS.includes(t)),
     hideOtherCountries: input.hideOtherCountries === true,
     defaultCountry: /^[A-Za-z]{2}$/.test(input.defaultCountry || '')
       ? input.defaultCountry.toUpperCase() : 'FI',

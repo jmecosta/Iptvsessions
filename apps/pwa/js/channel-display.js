@@ -63,6 +63,7 @@
         .replace(/[\u0300-\u036f]/g, '') : String(s || '').toLowerCase();
   }
   function kindOf(channel) {
+    if (channel && ['live', 'movie', 'series'].indexOf(channel.kind) >= 0) return channel.kind;
     var t = String((channel && (channel.streamUrlTemplate || channel.url)) || '');
     if (t.indexOf('/movie/') >= 0) return 'movie';
     if (t.indexOf('/series/') >= 0) return 'series';
@@ -74,8 +75,10 @@
      a movie with the same title never merge. Variants keep their own
      group so group filtering / quality picker can show provenance. */
   function baseKey(channel) {
+    var year = kindOf(channel) !== 'live'
+      ? ((String(channel.name || '').match(/\b(19|20)\d{2}\b/) || [''])[0]) : '';
     return fold(channel.country || '') + '|' + kindOf(channel) + '|' +
-      fold(cleanName(channel.name));
+      fold(cleanName(channel.name)) + (year ? '|' + year : '');
   }
   /* Collapse variants; keep best-quality channel fields for playback,
      retain every variant for quality switching. Order preserved. */

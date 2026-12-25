@@ -13,7 +13,7 @@ var StreamProxy = require('./lib/stream-proxy').StreamProxy;
 var StreamProbe = require('./lib/stream-probe').StreamProbe;
 
 var SERVICE_ID = 'com.kanalisto.app.service';
-var VERSION = '0.6.4';
+var VERSION = '0.6.5';
 
 var store = new Store();
 var job = new PlaylistJob({ store: store });
@@ -137,6 +137,33 @@ function register(service) {
 
   service.register('getStreamDiagnostics', function (message) {
     message.respond(streamProxy.getDiagnostics());
+  });
+
+  service.register('refreshPlaylist', function (message) {
+    trackSubscription(message);
+    job.refresh(message.payload || {}).then(function (snapshot) {
+      message.respond(Object.assign({}, snapshot, {
+        credentials: job.credentials || undefined
+      }));
+    }).catch(function (err) {
+      message.respond({
+        returnValue: false, status: 'error', stage: 'error',
+        error: job.state.error || String(err && err.message || err),
+        code: job.state.code || err.code || 'network'
+      });
+    });
+  });
+
+  service.register('getSeriesInfo', function (message) {
+    var p = message.payload || {};
+    job.getSeriesInfo(p.seriesId).then(function (result) {
+      message.respond(Object.assign({ returnValue: true }, result));
+    }).catch(function (err) {
+      message.respond({
+        returnValue: false, code: err.code || 'network',
+        error: String(err && err.message || err)
+      });
+    });
   });
 
   service.register('clear', function (message) {

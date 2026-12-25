@@ -318,15 +318,15 @@ class OnboardingService {
     const catalogue = device.catalogueId ? this.catalogues.get(device.catalogueId) : null;
     if (!catalogue) return null;
     return { catalogue: catalogue.summary(), groups: catalogue.listGroups(),
-      countries: catalogue.listCountries() };
+      countries: catalogue.listCountries(), topics: catalogue.listTopics() };
   }
 
   // Phone (session owner): search assigned catalogue (favourites picker).
-  catalogueSearch(deviceId, userId, { q = '', group = '', country = '', limit = 50, offset = 0 } = {}) {
+  catalogueSearch(deviceId, userId, { q = '', group = '', country = '', kind = '', topic = '', limit = 50, offset = 0 } = {}) {
     const device = this._ownedDevice(deviceId, userId);
     const catalogue = device.catalogueId ? this.catalogues.get(device.catalogueId) : null;
     if (!catalogue) return null;
-    return { ...catalogue.searchPage({ q, group, country, limit, offset }),
+    return { ...catalogue.searchPage({ q, group, country, kind, topic, limit, offset }),
       catalogue: catalogue.summary() };
   }
 
