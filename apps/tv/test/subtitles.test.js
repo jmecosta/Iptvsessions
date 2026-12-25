@@ -128,7 +128,7 @@ test('0.6.40 picker/default survive late tracks and fetch races', () => {
   assert.match(app, /'loadeddata','canplay'/);
   assert.match(app, /textTracks\.addEventListener\('addtrack'/);
   /* Chosen embedded track re-shown after candidate teardown. */
-  assert.match(app, /cur\.track\.mode!=='hidden'/);
+  assert.match(app, /cur\.track\.mode!=='showing'/);
   /* Empty get_vod_info never erases known sidecars; picker
      opened before the fetch landed refreshes with the list. */
   assert.match(app, /mergeSubtitleTracks\(\(r&&r\.subtitles\)\|\|\[\],forChannel\)/);
@@ -164,7 +164,7 @@ test('0.6.40 CC badge only when subtitles known, learned on open', () => {
   assert.match(app, /subtitleTracks\(\)\.length\)markSubtitlesKnown\(current\)/);
 });
 
-test('0.6.45 own cue renderer: parse VTT/SRT, cues at time, clean text', () => {
+test('0.6.46 own cue renderer: parse VTT/SRT, cues at time, clean text', () => {
   const cues = Subs.parseCues('WEBVTT\n\nNOTE ignore\n\n1\n' +
     '00:00:01.000 --> 00:00:03.500 align:center\n' +
     '<i>Hello</i> &amp; bye\nsecond line\n\n' +
@@ -179,7 +179,7 @@ test('0.6.45 own cue renderer: parse VTT/SRT, cues at time, clean text', () => {
   assert.equal(Subs.cleanCueText('<b>A</b> &lt;B&gt;'), 'A <B>');
 });
 
-test('0.6.45 detected track paints via overlay, native stays hidden', () => {
+test('0.6.46 detected track paints via overlay, native showing', () => {
   const app = read('apps/webos/js/app.js');
   const html = read('apps/webos/index.html');
   const css = read('apps/webos/css/style.css');
@@ -189,9 +189,11 @@ test('0.6.45 detected track paints via overlay, native stays hidden', () => {
      so a firmware that does paint cannot double-render. */
   assert.match(app, /parseCues\(vtt\)/);
   assert.match(app, /el\.track\.mode='hidden'/);
-  assert.doesNotMatch(app, /track\.mode='showing'/);
-  /* Embedded native track: hidden mode, cues read by renderer. */
-  assert.match(app, /cur\.track\.activeCues\|\|cur\.track\.cues/);
+  /* Embedded native track stays showing (hidden unloads cues on
+     webOS); empty activeCues falls back to scanning cues. */
+  assert.match(app, /t\.track\.mode='showing'/);
+  assert.match(app, /activeCues\.length/);
+  assert.match(app, /:cur\.track\.cues/);
   assert.match(app, /setInterval\(updateSubtitleCue,200\)/);
   assert.match(app, /ev==='timeupdate'\)updateSubtitleCue\(\)/);
   /* Off/close/reset stop the renderer; empty track is honest. */
@@ -201,7 +203,7 @@ test('0.6.45 detected track paints via overlay, native stays hidden', () => {
   assert.match(app, /active:subKey\(t\)===activeSubKey/);
 });
 
-test('0.6.45 Back from movie restores exact grid scroll/focus', () => {
+test('0.6.46 Back from movie restores exact grid scroll/focus', () => {
   const app = read('apps/webos/js/app.js');
   /* Snapshot before play from card, quality and episode picks. */
   assert.match(app, /captureBrowseState\(c\);play\(c\)/);
@@ -219,5 +221,27 @@ test('0.6.45 Back from movie restores exact grid scroll/focus', () => {
   assert.match(app, /if\(!restoreBrowseState\(\)\)\{search\(\);refreshNav\(homeFocusId\(\)\);\}/);
   /* Zap/next-episode inside the player never overwrites snapshot. */
   assert.match(app, /if\(playerOpen\(\)&&browseSnapshot\)return;/);
-  assert.equal(JSON.parse(read('apps/webos/appinfo.json')).version, '0.6.45');
+  assert.equal(JSON.parse(read('apps/webos/appinfo.json')).version, '0.6.46');
+});
+
+test('0.6.46 visible test cue + diagnostics count/first/nearest', () => {
+  const cues = Subs.parseCues('WEBVTT\n\n' +
+    '00:00:10.000 --> 00:00:12.000\nHello\n\n' +
+    '00:01:00.000 --> 00:01:03.000\nLater\n');
+  assert.deepEqual(Subs.cueStats(cues, 11),
+    { count: 2, first: 10, last: 63, active: 1, nearest: 0, time: 11 });
+  assert.equal(Subs.cueStats(cues, 30).nearest, 18);
+  assert.equal(Subs.formatClock(3661), '1:01:01');
+  const app = read('apps/webos/js/app.js');
+  const css = read('apps/webos/css/style.css');
+  assert.match(app, /Subtitles on · /);
+  assert.match(app, /subtitleTestUntil=Date\.now\(\)\+4000/);
+  assert.match(app, /function subtitleDiagLine\(\)/);
+  assert.match(app, /tracks .*cues /);
+  /* Cue layer above controls gradient/diag/list, below picker. */
+  assert.match(css, /\.subtitleCue\{[^}]*z-index:14/);
+  /* Scan delayed + retried: no connection clash at open. */
+  assert.match(app, /setTimeout\(runScan,2500\)/);
+  assert.match(app, /scanAttempt<2/);
+  assert.match(app, /subtitleDiagLine\(\)/);
 });

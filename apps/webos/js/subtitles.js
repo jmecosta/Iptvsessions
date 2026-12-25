@@ -3,7 +3,7 @@
    user picks in the picker becomes the stored preference, Off
    stays off. Embedded (textTracks) and external (sidecar) tracks
    share this shape: {language,label,external?,track?,urlTemplate?}.
-   Cue parsing/rendering is ours (0.6.45): webOS Starfish may
+   Cue parsing/rendering is ours (0.6.46): webOS Starfish may
    detect a track and report it showing yet paint no cues over
    the hardware video plane, so app.js draws cues itself. */
 (function (global) {
@@ -99,9 +99,33 @@
       if (t >= c.start && t < c.end) out.push(c.text); });
     return out;
   }
+  function formatClock(sec) {
+    sec = Math.max(0, Math.round(+sec || 0));
+    var h = Math.floor(sec / 3600), m = Math.floor(sec % 3600 / 60),
+      s = sec % 60;
+    return (h ? h + ':' : '') + (m < 10 && h ? '0' : '') + m + ':' +
+      (s < 10 ? '0' : '') + s;
+  }
+  /* Diagnostics Jorge can photograph: how many cues, first/last,
+     whether one is active at the playhead, nearest cue distance.
+     This separates renderer failure (test cue invisible) from
+     demux/timing failure (0 cues, or nearest far from playhead). */
+  function cueStats(cues, time) {
+    var list = cues || [], t = +time || 0, active = 0, nearest = null;
+    list.forEach(function (c) {
+      if (t >= c.start && t < c.end) active++;
+      var d = t < c.start ? c.start - t : t >= c.end ? t - c.end : 0;
+      if (nearest === null || d < nearest) nearest = d;
+    });
+    return { count: list.length,
+      first: list.length ? list[0].start : null,
+      last: list.length ? list[list.length - 1].end : null,
+      active: active, nearest: nearest, time: t };
+  }
   var api = { langOf: langOf, labelOf: labelOf, sortTracks: sortTracks,
     pickPreferred: pickPreferred, LABELS: LABELS,
-    cleanCueText: cleanCueText, parseCues: parseCues, cuesAt: cuesAt };
+    cleanCueText: cleanCueText, parseCues: parseCues, cuesAt: cuesAt,
+    cueStats: cueStats, formatClock: formatClock };
   global.KanalistoSubtitles = api;
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
 })(typeof window !== 'undefined' ? window : globalThis);

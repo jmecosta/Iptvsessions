@@ -602,7 +602,7 @@ function shiftGrid(dir,focusId,scrollToFocus){var w=gridWindow();
  var resultsMode=!!($('search').value.trim()||group!=='All');
  var scroller=resultsMode?$('results'):$('home');
  var top=scroller?scroller.scrollTop:0;
- /* Keep the same cards under the viewport (0.6.45 capped spacers:
+ /* Keep the same cards under the viewport (0.6.46 capped spacers:
     compensation is the card-coordinate delta, not the raw spacer
     growth). D-pad/Load-more shifts then scroll to the new focus. */
  if(window.KanalistoGridPaging)
@@ -621,14 +621,14 @@ function bindLoadMore(root,prefix){
  if(btn)btn.onclick=function(){
   expandGrid(prefix+'-'+gridWindow().rendered,true);};}
 function gridSpacer(rows,rowHeight){
- /* Capped (0.6.45): an honest spacer for 18k movies is ~1.3Mpx of
+ /* Capped (0.6.46): an honest spacer for 18k movies is ~1.3Mpx of
     blank runway that strands wheel scroll + Load more. */
  if(window.KanalistoGridPaging)
   rows=KanalistoGridPaging.spacerRows(rows);
  if(rows<=0)return '';
  return '<div aria-hidden="true" style="grid-column:1/-1;height:'+
   (rows*rowHeight)+'px"></div>';}
-/* Browse restore (0.6.45): Back from a movie returns to the exact
+/* Browse restore (0.6.46): Back from a movie returns to the exact
    grid card + scroll position, never the top. Snapshot before play
    (card click / quality / episode pick); closePlayer re-renders
    (Recent rail may shift layout) then compensates the card's
@@ -1496,25 +1496,42 @@ function isVodCurrent(){
    every track, PT first then EN; the stored preference (default
    PT, EN fallback) auto-applies when tracks appear. */
 var externalSubs=[],activeSubKey='',subBlobUrl='',externalVtt={},subsScanning=false;
-/* Own cue renderer (0.6.45): detected English reported showing
+var subtitleDiag={source:'none',label:'',tracks:0,cues:0,first:null,
+ last:null,scan:'idle',error:''},subtitleTestUntil=0,subtitleTestText='';
+/* Own cue renderer (0.6.46): detected English reported showing
    but Starfish painted nothing. We draw cues in #subtitleCue
    for every source; native tracks stay hidden (cues readable,
    no double render if a firmware does paint them). */
 var subtitleCues=[],subtitleTimer=null,subtitleShown='';
 function stopSubtitleRenderer(){
  if(subtitleTimer){clearInterval(subtitleTimer);subtitleTimer=null;}
- subtitleCues=[];subtitleShown='';
+ subtitleCues=[];subtitleShown='';subtitleTestUntil=0;subtitleTestText='';
  var el=$('subtitleCue');if(el){el.textContent='';
   el.classList.add('hidden');}}
 function updateSubtitleCue(){
  var el=$('subtitleCue');if(!el||!activeSubKey)return;
  var v=$('video'),texts=[];
- if(subtitleCues.length&&window.KanalistoSubtitles)
+ /* Visible test cue (0.6.46): proves renderer + z-index on the
+    real TV and carries the cue count. If this shows but dialogue
+    does not, it is demux/timing, not painting. */
+ if(Date.now()<subtitleTestUntil&&subtitleTestText)
+  texts=[subtitleTestText];
+ else if(subtitleCues.length&&window.KanalistoSubtitles)
   texts=KanalistoSubtitles.cuesAt(subtitleCues,v.currentTime||0);
- else{/* Embedded native track: hidden mode keeps cues readable. */
+ else{/* Embedded native track must stay 'showing': on webOS
+    'hidden' can unload cues entirely, which is exactly the
+    detected-but-nothing-shows failure. Empty activeCues must
+    fall back to scanning cues. */
   var cur=embeddedSubtitleTracks().filter(function(t){
    return subKey(t)===activeSubKey;})[0];
-  var list=cur&&cur.track?(cur.track.activeCues||cur.track.cues):null;
+  var list=null;
+  if(cur&&cur.track){
+   list=cur.track.activeCues&&cur.track.activeCues.length
+    ?cur.track.activeCues:cur.track.cues;
+   subtitleDiag.cues=cur.track.cues?cur.track.cues.length:0;
+   if(cur.track.cues&&cur.track.cues.length){
+    subtitleDiag.first=cur.track.cues[0].startTime;
+    subtitleDiag.last=cur.track.cues[cur.track.cues.length-1].endTime;}}
   if(list)for(var i=0;i<list.length;i++){
    var c=list[i];
    if((v.currentTime||0)>=c.startTime&&(v.currentTime||0)<c.endTime)
@@ -1524,10 +1541,37 @@ function updateSubtitleCue(){
  if(text===subtitleShown)return;
  subtitleShown=text;el.textContent=text;
  el.classList.toggle('hidden',!text);}
-function startSubtitleRenderer(cues){
+function subtitleDiagLine(){
+ var v=$('video'),st=window.KanalistoSubtitles?
+  KanalistoSubtitles.cueStats(subtitleCues,v.currentTime||0):null;
+ var fmt=window.KanalistoSubtitles?KanalistoSubtitles.formatClock:
+  function(x){return Math.round(x||0)+'s';};
+ return 'Subs diag: '+(subtitleDiag.label||'none')+' · '+
+  subtitleDiag.source+' · tracks '+subtitleDiag.tracks+
+  ' · cues '+(st&&st.count?st.count:subtitleDiag.cues)+
+  (subtitleDiag.first!==null&&subtitleDiag.first!==undefined
+   ?' · first '+fmt(subtitleDiag.first):'')+
+  ' · at '+fmt(v.currentTime||0)+
+  (st&&st.count?' · active '+st.active+' · nearest '+
+   Math.round(st.nearest||0)+'s':'')+
+  ' · scan '+subtitleDiag.scan+
+  (subtitleDiag.error?' · '+subtitleDiag.error:'');}
+function showSubtitleTestCue(label){
+ var st=window.KanalistoSubtitles?
+  KanalistoSubtitles.cueStats(subtitleCues,$('video').currentTime||0)
+  :{count:subtitleCues.length,first:null,last:null};
+ subtitleDiag.cues=st.count;subtitleDiag.first=st.first;
+ subtitleDiag.last=st.last;
+ subtitleTestText='Subtitles on · '+label+' · '+st.count+' cues'+
+  (st.first!==null?' · first '+
+   KanalistoSubtitles.formatClock(st.first):'');
+ subtitleTestUntil=Date.now()+4000;subtitleShown='\u0001';
+ updateSubtitleCue();}
+function startSubtitleRenderer(cues,testLabel){
  subtitleCues=cues||[];subtitleShown='\u0001';
  if(!subtitleTimer)subtitleTimer=setInterval(updateSubtitleCue,200);
- updateSubtitleCue();}
+ if(testLabel)showSubtitleTestCue(testLabel);
+ else updateSubtitleCue();}
 function subtitlePref(){
  try{return localStorage.getItem('kanalisto.subtitleLang')||'pt';}
  catch(e){return 'pt';}}
@@ -1560,7 +1604,7 @@ function clearExternalTrackEl(){
  catch(e){}
  if(subBlobUrl){try{URL.revokeObjectURL(subBlobUrl);}catch(e){}
   subBlobUrl='';}}
-function showExternalTrack(t,vtt){
+function showExternalTrack(t,vtt,testIt){
  clearExternalTrackEl();
  var v=$('video'),el=document.createElement('track');
  el.kind='subtitles';el.label=t.label||'Subtitles';
@@ -1571,30 +1615,48 @@ function showExternalTrack(t,vtt){
  el.src=subBlobUrl;v.appendChild(el);
  function show(){try{el.track.mode='hidden';}catch(e){}}
  show();
- /* Hidden, not showing: our overlay draws the cues (0.6.45). */
+ /* Hidden: our overlay draws parsed cues (0.6.46). LG documents
+    external WebVTT, but native painting over the hardware plane
+    is what failed, so we never rely on it. */
  el.addEventListener('load',show);
  setTimeout(show,300);setTimeout(show,1200);
  startSubtitleRenderer(window.KanalistoSubtitles?
-  KanalistoSubtitles.parseCues(vtt):[]);}
+  KanalistoSubtitles.parseCues(vtt):[],
+  testIt?(window.KanalistoSubtitles?
+   KanalistoSubtitles.labelOf(t):t.label):null);}
 function applySubtitle(t,remember){
  var v=$('video');
  embeddedSubtitleTracks().forEach(function(x){
-  if(x.track)x.track.mode='hidden';});
- if(!t){activeSubKey='';stopSubtitleRenderer();clearExternalTrackEl();
+  if(x.track&&subKey(x)!==subKey(t||{}))x.track.mode='hidden';});
+ if(!t){activeSubKey='';subtitleDiag={source:'off',label:'',
+   tracks:subtitleTracks().length,cues:0,first:null,last:null,
+   scan:subtitleDiag.scan,error:''};
+  stopSubtitleRenderer();clearExternalTrackEl();
   if(remember)try{localStorage.setItem(
    'kanalisto.subtitleLang','off');}catch(e){}
   $('playNote').textContent='Subtitles off';renderPlayerOverlay();return;}
  activeSubKey=subKey(t);
  if(remember&&t.language)try{localStorage.setItem(
   'kanalisto.subtitleLang',t.language);}catch(e){}
- $('playNote').textContent='Subtitles: '+
-  (window.KanalistoSubtitles?KanalistoSubtitles.labelOf(t):t.label);
+ var subLabel=window.KanalistoSubtitles?
+  KanalistoSubtitles.labelOf(t):t.label;
+ subtitleDiag={source:t.demux?'demux':t.external?'external':'native',
+  label:subLabel,tracks:subtitleTracks().length,cues:0,first:null,
+  last:null,scan:subtitleDiag.scan,error:''};
+ $('playNote').textContent='Subtitles: '+subLabel;
  if(!t.external&&!t.demux){clearExternalTrackEl();
-  if(t.track)t.track.mode='hidden';
-  startSubtitleRenderer([]);renderPlayerOverlay();return;}
+  /* 'showing', not 'hidden': hidden unloads cues on webOS. Our
+     overlay draws them; native painting already proved absent. */
+  if(t.track)t.track.mode='showing';
+  startSubtitleRenderer([]);
+  subtitleDiag.cues=t.track&&t.track.cues?t.track.cues.length:0;
+  showSubtitleTestCue(subLabel);
+  renderPlayerOverlay();return;}
  var cacheKey=subKey(t);
  var cached=externalVtt[cacheKey];
- if(cached){showExternalTrack(t,cached);renderPlayerOverlay();return;}
+ if(cached){showExternalTrack(t,cached,true);
+  $('playNote').textContent=subtitleDiagLine();
+  renderPlayerOverlay();return;}
  if(!window.KanalistoTvService){
   $('playNote').textContent='Subtitles unavailable';return;}
  var key=activeSubKey;stopSubtitleRenderer();
@@ -1606,14 +1668,21 @@ function applySubtitle(t,remember){
  load.then(function(r){
   externalVtt[cacheKey]=r.vtt||'';
   if(activeSubKey===key&&playerOpen()){
-   showExternalTrack(t,externalVtt[cacheKey]);
-   $('playNote').textContent=subtitleCues.length?'Subtitles: '+
-    (window.KanalistoSubtitles?KanalistoSubtitles.labelOf(t):t.label)
-    :'Subtitle track is empty';
+   showExternalTrack(t,externalVtt[cacheKey],true);
+   if(r&&r.diagnostics&&r.diagnostics.code)
+    subtitleDiag.error=r.diagnostics.code;
+   $('playNote').textContent=subtitleCues.length
+    ?subtitleDiagLine():'Subtitle track is empty · 0 cues';
    renderPlayerOverlay();}
- }).catch(function(){
-  if(activeSubKey===key)
-   $('playNote').textContent='Subtitle file could not be loaded';});
+ }).catch(function(err){
+  if(activeSubKey===key){subtitleDiag.error=
+    (err&&err.code)||'load_failed';subtitleDiag.cues=0;
+   subtitleTestText='Subtitles: '+subLabel+
+    ' · 0 cues · '+subtitleDiag.error;
+   subtitleTestUntil=Date.now()+4000;
+   if(!subtitleTimer)subtitleTimer=setInterval(updateSubtitleCue,200);
+   subtitleShown='\u0001';updateSubtitleCue();
+   $('playNote').textContent=subtitleDiagLine();}});
  renderPlayerOverlay();}
 function autoApplySubtitles(){
  if(!isVodCurrent()||!window.KanalistoSubtitles)return;
@@ -1629,7 +1698,7 @@ function autoApplySubtitles(){
      !$('video').querySelector('track[data-kanalisto-external]'))
    showExternalTrack(cur,externalVtt[subKey(cur)]);
   else if(cur&&!cur.external&&!cur.demux&&cur.track){
-   if(cur.track.mode!=='hidden')cur.track.mode='hidden';
+   if(cur.track.mode!=='showing')cur.track.mode='showing';
    if(!subtitleTimer)startSubtitleRenderer([]);}
   return;}
  var pick=KanalistoSubtitles.pickPreferred(
@@ -1649,6 +1718,8 @@ function mergeSubtitleTracks(found,forChannel){
   openSubtitlePicker();}
 function resetSubtitles(c){
  externalSubs=(c&&c.subtitles)||[];activeSubKey='';subsScanning=false;
+ subtitleDiag={source:'none',label:'',tracks:externalSubs.length,
+  cues:0,first:null,last:null,scan:'idle',error:''};
  stopSubtitleRenderer();
  if(externalSubs.length)markSubtitlesKnown(c);
  clearExternalTrackEl();
@@ -1663,16 +1734,34 @@ function resetSubtitles(c){
     (/\.mkv(\?|$)/i.test(tpl)||
      /multi[\s._-]*sub|legendado|subtitul/i.test(
       (c.name||'')+' '+(c.group||'')))){
-  subsScanning=true;
-  KanalistoTvService.getEmbeddedSubtitles(tpl).then(function(r){
-   if(current!==forChannel)return;
-   subsScanning=false;
-   mergeSubtitleTracks((r&&r.subtitles)||[],forChannel);
-  }).catch(function(){
-   if(current===forChannel){subsScanning=false;
-    if(pickerMode==='subs'&&
+  /* Delay + one retry (0.6.46): scanning at open competes with
+     probe/player for a max_connections=1 provider and silently
+     returned no tracks. Let playback claim its connection first. */
+  var scanAttempt=0;
+  var runScan=function(){
+   if(current!==forChannel||!playerOpen())return;
+   scanAttempt++;subsScanning=true;subtitleDiag.scan='scanning';
+   KanalistoTvService.getEmbeddedSubtitles(tpl).then(function(r){
+    if(current!==forChannel)return;
+    var found=(r&&r.subtitles)||[];
+    subtitleDiag.scan=found.length?'found '+found.length:'none';
+    if(r&&r.diagnostics){
+     subtitleDiag.tracks=r.diagnostics.textTracks||found.length;
+     if(r.diagnostics.code)subtitleDiag.error=r.diagnostics.code;}
+    subsScanning=false;
+    mergeSubtitleTracks(found,forChannel);
+    if(!found.length&&scanAttempt<2)
+     setTimeout(runScan,8000);
+   }).catch(function(err){
+    if(current!==forChannel)return;
+    subsScanning=false;subtitleDiag.scan='failed';
+    subtitleDiag.error=(err&&err.code)||'scan_failed';
+    if(scanAttempt<2)setTimeout(runScan,8000);
+    else if(pickerMode==='subs'&&
        !$('qualityPicker').classList.contains('hidden'))
-     openSubtitlePicker();}});}
+     openSubtitlePicker();});};
+  subtitleDiag.scan='queued';
+  setTimeout(runScan,2500);}
  if(channelKind(c)!=='movies')return;
  var ref=c.refId||((/\/movie\/\{username\}\/\{password\}\/(\d+)/
   .exec(c.streamUrlTemplate||''))||[])[1];
@@ -1684,8 +1773,9 @@ function resetSubtitles(c){
 function openSubtitlePicker(){
  pickerMode='subs';
  $('qualityTitle').textContent='Subtitles';
+ subtitleDiag.tracks=subtitleTracks().length;
  document.querySelector('#qualityPicker .hint').textContent=
-  'Portuguese first, then English. Your choice is remembered on this TV.';
+  'Portuguese first, then English. '+subtitleDiagLine();
  var box=$('qualityList');box.innerHTML='';
  var tracks=subtitleTracks();
  var options=[{label:'Off',off:true}].concat(tracks);
@@ -1706,8 +1796,8 @@ function openSubtitlePicker(){
  if(!tracks.length){
   var p=document.createElement('p');p.className='status';
   p.textContent=subsScanning
-   ?'Scanning embedded subtitles\u2026'
-   :'No subtitle tracks in this title.';
+   ?'Scanning embedded subtitles\u2026 '+subtitleDiagLine()
+   :'No subtitle tracks in this title. '+subtitleDiagLine();
   box.appendChild(p);}
  $('qualityPicker').classList.remove('hidden');
  var at=options.findIndex(function(t){
@@ -2442,7 +2532,7 @@ if(diagnosticsToggle)diagnosticsToggle.onclick=function(){
 renderDiagnosticsToggle();
 /* Settings > Account: paired account email, device, catalogue, versions,
    storage mode. No credentials are ever shown. */
-var APP_VERSION='0.6.45';
+var APP_VERSION='0.6.46';
 /* Installed version visible everywhere: header (home/browse), side rail,
    pairing screen, settings About. Service version appended when it answers. */
 function renderVersionBadges(serviceVersion){
@@ -2686,7 +2776,7 @@ document.addEventListener('keydown',function(e){
  if(e.keyCode===19)$('video').pause();
 });
 /* Magic Remote wheel pages the grid at the RENDERED window edge
-   (0.6.45), not the document bottom: 18,219 movies put the bottom
+   (0.6.46), not the document bottom: 18,219 movies put the bottom
    ~1.3Mpx of blank spacer away, so only 1-120 were reachable. */
 ['home','results'].forEach(function(id){var el=$(id);if(!el)return;
  el.addEventListener('scroll',function(){

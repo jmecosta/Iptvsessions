@@ -167,7 +167,28 @@ test('0.6.42 app wiring: MULTI SUB scan, picker, CC badge', () => {
   assert.match(tv, /getEmbeddedSubtitles: getEmbeddedSubtitles/);
 });
 
-test('version 0.6.45', () => {
+test('version 0.6.46', () => {
   assert.equal(JSON.parse(read('apps/webos/appinfo.json')).version,
-    '0.6.45');
+    '0.6.46');
+});
+
+test('0.6.46 demux: offset origin, cue order, truncated block', () => {
+  /* 1h broadcast offset subtracted in cuesToVtt. */
+  const vtt = mkv.cuesToVtt(
+    [{ startMs: 3601000, endMs: 3603000, text: 'Hello' }], 3600000);
+  assert.match(vtt, /00:00:01\.000 --> 00:00:03\.000/);
+  /* CueTime after CueTrackPositions still anchors the point. */
+  const cuesEl = el('1C53BB6B', el('BB', Buffer.concat([
+    el('B7', Buffer.concat([uintEl('F7', 2),
+      uintEl('F1', 100, 4), uintEl('F0', 10, 4)])),
+    uintEl('B3', 5000)])));
+  const parsed = mkv.parseElementAt(cuesEl, mkv.ID.cues);
+  assert.equal(parsed[0].time, 5000);
+  assert.equal(parsed[0].track, 2);
+  const job = read(
+    'apps/webos-service/com.kanalisto.app.service/lib/job.js');
+  assert.match(job, /fetchElement\(mkvSubs\.ID\.cues/);
+  assert.match(job, /tracksComplete/);
+  assert.match(job, /demux_no_cues/);
+  assert.match(job, /no_text_tracks/);
 });

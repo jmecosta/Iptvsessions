@@ -409,11 +409,11 @@ body.booting .sideNav,body.booting header,body.booting main{visibility:hidden}
 .results{padding:18px 18px 32px;scroll-padding:28px 20px}
 .home{padding-bottom:76px;scroll-padding:28px 20px 44px}
 
-/* 0.6.45 own subtitle cue renderer: Starfish may detect a track
+/* 0.6.46 own subtitle cue renderer: Starfish may detect a track
    yet paint no cues over the hardware plane. Bottom-centred,
    above video/poster, below controls, never intercepts remote. */
 .subtitleCue{position:absolute;left:50%;transform:translateX(-50%);
- bottom:9vh;z-index:6;max-width:82vw;padding:10px 26px;
+ bottom:9vh;z-index:14;max-width:82vw;padding:10px 26px;
  border-radius:12px;background:rgba(0,0,0,.62);color:#fff;
  font-size:42px;font-weight:700;line-height:1.3;text-align:center;
  white-space:pre-line;pointer-events:none;

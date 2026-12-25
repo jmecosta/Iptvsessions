@@ -145,7 +145,8 @@ function parseTracks(buf, el) {
    is missing (Cues usually sit at the end of the file). */
 function parseHead(buf) {
   var out = { segmentStart: -1, seek: {}, info: null, tracks: null,
-    firstCluster: -1 };
+    firstCluster: -1, firstClusterTime: null,
+    tracksComplete: false, infoComplete: false };
   var at = 0;
   /* EBML header element first. */
   var head = readElement(buf, 0, buf.length);
@@ -157,10 +158,23 @@ function parseHead(buf) {
   eachChild(buf, seg.dataStart, buf.length, function (el) {
     if (el.id === ID.seekHead)
       out.seek = parseSeekHead(buf, el, seg.dataStart);
-    else if (el.id === ID.info) out.info = parseInfo(buf, el);
-    else if (el.id === ID.tracks) out.tracks = parseTracks(buf, el);
-    else if (el.id === ID.cluster) {
+    else if (el.id === ID.info) {
+      out.info = parseInfo(buf, el);
+      out.infoComplete = el.dataEnd <= buf.length;
+    } else if (el.id === ID.tracks) {
+      out.tracks = parseTracks(buf, el);
+      out.tracksComplete = el.dataEnd <= buf.length;
+    } else if (el.id === ID.cluster) {
       out.firstCluster = el.start;
+      /* First cluster timestamp = timeline origin the player maps
+         to currentTime 0 (broadcast remuxes start at 1h). */
+      eachChild(buf, el.dataStart,
+        Math.min(el.dataEnd, buf.length), function (f) {
+          if (f.id === ID.timestamp) {
+            out.firstClusterTime = uintOf(buf, f); return false;
+          }
+          return false;
+        });
       return false;
     }
     if (el.dataEnd > buf.length) return false;
@@ -181,20 +195,22 @@ function parseCues(buf, el) {
   var cues = [];
   eachChild(buf, el.dataStart, el.dataEnd, function (point) {
     if (point.id !== ID.cuePoint) return;
-    var time = 0;
+    /* CueTime may come after CueTrackPositions: collect first. */
+    var time = 0, positions = [];
     eachChild(buf, point.dataStart, point.dataEnd, function (f) {
       if (f.id === ID.cueTime) time = uintOf(buf, f);
       else if (f.id === ID.cueTrackPositions) {
-        var c = { time: time, track: 0, clusterPos: -1, relativePos: -1 };
+        var c = { time: 0, track: 0, clusterPos: -1, relativePos: -1 };
         eachChild(buf, f.dataStart, f.dataEnd, function (g) {
           if (g.id === ID.cueTrack) c.track = uintOf(buf, g);
           else if (g.id === ID.cueClusterPos) c.clusterPos = uintOf(buf, g);
           else if (g.id === ID.cueRelativePos)
             c.relativePos = uintOf(buf, g);
         });
-        cues.push(c);
+        positions.push(c);
       }
     });
+    positions.forEach(function (c) { c.time = time; cues.push(c); });
   });
   return cues;
 }
@@ -304,7 +320,11 @@ function scanBlocks(buf, ctx) {
   var cues = [];
   function walk(start, end, depth) {
     eachChild(buf, start, end, function (el) {
-      if (el.dataEnd > buf.length && el.id !== ID.cluster) return false;
+      /* A truncated trailing element stops the walk, except a
+         subtitle block at a range edge: use the bytes we have. */
+      if (el.dataEnd > buf.length && el.id !== ID.cluster &&
+          el.id !== ID.simpleBlock && el.id !== ID.blockGroup)
+        return false;
       if (el.id === ID.cluster) {
         walk(el.dataStart, Math.min(el.dataEnd, buf.length), depth + 1);
       } else if (el.id === ID.timestamp) {
@@ -343,10 +363,14 @@ function vttTime(ms) {
   return pad(h, 2) + ':' + pad(m, 2) + ':' + pad(s, 2) + '.' +
     pad(milli, 3);
 }
-function cuesToVtt(cues) {
-  var sorted = (cues || []).slice().sort(function (a, b) {
-    return a.startMs - b.startMs;
-  });
+function cuesToVtt(cues, offsetMs) {
+  var offset = offsetMs || 0;
+  var sorted = (cues || []).map(function (c) {
+    return { startMs: Math.max(0, c.startMs - offset),
+      endMs: c.endMs ? Math.max(0, c.endMs - offset) : 0,
+      text: c.text };
+  }).filter(function (c) { return c.text; })
+    .sort(function (a, b) { return a.startMs - b.startMs; });
   var seen = {}, out = [];
   sorted.forEach(function (cue, i) {
     var key = cue.startMs + '|' + cue.text;

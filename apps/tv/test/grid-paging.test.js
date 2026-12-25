@@ -44,7 +44,7 @@ test('grid paging: edge rules', () => {
 });
 
 test('virtual window: capped spacers, viewport compensation', () => {
-  /* 0.6.45: honest spacers for 18,219 movies made a ~1.3Mpx blank
+  /* 0.6.46: honest spacers for 18,219 movies made a ~1.3Mpx blank
      runway; wheel scroll never reached the document-bottom trigger
      and Load more sat below it — only 1-120 were reachable. */
   assert.equal(paging.spacerRows(3017), paging.SPACER_ROWS);
@@ -123,5 +123,5 @@ test('app wiring: paged grid/results, load more, D-pad + scroll expand', () => {
   assert.match(index, /js\/grid-paging\.js/);
   const appinfo = JSON.parse(fs.readFileSync(
     path.join(root, 'apps/webos/appinfo.json'), 'utf8'));
-  assert.equal(appinfo.version, '0.6.45');
+  assert.equal(appinfo.version, '0.6.46');
 });
