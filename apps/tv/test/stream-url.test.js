@@ -79,7 +79,7 @@ test('TV Settings + phone account show account/device/catalogue/storage, no cred
   assert.ok(pwa.includes('Server storage:'));
 });
 
-test('0.6.0 player: strict non-HEVC first, Starfish mediaOption, diag', () => {
+test('0.6.1 player: strict non-HEVC first, Starfish mediaOption, diag', () => {
   const P = require(path.join(root, 'apps/webos/js/player.js'));
   const channel = { variantIndex: 0, variants: [
     { name: 'CANAL 11 HEVC', qualityLabel: 'HEVC', hevc: true, playbackRank: 5 },
@@ -122,7 +122,7 @@ test('0.6.0 player: strict non-HEVC first, Starfish mediaOption, diag', () => {
   assert.match(js, /orderVariants\(channel,!!explicitQuality\)/);
 });
 
-test('0.6.0 cards: fixed 242x136 geometry home + results, ellipsis', () => {
+test('0.6.1 cards: fixed 242x136 geometry home + results, ellipsis', () => {
   for (const cssPath of ['apps/webos/css/style.css', 'apps/tizen/css/style.css']) {
     const css = fs.readFileSync(path.join(root, cssPath), 'utf8');
     assert.ok(css.includes('.poster{width:242px;min-width:242px;max-width:242px'), cssPath);
@@ -131,4 +131,41 @@ test('0.6.0 cards: fixed 242x136 geometry home + results, ellipsis', () => {
     assert.ok(css.includes('.results .posterArt{width:242px;height:136px'), cssPath);
     assert.match(css, /\.posterTitle,\.posterMeta\{width:242px[^}]*text-overflow:ellipsis/);
   }
+});
+
+test('0.6.1 probe diag formatting + profile transform', () => {
+  const P = require(path.join(root, 'apps/webos/js/player.js'));
+  assert.match(P.formatUserInfo({ allowedOutputFormats: ['ts'],
+    maxConnections: 1, activeCons: 1, status: 'Active', auth: true }),
+    /formats ts.*max_conn 1.*active 1/);
+  const lines = P.formatProbeAttempts([
+    { variant: 'http live .m3u8', ua: 'smartone', headers: 'referer',
+      status: 200, kind: 'playlist', contentType: 'application/vnd.apple.mpegurl',
+      bytes: 120, redirects: 1, code: 'ok', segmentStatus: 403,
+      segmentKind: 'html' },
+    { variant: 'http live .ts', ua: 'vlc', headers: 'minimal',
+      status: 200, kind: 'ts', contentType: 'video/mp2t', bytes: 376,
+      redirects: 0, code: 'ok' },
+  ], { scheme: 'http', pathStyle: 'live', ext: '.ts', uaId: 'vlc',
+    headerProfile: 'minimal', kind: 'ts' }, false);
+  assert.match(lines[0], /Probe winner: http live \.ts · UA vlc/);
+  assert.match(lines[1], /seg HTTP 403 html/);
+  assert.match(lines[2], /probe 2: http live \.ts UA vlc\/minimal -> HTTP 200 ts/);
+  assert.match(P.formatProxyAttempts([
+    { kind: 'proxy-ts', ua: 'vlc', headers: 'minimal', status: 403,
+      code: 'http_status_403', requests: 1, playlists: 0, segments: 0, bytes: 0 },
+  ])[0], /proxy 1: proxy-ts UA vlc\/minimal -> HTTP 403/);
+  assert.equal(P.transformStreamUrl('http://h:8080/live/u/p/101.m3u8',
+    { scheme: 'https', pathStyle: 'bare', ext: '' }),
+    'https://h:8080/u/p/101');
+  assert.equal(P.transformStreamUrl('http://h/movie/u/p/303.mkv',
+    { scheme: 'https', pathStyle: 'bare', ext: '.ts' }),
+    'http://h/movie/u/p/303.mkv');
+  const js = fs.readFileSync(path.join(root, 'apps/webos/js/app.js'), 'utf8');
+  assert.match(js, /probeStream\(buildStreamUrl/);
+  assert.match(js, /formatProbeAttempts/);
+  assert.match(js, /formatProxyAttempts/);
+  const svc = fs.readFileSync(path.join(root,
+    'apps/webos-service/com.kanalisto.app.service/services.json'), 'utf8');
+  assert.ok(svc.includes('probeStream'));
 });

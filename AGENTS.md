@@ -62,7 +62,10 @@ in an HTTP route/UI handler, stop and refactor instead.
 - TOTP 2FA is mandatory for **every** account (email + Google):
   sessions without confirmed TOTP are blocked from pair/playlist/
   admin (`403 totp_setup_required`) until setup + recovery codes.
-  Admin = `ADMIN_EMAILS` allowlist, pseudonymous
+  Lost authenticator = Reset 2FA (password, recovery code, or Google
+  reauthentication; old secret/recovery invalidated, audited, setup
+  gate returns) — never a disable path. Admin = `ADMIN_EMAILS`
+  allowlist, pseudonymous
   lists, audited actions. Facebook login stays disabled/hidden until
   explicitly re-enabled.
 

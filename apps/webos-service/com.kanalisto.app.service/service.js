@@ -10,12 +10,15 @@
 var PlaylistJob = require('./lib/job').PlaylistJob;
 var Store = require('./lib/store').Store;
 var StreamProxy = require('./lib/stream-proxy').StreamProxy;
+var StreamProbe = require('./lib/stream-probe').StreamProbe;
 
 var SERVICE_ID = 'com.kanalisto.app.service';
-var VERSION = '0.6.0';
+var VERSION = '0.6.1';
 
-var job = new PlaylistJob({ store: new Store() });
+var store = new Store();
+var job = new PlaylistJob({ store: store });
 var streamProxy = new StreamProxy();
+var streamProbe = new StreamProbe({ store: store });
 try { job.restore(); } catch (e) { /* fresh start */ }
 
 var subscriptions = {};
@@ -104,9 +107,25 @@ function register(service) {
   /* TV-local stream proxy: app plays a 127.0.0.1 URL, this service
      fetches the provider stream natively (player-like headers,
      redirects, HLS rewrite). Backend never sees the stream. */
+  /* Provider stream-access probe: user_info + variant/UA/header
+     combos, winning combo cached TV-local per provider. Safe
+     diagnostics only; profile applied to the proxy UA/headers. */
+  service.register('probeStream', function (message) {
+    var p = message.payload || {};
+    streamProbe.probe(p.url, { force: !!p.force }).then(function (result) {
+      if (result.profile) streamProxy.setProfile(result.profile);
+      message.respond(Object.assign({ returnValue: true }, result));
+    }).catch(function (err) {
+      message.respond({
+        returnValue: false, code: err.code || 'network',
+        error: String(err && err.message || err)
+      });
+    });
+  });
+
   service.register('prepareStream', function (message) {
     var p = message.payload || {};
-    streamProxy.prepare(p.url, p.mode).then(function (result) {
+    streamProxy.prepare(p.url, p.mode, p.profile).then(function (result) {
       message.respond(result);
     }).catch(function (err) {
       message.respond({
@@ -122,6 +141,7 @@ function register(service) {
 
   service.register('clear', function (message) {
     streamProxy.stop();
+    streamProbe.clearCache();
     message.respond(job.clear());
   });
 }
@@ -138,5 +158,6 @@ try {
 
 module.exports = {
   register: register, job: job, streamProxy: streamProxy,
+  streamProbe: streamProbe,
   SERVICE_ID: SERVICE_ID, VERSION: VERSION
 };

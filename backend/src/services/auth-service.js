@@ -312,9 +312,59 @@ class AuthService {
   disableTotp(userId, { password, totpCode, recoveryCode } = {}) {
     const user = this.users.getUserById(userId);
     if (!user) throw httpError(404, 'Account not found');
-    // Mandatory for all accounts: there is no opt-out. Lost authenticator
-    // = recovery code at login, then admin-assisted reset (future).
+    // Mandatory for all accounts: there is no opt-out. A lost/deleted
+    // authenticator entry is handled by resetTotp() below, which
+    // immediately forces a fresh setup — never by disabling 2FA.
     throw httpError(400, 'Two-factor is required for every Kanalisto account and cannot be disabled');
+  }
+  /* Reset 2FA after a lost/deleted authenticator entry. The signed-in
+     session alone is NOT enough: the caller must re-prove identity with
+     the account password OR a single-use recovery code here, or via
+     Google reauthentication (OAuthService -> resetTotpVerified).
+     Old secret + every recovery code are invalidated, all other
+     sessions are revoked (fresh session issued), and the account lands
+     straight back in the mandatory setup gate. Audited, no PII. */
+  resetTotp(userId, { password, recoveryCode } = {}, { sourceKey = 'unknown' } = {}) {
+    const user = this.users.getUserById(userId);
+    if (!user) throw httpError(404, 'Account not found');
+    const limitKey = `totp-reset:${this.protector.sourceHash(sourceKey)}:${user.id}`;
+    if (this.loginLimiter.isLimited(limitKey)) {
+      throw httpError(429, 'Too many attempts; try again later');
+    }
+    let method = null;
+    if (password && user.passwordHash
+        && verifyPassword(String(password), user.passwordHash)) {
+      method = 'password';
+    } else if (recoveryCode && this._verifySecondFactor(user, null, recoveryCode)) {
+      method = 'recovery_code';
+    }
+    if (!method) {
+      this.loginLimiter.record(limitKey);
+      if (this.audit) this.audit.log('account.totp_reset', { userId: user.id, outcome: 'denied' });
+      throw httpError(401, 'Reset needs your account password or a recovery code (or Google reauthentication)');
+    }
+    this.loginLimiter.reset(limitKey);
+    return this._applyTotpReset(user, method);
+  }
+  // Google-reauthenticated reset (OAuthService verified the linked
+  // Google identity belongs to this account in a fresh OAuth flow).
+  resetTotpVerified(userId, method = 'google_reauth') {
+    const user = this.users.getUserById(userId);
+    if (!user) throw httpError(404, 'Account not found');
+    return this._applyTotpReset(user, method);
+  }
+  _applyTotpReset(user, method) {
+    user.totpEnabled = false;
+    user.totpSecretEnc = null; // old authenticator entry dies here
+    user.totpPendingSecretEnc = null;
+    user.recoveryCodeHashes = []; // every old recovery code dies too
+    this.users.saveUser(user);
+    if (this.audit) {
+      this.audit.log('account.totp_reset', { userId: user.id, outcome: `ok:${method}` });
+    }
+    // _issueSession revokes every previous session, then issues one
+    // fresh session that is gated into mandatory setup.
+    return { reset: true, method, user: this.publicUser(user), ...this._issueSession(user) };
   }
   /* Admin actions (AdminService enforces allowlist + admin 2FA). */
   setDisabled(userId, disabled) {

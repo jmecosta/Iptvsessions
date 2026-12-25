@@ -19,7 +19,7 @@ test('mandatory 2FA gate: forced overlay, QR, copy secret, otpauth, recovery', (
   assert.ok(html.includes('id="totpSavedCheck"'));
   assert.ok(html.includes('checkTotpGate()')); // existing sessions prompted on load
   assert.ok(html.includes('totp_setup_required'));
-  assert.ok(html.includes('Kanalisto build 2026.12.25.13'));
+  assert.ok(html.includes('Kanalisto build 2026.12.25.14'));
   // Invalid-code fixes: spaced codes stripped, restart rotates secret.
   assert.ok(html.includes('id="totpGateRestartBtn">Start again — new secret</button>'));
   assert.ok(html.includes('$("totpGateRestartBtn").onclick = startTotpSetup'));
@@ -27,4 +27,19 @@ test('mandatory 2FA gate: forced overlay, QR, copy secret, otpauth, recovery', (
   assert.ok(html.includes('code: $("totpGateCode").value.replace(/[^0-9]/g, "")'));
   assert.ok(html.includes('maxlength="9"'));
   assert.ok(html.includes('Delete any older Kanalisto entry'));
+});
+
+test('reset 2FA: Account panel with password/recovery/Google reauth', () => {
+  assert.ok(html.includes('id="totpResetBtn">Reset 2FA</button>'));
+  assert.ok(html.includes('id="totpResetPanel"'));
+  assert.ok(html.includes('Lost or deleted your authenticator entry?'));
+  assert.ok(html.includes('id="totpResetPasswordBtn">Reset with password</button>'));
+  assert.ok(html.includes('id="totpResetRecoveryBtn">Reset with recovery code</button>'));
+  assert.ok(html.includes('id="totpResetGoogleBtn">Reset with Google reauthentication</button>'));
+  assert.ok(html.includes('apiCall("/auth/totp/reset"'));
+  assert.ok(html.includes('apiCall("/auth/totp/reset/google/start"'));
+  assert.ok(html.includes('params.get("totp_reset_code")'));
+  assert.ok(html.includes('apiCall("/auth/totp/reset/google"'));
+  assert.ok(html.includes('applyTotpReset'));
+  assert.ok(html.includes('noteTotpState(data.user); // opens the setup gate'));
 });

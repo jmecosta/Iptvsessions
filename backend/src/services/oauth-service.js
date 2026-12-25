@@ -49,6 +49,7 @@ class OAuthService {
     this._migrateLegacyIdentities();
     this.pendingStates = new Map(); // sha256(state) -> pending flow
     this.pendingExchanges = new Map(); // sha256(code) -> {session, expiresAt}
+    this.pendingTotpResets = new Map(); // sha256(code) -> {userId, provider, expiresAt}
   }
 
   listProviders() {
@@ -94,8 +95,21 @@ class OAuthService {
 
   // Begin a flow. linkUserId set = signed-in user linking a provider to
   // their existing account; null = sign-in / sign-up.
-  begin(providerName, { linkUserId = null } = {}) {
+  // purpose='totp_reset': Google reauthentication to reset 2FA. Requires
+  // a signed-in account with this provider already linked; the callback
+  // mints only a one-time reset grant, never a session.
+  begin(providerName, { linkUserId = null, purpose = null } = {}) {
     const provider = this._provider(providerName);
+    if (purpose === 'totp_reset') {
+      if (!linkUserId) throw httpError(401, 'Sign in required');
+      const linked = this.identities.listIdentitiesForUser(linkUserId)
+        .some((i) => i.provider === providerName);
+      if (!linked) {
+        throw httpError(400, 'Link Google first, or reset two-factor with your password or a recovery code');
+      }
+    } else if (purpose) {
+      throw httpError(400, 'Unknown sign-in purpose');
+    }
     const state = newToken();
     const nonce = newToken();
     const codeVerifier = provider.supportsPkce ? newToken() : null;
@@ -108,11 +122,13 @@ class OAuthService {
       nonce,
       codeVerifier,
       linkUserId,
+      purpose,
       expiresAt: this.now() + STATE_TTL_MS,
     });
     return {
       authorizationUrl: provider.authorizationUrl({
         state, nonce, codeChallenge, redirectUri: this._redirectUri(providerName),
+        reauth: purpose === 'totp_reset',
       }),
     };
   }
@@ -135,6 +151,24 @@ class OAuthService {
     }, this.http);
     const profile = await provider.fetchProfile(accessToken, this.http);
     // accessToken goes out of scope here; never stored or logged.
+    if (pending.purpose === 'totp_reset') {
+      // Strict: the reauthenticated identity must already be linked to
+      // the signed-in account. No account creation, no new linking, no
+      // verified-email matching — a different Google account is denied.
+      if (!profile.subject) throw httpError(401, 'Provider did not return an account id');
+      const identity = this.identities.getIdentity(
+        providerName, this.protector.subjectHash(providerName, profile.subject));
+      if (!identity || identity.userId !== pending.linkUserId) {
+        if (this.audit) this.audit.log('account.totp_reset', { userId: pending.linkUserId, outcome: 'denied:google_reauth' });
+        throw httpError(403, 'That Google account is not linked to this Kanalisto account');
+      }
+      const resetCode = newToken();
+      this.pendingTotpResets.set(sha256(resetCode), {
+        userId: pending.linkUserId, provider: providerName,
+        expiresAt: this.now() + EXCHANGE_TTL_MS,
+      });
+      return { totpResetCode: resetCode, provider: providerName };
+    }
     const user = this._resolveUser(providerName, profile, pending.linkUserId);
     if (user.disabled) throw httpError(403, 'Account disabled');
     const exchangeCode = newToken();
@@ -213,12 +247,31 @@ class OAuthService {
     return this.auth.issueSessionForUser(user, pending.email);
   }
 
+  // One-time swap: Google-reauth reset grant -> 2FA reset. The caller
+  // must still hold the account session; grant and session must agree.
+  exchangeTotpReset(resetCode, userId) {
+    if (!resetCode) throw httpError(400, 'Missing reset code');
+    const pending = this.pendingTotpResets.get(sha256(resetCode));
+    this.pendingTotpResets.delete(sha256(resetCode)); // single-use
+    if (!pending || this.now() > pending.expiresAt) {
+      throw httpError(400, 'Reset code expired or invalid. Try again.');
+    }
+    if (pending.userId !== userId) {
+      if (this.audit) this.audit.log('account.totp_reset', { userId, outcome: 'denied:google_reauth' });
+      throw httpError(403, 'Reset code does not belong to this account');
+    }
+    return this.auth.resetTotpVerified(userId, 'google_reauth');
+  }
+
   // Frontend redirect target after callback (success or error). Only the
   // one-time exchange code / a generic error marker goes in the URL.
-  frontendRedirect({ exchangeCode, provider, errorMessage } = {}) {
+  frontendRedirect({ exchangeCode, totpResetCode, provider, errorMessage } = {}) {
     const base = this.frontendUrl || '/';
     const params = new URLSearchParams();
-    if (exchangeCode) {
+    if (totpResetCode) {
+      params.set('totp_reset_code', totpResetCode);
+      params.set('oauth_provider', provider || '');
+    } else if (exchangeCode) {
       params.set('oauth_code', exchangeCode);
       params.set('oauth_provider', provider || '');
     } else {
@@ -257,6 +310,9 @@ class OAuthService {
     }
     for (const [key, pending] of this.pendingExchanges) {
       if (now > pending.expiresAt) this.pendingExchanges.delete(key);
+    }
+    for (const [key, pending] of this.pendingTotpResets) {
+      if (now > pending.expiresAt) this.pendingTotpResets.delete(key);
     }
   }
 }

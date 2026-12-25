@@ -24,7 +24,7 @@ class GoogleOAuthProvider {
     this.supportsPkce = true;
   }
   isConfigured() { return !!(this.clientId && this.clientSecret); }
-  authorizationUrl({ state, nonce, codeChallenge, redirectUri }) {
+  authorizationUrl({ state, nonce, codeChallenge, redirectUri, reauth = false }) {
     const params = new URLSearchParams({
       client_id: this.clientId,
       redirect_uri: redirectUri,
@@ -35,7 +35,10 @@ class GoogleOAuthProvider {
       code_challenge: codeChallenge,
       code_challenge_method: 'S256',
       access_type: 'online',
-      prompt: 'select_account',
+      // Reauth (2FA reset) forces a fresh Google sign-in, not a silent
+      // account pick: prompt=login + max_age=0.
+      prompt: reauth ? 'login' : 'select_account',
+      ...(reauth ? { max_age: '0' } : {}),
     });
     return `https://accounts.google.com/o/oauth2/v2/auth?${params}`;
   }

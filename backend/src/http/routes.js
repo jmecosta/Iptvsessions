@@ -25,6 +25,7 @@ const ENDPOINTS = [
   'POST /auth/verify-email {token} — confirm email (hashed token, 24h)',
   'POST /auth/verify-email/resend (session) {email?}',
   'POST /auth/totp/setup|confirm (session) — mandatory 2FA for all accounts + recovery codes (shown once); disable is rejected',
+  'POST /auth/totp/reset (session) {password|recoveryCode} — reset 2FA, old secret/recovery invalidated, setup gate; /reset/google/start + /reset/google = Google reauth variant',
   'GET /admin/users (admin session + 2FA) — pseudonymous accounts, no plaintext emails',
   'POST /admin/users/:id/disable|enable, DELETE /admin/users/:id (admin + 2FA, audited)',
   'POST /auth/password-reset/request {email} (generic response; email TODO)',
@@ -268,6 +269,24 @@ function createRouter({ authService, oauthService, pairingService, remoteService
         if (!user) return;
         const data = await readJson(req);
         return sendJson(req, res, 200, authService.confirmTotp(user.id, data.code));
+      }
+      if (req.method === 'POST' && url.pathname === '/auth/totp/reset') {
+        const user = requireUser(req, res);
+        if (!user) return;
+        return sendJson(req, res, 200,
+          authService.resetTotp(user.id, await readJson(req), { sourceKey }));
+      }
+      if (oauthService && req.method === 'POST' && url.pathname === '/auth/totp/reset/google/start') {
+        const user = requireUser(req, res);
+        if (!user) return;
+        return sendJson(req, res, 200,
+          oauthService.begin('google', { linkUserId: user.id, purpose: 'totp_reset' }));
+      }
+      if (oauthService && req.method === 'POST' && url.pathname === '/auth/totp/reset/google') {
+        const user = requireUser(req, res);
+        if (!user) return;
+        const data = await readJson(req);
+        return sendJson(req, res, 200, oauthService.exchangeTotpReset(data.code, user.id));
       }
       if (req.method === 'POST' && url.pathname === '/auth/totp/disable') {
         const user = requireUser(req, res);

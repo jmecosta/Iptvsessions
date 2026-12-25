@@ -138,7 +138,7 @@ test('packaging files: service id begins with app id, commands match', () => {
   assert.equal(pkg.main, 'service.js');
   assert.equal(services.id, pkg.name);
   assert.ok(pkg.name.startsWith(appinfo.id + '.'));
-  assert.equal(appinfo.version, '0.6.0');
+  assert.equal(appinfo.version, '0.6.1');
   const names = services.services[0].commands.map((c) => c.name);
   for (const n of ['ping', 'loadPlaylist', 'getStatus', 'search', 'getChannels', 'clear'])
     assert.ok(names.includes(n), n);
@@ -322,5 +322,105 @@ test('stream proxy: HLS rewrite, segment pipe, headers, diagnostics, signature',
     // Tampered signature is refused.
     const tampered = prep.proxyUrl.replace(/\/p\/[a-f0-9]+/, '/p/00000000000000000000000000000000');
     assert.equal((await fetch(tampered)).status, 403);
+  } finally { proxy.stop(); server.close(); }
+});
+
+test('stream probe: user_info, variant/UA/header search, segment verify, cache', async () => {
+  const { StreamProbe, transformUrl, parseStreamUrl } =
+    require(path.join(svcRoot, 'lib', 'stream-probe'));
+  const seen = [];
+  const { server, port } = await serve((req, res) => {
+    seen.push({ url: req.url, ua: req.headers['user-agent'],
+      referer: req.headers.referer || null });
+    const ua = req.headers['user-agent'] || '';
+    if (req.url.startsWith('/player_api.php')) {
+      res.writeHead(200, { 'Content-Type': 'application/json' });
+      return res.end(JSON.stringify({ user_info: {
+        auth: 1, status: 'Active', allowed_output_formats: ['ts'],
+        max_connections: '1', active_cons: '0', username: 'demo-user' } }));
+    }
+    // Playlist answers but its segment 403s: must NOT count as working.
+    if (req.url === '/live/demo-user/demo-pass/101.m3u8') {
+      res.writeHead(200, { 'Content-Type': 'application/vnd.apple.mpegurl' });
+      return res.end('#EXTM3U\n#EXTINF:6,\nseg.ts\n');
+    }
+    if (req.url.endsWith('/seg.ts')) { res.writeHead(403); return res.end('no'); }
+    // TS only for VLC UA with minimal headers (no Referer gate pass).
+    if (req.url === '/live/demo-user/demo-pass/101.ts' &&
+        /^VLC\//.test(ua) && !req.headers.referer) {
+      res.writeHead(200, { 'Content-Type': 'video/mp2t' });
+      const ts = Buffer.alloc(376); ts[0] = 0x47; ts[188] = 0x47;
+      return res.end(ts);
+    }
+    res.writeHead(403, { 'Content-Type': 'text/html' });
+    res.end('<html>blocked</html>');
+  });
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'kanalisto-probe-'));
+  process.env.KANALISTO_SERVICE_DATA = dir;
+  try {
+    const probe = new StreamProbe({ store: new Store(), timeoutMs: 2000 });
+    const url = `http://127.0.0.1:${port}/live/demo-user/demo-pass/101.m3u8`;
+    const out = await probe.probe(url);
+    assert.deepEqual(out.userInfo, { auth: true, status: 'Active',
+      allowedOutputFormats: ['ts'], maxConnections: 1, activeCons: 0 });
+    assert.ok(out.profile, 'working combo found');
+    assert.equal(out.profile.ext, '.ts');
+    assert.equal(out.profile.uaId, 'vlc');
+    assert.equal(out.profile.headerProfile, 'minimal');
+    assert.equal(out.profile.pathStyle, 'live');
+    assert.equal(out.profile.kind, 'ts');
+    // Playlist-with-dead-segment was tried and rejected with segment diag.
+    const pl = out.attempts.find((a) => a.kind === 'playlist');
+    assert.ok(pl && pl.segmentStatus === 403, JSON.stringify(out.attempts));
+    // Safe diagnostics: no credentials/host anywhere.
+    const diagJson = JSON.stringify(out.attempts) + JSON.stringify(out.profile);
+    assert.ok(!diagJson.includes('demo-user') && !diagJson.includes('demo-pass'));
+    assert.ok(!diagJson.includes('127.0.0.1'));
+    // Cached: second probe makes no provider requests, transforms IDs.
+    const before = seen.length;
+    const again = await probe.probe(url);
+    assert.equal(again.cached, true);
+    assert.equal(seen.length, before);
+    assert.equal(transformUrl(
+      `http://127.0.0.1:${port}/live/demo-user/demo-pass/202.m3u8`, again.profile),
+      `http://127.0.0.1:${port}/live/demo-user/demo-pass/202.ts`);
+    assert.equal(parseStreamUrl(url).streamId, '101');
+    // Cache file holds no credentials/host.
+    const cacheFile = fs.readFileSync(path.join(dir, 'stream-profile.json'), 'utf8');
+    assert.ok(!cacheFile.includes('demo-pass') && !cacheFile.includes('127.0.0.1'));
+  } finally { server.close(); delete process.env.KANALISTO_SERVICE_DATA; }
+});
+
+test('stream proxy: profile UA/headers applied, attempt history retained', async () => {
+  const { StreamProxy } = require(path.join(svcRoot, 'lib', 'stream-proxy'));
+  const seen = [];
+  const { server, port } = await serve((req, res) => {
+    seen.push({ ua: req.headers['user-agent'], referer: req.headers.referer || null });
+    if (req.url.includes('/101.')) {
+      res.writeHead(200, { 'Content-Type': 'video/mp2t' });
+      const ts = Buffer.alloc(376); ts[0] = 0x47; ts[188] = 0x47;
+      return res.end(ts);
+    }
+    res.writeHead(403); res.end('no');
+  });
+  const proxy = new StreamProxy();
+  try {
+    const profile = { uaId: 'vlc', headerProfile: 'minimal' };
+    const bad = await proxy.prepare(
+      `http://127.0.0.1:${port}/live/demo-user/demo-pass/999.ts`, 'ts', profile);
+    assert.equal((await fetch(bad.proxyUrl)).status, 502);
+    const good = await proxy.prepare(
+      `http://127.0.0.1:${port}/live/demo-user/demo-pass/101.ts`, 'ts', profile);
+    assert.equal((await fetch(good.proxyUrl)).status, 200);
+    assert.ok(seen.every((r) => /^VLC\//.test(r.ua) && r.referer === null));
+    const diag = proxy.getDiagnostics();
+    assert.equal(diag.ua, 'vlc');
+    assert.equal(diag.headers, 'minimal');
+    // Both attempt results retained across prepares, safe fields only.
+    assert.equal(diag.attempts.length, 2);
+    assert.equal(diag.attempts[0].code, 'http_status_403');
+    assert.equal(diag.attempts[0].status, 403);
+    assert.equal(diag.attempts[1].code, 'ok');
+    assert.ok(!JSON.stringify(diag).includes('demo-pass'));
   } finally { proxy.stop(); server.close(); }
 });

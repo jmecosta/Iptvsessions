@@ -9,11 +9,11 @@
 <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
 <meta name="apple-mobile-web-app-title" content="Kanalisto">
 <meta name="description" content="Kanalisto — bring-your-own-playlist IPTV catalogue accelerator. No channels included.">
-<meta name="kanalisto-build" content="2026.12.25.13">
+<meta name="kanalisto-build" content="2026.12.25.14">
 <title>Kanalisto</title>
-<link rel="manifest" href="manifest.webmanifest?v=2026.12.25.13">
-<link rel="icon" href="icon-192.png?v=2026.12.25.13">
-<link rel="apple-touch-icon" href="icon-192.png?v=2026.12.25.13">
+<link rel="manifest" href="manifest.webmanifest?v=2026.12.25.14">
+<link rel="icon" href="icon-192.png?v=2026.12.25.14">
+<link rel="apple-touch-icon" href="icon-192.png?v=2026.12.25.14">
 <style>
 :root{--bg:#070b14;--card:#141b24;--card2:#1a2431;--text:#f2f6fb;--muted:#9fb0c3;--accent:#e50914;--accent2:#ff4d4d;--line:#263244;--danger:#f87171}
 *{box-sizing:border-box}html,body{margin:0;background:var(--bg);color:var(--text);font-family:system-ui,-apple-system,Segoe UI,Roboto,Helvetica,Arial,sans-serif}
@@ -250,6 +250,17 @@ nav button.on{color:#ff4d4d}
         <button class="btn secondary" id="exportBtn">Export my data</button>
         <button class="btn secondary" id="resendVerifyBtn">Resend email confirmation</button>
         <button class="btn secondary" id="totpBtn">Two-factor (2FA)</button>
+        <button class="btn secondary hidden" id="totpResetBtn">Reset 2FA</button>
+        <div id="totpResetPanel" class="hidden">
+          <p class="meta">Lost or deleted your authenticator entry? Prove it is you, then set up a new one. Your old code and recovery codes stop working.</p>
+          <label for="totpResetPassword">Account password</label>
+          <input id="totpResetPassword" type="password" autocomplete="current-password" placeholder="Password">
+          <button class="btn secondary" id="totpResetPasswordBtn">Reset with password</button>
+          <label for="totpResetRecovery">Or a recovery code</label>
+          <input id="totpResetRecovery" autocomplete="off" placeholder="XXXX-XXXX-XXXX">
+          <button class="btn secondary" id="totpResetRecoveryBtn">Reset with recovery code</button>
+          <button class="btn secondary" id="totpResetGoogleBtn">Reset with Google reauthentication</button>
+        </div>
         <button class="btn secondary hidden" id="adminBtn">Admin</button>
         <div id="adminPanel" class="meta"></div>
         <button class="btn secondary" id="logoutBtn">Sign out</button>
@@ -372,7 +383,7 @@ nav button.on{color:#ff4d4d}
       <details><summary>How do I install this app?</summary><p>Use <b>Install app</b> on the App tab. Android/desktop Chrome or Edge: install prompt or address-bar install icon. iPhone/iPad: Safari Share → <b>Add to Home Screen</b>. TV browsers generally cannot install web apps — bookmark the page, or use the native TV app (Developer Mode). Full guide: docs/INSTALL.md in the repo.</p></details>
     </div>
   </section>
-  <footer class="buildFooter">Kanalisto build 2026.12.25.13</footer>
+  <footer class="buildFooter">Kanalisto build 2026.12.25.14</footer>
 </main>
 
 <div id="totpGate" class="totpGate hidden" role="dialog" aria-modal="true" aria-labelledby="totpGateTitle">
@@ -413,14 +424,14 @@ nav button.on{color:#ff4d4d}
   <button data-tab="pricing"><span>€</span>Pricing</button>
 </nav>
 
-<script src="js/config.js?v=2026.12.25.13"></script>
-<script src="js/crypto-relay.js?v=2026.12.25.13"></script>
-<script src="js/country.js?v=2026.12.25.13"></script>
-<script src="js/channel-display.js?v=2026.12.25.13"></script>
-<script src="js/poster.js?v=2026.12.25.13"></script>
-<script src="js/qr.js?v=2026.12.25.13"></script>
-<script src="js/pairing-state.js?v=2026.12.25.13"></script>
-<script src="js/playlist-progress.js?v=2026.12.25.13"></script>
+<script src="js/config.js?v=2026.12.25.14"></script>
+<script src="js/crypto-relay.js?v=2026.12.25.14"></script>
+<script src="js/country.js?v=2026.12.25.14"></script>
+<script src="js/channel-display.js?v=2026.12.25.14"></script>
+<script src="js/poster.js?v=2026.12.25.14"></script>
+<script src="js/qr.js?v=2026.12.25.14"></script>
+<script src="js/pairing-state.js?v=2026.12.25.14"></script>
+<script src="js/playlist-progress.js?v=2026.12.25.14"></script>
 <script>
 "use strict";
 const BASES = {
@@ -761,6 +772,8 @@ function noteTotpState(user){
   session.totpSetupRequired = !!user.totpSetupRequired;
   localStorage.setItem("kanalisto_session", JSON.stringify(session));
   $("totpBtn").textContent = session.totpEnabled ? "Two-factor: on (required)" : "Two-factor (2FA) — set up";
+  $("totpResetBtn").classList.toggle("hidden", !session.totpEnabled);
+  if(!session.totpEnabled) $("totpResetPanel").classList.add("hidden");
   if(session.totpSetupRequired) openTotpGate();
   return session.totpSetupRequired;
 }
@@ -823,6 +836,7 @@ $("totpGateConfirmBtn").onclick = async () => {
     if(session){ session.totpEnabled = true; session.totpSetupRequired = false;
       localStorage.setItem("kanalisto_session", JSON.stringify(session)); }
     $("totpBtn").textContent = "Two-factor: on (required)";
+    $("totpResetBtn").classList.remove("hidden");
     st.textContent = "Two-factor enabled.";
   } catch(e) { st.className = "status err"; st.textContent = e.message; }
 };
@@ -951,9 +965,18 @@ async function refreshLinkedProviders(){
 async function handleOAuthCallback(){
   const params = new URLSearchParams(location.search);
   const code = params.get("oauth_code"), error = params.get("oauth_error");
-  if(!code && !error) return;
+  const resetCode = params.get("totp_reset_code");
+  if(!code && !error && !resetCode) return;
   history.replaceState({}, "", location.pathname + location.hash);
   if(error){ $("authStatus").textContent = error; $("authStatus").className = "status err"; return; }
+  if(resetCode){
+    if(!session){ $("authStatus").textContent = "Sign in first, then reset two-factor."; return; }
+    try {
+      applyTotpReset(await apiCall("/auth/totp/reset/google",
+        { method: "POST", body: JSON.stringify({ code: resetCode }) }));
+    } catch(e){ $("authStatus").className = "status err"; $("authStatus").textContent = e.message; }
+    return;
+  }
   try {
     let data;
     try {
@@ -1001,10 +1024,44 @@ $("resendVerifyBtn").onclick = async () => {
 $("totpBtn").onclick = () => {
   if(session && session.totpEnabled){
     $("authStatus").className = "status";
-    $("authStatus").textContent = "Two-factor is on and required for every account.";
+    $("authStatus").textContent = "Two-factor is on and required for every account. Deleted your authenticator entry? Use Reset 2FA.";
     return;
   }
   openTotpGate();
+};
+// Reset 2FA (lost/deleted authenticator): password, recovery code, or
+// Google reauthentication. Success rotates the session and drops the
+// account straight into the mandatory setup gate with a fresh secret.
+$("totpResetBtn").onclick = () => $("totpResetPanel").classList.toggle("hidden");
+async function applyTotpReset(data){
+  session = { token: data.token, email: session && session.email,
+    expiresAt: data.expiresAt, totpEnabled: false, totpSetupRequired: true };
+  localStorage.setItem("kanalisto_session", JSON.stringify(session));
+  $("totpResetPassword").value = ""; $("totpResetRecovery").value = "";
+  $("totpResetPanel").classList.add("hidden");
+  $("authStatus").className = "status";
+  $("authStatus").textContent = "Two-factor reset. Set up your new authenticator entry now.";
+  showAuth();
+  noteTotpState(data.user); // opens the setup gate
+  startTotpSetup();
+}
+async function totpResetWith(body){
+  try { applyTotpReset(await apiCall("/auth/totp/reset", { method: "POST", body: JSON.stringify(body) })); }
+  catch(e){ $("authStatus").className = "status err"; $("authStatus").textContent = e.message; }
+}
+$("totpResetPasswordBtn").onclick = () => {
+  if(!$("totpResetPassword").value){ $("authStatus").textContent = "Enter your account password."; return; }
+  totpResetWith({ password: $("totpResetPassword").value });
+};
+$("totpResetRecoveryBtn").onclick = () => {
+  if(!$("totpResetRecovery").value.trim()){ $("authStatus").textContent = "Enter a recovery code."; return; }
+  totpResetWith({ recoveryCode: $("totpResetRecovery").value.trim() });
+};
+$("totpResetGoogleBtn").onclick = async () => {
+  try {
+    const data = await apiCall("/auth/totp/reset/google/start", { method: "POST", body: "{}" });
+    location.href = data.authorizationUrl; // Google reauth, returns with totp_reset_code
+  } catch(e){ $("authStatus").className = "status err"; $("authStatus").textContent = e.message; }
 };
 $("adminBtn").onclick = async () => {
   try {
@@ -1634,7 +1691,7 @@ $("saveCustomizeBtn").onclick=async()=>{
 <script>
 (function registerKanalistoServiceWorker(){
   if(!("serviceWorker" in navigator)) return;
-  var build = "2026.12.25.13";
+  var build = "2026.12.25.14";
   var hadController = !!navigator.serviceWorker.controller;
   var reloadKey = "kanalisto_sw_reloaded_" + build;
   navigator.serviceWorker.addEventListener("controllerchange", function() {
@@ -1653,6 +1710,6 @@ $("saveCustomizeBtn").onclick=async()=>{
     .catch(function() {});
 })();
 </script>
-<script src="install.js?v=2026.12.25.13" defer></script>
+<script src="install.js?v=2026.12.25.14" defer></script>
 </body>
 </html>

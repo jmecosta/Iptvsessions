@@ -71,6 +71,30 @@
     if (/\.mkv$/.test(clean)) return 'video/x-matroska';
     return '';
   }
+  /* Apply probe-winning scheme/pathStyle/ext to a live channel URL. */
+  function transformStreamUrl(url, profile) {
+    if (!profile) return url;
+    var m = /^(https?):\/\/([^/?#]+)(\/[^?#]*)(\?[^#]*)?$/i
+      .exec(String(url || ''));
+    if (!m) return url;
+    var seg = m[3].split('/').filter(function (x) { return x !== ''; });
+    var kind = null, user, pass, idExt, prefix;
+    if (seg.length >= 4 && /^(live|movie|series)$/i.test(seg[0])) {
+      kind = seg[0].toLowerCase(); user = seg[1]; pass = seg[2];
+      idExt = seg[3]; prefix = seg.slice(0, seg.length - 4);
+    } else if (seg.length >= 3) {
+      kind = 'live'; user = seg[seg.length - 3];
+      pass = seg[seg.length - 2]; idExt = seg[seg.length - 1];
+      prefix = seg.slice(0, seg.length - 3);
+    } else return url;
+    if (kind !== 'live') return url;
+    var id = idExt.replace(/\.[a-z0-9]{2,5}$/i, '');
+    var path = (prefix.length ? '/' + prefix.join('/') : '') +
+      (profile.pathStyle === 'bare' ? '' : '/live') +
+      '/' + user + '/' + pass + '/' + id +
+      (profile.ext !== undefined ? profile.ext : '.m3u8');
+    return (profile.scheme || m[1]) + '://' + m[2] + path + (m[4] || '');
+  }
   function isHls(url) {
     return /\.m3u8(\?|$)/i.test(String(url || ''));
   }
@@ -93,11 +117,64 @@
     if (!d.requests) parts.push('player has not requested proxy yet');
     return 'Proxy: ' + parts.join(' · ');
   }
+  function formatUserInfo(info) {
+    if (!info) return 'Provider user_info: unavailable';
+    var parts = [];
+    if (info.allowedOutputFormats && info.allowedOutputFormats.length) {
+      parts.push('formats ' + info.allowedOutputFormats.join('/'));
+    }
+    if (info.maxConnections !== null && info.maxConnections !== undefined) {
+      parts.push('max_conn ' + info.maxConnections);
+    }
+    if (info.activeCons !== null && info.activeCons !== undefined) {
+      parts.push('active ' + info.activeCons);
+    }
+    if (info.status) parts.push(info.status);
+    if (info.auth === false) parts.push('AUTH REJECTED');
+    return 'Provider: ' + (parts.join(' · ') || 'no user_info fields');
+  }
+  /* Retained probe attempt list: one compact line per attempt,
+     safe fields only (variant/UA/headers/status/kind/code). */
+  function formatProbeAttempts(attempts, profile, cached) {
+    var lines = [];
+    if (profile) {
+      lines.push('Probe winner' + (cached ? ' (cached)' : '') + ': ' +
+        profile.scheme + ' ' + profile.pathStyle + ' ' +
+        (profile.ext || 'no-ext') + ' · UA ' + profile.uaId +
+        ' · ' + profile.headerProfile + ' headers · ' + profile.kind);
+    } else if (attempts && attempts.length) {
+      lines.push('Probe: no working variant/UA combo found');
+    }
+    (attempts || []).slice(-10).forEach(function (a, i) {
+      lines.push(' probe ' + (i + 1) + ': ' + a.variant + ' UA ' + a.ua +
+        '/' + a.headers + ' -> ' +
+        (a.status ? 'HTTP ' + a.status : a.code) + ' ' + a.kind +
+        (a.contentType ? ' ' + a.contentType : '') +
+        ' ' + (a.bytes || 0) + 'B' +
+        (a.redirects ? ' redir ' + a.redirects : '') +
+        (a.segmentStatus !== undefined
+          ? ' seg HTTP ' + a.segmentStatus + ' ' + a.segmentKind : ''));
+    });
+    return lines;
+  }
+  /* Retained proxy attempt results across prepares. */
+  function formatProxyAttempts(attempts) {
+    return (attempts || []).slice(-8).map(function (a, i) {
+      return ' proxy ' + (i + 1) + ': ' + a.kind + ' UA ' + (a.ua || '?') +
+        '/' + (a.headers || '?') + ' -> ' +
+        (a.status ? 'HTTP ' + a.status : 'no status') + ' ' + a.code +
+        ' req ' + (a.requests || 0) + ' pl ' + (a.playlists || 0) +
+        ' seg ' + (a.segments || 0) + ' ' + (a.bytes || 0) + 'B';
+    });
+  }
   var api = {
     TEST_STREAM_URL: TEST_STREAM_URL,
     isHevc: isHevc, orderVariants: orderVariants,
     mediaOption: mediaOption, sourceType: sourceType, isHls: isHls,
-    formatProxyDiag: formatProxyDiag
+    transformStreamUrl: transformStreamUrl,
+    formatProxyDiag: formatProxyDiag, formatUserInfo: formatUserInfo,
+    formatProbeAttempts: formatProbeAttempts,
+    formatProxyAttempts: formatProxyAttempts
   };
   global.KanalistoPlayer = api;
   if (typeof module !== 'undefined' && module.exports) module.exports = api;

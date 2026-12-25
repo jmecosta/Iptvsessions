@@ -100,9 +100,16 @@
   /* TV-local stream proxy: returns a 127.0.0.1 URL the <video> element
      plays while the service fetches the provider stream natively.
      Resolves null when unavailable so the app falls back to direct. */
-  function prepareStream(url) {
-    return call('prepareStream', { url: url,
+  function prepareStream(url, profile) {
+    return call('prepareStream', { url: url, profile: profile || undefined,
       mode: /\.ts(\?|$)/i.test(url) ? 'ts' : 'hls' }, 10000)
+      .catch(function () { return null; });
+  }
+  /* Provider stream-access probe (variants/UA/headers + user_info).
+     Sequential bounded requests in the service; cached per provider.
+     Resolves null when unavailable (older package). */
+  function probeStream(url, force) {
+    return call('probeStream', { url: url, force: !!force }, 120000)
       .catch(function () { return null; });
   }
   function getStreamDiagnostics() {
@@ -115,7 +122,8 @@
     loadPlaylist: loadPlaylist, search: search,
     getLocalLogosPage: getLocalLogosPage, getChannelsPage: getChannelsPage,
     getCredentials: getCredentials, clear: clear,
-    prepareStream: prepareStream, getStreamDiagnostics: getStreamDiagnostics,
+    prepareStream: prepareStream, probeStream: probeStream,
+    getStreamDiagnostics: getStreamDiagnostics,
     SERVICE: SERVICE
   };
   global.KanalistoTvService = api;

@@ -42,7 +42,10 @@ Data controller: [TODO: legal name / business ID / address / privacy email]
 - **Audit logs contain no PII**: event name, timestamp, peppered
   actor hash, outcome. No email/IP/token/URL/channel titles.
 - **Two-factor authentication (TOTP) is required for every
-  account**; recovery codes are stored hash-only. **Admin access**
+  account**; recovery codes are stored hash-only. Resetting 2FA
+  (lost authenticator) requires password, a recovery code, or
+  Google reauthentication, invalidates the old secret/codes, and
+  is audited. **Admin access**
   is an email allowlist, shows
   pseudonymous accounts (no plaintext emails), and every admin
   action is audited.

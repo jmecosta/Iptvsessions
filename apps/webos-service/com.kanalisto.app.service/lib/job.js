@@ -182,6 +182,7 @@ PlaylistJob.prototype.clear = function () {
     this.store.remove('catalogue.json');
     this.store.remove('credentials.json');
     this.store.remove('local-logos.json');
+    this.store.remove('stream-profile.json');
   }
   return this.emit({ status: 'idle', stage: 'idle', channels: 0, bytes: 0, error: null, code: null });
 };

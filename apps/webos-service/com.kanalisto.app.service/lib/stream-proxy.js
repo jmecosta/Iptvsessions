@@ -15,6 +15,7 @@ var http = require('http');
 var https = require('https');
 var crypto = require('crypto');
 var zlib = require('zlib');
+var streamProbe = require('./stream-probe');
 
 var MAX_PLAYLIST_BYTES = 2 * 1024 * 1024;
 var HEADER_TIMEOUT_MS = 20000;
@@ -69,7 +70,13 @@ function StreamProxy(options) {
   this.diagnostics = { status: null, contentType: '', code: '', bytes: 0,
     at: null, kind: '', codec: '', requests: 0, segments: 0, playlists: 0 };
   this.userAgent = options.userAgent || USER_AGENT;
+  this.uaId = options.uaId || 'smartone';
+  this.headerProfile = options.headerProfile || 'referer';
   this.headerTimeoutMs = options.headerTimeoutMs || HEADER_TIMEOUT_MS;
+  /* Retained attempt history (safe fields only): overlay must show
+     every proxy attempt result, not just the latest prepare. */
+  this.attempts = [];
+  this.currentAttempt = null;
 }
 StreamProxy.prototype.sign = function (target) {
   return crypto.createHmac('sha256', this.secret).update(String(target))
@@ -86,10 +93,27 @@ StreamProxy.prototype.verify = function (sig, target) {
     return crypto.timingSafeEqual(Buffer.from(sig), Buffer.from(expected));
   } catch (e) { return sig === expected; }
 };
+/* Apply the probe-winning UA/header combo for this provider. */
+StreamProxy.prototype.setProfile = function (profile) {
+  if (!profile) return;
+  if (profile.uaId && streamProbe.USER_AGENTS[profile.uaId]) {
+    this.uaId = profile.uaId;
+    this.userAgent = streamProbe.USER_AGENTS[profile.uaId];
+  }
+  if (profile.headerProfile) this.headerProfile = profile.headerProfile;
+};
 StreamProxy.prototype.note = function (patch) {
   var d = this.diagnostics;
   Object.keys(patch).forEach(function (k) { d[k] = patch[k]; });
   d.at = Date.now();
+  if (this.currentAttempt) {
+    var a = this.currentAttempt;
+    a.status = d.status; a.code = d.code; a.contentType = d.contentType;
+    a.kind = d.kind; a.codec = d.codec; a.bytes = d.bytes;
+    a.requests = d.requests; a.playlists = d.playlists;
+    a.segments = d.segments; a.at = d.at;
+    a.ua = this.uaId; a.headers = this.headerProfile;
+  }
 };
 StreamProxy.prototype.getDiagnostics = function () {
   var d = this.diagnostics;
@@ -97,7 +121,11 @@ StreamProxy.prototype.getDiagnostics = function () {
     returnValue: true, status: d.status, contentType: d.contentType,
     code: d.code, bytes: d.bytes, at: d.at, port: this.port,
     kind: d.kind, codec: d.codec, requests: d.requests,
-    segments: d.segments, playlists: d.playlists
+    segments: d.segments, playlists: d.playlists,
+    ua: this.uaId, headers: this.headerProfile,
+    attempts: this.attempts.slice(-12).map(function (a) {
+      return Object.assign({}, a);
+    })
   };
 };
 StreamProxy.prototype.start = function () {
@@ -124,16 +152,28 @@ StreamProxy.prototype.stop = function () {
   if (this.server) { try { this.server.close(); } catch (e) { /* ignore */ } }
   this.server = null;
   this.port = null;
+  this.attempts = [];
+  this.currentAttempt = null;
   this.secret = crypto.randomBytes(24).toString('hex');
 };
 /* App entry point: register a provider stream URL, get a localhost URL. */
-StreamProxy.prototype.prepare = function (target, mode) {
+StreamProxy.prototype.prepare = function (target, mode, profile) {
   var url = String(target || '').trim();
-  /* Fresh diagnostics per prepare: overlay must show this attempt's
-     status/code/counters, never a previous channel's. */
+  this.setProfile(profile);
+  /* Fresh counters per prepare, but the attempt RESULT list is
+     retained across prepares so the overlay shows the full history
+     (a reset used to erase exactly the evidence needed). */
   this.diagnostics = { status: null, contentType: '', code: 'prepared',
     bytes: 0, at: Date.now(), kind: mode === 'ts' ? 'proxy-ts' : 'proxy-hls',
     codec: '', requests: 0, segments: 0, playlists: 0 };
+  this.currentAttempt = { kind: this.diagnostics.kind, status: null,
+    code: 'prepared', contentType: '', codec: '', bytes: 0, requests: 0,
+    playlists: 0, segments: 0, at: Date.now(),
+    ua: this.uaId, headers: this.headerProfile };
+  this.attempts.push(this.currentAttempt);
+  if (this.attempts.length > 24) {
+    this.attempts = this.attempts.slice(-24);
+  }
   if (!/^https?:\/\//i.test(url)) {
     return Promise.reject(fail('invalid_url', 'Stream link is not a valid http(s) URL.'));
   }
@@ -211,15 +251,8 @@ StreamProxy.prototype.fetchUpstream = function (url, range, redirectsLeft, cb) {
     return cb(fail('invalid_url', 'Stream link is not valid.'));
   }
   var transport = parsed.protocol === 'https:' ? https : http;
-  var origin = originOf(url);
-  var headers = {
-    'User-Agent': this.userAgent,
-    Accept: '*/*',
-    'Accept-Language': 'en',
-    Referer: origin + '/',
-    Origin: origin,
-    Connection: 'close'
-  };
+  var headers = streamProbe.headersFor(this.uaId, this.headerProfile, url);
+  headers['User-Agent'] = this.userAgent;
   if (range) headers.Range = range;
   var req = transport.request({
     protocol: parsed.protocol,

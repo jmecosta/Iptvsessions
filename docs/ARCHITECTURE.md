@@ -369,3 +369,27 @@ credentials stay on the TV.
   Content-Length for playlists.
 - Settings has "Play test stream" (public Mux H.264 HLS) to verify
   the player independently of any provider.
+
+## Provider stream-access probe (webOS 0.6.1)
+
+- Test stream plays, real channels stall => player fine, provider
+  access unknown. Before playback the TV service (`lib/stream-probe.js`,
+  Luna `probeStream`) probes sequentially (connection limits):
+  `player_api.php` user_info (`allowed_output_formats`,
+  `max_connections`, `active_cons`, auth/status), then staged stream
+  combos — ext (m3u8/ts/none, allowed formats first) x scheme
+  (original/flipped) x path (`/live/user/pass/id` vs `user/pass/id`)
+  x User-Agent (SmartOne/VLC/IPTV Smarters/browser) x headers
+  (Referer/Origin vs minimal), capped at 28 attempts, 3 s each,
+  first-bytes sampled only. A playlist counts as working only if its
+  first variant/segment also answers playable (dead-segment playlists
+  are rejected with segment status/kind recorded).
+- Winning combo is cached 24 h per providerHash in TV-local
+  `stream-profile.json` (no credentials/host), applied to every
+  channel URL and to the proxy UA/headers; a cached profile that
+  fails playback triggers one forced re-probe. No winner => full
+  fallback chain as before.
+- Diagnostics overlay retains the probe attempt list (variant/UA/
+  headers/status/content-type/kind/bytes/redirects/segment) and the
+  proxy attempt results across prepares — safe fields only, never
+  URL/host/credentials.
