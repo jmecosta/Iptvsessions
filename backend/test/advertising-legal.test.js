@@ -1,0 +1,64 @@
+'use strict';
+const test = require('node:test');
+const assert = require('node:assert/strict');
+const fs = require('node:fs');
+const path = require('node:path');
+
+const root = path.join(__dirname, '..', '..');
+const read = (rel) => fs.readFileSync(path.join(root, rel), 'utf8');
+
+// Advertising/demo surfaces must never show real channels, movies, series,
+// logos/artwork, playlist providers, or competing player apps. Functional
+// sign-in provider names in the PWA are not advertising and are not scanned
+// for here; channel/content/provider brands are.
+const BANNED = [
+  'DAZN', 'Sport TV', 'RTP', 'SIC', 'TVI', 'Benfica', 'CANAL 11', 'Yle',
+  'Netflix', 'HBO', 'Disney', 'Prime Video', 'Sky Sports', 'BBC', 'CNN',
+  'ESPN', 'Eurosport', 'Vodafone', 'SmartOne', 'Smart IPTV', 'SS IPTV',
+  'IBO Player', 'IPTV Smarters', 'TiviMate', 'Dune: Part', 'After Life',
+];
+
+function assertNoBanned(label, text) {
+  for (const brand of BANNED) {
+    assert.equal(text.includes(brand), false, `${label} must not mention ${brand}`);
+  }
+}
+
+test('landing and PWA advertising use fake generic data only', () => {
+  const landing = read('web/landing/index.html');
+  const pwa = read('apps/pwa/index.html');
+  assertNoBanned('landing', landing);
+  assertNoBanned('PWA', pwa);
+  assert.match(landing, /No channels included/);
+  assert.match(landing, /invented generic channels/i);
+  assert.match(landing, /rights to use/i);
+  assert.match(pwa, /200 fake sample channels \(example\.com\)/);
+  assert.match(pwa, /invented generic placeholders/);
+  assert.doesNotMatch(landing, /shared between users|stored encrypted|guide data are loaded/i);
+});
+
+test('tester advertising drafts contain no real brands or provider claims', () => {
+  const doc = read('docs/tester-recruitment.md');
+  const drafts = doc.slice(doc.indexOf('## Draft 1'), doc.indexOf('## 7-day plan'));
+  assertNoBanned('tester drafts', drafts);
+  assert.match(doc, /all sample\/advertising channel, movie, and series data must be invented and generic/i);
+  assert.match(drafts, /invented generic placeholders/);
+  assert.match(drafts, /rights to use|oikeus käyttää/i);
+});
+
+test('all bundled sample catalogues are generic example.com data', () => {
+  for (const rel of [
+    'backend/sample.m3u',
+    'apps/webos/js/sample-data.js',
+    'apps/tizen/js/sample-data.js',
+  ]) {
+    const text = read(rel);
+    assertNoBanned(rel, text);
+    assert.match(text, /example\.com/);
+    assert.match(text, /\.fake/);
+    assert.doesNotMatch(text, /tvg-logo="https?:\/\/(?!example\.com)/);
+  }
+  const legal = read('docs/LEGAL.md');
+  assert.match(legal, /All sample\/advertising channel, movie, and series data must be fake and\s+generic/);
+  assert.match(legal, /never capture a real catalogue for marketing/i);
+});

@@ -1,6 +1,6 @@
 # Kanalisto — tester recruitment plan
 
-Public link: https://muse.ai/s/kanalisto-dxd6xngxgxsxexh7xv/fxbh3pelvgFO127jHiT0aB9CC4NxsVqwjizePx8XNeI
+Public link: https://kanalisto.onrender.com/landing
 
 ## Who are "testers"? (plain language)
 
@@ -13,7 +13,9 @@ Testers are not employees and not customers yet. They are the first 20 real peop
 
 That is the whole point. Twenty strangers saying "yes, I'd pay" is proof. Twenty friends being polite is not. If testers won't pay, Jorge learns it in a week for €0 instead of after building payments, a company, and a domain.
 
-Kanalisto positioning in every post, no exceptions: **bring-your-own-playlist accelerator. No channels included. No streams sold. Video never proxied. Credentials stripped to placeholders and never stored.**
+Kanalisto positioning in every post, no exceptions: **bring-your-own-playlist accelerator. No channels included. No streams sold. No playlist source recommended. Video never goes through the Kanalisto backend. Playlist login stays on the TV.**
+
+Advertising rule, no exceptions: **all sample/advertising channel, movie, and series data must be invented and generic.** Never use real channel/movie/series names, logos, posters, artwork, provider names, provider claims, or screenshots showing a real catalogue. Do not name competing player apps in advertising drafts or imply endorsement by any TV, platform, channel, or playlist provider.
 
 ## Where to find the first 20
 
@@ -52,15 +54,15 @@ Kanalisto positioning in every post, no exceptions: **bring-your-own-playlist ac
 
 ## Draft 1 — Reddit / forum (long version)
 
-Title: I built a free tool to make huge IPTV playlists search fast on Samsung/LG TVs — looking for 20 testers
+Title: I built a free tool to make huge playlists search fast on supported smart TVs — looking for 20 testers
 
-> Samsung and LG TVs have weak CPUs, so player apps like Smart IPTV / SS IPTV / IBO Player crawl when a playlist has 20,000+ entries. Search takes forever because the TV scans the whole list locally.
+> Many smart TVs have weak CPUs, so existing player apps crawl when a playlist has 20,000+ entries. Search takes forever because the TV scans the whole list locally.
 >
-> I built **Kanalisto** to fix that one problem: the channel catalogue is cached and indexed in the cloud (shared between users), search happens server-side in milliseconds, and your TV only receives a small filtered playlist with the channels you actually asked for.
+> I built **Kanalisto** to fix that one problem: your TV downloads and indexes the playlist once, caches it locally, and syncs only metadata/templates for fast search and phone control.
 >
-> Honest status: early prototype, free for testers. The built-in sample channels are fake and won't play — it's a demo catalogue. The real test is importing your own M3U: credentials in stream URLs are stripped to placeholders and never stored, your catalogue is private to you, video streams go directly from your provider to your TV (never proxied), and Kanalisto includes no channels of its own. Bring your own legal playlist.
+> Honest status: early prototype, free for testers. The built-in sample channels are fake and won't play — it's a demo catalogue. The real test is importing your own M3U: your playlist login stays on your TV, your catalogue is private to your account, video does not go through the Kanalisto backend, and Kanalisto includes and recommends no channels or playlist sources. Bring a playlist you have rights to use. Any demo channels shown are invented generic placeholders.
 >
-> Try it: https://muse.ai/s/kanalisto-dxd6xngxgxsxexh7xv/fxbh3pelvgFO127jHiT0aB9CC4NxsVqwjizePx8XNeI
+> Try it: https://kanalisto.onrender.com/
 >
 > If you try it, I'd love 3 answers:
 > 1. TV model (and player app you use now)?
@@ -71,23 +73,23 @@ Title: I built a free tool to make huge IPTV playlists search fast on Samsung/LG
 
 ## Draft 2 — Facebook group (short version, admin permission first)
 
-> Hi all — I built a free prototype called Kanalisto for Samsung/LG owners whose big playlists load/search slowly in Smart IPTV / SS IPTV / IBO Player. It caches/indexes the catalogue in the cloud, search is instant, and the TV gets only a small filtered playlist. No channels included, bring your own M3U, credentials stripped and never stored. Sample channels in the demo are fake; import your own to test for real.
+> Hi all — I built a free prototype called Kanalisto for supported smart-TV owners whose big playlists load/search slowly. The TV indexes and caches the playlist, and the phone can search/control it. No channels included and no playlist source recommended; bring a playlist you have rights to use. Demo channels are invented generic placeholders.
 >
-> Looking for ~20 free testers: https://muse.ai/s/kanalisto-dxd6xngxgxsxexh7xv/fxbh3pelvgFO127jHiT0aB9CC4NxsVqwjizePx8XNeI
+> Looking for ~20 free testers: https://kanalisto.onrender.com/
 >
 > Please tell me: 1) TV model + app, 2) playlist size / current load time, 3) would you pay €19.99/year if it works? Thanks!
 
 ## Draft 3 — Finnish version (TechBBS / Finnish groups, admin permission first)
 
-Otsikko: Rakensin ilmaisen työkalun, joka nopeuttaa isojen IPTV-soittolistojen hakua Samsung/LG-telkkareissa — etsin 20 testaajaa
+Otsikko: Rakensin ilmaisen työkalun, joka nopeuttaa isojen soittolistojen hakua tuetuissa älytelkkareissa — etsin 20 testaajaa
 
-> Samsungin ja LG:n telkkareissa on heikot prosessorit, joten Smart IPTV / SS IPTV / IBO Player tahmaa, kun soittolistassa on yli 20 000 riviä. Haku kestää ikuisuuden, koska telkkari käy koko listan läpi paikallisesti.
+> Monissa älytelkkareissa on heikot prosessorit, joten nykyiset soitinsovellukset tahmaavat, kun soittolistassa on yli 20 000 riviä. Haku kestää ikuisuuden, koska telkkari käy koko listan läpi paikallisesti.
 >
-> Rakensin **Kanaliston** korjaamaan juuri tämän: kanavaluettelo välimuistitetaan ja indeksoidaan pilvessä (jaettu käyttäjien kesken), haku tapahtuu palvelimella millisekunneissa, ja telkkari saa vain pienen suodatetun soittolistan niillä kanavilla, joita oikeasti pyysit.
+> Rakensin **Kanaliston** korjaamaan juuri tämän: telkkari lataa ja indeksoi soittolistan kerran, välimuistittaa sen paikallisesti ja synkronoi vain metatiedot/mallipohjat nopeaa hakua ja puhelinohjausta varten.
 >
-> Rehellinen tilanne: aikainen prototyyppi, testaajille ilmainen. Sisäänrakennetut esimerkkikanavat ovat feikkejä eivätkä toistu — se on demoluettelo. Oikea testi on tuoda oma M3U: tunnukset striimi-URL:eista poistetaan paikkamerkeiksi eikä niitä tallenneta koskaan, luettelosi on yksityinen, video kulkee suoraan tarjoajaltasi telkkariin (ei välityspalvelimen kautta), eikä Kanalisto sisällä omia kanavia. Tuo oma laillinen soittolistasi.
+> Rehellinen tilanne: aikainen prototyyppi, testaajille ilmainen. Sisäänrakennetut esimerkkikanavat ovat feikkejä eivätkä toistu — se on demoluettelo. Oikea testi on tuoda oma M3U: soittolistan kirjautumistiedot pysyvät telkkarissasi, luettelosi on yksityinen, video ei kulje Kanaliston taustapalvelun kautta, eikä Kanalisto sisällä tai suosittele kanavia tai soittolistalähteitä. Tuo soittolista, jota sinulla on oikeus käyttää. Demokanavat ovat keksittyjä yleisnimiä.
 >
-> Kokeile: https://muse.ai/s/kanalisto-dxd6xngxgxsxexh7xv/fxbh3pelvgFO127jHiT0aB9CC4NxsVqwjizePx8XNeI
+> Kokeile: https://kanalisto.onrender.com/
 >
 > Jos kokeilet, kerro nämä kolme:
 > 1. Telkkarin malli (ja mitä soitinsovellusta käytät nyt)?
@@ -120,8 +122,8 @@ Revenue sanity check: 5 would-pay of 20 testers is not revenue yet — it's perm
 
 Ask after import (in-app, DM reply, or form — keep to 2 minutes):
 
-1. TV brand/model/year? Player app you use now (Smart IPTV / SS IPTV / IBO / Smarters / other)?
-2. Playlist size (entries)? M3U or Xtream login?
+1. TV brand/model/year? Player app you use now?
+2. Playlist size (entries)? Playlist file/URL or account-style login? Do not send the URL or credentials.
 3. Today on your TV: how long does the playlist take to load? How long does a search take?
 4. In Kanalisto: did import work first try? Search feel instant? Anything broken or confusing?
 5. Did the generated filtered playlist load in your TV app? How long did it take?

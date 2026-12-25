@@ -8,29 +8,34 @@
 Kanalisto is a **bring-your-own-playlist speed tool**:
 
 - It provides **no channels, no streams, and no subscriptions**.
-- It **never proxies video**. Streams go directly from the user's own
-  provider to the user's device.
-- It **never shares playlists or accounts between users**. Uploaded
-  catalogues are private to their uploader; only generic sample data is shared.
-- Playlist **credentials and provider hostnames never reach the backend**:
-  clients strip them locally, the backend stores only channel metadata,
-  stream path templates, and a hashed provider identity, and rejects
-  credential-bearing payloads. Credentials live only on the user's TV and
-  are injected locally at play time. (Earlier wording: credentials stripped
-  to placeholders on import and never stored in the shared cache; a user's
-  own credentials are injected only
-  into a playlist generated for that user.
-- Marketing must never suggest Kanalisto gives access to content, help users
-  find pirate providers, or target pirate/reseller communities.
+- Video **never goes through the Kanalisto backend**. Playback is from the
+  user's playlist source to the user's TV/device; a TV-local helper may
+  fetch on the TV itself, but Kanalisto does not host or rebroadcast video.
+- It **never shares playlists or accounts between users**. Imported
+  catalogues are private to the account; only invented generic sample data
+  is shared as a demo.
+- Playlist credentials and provider hostnames are **not stored by the
+  backend**: the backend stores channel metadata, stream path templates,
+  and a hashed provider identity, and rejects credential-bearing catalogue
+  payloads. Credentials live on the user's TV and are injected locally at
+  play time. The documented fallback for TVs without a native service may
+  receive a playlist URL transiently to encrypt credentials to the TV; it
+  must discard plaintext and never log or store it (see `AGENTS.md`).
+- Marketing must never suggest Kanalisto gives access to content, recommend
+  a playlist provider, help users find pirate providers, or target
+  pirate/reseller communities.
 
 ## Trademarks and sample data
 
-- Sample channels use **generic invented names** (e.g. "Finland One",
+- **All sample/advertising channel, movie, and series data must be fake and
+  generic.** Sample channels use invented names (e.g. "Finland One",
   "Sports One") and `example.com` URLs. They do not play.
-- Do not use third-party channel logos, artwork, or branding in the product,
-  store listings, screenshots, or ads.
-- Naming compatible third-party apps (e.g. "works with your TV's playlist
-  app") should stay factual/nominative and must not imply endorsement.
+- Never use real channel/movie/series names, third-party logos, posters,
+  artwork, provider names, provider claims, or screenshots/recordings of a
+  real catalogue in advertising, store listings, demos, or tester posts.
+- Do not name competing player apps in advertising or imply endorsement by
+  any TV/platform/channel/playlist provider. Compatibility information in
+  technical documentation must stay factual and nominative.
 - "Kanalisto" itself is not trademark-cleared; a quick web search found no
   exact conflict, which is not legal clearance.
 
@@ -67,7 +72,7 @@ not verify the source of user playlists and must not encourage infringing use.
 IPTV-adjacent apps get extra scrutiny even when they provide no content.
 Expect questions about content rights, playlist sources, and screenshots.
 Keep store listings explicit: "No channels included. Bring your own playlist."
-Keep sample data generic in screenshots. Have this document and the terms /
+Keep every screenshot/demo on invented generic sample data; never capture a real catalogue for marketing. Have this document and the terms /
 privacy drafts ready for reviewers.
 
 ## Checklist before charging

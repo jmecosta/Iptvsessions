@@ -27,7 +27,7 @@ Provider playlist (M3U / Xtream)        User's own credentials
 
 - Ingest rewrites credential-bearing stream URLs (`/live/<user>/<pass>/`, `?username=&password=`, userinfo) to `{username}`/`{password}` templates before caching. A test asserts stored catalogue JSON contains neither username nor password.
 - Search is tokenized (diacritic folding, prefix + substring, ranked) and runs in ~1 ms on the sample catalogue.
-- Dynamic filtered playlists let existing Samsung/LG apps (Smart IPTV, SS IPTV, IBO Player) download a small list instead of 20,000–50,000 entries.
+- Dynamic filtered playlists let existing TV player apps download a small list instead of 20,000–50,000 entries. Advertising/demo data is invented and generic only; no real channel names, logos, artwork, or playlist-provider claims.
 
 ## Repo map
 

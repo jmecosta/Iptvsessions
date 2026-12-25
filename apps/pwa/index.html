@@ -9,12 +9,12 @@
 <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
 <meta name="apple-mobile-web-app-title" content="Kanalisto">
 <meta name="description" content="Kanalisto — bring-your-own-playlist IPTV catalogue accelerator. No channels included.">
-<meta name="kanalisto-build" content="2026.12.25.34">
+<meta name="kanalisto-build" content="2026.12.25.35">
 <title>Kanalisto</title>
-<link rel="manifest" href="manifest.webmanifest?v=2026.12.25.34">
-<link rel="icon" type="image/png" sizes="32x32" href="favicon-32.png?v=2026.12.25.34">
-<link rel="icon" type="image/png" sizes="16x16" href="favicon-16.png?v=2026.12.25.34">
-<link rel="apple-touch-icon" sizes="180x180" href="apple-touch-icon.png?v=2026.12.25.34">
+<link rel="manifest" href="manifest.webmanifest?v=2026.12.25.35">
+<link rel="icon" type="image/png" sizes="32x32" href="favicon-32.png?v=2026.12.25.35">
+<link rel="icon" type="image/png" sizes="16x16" href="favicon-16.png?v=2026.12.25.35">
+<link rel="apple-touch-icon" sizes="180x180" href="apple-touch-icon.png?v=2026.12.25.35">
 <style>
 :root{--bg:#070b14;--card:#141b24;--card2:#1a2431;--text:#f2f6fb;--muted:#9fb0c3;--accent:#e50914;--accent2:#ff4d4d;--line:#263244;--danger:#f87171}
 *{box-sizing:border-box}html,body{margin:0;background:var(--bg);color:var(--text);font-family:system-ui,-apple-system,Segoe UI,Roboto,Helvetica,Arial,sans-serif}
@@ -198,7 +198,7 @@ nav button.on{color:#ff4d4d}
       <h2 id="playerTitle" style="margin:0 0 4px"></h2>
       <div id="playerGroup" class="meta"></div>
       <video id="video" controls playsinline></video>
-      <p class="note" id="playerNote">Sample streams point to example.com and won't play — they're fake placeholders to show search speed and layout. Import your own playlist in the Playlist tab to try real streams (playback depends on your provider and browser HLS support).</p>
+      <p class="note" id="playerNote">Sample streams point to example.com and won't play — they're fake placeholders to show search speed and layout. Add a playlist you have rights to use in the Playlist tab (playback depends on the source and browser support).</p>
       <p class="mono" id="playerUrl"></p>
     </div>
   </section>
@@ -215,7 +215,7 @@ nav button.on{color:#ff4d4d}
       on the TV only, and syncs just channel names + templates. No typing on the TV.
       Upload/paste the .m3u also works: then this phone parses it instead.</p>
       <label for="tvM3uUrl">M3U URL</label>
-      <input id="tvM3uUrl" type="url" placeholder="https://provider.example/get.php?username=…&amp;password=…&amp;type=m3u_plus" autocomplete="off">
+      <input id="tvM3uUrl" type="url" placeholder="https://playlist.example/playlist.m3u" autocomplete="off">
       <label for="tvM3uFile">…or upload .m3u file</label>
       <input id="tvM3uFile" type="file" accept=".m3u,.m3u8,text/plain">
       <label for="tvM3uText">…or paste M3U text</label>
@@ -427,13 +427,13 @@ nav button.on{color:#ff4d4d}
       <div class="card"><div class="price">€19.99<small>/yr</small></div><p>Planned yearly — about €1.67/mo. Same features, one payment.</p></div>
     </div>
     <div class="card"><h2>FAQ</h2>
-      <details><summary>Does Kanalisto include channels?</summary><p>No. It's a bring-your-own-playlist accelerator. Sample channels here are fake example.com placeholders.</p></details>
-      <details><summary>Do you proxy or host video?</summary><p>No. Video goes directly from your provider to your device. We cache/index catalogue metadata so search is instant.</p></details>
+      <details><summary>Does Kanalisto include channels?</summary><p>No. It's a bring-your-own-playlist accelerator. Sample channels here are invented generic placeholders on example.com; no real channel names, logos, artwork, or playlist sources are shown.</p></details>
+      <details><summary>Do you proxy or host video?</summary><p>No. Video goes from your playlist source to your device, not through the Kanalisto backend. We index catalogue metadata so search is fast.</p></details>
       <details><summary>Are my credentials stored?</summary><p>Playlist username/password fields in this PWA are never stored or sent to Kanalisto. Your Kanalisto account password is hashed on the backend; stream URLs are templatized to {username}/{password} placeholders.</p></details>
       <details><summary>Why is my TV app search slow?</summary><p>Huge playlists are downloaded and searched locally on weak TV hardware. Kanalisto loads once, shares the catalogue cache, and sends only the channels you ask for.</p></details>
     </div>
   </section>
-  <footer class="buildFooter">Kanalisto build 2026.12.25.34</footer>
+  <footer class="buildFooter">Kanalisto build 2026.12.25.35</footer>
 </main>
 
 <div id="totpEmailResetLanding" class="totpGate hidden" role="dialog" aria-modal="true" aria-labelledby="totpEmailResetTitle">
@@ -449,7 +449,7 @@ nav button.on{color:#ff4d4d}
 <div id="totpGate" class="totpGate hidden" role="dialog" aria-modal="true" aria-labelledby="totpGateTitle">
   <div class="totpGateCard">
     <h2 id="totpGateTitle">Set up two-factor</h2>
-    <p>Two-factor is required for every Kanalisto account. Pairing, playlists and admin stay blocked until this is done. Use any authenticator app (Google Authenticator, Authy, 1Password…).</p>
+    <p>Two-factor is required for every Kanalisto account. Pairing, playlists and admin stay blocked until this is done. Use any standard authenticator app.</p>
     <div id="totpGateIntro">
       <button class="btn" id="totpGateStartBtn">Start setup</button>
       <button class="btn secondary" id="totpGateLogoutBtn">Sign out</button>
@@ -486,16 +486,16 @@ nav button.on{color:#ff4d4d}
   <button data-tab="pricing"><span>€</span>Pricing</button>
 </nav>
 
-<script src="js/config.js?v=2026.12.25.34"></script>
-<script src="js/crypto-relay.js?v=2026.12.25.34"></script>
-<script src="js/country.js?v=2026.12.25.34"></script>
-<script src="js/topics.js?v=2026.12.25.34"></script>
-<script src="js/channel-display.js?v=2026.12.25.34"></script>
-<script src="js/poster.js?v=2026.12.25.34"></script>
-<script src="js/qr.js?v=2026.12.25.34"></script>
-<script src="js/pairing-state.js?v=2026.12.25.34"></script>
-<script src="js/playlist-progress.js?v=2026.12.25.34"></script>
-<script src="js/history-nav.js?v=2026.12.25.34"></script>
+<script src="js/config.js?v=2026.12.25.35"></script>
+<script src="js/crypto-relay.js?v=2026.12.25.35"></script>
+<script src="js/country.js?v=2026.12.25.35"></script>
+<script src="js/topics.js?v=2026.12.25.35"></script>
+<script src="js/channel-display.js?v=2026.12.25.35"></script>
+<script src="js/poster.js?v=2026.12.25.35"></script>
+<script src="js/qr.js?v=2026.12.25.35"></script>
+<script src="js/pairing-state.js?v=2026.12.25.35"></script>
+<script src="js/playlist-progress.js?v=2026.12.25.35"></script>
+<script src="js/history-nav.js?v=2026.12.25.35"></script>
 <script>
 "use strict";
 const BASES = {
@@ -719,8 +719,8 @@ function openPlayer(c){
   const url=fillCreds(c.url);
   $("playerUrl").textContent=c.url; // show templatized, never filled credentials
   $("playerNote").textContent = c.sample
-    ? "Sample streams point to example.com and won't play — they're fake placeholders to show search speed and layout. Import your own playlist in the Playlist tab to try real streams."
-    : "Playing directly from your provider (no Kanalisto proxying). If it doesn't start, your browser may not support this stream format/HLS, or the provider blocks browser playback — use the filtered M3U in your TV app instead.";
+    ? "Sample streams point to example.com and won't play — they're fake placeholders to show search speed and layout. Add a playlist you have rights to use in the Playlist tab."
+    : "Playing from your playlist source (not through the Kanalisto backend). If it doesn't start, your browser may not support this stream format, or the source blocks browser playback.";
   const v=$("video"); v.pause(); v.removeAttribute("src"); v.load();
   if(catalogueMode==="paired" && typeof paired!=="undefined" && paired){
     $("playerNote").textContent="Playing on your TV — credentials stay on the TV.";
@@ -2272,7 +2272,7 @@ $("saveCustomizeBtn").onclick=async()=>{
 <script>
 (function registerKanalistoServiceWorker(){
   if(!("serviceWorker" in navigator)) return;
-  var build = "2026.12.25.34";
+  var build = "2026.12.25.35";
   var hadController = !!navigator.serviceWorker.controller;
   var reloadKey = "kanalisto_sw_reloaded_" + build;
   navigator.serviceWorker.addEventListener("controllerchange", function() {
@@ -2291,6 +2291,6 @@ $("saveCustomizeBtn").onclick=async()=>{
     .catch(function() {});
 })();
 </script>
-<script src="install.js?v=2026.12.25.34" defer></script>
+<script src="install.js?v=2026.12.25.35" defer></script>
 </body>
 </html>
