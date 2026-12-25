@@ -2,13 +2,16 @@
 # Kanalisto LG TV installer for Termux.
 # Usage: bash install-kanalisto-tv.sh [path-to.ipk]
 #
-# Default: installs the HIGHEST VERSION in Downloads, selected by filename
-# version sort (com.kanalisto.app_X.Y.Z_all.ipk, sort -V) — never by
-# modification time, which proved unreliable. Every build increments the
-# version + filename, so the highest version is always the latest build.
-# Explicit path arg overrides.
+# Default: installs the HIGHEST VERSION among Downloads/*.ipk, extracting
+# the X.Y.Z version from any filename — canonical
+# com.kanalisto.app_X.Y.Z_all.ipk or renamed downloads such as
+# "Kanalisto LG v0.4.1.ipk" (chat attachments rename files). Canonical
+# names win version ties; a higher renamed build beats an older canonical
+# one. Never selected by modification time, which proved unreliable.
+# Explicit path arg overrides. DOWNLOADS_DIR overrides the scan folder.
 set -euo pipefail
 TV_IP="${TV_IP:-192.168.0.33}"
+DOWNLOADS_DIR="${DOWNLOADS_DIR:-$HOME/storage/downloads}"
 KEY="$HOME/.ssh/lgtvdev_rsa"
 SSH_OPTS="-T -o HostKeyAlgorithms=+ssh-rsa -o PubkeyAcceptedAlgorithms=+ssh-rsa -i $KEY -p 9922"
 
@@ -16,11 +19,35 @@ if [ $# -ge 1 ]; then
   IPK="$1"
   [ -f "$IPK" ] || { echo "No such .ipk: $IPK"; exit 1; }
 else
-  IPK=$(ls "$HOME"/storage/downloads/com.kanalisto.app_*_all.ipk 2>/dev/null | sort -V | tail -1 || true)
-  [ -n "${IPK:-}" ] && [ -f "$IPK" ] || {
-    echo "No com.kanalisto.app_X.Y.Z_all.ipk found in Downloads — download the latest build first."
+  shopt -s nullglob
+  candidates=("$DOWNLOADS_DIR"/*.ipk)
+  IPK="" best_version="" best_canonical=-1
+  for candidate in "${candidates[@]}"; do
+    base=$(basename "$candidate")
+    version=$(printf '%s' "$base" | grep -oE '[0-9]+\.[0-9]+\.[0-9]+' | sort -V | tail -1 || true)
+    [ -n "$version" ] || continue
+    canonical=0
+    case "$base" in com.kanalisto.app_*_all.ipk) canonical=1 ;; esac
+    if [ -z "$IPK" ]; then
+      IPK="$candidate" best_version="$version" best_canonical="$canonical"
+      continue
+    fi
+    highest=$(printf '%s\n%s\n' "$best_version" "$version" | sort -V | tail -1)
+    if { [ "$version" != "$best_version" ] && [ "$highest" = "$version" ]; } ||
+       { [ "$version" = "$best_version" ] && [ "$canonical" -gt "$best_canonical" ]; }; then
+      IPK="$candidate" best_version="$version" best_canonical="$canonical"
+    fi
+  done
+  if [ -z "$IPK" ]; then
+    echo "No versioned Kanalisto .ipk found in $DOWNLOADS_DIR — download the latest build first (filename must contain a version like 0.4.1)."
+    if [ "${#candidates[@]}" -gt 0 ]; then
+      echo "Found .ipk files without a version:"
+      printf '  %s\n' "${candidates[@]}"
+    else
+      echo "No .ipk files found there at all."
+    fi
     exit 1
-  }
+  fi
 fi
 echo "Installing: $IPK"
 
