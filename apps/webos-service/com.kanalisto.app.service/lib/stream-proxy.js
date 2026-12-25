@@ -420,7 +420,7 @@ StreamProxy.prototype.handle = function (req, res) {
       return res.end('stream unavailable');
     }
     self.serve(req, res, target, up);
-  });
+  }, (req.method === 'HEAD' && isFileTarget(target)) ? 'HEAD' : undefined);
 };
 StreamProxy.prototype.serveImage = function (req, res, target) {
   var self = this;
@@ -439,7 +439,7 @@ StreamProxy.prototype.serveImage = function (req, res, target) {
     return res.end(req.method === 'HEAD' ? undefined : img.body);
   });
 };
-StreamProxy.prototype.fetchUpstream = function (url, range, redirectsLeft, cb) {
+StreamProxy.prototype.fetchUpstream = function (url, range, redirectsLeft, cb, method) {
   var self = this, called = false, originalCb = cb;
   cb = function (err, up) {
     if (called) return; called = true; originalCb(err, up);
@@ -452,12 +452,15 @@ StreamProxy.prototype.fetchUpstream = function (url, range, redirectsLeft, cb) {
   var headers = streamProbe.headersFor(this.uaId, this.headerProfile, url);
   headers['User-Agent'] = this.userAgent;
   if (range) headers.Range = range;
+  /* A gzipped movie breaks Range/Content-Length accounting and
+     Starfish seeking: files always transfer identity-encoded. */
+  if (range || isFileTarget(url)) headers['Accept-Encoding'] = 'identity';
   var req = transport.request({
     protocol: parsed.protocol,
     hostname: parsed.hostname,
     port: parsed.port || (parsed.protocol === 'https:' ? 443 : 80),
     path: parsed.pathname + parsed.search,
-    method: 'GET',
+    method: method || 'GET',
     auth: parsed.username
       ? decodeURIComponent(parsed.username) + ':' + decodeURIComponent(parsed.password || '')
       : undefined,
@@ -471,7 +474,8 @@ StreamProxy.prototype.fetchUpstream = function (url, range, redirectsLeft, cb) {
         return cb(fail('redirect_blocked', 'Provider redirected too many times.'));
       }
       return self.fetchUpstream(
-        resolveUrl(url, res.headers.location), range, redirectsLeft - 1, cb);
+        resolveUrl(url, res.headers.location), range, redirectsLeft - 1, cb,
+        method);
     }
     if (status < 200 || status >= 300) {
       res.resume();
@@ -481,7 +485,13 @@ StreamProxy.prototype.fetchUpstream = function (url, range, redirectsLeft, cb) {
     }
     cb(null, { res: res, finalUrl: url, status: status });
   });
-  req.setTimeout(this.headerTimeoutMs, function () {
+  /* Socket inactivity timeout: 20s is right for playlists/segments,
+     but a throttled movie file legitimately pauses between chunks;
+     killing it at 20s was a reconnect loop. Files/Range get 120s
+     of inactivity (resets on every chunk). */
+  var inactivityMs = (range || isFileTarget(url))
+    ? Math.max(this.headerTimeoutMs, 120000) : this.headerTimeoutMs;
+  req.setTimeout(inactivityMs, function () {
     req.destroy();
     cb(fail('timeout', 'Provider stream timed out.'));
   });
@@ -584,7 +594,7 @@ StreamProxy.prototype.sendHeaders = function (res, contentType, status, upstream
     'Cache-Control': 'no-cache',
     'Access-Control-Allow-Origin': '*'
   };
-  if (upstreamHeaders['content-range']) headers['Content-Range'] = upstreamHeaders['content-range'];
+  if (status === 206 && upstreamHeaders['content-range']) headers['Content-Range'] = upstreamHeaders['content-range'];
   headers['Accept-Ranges'] = upstreamHeaders['accept-ranges'] || 'bytes';
   if (upstreamHeaders['content-length']) {
     headers['Content-Length'] = upstreamHeaders['content-length'];
@@ -604,7 +614,13 @@ StreamProxy.prototype.pipeSegment = function (req, res, upstream, contentType, s
   upstream.on('data', function (chunk) { self.diagnostics.bytes += chunk.length; });
   upstream.on('error', function () {
     self.note({ code: 'network' });
-    try { res.end(); } catch (e) { /* ignore */ }
+    /* Destroy, not end: a clean EOF mid-movie reads as 'ended' and
+       loops reconnects; an abort lets the player Range-resume. */
+    try { res.destroy(); } catch (e) { /* ignore */ }
+  });
+  upstream.on('aborted', function () {
+    self.note({ code: 'network' });
+    try { res.destroy(); } catch (e) { /* ignore */ }
   });
   res.on('close', function () { if (!res.writableEnded) { try { upstream.destroy(); } catch (e) { /* ignore */ } } });
   upstream.pipe(res);

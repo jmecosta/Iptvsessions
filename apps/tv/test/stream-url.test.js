@@ -222,7 +222,7 @@ test('0.6.3 player overlay icons auto-hide, no bottom bar/native controls', () =
   assert.match(css, /video\{position:absolute;inset:0;width:100vw;height:100vh/);
   const appinfo = JSON.parse(fs.readFileSync(
     path.join(root, 'apps/webos/appinfo.json'), 'utf8'));
-  assert.equal(appinfo.version, '0.6.22');
+  assert.equal(appinfo.version, '0.6.23');
 });
 
 test('0.6.5 stream watchdog: stall detect, backoff, next variant', () => {
@@ -260,11 +260,11 @@ test('0.6.5 stream watchdog: stall detect, backoff, next variant', () => {
   const js = fs.readFileSync(path.join(root, 'apps/webos/js/app.js'), 'utf8');
   assert.match(js, /startWatchdog\(cand,recover/);
   assert.match(js, /KanalistoPlayer\.stallReason\(/);
-  assert.match(js, /consecutive>=KanalistoPlayer\.MAX_RECOVERIES/);
+  assert.match(js, /consecutive>=maxRec/);
   assert.match(js, /idx=KanalistoPlayer\.nextVariantIndex\(list,idx,cand\.variantKey\)/);
   assert.match(js, /refreshProxy\(\)\.then\(function\(fresh\)/);
   assert.match(js, /prep\(cand\.upstream,cand\.profile\|\|null\)/);
-  assert.match(js, /v\.oncanplay=function\(\)\{if\(isRecovery\)seekLiveEdge\(\);\}/);
+  assert.match(js, /v\.oncanplay=function\(\)\{if\(isRecovery&&!vodPlay\)seekLiveEdge\(\);/);
   assert.match(js, /activeHls\.liveSyncPosition/);
   assert.match(js, /'Watchdog recoveries: '\+recoveries/);
   assert.match(js, /textContent='Reconnecting/);
@@ -272,7 +272,7 @@ test('0.6.5 stream watchdog: stall detect, backoff, next variant', () => {
   assert.match(js, /if\(ev==='pause'&&userPaused\)showPlayerOverlay\(\)/);
   const appinfo = JSON.parse(fs.readFileSync(
     path.join(root, 'apps/webos/appinfo.json'), 'utf8'));
-  assert.equal(appinfo.version, '0.6.22');
+  assert.equal(appinfo.version, '0.6.23');
 });
 
 test('0.6.5 movies/series + topics + nav perf guards', () => {

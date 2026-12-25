@@ -69,7 +69,7 @@ test('poster card: clean title, quality badge, contained logo CSS', () => {
   assert.match(pwa, /channel-display\.js\?v=2026\.12\.25\.\d+/);
   const appinfo = JSON.parse(fs.readFileSync(
     path.join(root, 'apps/webos/appinfo.json'), 'utf8'));
-  assert.equal(appinfo.version, '0.6.22');
+  assert.equal(appinfo.version, '0.6.23');
   /* Shared modules verbatim across clients. */
   for (const f of ['channel-display.js', 'poster.js']) {
     const webos = fs.readFileSync(path.join(root, 'apps/webos/js', f), 'utf8');
@@ -116,7 +116,7 @@ test('TV icons are SVG + country code badges, hero Play stays visible', () => {
   assert.match(js, /openQualityPicker/);
   assert.match(js, /kanalisto\.qualityChoices/);
   assert.match(js, /proxy TS/);
-  assert.match(js, /timed out after 15s/);
+  assert.match(js, /timed out after '\+\(vodPlay\?30:15\)\+'s/);
   assert.match(js, /Media error/);
 });
 

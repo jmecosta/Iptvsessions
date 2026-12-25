@@ -182,6 +182,8 @@ header{height:72px}
 .countryBadge{display:inline-block;min-width:52px;text-align:center;padding:3px 9px;margin-right:8px;
  border-radius:8px;background:#e50914;color:#fff;font-size:19px;font-weight:900;letter-spacing:1px;vertical-align:2px}
 .chip .countryBadge{min-width:44px;font-size:17px}
+.countryFlag{display:inline-block;margin-right:10px;font-size:30px;line-height:1;vertical-align:-4px}
+.chip .countryFlag{font-size:26px}
 .countryBtn,.searchBtn{display:inline-flex;align-items:center;gap:8px}
 .groupBar{position:relative;z-index:3;background:linear-gradient(180deg,#0a101e,#0a101e 82%,transparent);
  padding:8px 0 14px;margin-top:6px}

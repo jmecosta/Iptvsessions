@@ -8,7 +8,7 @@ const read = (p) => fs.readFileSync(path.join(root, p), 'utf8');
 const display = require('../../webos/js/channel-display.js');
 const poster = require('../../webos/js/poster.js');
 
-test('0.6.22 one entry per movie/series across providers', () => {
+test('0.6.23 one entry per movie/series across providers', () => {
   const out = display.dedupe([
     { name: '[EN] Dune Part One (2021) 4K', kind: 'movie', country: 'EN', group: '|EN| SCIENCE FICTION/FANTASTY' },
     { name: 'PT - Dune: Part One (2021)', kind: 'movie', country: 'PT', group: 'TOP IMDB/OSCAR MOVIES' },
@@ -22,14 +22,14 @@ test('0.6.22 one entry per movie/series across providers', () => {
   assert.equal(out[2].variants.length, 2);
 });
 
-test('0.6.22 clean genre filter names', () => {
+test('0.6.23 clean genre filter names', () => {
   assert.equal(display.cleanGenre('|EN| BROADWAY/MUSICAL'), 'Musical');
   assert.equal(display.cleanGenre('|EN| SCIENCE FICTION/FANTASTY'), 'Sci-Fi & Fantasy');
   assert.equal(display.cleanGenre('TOP IMDB/OSCAR MOVIES'), 'Top rated');
   assert.equal(display.cleanGenre('|EN| DRAMA'), 'Drama');
 });
 
-test('0.6.22 portrait poster card with sources label', () => {
+test('0.6.23 portrait poster card with sources label', () => {
   const html = poster.cardHtml(
     { name: 'Dune Part One (2021)', displayName: 'Dune Part One (2021)',
       variants: [{}, {}, {}], qualityLabel: '4K' },
@@ -41,7 +41,7 @@ test('0.6.22 portrait poster card with sources label', () => {
   assert.match(css, /\.posterPortrait \.posterImg\{padding:0;object-fit:cover\}/);
 });
 
-test('0.6.22 VOD chrome: no country, centred search, hero Home only', () => {
+test('0.6.23 VOD chrome: no country, centred search, hero Home only', () => {
   const app = read('apps/webos/js/app.js');
   const css = read('apps/webos/css/style.css');
   assert.match(app, /countryBtn'\)\.classList\.toggle\('hidden',vod\)/);
@@ -51,10 +51,10 @@ test('0.6.22 VOD chrome: no country, centred search, hero Home only', () => {
   assert.match(app, /var hero=section==='home'/);
   assert.match(app, /quality \/ source/);
   const appinfo = JSON.parse(read('apps/webos/appinfo.json'));
-  assert.equal(appinfo.version, '0.6.22');
+  assert.equal(appinfo.version, '0.6.23');
 });
 
-test('0.6.22 shared modules verbatim across clients', () => {
+test('0.6.23 shared modules verbatim across clients', () => {
   for (const f of ['channel-display.js', 'poster.js']) {
     const webos = read('apps/webos/js/' + f);
     assert.equal(read('apps/tizen/js/' + f), webos);

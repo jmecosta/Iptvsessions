@@ -213,6 +213,12 @@
      must reconnect by itself instead of sitting on a frozen/black
      frame. Pure decision logic; app.js owns timers/DOM. */
   var STALL_MS = 6000, MAX_RECOVERIES = 2;
+  /* VOD (0.6.23): a movie file buffers in bursts (moov seek, Range
+     refill, provider throttling) — 6s is a false stall, and every
+     false recovery reloads the file and re-buffers: the constant
+     Reconnecting loop. Movies get 30s before the watchdog acts,
+     more recoveries, and a natural end is not a stall. */
+  var VOD_STALL_MS = 30000, MAX_RECOVERIES_VOD = 4;
   function backoffDelay(attempt) {
     return Math.min(500 * Math.pow(2, Math.max(0, attempt - 1)), 4000);
   }
@@ -220,14 +226,15 @@
      bufferingSince, lastAdvanceAt}; returns reason or null. */
   function stallReason(state, now) {
     if (!state || state.userPaused || state.recovering) return null;
-    if (state.ended) return 'ended';
+    var limit = state.vod ? VOD_STALL_MS : STALL_MS;
+    if (state.ended) return state.vod ? null : 'ended';
     if (state.error) return 'media error';
-    if (state.bufferingSince && now - state.bufferingSince > STALL_MS) {
-      return 'buffering >6s';
+    if (state.bufferingSince && now - state.bufferingSince > limit) {
+      return 'buffering >' + (limit / 1000) + 's';
     }
     if (!state.paused && state.lastAdvanceAt != null &&
-        now - state.lastAdvanceAt > STALL_MS) {
-      return 'currentTime frozen >6s';
+        now - state.lastAdvanceAt > limit) {
+      return 'currentTime frozen >' + (limit / 1000) + 's';
     }
     return null;
   }
@@ -291,6 +298,7 @@
   }
   var api = {
     STALL_MS: STALL_MS, MAX_RECOVERIES: MAX_RECOVERIES,
+    VOD_STALL_MS: VOD_STALL_MS, MAX_RECOVERIES_VOD: MAX_RECOVERIES_VOD,
     backoffDelay: backoffDelay, stallReason: stallReason,
     nextVariantIndex: nextVariantIndex,
     TEST_STREAM_URL: TEST_STREAM_URL,

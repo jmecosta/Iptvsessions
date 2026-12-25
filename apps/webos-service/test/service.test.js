@@ -138,7 +138,7 @@ test('packaging files: service id begins with app id, commands match', () => {
   assert.equal(pkg.main, 'service.js');
   assert.equal(services.id, pkg.name);
   assert.ok(pkg.name.startsWith(appinfo.id + '.'));
-  assert.equal(appinfo.version, '0.6.22');
+  assert.equal(appinfo.version, '0.6.23');
   const names = services.services[0].commands.map((c) => c.name);
   for (const n of ['ping', 'loadPlaylist', 'getStatus', 'search', 'getChannels', 'clear'])
     assert.ok(names.includes(n), n);
@@ -580,6 +580,48 @@ test('0.6.7 proxy file: Range passthrough, proxy-file kind, HEAD', async () => {
     assert.ok(proxy.getDiagnostics().requests >= 1);
     const head = await fetch(prep.proxyUrl, { method: 'HEAD' });
     assert.equal(head.status, 200);
+    assert.ok(!JSON.stringify(proxy.getDiagnostics()).includes('demo-pass'));
+  } finally { proxy.stop(); server.close(); }
+});
+
+test('0.6.23 proxy movie file: Range 206 passthrough, identity, HEAD', async () => {
+  const { StreamProxy } = require(path.join(svcRoot, 'lib', 'stream-proxy'));
+  const body = Buffer.alloc(100000, 7);
+  const seen = [];
+  const { server, port } = await serve((req, res) => {
+    seen.push({ method: req.method, range: req.headers.range || null,
+      encoding: req.headers['accept-encoding'] || null });
+    const m = /bytes=(\d+)-(\d*)/.exec(req.headers.range || '');
+    if (m) {
+      const start = Number(m[1]);
+      const end = m[2] ? Math.min(Number(m[2]), body.length - 1)
+        : body.length - 1;
+      res.writeHead(206, { 'Content-Type': 'video/mp4',
+        'Content-Range': `bytes ${start}-${end}/${body.length}`,
+        'Content-Length': end - start + 1, 'Accept-Ranges': 'bytes' });
+      return res.end(req.method === 'HEAD' ? undefined
+        : body.subarray(start, end + 1));
+    }
+    res.writeHead(200, { 'Content-Type': 'video/mp4',
+      'Content-Length': body.length, 'Accept-Ranges': 'bytes' });
+    return res.end(req.method === 'HEAD' ? undefined : body);
+  });
+  const proxy = new StreamProxy();
+  try {
+    const prep = await proxy.prepare(
+      `http://127.0.0.1:${port}/movie/demo-user/demo-pass/9.mp4`, 'file');
+    const ranged = await fetch(prep.proxyUrl,
+      { headers: { Range: 'bytes=50000-59999' } });
+    assert.equal(ranged.status, 206);
+    assert.equal(ranged.headers.get('content-range'),
+      'bytes 50000-59999/100000');
+    assert.equal(ranged.headers.get('accept-ranges'), 'bytes');
+    assert.equal((await ranged.arrayBuffer()).byteLength, 10000);
+    const head = await fetch(prep.proxyUrl, { method: 'HEAD' });
+    assert.equal(head.status, 200);
+    assert.equal(head.headers.get('content-length'), '100000');
+    assert.ok(seen.every((r) => r.encoding === 'identity'));
+    assert.ok(seen.some((r) => r.method === 'HEAD'));
     assert.ok(!JSON.stringify(proxy.getDiagnostics()).includes('demo-pass'));
   } finally { proxy.stop(); server.close(); }
 });

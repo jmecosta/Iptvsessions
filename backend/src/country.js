@@ -41,6 +41,35 @@
     return String.fromCodePoint(0x1F1E6 + code.charCodeAt(0) - 65,
       0x1F1E6 + code.charCodeAt(1) - 65);
   }
+  /* Flag emoji support (0.6.23): LG webOS / Windows fonts render
+     regional-indicator pairs as tofu boxes or bare letters. Canvas
+     measure: a real flag is ONE glyph wide; unsupported pairs
+     measure ~2x a single regional indicator. Cached; no DOM
+     (backend/service/tests) assumes supported. */
+  var flagSupport = null;
+  function supportsFlagEmoji() {
+    if (flagSupport !== null) return flagSupport;
+    flagSupport = true;
+    try {
+      if (typeof document === 'undefined' || !document.createElement) {
+        return flagSupport;
+      }
+      var ctx = document.createElement('canvas').getContext('2d');
+      if (!ctx || !ctx.measureText) return flagSupport;
+      ctx.font = '32px sans-serif';
+      var pair = ctx.measureText(flag('PT')).width;
+      var single = ctx.measureText(
+        String.fromCodePoint(0x1F1F5)).width;
+      if (pair > 0 && single > 0) flagSupport = pair < single * 1.5;
+    } catch (e) { flagSupport = false; }
+    return flagSupport;
+  }
+  /* Flag when it renders, plain code when it would be tofu —
+     callers wrap the code in their badge styling. */
+  function flagOrCode(code) {
+    if (!code || code.length !== 2 || code === 'OTHER') return 'ALL';
+    return supportsFlagEmoji() ? flag(code) : code;
+  }
   function fromToken(token) {
     if (!token) return null;
     var t = fold(token).replace(/[^A-Z]/g, '');
@@ -91,7 +120,8 @@
       return b.count - a.count || a.name.localeCompare(b.name);
     });
   }
-  var api = { NAMES: NAMES, flag: flag, detect: detect, detectIn: detectIn,
+  var api = { NAMES: NAMES, flag: flag, supportsFlagEmoji: supportsFlagEmoji,
+    flagOrCode: flagOrCode, detect: detect, detectIn: detectIn,
     annotate: annotate, summarize: summarize };
   global.KanalistoCountry = api;
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
