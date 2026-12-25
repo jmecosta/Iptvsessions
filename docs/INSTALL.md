@@ -90,17 +90,21 @@ termux-setup-storage
 ```
 Download the latest Kanalisto `.ipk` to the phone's Downloads folder
 (every build increments the version; chat attachments may rename the file
-to e.g. `Kanalisto LG v0.4.1.ipk`), then fetch and run the installer:
+to e.g. `Kanalisto LG v0.4.1.ipk`, and Muse downloads strip the extension
+entirely, leaving `Kanalisto LG v0.4.1` — both are fine, no renaming
+needed), then fetch and run the installer:
 ```bash
 curl -fO https://kanalisto.onrender.com/downloads/install-kanalisto-tv.sh
 bash install-kanalisto-tv.sh
 ```
 With no argument it installs the **highest version** among
-`Downloads/*.ipk`, extracting the `X.Y.Z` version from any filename
-(canonical `com.kanalisto.app_X.Y.Z_all.ipk` wins version ties) — never by
+`Downloads/*.ipk` and `Downloads/Kanalisto*` (any or no extension),
+extracting the `X.Y.Z` version from the filename and verifying the file
+really is an `.ipk` archive (canonical `com.kanalisto.app_X.Y.Z_all.ipk`
+wins version ties, then `.ipk` over extension-less) — never by
 modification time, which proved unreliable and kept reinstalling an old
-build. If no `.ipk` filename contains a version, it lists the files it
-found and stops. It closes Kanalisto on the TV first (updates fail while it runs),
+build. If nothing usable is found, it lists the files it skipped and
+stops. It closes Kanalisto on the TV first (updates fail while it runs),
 installs, and relaunches. Pass a path to install a specific file instead:
 `bash install-kanalisto-tv.sh ~/storage/downloads/com.kanalisto.app_0.4.1_all.ipk`.
 Default TV address is `192.168.0.33`; override per run with

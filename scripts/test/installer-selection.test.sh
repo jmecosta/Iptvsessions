@@ -1,8 +1,11 @@
 #!/usr/bin/env bash
-# Stub test: installer picks highest semver from any .ipk filename in
-# Downloads (chat attachments rename com.kanalisto.app_X.Y.Z_all.ipk to
-# e.g. "Kanalisto LG v0.4.1.ipk"), canonical name wins ties, and the
-# no-versioned-file error lists what was found. ssh/curl/sleep stubbed.
+# Stub test: installer picks highest semver from any Kanalisto filename
+# in Downloads (chat attachments rename com.kanalisto.app_X.Y.Z_all.ipk
+# to e.g. "Kanalisto LG v0.4.1.ipk", and Muse downloads strip the
+# extension entirely: "Kanalisto LG v0.4.1"). Candidates must carry the
+# ar archive magic; canonical name wins ties, then .ipk over
+# extension-less; the no-candidate error lists what was skipped.
+# ssh/curl/sleep stubbed.
 set -euo pipefail
 SCRIPT="$(cd "$(dirname "$0")/.." && pwd)/install-kanalisto-tv.sh"
 TMP=$(mktemp -d)
@@ -25,29 +28,43 @@ assert_installing() {
     *) echo "FAIL: expected Installing $2, got:"; echo "$1"; exit 1 ;;
   esac
 }
+# A real .ipk starts with the ar archive magic.
+mk_ipk() { printf '!<arch>\ndebian-binary\n' > "$TMP/downloads/$1"; }
 
 # Renamed higher version beats older canonical + older renamed.
-touch "$TMP/downloads/com.kanalisto.app_0.2.0_all.ipk" \
-      "$TMP/downloads/Kanalisto LG v0.3.0.ipk" \
-      "$TMP/downloads/Kanalisto LG v0.4.1.ipk" \
-      "$TMP/downloads/Kanalisto LG app.ipk"
+mk_ipk "com.kanalisto.app_0.2.0_all.ipk"
+mk_ipk "Kanalisto LG v0.3.0.ipk"
+mk_ipk "Kanalisto LG v0.4.1.ipk"
+mk_ipk "Kanalisto LG app.ipk"
 assert_installing "$(run)" "Kanalisto LG v0.4.1.ipk"
 
-# Version compare is numeric, not lexical: 0.10.0 > 0.4.1.
-touch "$TMP/downloads/Kanalisto LG v0.10.0.ipk"
+# Extension-less Muse download with the highest version wins.
+mk_ipk "Kanalisto LG v0.5.0"
+assert_installing "$(run)" "Kanalisto LG v0.5.0"
+
+# A non-archive Kanalisto* file is never picked, however high its
+# filename version (e.g. a screenshot or note).
+printf 'not an ipk\n' > "$TMP/downloads/Kanalisto LG v9.9.9"
+assert_installing "$(run)" "Kanalisto LG v0.5.0"
+
+# Version compare is numeric, not lexical: 0.10.0 > 0.5.0.
+mk_ipk "Kanalisto LG v0.10.0"
+assert_installing "$(run)" "Kanalisto LG v0.10.0"
+
+# .ipk extension beats extension-less on a version tie.
+mk_ipk "Kanalisto LG v0.10.0.ipk"
 assert_installing "$(run)" "Kanalisto LG v0.10.0.ipk"
 
 # Canonical name wins a version tie.
-rm "$TMP/downloads/Kanalisto LG v0.10.0.ipk"
-touch "$TMP/downloads/com.kanalisto.app_0.4.1_all.ipk"
-assert_installing "$(run)" "com.kanalisto.app_0.4.1_all.ipk"
+mk_ipk "com.kanalisto.app_0.10.0_all.ipk"
+assert_installing "$(run)" "com.kanalisto.app_0.10.0_all.ipk"
 
-# No versioned .ipk: clear error listing found files, non-zero exit.
-rm "$TMP"/downloads/*0.*.ipk
+# No usable candidate: clear error listing skipped files, non-zero exit.
+rm "$TMP"/downloads/*0.*
 if out=$(run); then echo "FAIL: expected failure, got: $out"; exit 1; fi
 case "$out" in
-  *"No versioned Kanalisto .ipk"*"Kanalisto LG app.ipk"*)
-    echo "ok: error lists unversioned files" ;;
+  *"No versioned Kanalisto .ipk"*"Kanalisto LG app.ipk"*"no version"*)
+    echo "ok: error lists skipped files" ;;
   *) echo "FAIL: unclear error:"; echo "$out"; exit 1 ;;
 esac
 
