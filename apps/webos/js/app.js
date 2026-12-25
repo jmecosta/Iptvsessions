@@ -39,7 +39,7 @@ var savedPrefs=null;
 try{savedPrefs=JSON.parse(localStorage.getItem('kanalisto.prefs')||'null');
  if(savedPrefs)prefs=savedPrefs;}catch(e){}
 var prefsUpdatedAt=localStorage.getItem('kanalisto.prefsUpdatedAt')||'';
-/* Instant start (0.6.29): snapshot prefs win when newer, so the
+/* Instant start (0.6.30): snapshot prefs win when newer, so the
    saved Portugal config applies on the first paint, not after poll. */
 if(startCacheSnapshot&&startCacheSnapshot.prefs&&
  (!savedPrefs||(startCacheSnapshot.prefsUpdatedAt||'')>=prefsUpdatedAt)){
@@ -1841,7 +1841,7 @@ if(diagnosticsToggle)diagnosticsToggle.onclick=function(){
 renderDiagnosticsToggle();
 /* Settings > Account: paired account email, device, catalogue, versions,
    storage mode. No credentials are ever shown. */
-var APP_VERSION='0.6.29';
+var APP_VERSION='0.6.30';
 /* Installed version visible everywhere: header (home/browse), side rail,
    pairing screen, settings About. Service version appended when it answers. */
 function renderVersionBadges(serviceVersion){
@@ -1899,7 +1899,7 @@ $('saveApi').onclick=function(){
  $('apiStatus').textContent=v?'Advanced override saved.':'Using built-in server.';};
 $('resetPairBtn').onclick=function(){
  ['kanalisto.deviceId','kanalisto.deviceToken','kanalisto.ready','kanalisto.catalogue',
-  'kanalisto.startCache.v1','kanalisto.prefs','kanalisto.prefsUpdatedAt',
+  'kanalisto.startCache.v1','kanalisto.startCache.v2','kanalisto.prefs','kanalisto.prefsUpdatedAt',
   'kanalisto.providerBase','kanalisto.username','kanalisto.password','kanalisto.tvKeyJwk','kanalisto.localLogos','kanalisto.recent']
   .forEach(function(k){localStorage.removeItem(k);});
  deviceId='';deviceToken='';providerBase='';tvUsername='';tvPassword='';hasPairCode=false;$('pairQr').innerHTML='';

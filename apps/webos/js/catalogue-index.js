@@ -223,7 +223,7 @@
       unseenRows: function (rows) {
         return (rows || []).filter(function (c) {
           if (!c) return false;
-          var key = c.displayKey || (display && display.baseKey(c));
+          var key = display && display.baseKey(c); /* never trust stale displayKey */
           var host = key && combiner.byKey(key);
           if (!host) return true;
           var seen = {};

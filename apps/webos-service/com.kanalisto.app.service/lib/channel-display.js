@@ -57,7 +57,10 @@
       .replace(/\s+/g, ' ').trim();
   }
   function cleanName(name, suffixOnly) {
-    var s = String(name || '').trim();
+    var s = String(name || '').trim()
+      .replace(/[\u200b-\u200d\ufeff]/g, '')
+      .replace(/\u1d34\u1d30/g, ' HD').replace(/\u2074\u1d37/g, ' 4K')
+      .replace(/\u1d3f\u1d2c\u1d30/g, ' FHD');
     s = s.replace(/#{2,}/g, ' ').replace(/\s+/g, ' ').trim();
     /* Country prefixes: FI| FIN| FI: [FI] |UK| UK - PT: etc. */
     for (var i = 0; i < 3; i++) {
@@ -132,8 +135,11 @@
         fold(vodTitle(channel.name)).replace(/[^a-z0-9]+/g, '') +
         (year ? '|' + year : '');
     }
+    /* Spacing/punctuation cannot split a channel; country stays in
+       the key so plain same-name channels in two countries remain
+       separate (combiner merges quality variants across lists). */
     return fold(channel.country || '') + '|live|' +
-      fold(cleanName(channel.name));
+      fold(cleanName(channel.name)).replace(/[^a-z0-9]+/g, '');
   }
   /* Collapse variants; keep best-quality channel fields for playback,
      retain every variant for quality switching. Order preserved.
@@ -164,46 +170,42 @@
             !parts[0] || parts[0] === 'other';
         })[0];
         if (alt) {
-          if ((!alt.country || alt.country === 'OTHER') &&
-              c.country && c.country !== 'OTHER') {
+          if (c.country && c.country !== 'OTHER' &&
+              (!alt.country || alt.country === 'OTHER')) {
             changedCountries[alt.displayKey] = alt.country || 'OTHER';
             alt.country = c.country;
           }
           key = alt.displayKey;
         }
       }
-      /* Stale pre-combined row (older cache/displayKey rules): flatten
-         its variants and re-combine under current rules instead of
-         adopting split cards like "DAZN 1" + "DAZN HD 1". */
-      if (c.variants && c.variants.length && c.displayKey !== key) {
+      /* Force recombine (0.6.30): NEVER adopt a pre-combined row
+         as-is. Start-cache/service rows built under older rules
+         kept DAZN 1 / DAZN HD 1 / DAZN RAW 1 split; flatten every
+         variant and re-combine under current rules, every source. */
+      if (c.variants && c.variants.length) {
         c.variants.forEach(function (v) {
-          addOne(Object.assign({}, v, {
+          var flat = Object.assign({}, v, {
             country: v.country || c.country,
             group: v.group || c.group,
-            kind: v.kind || c.kind
-          }), added, changed);
+            kind: v.kind || c.kind });
+          delete flat.variants; delete flat.displayKey;
+          addOne(flat, added, changed);
         });
-        return;
-      }
-      /* Pre-combined row from the TV service cache: adopt as-is. */
-      if (c.displayKey === key && c.variants && c.variants.length) {
-        if (!byKey[key]) {
-          byKey[key] = c; out.push(c); register(c); added.push(c);
-        } else {
-          var host = byKey[key], seen = {};
-          host.variants.forEach(function (v) {
-            seen[(v.name || '') + '|' + (v.group || '') + '|' +
-              (v.streamUrlTemplate || v.url || '')] = 1; });
-          c.variants.forEach(function (v) {
-            var id = (v.name || '') + '|' + (v.group || '') + '|' +
-              (v.streamUrlTemplate || v.url || '');
-            if (!seen[id]) { host.variants.push(v); seen[id] = 1; } });
-          changed.push(host);
-        }
         return;
       }
       var existing = byKey[key];
       var prevCountry = existing ? (existing.country || 'OTHER') : null;
+      if (existing) {
+        var vid = (c.name || '') + '|' + (c.group || '') + '|' +
+          (c.streamUrlTemplate || c.url || '');
+        var dup = existing.variants.some(function (v) {
+          return ((v.name || '') + '|' + (v.group || '') + '|' +
+            (v.streamUrlTemplate || v.url || '')) === vid; });
+        if (dup) return;
+        if ((!existing.country || existing.country === 'OTHER') &&
+            c.country && c.country !== 'OTHER')
+          existing.country = c.country;
+      }
       var variant = Object.assign({}, c,
         { qualityLabel: q.label || 'SD', qualityRank: q.rank,
           playbackRank: q.playbackRank, codec: q.codec, hevc: q.hevc });
@@ -240,6 +242,8 @@
       if (at === 0 || keepLogo !== existing.logo ||
           keepTpl !== existing.logoPathTemplate) {
         var keep = { displayName: existing.displayName, displayKey: key,
+          country: (existing.country && existing.country !== 'OTHER')
+            ? existing.country : best.country,
           variants: existing.variants,
           variantIndex: (existing.variantIndex || 0) +
             (at <= (existing.variantIndex || 0) && at > 0 ? 1 : 0),

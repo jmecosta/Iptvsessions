@@ -330,7 +330,7 @@ body.booting .sideNav,body.booting header,body.booting main{visibility:hidden}
 .hero .posterImg{opacity:0}
 .hero .posterImg.loaded{opacity:.95}
 
-/* 0.6.29 live logo cards: light/white gradient so dark logos read;
+/* 0.6.30 live logo cards: light/white gradient so dark logos read;
    initials dark, white logos keep an edge via drop-shadow.
    Movie/series posters and the hero stay dark/cinematic. */
 .posterArt.logoCard{background:linear-gradient(150deg,#ffffff 0%,#eef2f7 55%,#d7e0ec 100%)!important;box-shadow:inset 0 0 0 1px rgba(15,23,42,.08),0 10px 28px rgba(0,0,0,.45)}

@@ -65,7 +65,7 @@ function kindCounts(channels) {
   return counts;
 }
 
-/* Combined cache v4 (0.6.28): annotate country before combining.
+/* Combined cache v5 (0.6.30): force DAZN recombine; v4 caches rebuild. v4 (0.6.28): annotate country before combining.
    Xtream rows carry no country field, so relevant-first PT paging
    matched 0 rows and Live PT opened empty; v3 caches rebuild.
    Combined catalogue built once in the service (not on the TV UI
@@ -80,7 +80,7 @@ PlaylistJob.prototype.buildCombined = function (channels, savedAt) {
     (channels || []).length + ':' + this.combined.length;
   if (this.store) {
     this.store.writeJson('combined.json', {
-      version: 4, rawCount: (channels || []).length,
+      version: 5, rawCount: (channels || []).length,
       savedAt: savedAt || Date.now(),
       catalogueVersion: this.catalogueVersion,
       channels: this.combined
@@ -200,7 +200,7 @@ PlaylistJob.prototype.restore = function () {
   if (!saved || !saved.channels || !saved.channels.length) return false;
   this.index = playlist.buildIndex(saved.channels);
   var cached = this.store.readJson('combined.json');
-  if (cached && cached.version === 4 &&
+  if (cached && cached.version === 5 &&
       cached.rawCount === saved.channels.length &&
       Array.isArray(cached.channels) && cached.channels.length) {
     this.combined = cached.channels;

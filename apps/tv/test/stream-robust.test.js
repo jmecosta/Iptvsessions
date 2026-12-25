@@ -91,7 +91,7 @@ test('0.6.26 proxy: 2 upstream sockets, playlist rewrite variants', async () => 
   assert.equal(opt.option.adaptiveStreaming.seamlessPlay, true);
   assert.equal(opt.option.adaptiveStreaming.adaptiveResolution, true);
   const appinfo = JSON.parse(read('apps/webos/appinfo.json'));
-  assert.equal(appinfo.version, '0.6.29');
+  assert.equal(appinfo.version, '0.6.30');
 });
 
 test('0.6.26 prefs sync: enforce before search, content-change poll, counters', () => {

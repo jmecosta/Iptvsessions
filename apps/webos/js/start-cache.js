@@ -14,8 +14,8 @@
  * Storage is injected for tests. */
 (function (global) {
   'use strict';
-  var KEY = 'kanalisto.startCache.v1';
-  var VERSION = 1;
+  var KEY = 'kanalisto.startCache.v2';
+  var VERSION = 2; /* v1 rows may hold split DAZN cards */
   var MAX_ROWS = 600;
   var MAX_VARIANTS = 12;
   var MAX_LOGOS = 1200;
