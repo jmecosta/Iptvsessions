@@ -127,7 +127,7 @@ test("deploy updates out of the box: versioned shell, network-first HTML, one re
   assert.ok(manifest.start_url.includes(`v=${build}`), "cache-busted manifest start_url");
   assert.ok(manifest.icons.every((icon) => icon.src.includes(`?v=${build}`)), "cache-busted manifest icons");
   assert.ok(sw.includes(`BUILD_VERSION = "${build}"`), "SW build matches HTML");
-  assert.match(sw, /kanalisto-shell-v7-/);
+  assert.match(sw, /kanalisto-shell-v8-/);
   assert.match(sw, /skipWaiting\(\)/);
   assert.match(sw, /clients\.claim\(\)/);
   assert.match(sw, /isNetworkFirstRequest[\s\S]*request\.mode === "navigate"[\s\S]*manifest\.webmanifest/);

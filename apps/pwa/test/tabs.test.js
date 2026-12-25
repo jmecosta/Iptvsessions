@@ -27,8 +27,18 @@ test('account profile + admin populate with loading/error states', () => {
   for (const needle of ['renderProfile', 'refreshProfile', '"/auth/me"',
     'Loading profile', 'Could not load TVs', 'renderAdminSummary',
     'Loading accounts', 'Could not load accounts', 'adminRetryBtn',
-    'Kanalisto build 2026.12.25.22'])
+    'Kanalisto build 2026.12.25.23'])
     assert.ok(html.includes(needle), needle);
   assert.ok(!html.includes('session.totpSetupRequired){ btn.classList.add'),
     'admin probe not gated on stale local flag');
+});
+
+test('account session survives corrupt storage and background 401s', () => {
+  assert.ok(html.includes('function safeStored(key)'), 'guarded storage parse');
+  assert.ok(html.includes('path === "/auth/me"'), 'only auth/me 401 clears session');
+  assert.ok(html.includes('sessionExpiredReason'), 'signed-out reason shown');
+  assert.ok(html.includes('id="adminInfo"'), 'admin status visible on Account');
+  assert.ok(html.includes('Admin: yes — use the Admin tab.'));
+  const sw = fs.readFileSync(path.join(__dirname, '../sw.js'), 'utf8');
+  assert.ok(sw.includes('kanalisto-shell-v8-') && sw.includes('2026.12.25.23'), 'cache bust v8 build 23');
 });

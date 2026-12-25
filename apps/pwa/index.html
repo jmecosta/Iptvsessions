@@ -9,12 +9,12 @@
 <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
 <meta name="apple-mobile-web-app-title" content="Kanalisto">
 <meta name="description" content="Kanalisto — bring-your-own-playlist IPTV catalogue accelerator. No channels included.">
-<meta name="kanalisto-build" content="2026.12.25.22">
+<meta name="kanalisto-build" content="2026.12.25.23">
 <title>Kanalisto</title>
-<link rel="manifest" href="manifest.webmanifest?v=2026.12.25.22">
-<link rel="icon" type="image/png" sizes="32x32" href="favicon-32.png?v=2026.12.25.22">
-<link rel="icon" type="image/png" sizes="16x16" href="favicon-16.png?v=2026.12.25.22">
-<link rel="apple-touch-icon" sizes="180x180" href="apple-touch-icon.png?v=2026.12.25.22">
+<link rel="manifest" href="manifest.webmanifest?v=2026.12.25.23">
+<link rel="icon" type="image/png" sizes="32x32" href="favicon-32.png?v=2026.12.25.23">
+<link rel="icon" type="image/png" sizes="16x16" href="favicon-16.png?v=2026.12.25.23">
+<link rel="apple-touch-icon" sizes="180x180" href="apple-touch-icon.png?v=2026.12.25.23">
 <style>
 :root{--bg:#070b14;--card:#141b24;--card2:#1a2431;--text:#f2f6fb;--muted:#9fb0c3;--accent:#e50914;--accent2:#ff4d4d;--line:#263244;--danger:#f87171}
 *{box-sizing:border-box}html,body{margin:0;background:var(--bg);color:var(--text);font-family:system-ui,-apple-system,Segoe UI,Roboto,Helvetica,Arial,sans-serif}
@@ -367,6 +367,7 @@ nav button.on{color:#ff4d4d}
         <p>Signed in as <b id="authWho"></b></p>
         <div id="profileInfo" class="meta" role="status">Loading profile…</div>
         <div id="linkedProviders" class="meta"></div>
+        <div id="adminInfo" class="meta">Admin: checking…</div>
         <button class="btn secondary hidden" id="linkGoogleBtn">Link Google</button>
         <h3>Your TVs</h3>
         <div id="myDevices" class="meta">Loading TVs…</div>
@@ -427,7 +428,7 @@ nav button.on{color:#ff4d4d}
       <details><summary>Why is my TV app search slow?</summary><p>Huge playlists are downloaded and searched locally on weak TV hardware. Kanalisto loads once, shares the catalogue cache, and sends only the channels you ask for.</p></details>
     </div>
   </section>
-  <footer class="buildFooter">Kanalisto build 2026.12.25.22</footer>
+  <footer class="buildFooter">Kanalisto build 2026.12.25.23</footer>
 </main>
 
 <div id="totpEmailResetLanding" class="totpGate hidden" role="dialog" aria-modal="true" aria-labelledby="totpEmailResetTitle">
@@ -480,16 +481,16 @@ nav button.on{color:#ff4d4d}
   <button data-tab="pricing"><span>€</span>Pricing</button>
 </nav>
 
-<script src="js/config.js?v=2026.12.25.22"></script>
-<script src="js/crypto-relay.js?v=2026.12.25.22"></script>
-<script src="js/country.js?v=2026.12.25.22"></script>
-<script src="js/topics.js?v=2026.12.25.22"></script>
-<script src="js/channel-display.js?v=2026.12.25.22"></script>
-<script src="js/poster.js?v=2026.12.25.22"></script>
-<script src="js/qr.js?v=2026.12.25.22"></script>
-<script src="js/pairing-state.js?v=2026.12.25.22"></script>
-<script src="js/playlist-progress.js?v=2026.12.25.22"></script>
-<script src="js/history-nav.js?v=2026.12.25.22"></script>
+<script src="js/config.js?v=2026.12.25.23"></script>
+<script src="js/crypto-relay.js?v=2026.12.25.23"></script>
+<script src="js/country.js?v=2026.12.25.23"></script>
+<script src="js/topics.js?v=2026.12.25.23"></script>
+<script src="js/channel-display.js?v=2026.12.25.23"></script>
+<script src="js/poster.js?v=2026.12.25.23"></script>
+<script src="js/qr.js?v=2026.12.25.23"></script>
+<script src="js/pairing-state.js?v=2026.12.25.23"></script>
+<script src="js/playlist-progress.js?v=2026.12.25.23"></script>
+<script src="js/history-nav.js?v=2026.12.25.23"></script>
 <script>
 "use strict";
 const BASES = {
@@ -819,8 +820,12 @@ render();
 
 // ---- Phone remote: pair with TV, tap channel = play on TV ----
 // Backend only ever sees channel metadata + path templates, never credentials.
-let paired = JSON.parse(localStorage.getItem("kanalisto_paired") || "null"); // {deviceId, controllerToken, deviceName}
-let session = JSON.parse(localStorage.getItem("kanalisto_session") || "null"); // {token, email, expiresAt}
+function safeStored(key){ try { return JSON.parse(localStorage.getItem(key) || "null"); }
+  catch(e){ localStorage.removeItem(key); return null; } }
+let paired = safeStored("kanalisto_paired"); // {deviceId, deviceName}
+let session = safeStored("kanalisto_session"); // {token, email, expiresAt}
+if(session && !session.token) session = null;
+let sessionExpiredReason = "";
 function apiBaseUrl(){ return ($("apiBase").value.trim() || localStorage.getItem("kanalisto_api_base") ||
   (window.KANALISTO_CONFIG && window.KANALISTO_CONFIG.apiBaseDefault) || "https://kanalisto.onrender.com").replace(/\/+$/,""); }
 async function apiCall(path, opts = {}, token = session && session.token, attempt = 0){
@@ -842,8 +847,11 @@ async function apiCall(path, opts = {}, token = session && session.token, attemp
     return apiCall(path, opts, token, attempt + 1);
   }
   const data = await res.json().catch(() => ({}));
-  if(res.status === 401 && session){ clearSession();
-    const err = new Error("Session expired — sign in again."); err.status = 401; throw err; }
+  if(res.status === 401 && session && token === session.token && path === "/auth/me"){
+    sessionExpiredReason = "Session expired — sign in again.";
+    const email = session.email; clearSession();
+    if(email) $("authEmail").value = email;
+    const err = new Error(sessionExpiredReason); err.status = 401; throw err; }
   if(!res.ok){ const err = new Error(data.error || ("HTTP " + res.status)); err.status = res.status;
     if(data.errorCode) err.errorCode = data.errorCode;
     if(err.errorCode === "totp_setup_required" && session) openTotpGate();
@@ -878,7 +886,9 @@ function showAuth(){
   $("authLoggedOut").classList.toggle("hidden", !!session);
   $("authLoggedIn").classList.toggle("hidden", !session);
   if(session){ $("authWho").textContent = session.email; refreshProfile(); refreshMyDevices(); refreshLinkedProviders(); refreshAdminButton(); }
-  else { const b=$("adminTabBtn"); if(b) b.classList.add("hidden"); }
+  else { const b=$("adminTabBtn"); if(b) b.classList.add("hidden");
+    if(sessionExpiredReason){ $("authStatus").className="status err";
+      $("authStatus").textContent=sessionExpiredReason; } }
 }
 
 // ---- Mandatory 2FA gate (all accounts: email + Google) ----
@@ -1358,8 +1368,11 @@ async function refreshAdminButton(){
   if(!session){ btn.classList.add("hidden"); return; }
   // No stale-localStorage gate: the API decides (403 until 2FA done).
   try { const data=await apiCall("/admin/users"); btn.classList.remove("hidden");
+    $("adminInfo").textContent="Admin: yes — use the Admin tab.";
     adminUsersCache=data.users||[]; renderAdminSummary(data); }
   catch(e){ btn.classList.add("hidden");
+    $("adminInfo").textContent = e.status===403 && e.errorCode==="totp_setup_required"
+      ? "Admin: finish 2FA setup first." : "Admin: no.";
     if($("view-admin").classList.contains("on")) document.querySelector('nav button[data-tab="app"]').click(); }
 }
 // Email confirmation link: /?verify=TOKEN
@@ -2205,11 +2218,11 @@ $("saveCustomizeBtn").onclick=async()=>{
 <script>
 (function registerKanalistoServiceWorker(){
   if(!("serviceWorker" in navigator)) return;
-  var build = "2026.12.25.22";
+  var build = "2026.12.25.23";
   var hadController = !!navigator.serviceWorker.controller;
   var reloadKey = "kanalisto_sw_reloaded_" + build;
   navigator.serviceWorker.addEventListener("controllerchange", function() {
-    if(!hadController || sessionStorage.getItem(reloadKey)) return;
+    if(sessionStorage.getItem(reloadKey)) return;
     sessionStorage.setItem(reloadKey, "1");
     location.reload();
   });
@@ -2224,6 +2237,6 @@ $("saveCustomizeBtn").onclick=async()=>{
     .catch(function() {});
 })();
 </script>
-<script src="install.js?v=2026.12.25.22" defer></script>
+<script src="install.js?v=2026.12.25.23" defer></script>
 </body>
 </html>
