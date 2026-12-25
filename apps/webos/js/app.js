@@ -980,8 +980,14 @@ function startPlayback(channel,explicitQuality){
  function attempt(){
   if(token!==playAttempt)return;
   stopWatchdog();recovering=false;
-  if(idx>=list.length){
-   if(probeProfile&&!probeReprobed&&
+  timing.candidateMs=Date.now()-playStartedAt;
+  /* Start budget (0.6.38): never grind through candidates for
+     ~60s. Past budget, fail (or re-probe once if profile-based
+     and still inside budget) instead of starting another. */
+  var overBudget=idx>0&&Date.now()-playStartedAt>
+   KanalistoPlayer.startBudget(vodPlay);
+  if(idx>=list.length||overBudget){
+   if(probeProfile&&!probeReprobed&&!overBudget&&
       window.KanalistoTvService&&KanalistoTvService.probeStream){
     /* Cached OR fresh winner failed every candidate: invalidate it
        (force re-probe clears the cache first) and try once more.
@@ -1099,12 +1105,13 @@ function startPlayback(channel,explicitQuality){
    if(settled)return;done();teardownVideo(v);
    diag(cand,'Failed: '+(reason||'media error')+' — trying next');
    if(cand.proxy&&window.KanalistoTvService){
+    /* Fire-and-forget: awaiting diagnostics added seconds between
+       candidates. Next candidate starts now. */
     KanalistoTvService.getStreamDiagnostics().then(function(d){
      proxyDiag=KanalistoPlayer.formatProxyDiag(d);
      proxyAttemptLines=KanalistoPlayer.formatProxyAttempts(d.attempts);
-     diag(cand,'Failed: '+(reason||'media error')+' — trying next');
-     attempt();}).catch(function(){attempt();});}
-   else attempt();}
+    }).catch(function(){});}
+   attempt();}
   v._playFail=fail;
   v.onended=function(){if(started&&v.duration===Infinity)
    recover('ended');};
@@ -1120,7 +1127,7 @@ function startPlayback(channel,explicitQuality){
     if(!u){fail('proxy unavailable');return;}
     cand.url=u;load(isRecovery);}).catch(function(){fail('proxy unavailable');});
    return;}
-  settled=false;timing.candidateMs=Date.now()-playStartedAt;
+  settled=false;
   pollTimer=pollProxy(cand);
   /* Fast start: silent candidate fails in 6s live/10s VOD; if
      metadata/bytes arrive, extend once so buffering isn't blocked. */
@@ -1132,8 +1139,9 @@ function startPlayback(channel,explicitQuality){
     fail('timed out after '+(limit/1000)+'s');},
     Math.max(500,startAt+limit-Date.now()));}
   armStartTimer();
-  v.onprogress=v.onloadeddata=function(){markTiming('progressMs');
-   if(!progressSeen){progressSeen=true;armStartTimer();}};
+  function noteProgress(){markTiming('progressMs');
+   if(!progressSeen){progressSeen=true;armStartTimer();}}
+  v.onprogress=v.onloadeddata=noteProgress;
   v.onplaying=function(){if(token!==playAttempt)return;done();
    markTiming('playingMs');
    started=true;if(coverDelayTimer){clearTimeout(coverDelayTimer);
@@ -1147,10 +1155,10 @@ function startPlayback(channel,explicitQuality){
    if(!sample)$('playNote').textContent='';
    reportState('playing');
    startWatchdog(cand,recover,function(){consecutive=0;});};
-  v.onloadedmetadata=function(){markTiming('metadataMs');
+  v.onloadedmetadata=function(){markTiming('metadataMs');noteProgress();
    if(vodPlay&&resumeAt>5&&Math.abs(v.currentTime-resumeAt)>2){
     try{v.currentTime=resumeAt;}catch(e){}}};
-  v.oncanplay=function(){markTiming('canplayMs');
+  v.oncanplay=function(){markTiming('canplayMs');noteProgress();
    if(isRecovery&&!vodPlay)seekLiveEdge();
    else if(vodPlay&&resumeAt>5&&Math.abs(v.currentTime-resumeAt)>2){
     try{v.currentTime=resumeAt;}catch(e){}}};
@@ -1217,7 +1225,9 @@ function startPlayback(channel,explicitQuality){
   :Promise.resolve(null);}
  function profileCandidates(variant,profile){
   var m=meta(variant),rawUrl=buildStreamUrl(variant);
-  var url=KanalistoPlayer.transformStreamUrl(rawUrl,profile);
+  var url=KanalistoPlayer.transformStreamUrl(rawUrl,profile,
+   channelKind(channel)==='movies'?'movie':
+   channelKind(channel)==='series'?'series':'live');
   var isPlaylist=profile.kind==='playlist'||KanalistoPlayer.isHls(url);
   var label='probe '+(profile.ext||'no-ext')+' UA '+profile.uaId;
   function direct(u,lab){return Object.assign({},m,{url:u,upstream:u,
@@ -1244,7 +1254,7 @@ function startPlayback(channel,explicitQuality){
   var m=meta(variant),out=[];
   if(channelKind(channel)!=='live'){
    KanalistoPlayer.fileUrlVariants(buildStreamUrl(variant))
-    .slice(0,5).forEach(function(fv){
+    .slice(0,3).forEach(function(fv){
      out.push(Object.assign({},m,{url:fv.url,upstream:fv.url,
       engine:'native',type:KanalistoPlayer.sourceType(fv.url,true),
       label:'direct file native ('+fv.scheme+' '+fv.ext+')'}));
@@ -1280,7 +1290,7 @@ function startPlayback(channel,explicitQuality){
    var c=cands[i];if(!c)return;
    var key=c.engine+'|'+(c.proxy?'proxy|':'')+(c.url||c.upstream);
    if(seen[key])return;seen[key]=1;ordered.push(c);});
-  list=ordered;idx=0;attempt();}
+  list=ordered.slice(0,vodPlay?8:12);idx=0;attempt();}
  function localProfileKey(){
   var u=buildStreamUrl(variants[0]||channel),host='';
   try{host=new URL(u).host;}catch(e){}
@@ -1308,7 +1318,9 @@ function startPlayback(channel,explicitQuality){
   diag(probeCand,force?'Re-probing provider stream access…'
    :'Probing provider stream access (variants/UA/headers)…');
   if(!sample)$('playNote').textContent='Loading…';
-  KanalistoTvService.probeStream(buildStreamUrl(variants[0]||channel),force)
+  KanalistoTvService.probeStream(buildStreamUrl(variants[0]||channel),force,
+   channelKind(channel)==='movies'?'movie':
+   channelKind(channel)==='series'?'series':'live')
    .then(function(result){
     timing.probeMs=Date.now()-probeStartedAt;
     if(token!==playAttempt)return;
@@ -2069,7 +2081,7 @@ if(diagnosticsToggle)diagnosticsToggle.onclick=function(){
 renderDiagnosticsToggle();
 /* Settings > Account: paired account email, device, catalogue, versions,
    storage mode. No credentials are ever shown. */
-var APP_VERSION='0.6.37';
+var APP_VERSION='0.6.38';
 /* Installed version visible everywhere: header (home/browse), side rail,
    pairing screen, settings About. Service version appended when it answers. */
 function renderVersionBadges(serviceVersion){
@@ -2196,8 +2208,9 @@ var searchTimer=null;
 $('search').addEventListener('input',function(){
  clearTimeout(searchTimer);searchTimer=setTimeout(search,120);});
 
-/* Back: player -> channels (never exit dialog), picker/dialog ->
-   close, filter -> clear, section -> Home, Home -> custom exit
+/* Back: visible player controls -> hide (stream continues),
+   second Back exits player; picker/dialog/list close first.
+   Filter -> clear, section -> Home, Home -> custom exit
    confirm. History trap stops webOS supportBackHistoryAPI from
    showing its own exit dialog. */
 var exiting=false;
@@ -2212,6 +2225,7 @@ function handleBack(){
  if(!$('qualityPicker').classList.contains('hidden')){
   closeQualityPicker();return;}
  if(channelListOpen){closeChannelList('playerPlayPause');return;}
+ if(playerOpen()&&overlayVisible){hidePlayerOverlay();return;}
  if(playerOpen()){closePlayer();return;}
  if($('search').value||group!=='All'){
   $('search').value='';group='All';renderGroups();search();

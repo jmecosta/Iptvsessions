@@ -13,7 +13,7 @@ var StreamProxy = require('./lib/stream-proxy').StreamProxy;
 var StreamProbe = require('./lib/stream-probe').StreamProbe;
 
 var SERVICE_ID = 'com.kanalisto.app.service';
-var VERSION = '0.6.37';
+var VERSION = '0.6.38';
 
 var store = new Store();
 var job = new PlaylistJob({ store: store });
@@ -118,7 +118,7 @@ function register(service) {
      diagnostics only; profile applied to the proxy UA/headers. */
   service.register('probeStream', function (message) {
     var p = message.payload || {};
-    streamProbe.probe(p.url, { force: !!p.force }).then(function (result) {
+    streamProbe.probe(p.url, { force: !!p.force, kind: p.kind }).then(function (result) {
       if (result.profile) streamProxy.setProfile(result.profile);
       message.respond(Object.assign({ returnValue: true }, result));
     }).catch(function (err) {

@@ -72,7 +72,7 @@ test('0.6.24 proxy file: identity encoding, long inactivity, abort EOF', () => {
   assert.match(proxy, /status === 206 && upstreamHeaders\['content-range'\]/);
   assert.match(proxy, /req\.method === 'HEAD' && isFileTarget\(target\)/);
   const appinfo = JSON.parse(read('apps/webos/appinfo.json'));
-  assert.equal(appinfo.version, '0.6.37');
+  assert.equal(appinfo.version, '0.6.38');
 });
 
 test('0.6.24 country flags dropdown/chips, code badge fallback', () => {
@@ -100,4 +100,90 @@ test('0.6.24 country flags dropdown/chips, code badge fallback', () => {
   assert.match(pwa, /flagOrCode\(c\.code\)\+" "\+c\.name\+" \("\+c\.code/);
   assert.match(pwa, /supportsFlagEmoji\(\)\?c\.flag/);
   assert.match(pwa, /\.countryFlag\{/);
+});
+
+test('0.6.38 VOD probe uses movie/series path, never live, fast fail', async () => {
+  const probeLib = require(
+    '../../webos-service/com.kanalisto.app.service/lib/stream-probe.js');
+  // Explicit movie path stays movie; labels are literal path styles.
+  const movie = probeLib.parseStreamUrl(
+    'https://provider.example/movie/demo-user/demo-pass/303.mkv');
+  assert.equal(movie.kind, 'movie');
+  assert.equal(movie.pathStyle, 'movie');
+  const combos = probeLib.candidateCombos(movie, null);
+  assert.ok(combos.length <= 16);
+  assert.ok(combos.every((c) => c.pathStyle !== 'live'));
+  assert.equal(probeLib.buildUrl(movie, combos[0]),
+    'https://provider.example/movie/demo-user/demo-pass/303.mkv');
+  assert.equal(probeLib.buildUrl(movie, combos[1]),
+    'http://provider.example/movie/demo-user/demo-pass/303.mkv');
+  // Bare VOD URL + catalogue kind hint: bare original first, then
+  // canonical /movie/ — never /live/ (the HTTP 551 screenshot).
+  const bare = probeLib.parseStreamUrl(
+    'https://provider.example/demo-user/demo-pass/303.mkv', 'movie');
+  assert.equal(bare.kind, 'movie');
+  assert.equal(bare.pathStyle, 'bare');
+  const bareCombos = probeLib.candidateCombos(bare, null);
+  assert.equal(probeLib.buildUrl(bare, bareCombos[0]),
+    'https://provider.example/demo-user/demo-pass/303.mkv');
+  assert.ok(bareCombos.some((c) => c.pathStyle === 'movie'));
+  assert.ok(bareCombos.every((c) => c.pathStyle !== 'live'));
+  // Prefixed panel path keeps prefix, kind segment not duplicated.
+  const prefixed = probeLib.parseStreamUrl(
+    'https://provider.example/panel/movie/demo-user/demo-pass/303.mkv');
+  assert.equal(prefixed.prefix, '/panel');
+  assert.equal(probeLib.buildUrl(prefixed,
+    probeLib.candidateCombos(prefixed, null)[0]),
+    'https://provider.example/panel/movie/demo-user/demo-pass/303.mkv');
+  // Probe actually requests /movie/ and caches pathStyle movie.
+  const seen = [];
+  const probe = new probeLib.StreamProbe({
+    requestSample: async (url) => {
+      seen.push(url);
+      return { status: 200, contentType: 'video/mp4', kind: 'mp4',
+        bytes: 100, redirects: 0, code: 'ok', text: '' };
+    } });
+  const out = await probe.probe(
+    'https://provider.example/demo-user/demo-pass/303.mp4',
+    { kind: 'movie' });
+  assert.ok(seen[0].includes('/demo-user/demo-pass/303.mp4'));
+  assert.ok(!seen.some((u) => u.includes('/live/')));
+  assert.equal(out.profile.streamKind, 'movie');
+  assert.notEqual(out.profile.pathStyle, 'live');
+  assert.equal(out.attempts[0].variant, 'https bare .mp4');
+  // Transform: legacy cached VOD profile labelled live is repaired.
+  assert.equal(P.transformStreamUrl(
+    'https://provider.example/movie/demo-user/demo-pass/303.mkv',
+    { scheme: 'http', pathStyle: 'live', ext: '.mkv',
+      origExt: '.mkv', streamKind: 'movie' }, 'movie'),
+    'http://provider.example/movie/demo-user/demo-pass/303.mkv');
+  assert.equal(P.transformStreamUrl(
+    'https://provider.example/demo-user/demo-pass/303.mkv',
+    { scheme: 'http', pathStyle: 'movie', ext: '.mkv',
+      origExt: '.mkv', streamKind: 'movie' }, 'movie'),
+    'http://provider.example/movie/demo-user/demo-pass/303.mkv');
+  // Fast-fail budgets: no 10s/25s candidates, no ~60s chain.
+  assert.equal(P.startTimeout(true, false), 6000);
+  assert.equal(P.startTimeout(true, true), 12000);
+  assert.equal(P.startBudget(true), 24000);
+  const js = read('apps/webos/js/app.js');
+  assert.match(js, /startBudget\(vodPlay\)/);
+  assert.match(js, /ordered\.slice\(0,vodPlay\?8:12\)/);
+  assert.match(js, /\.slice\(0,3\)\.forEach\(function\(fv\)/);
+  assert.match(js, /probeStream\(buildStreamUrl\(variants\[0\]\|\|channel\),force,\s*\n\s*channelKind\(channel\)==='movies'\?'movie':/);
+  const tvSvc = read('apps/webos/js/tv-service.js');
+  assert.match(tvSvc, /kind: kind \|\| undefined \}, 30000\)/);
+  assert.match(tvSvc, /'hls' \}, 4000\)/);
+});
+
+test('0.6.38 Back hides visible player controls before exiting', () => {
+  const js = read('apps/webos/js/app.js');
+  const back = js.slice(js.indexOf('function handleBack()'),
+    js.indexOf("$('exitStayBtn').onclick"));
+  const listAt = back.indexOf('if(channelListOpen)');
+  const controlsAt = back.indexOf(
+    'if(playerOpen()&&overlayVisible){hidePlayerOverlay();return;}');
+  const exitAt = back.indexOf('if(playerOpen()){closePlayer();return;}');
+  assert.ok(listAt >= 0 && controlsAt > listAt && exitAt > controlsAt,
+    'list, then controls, then exit player');
 });

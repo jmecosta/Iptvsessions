@@ -109,14 +109,15 @@
   function prepareStream(url, profile) {
     return call('prepareStream', { url: url, profile: profile || undefined,
       mode: /\.ts(\?|$)/i.test(url) ? 'ts'
-        : /\.(mp4|mkv|avi|mov)(\?|$)/i.test(url) ? 'file' : 'hls' }, 10000)
+        : /\.(mp4|mkv|avi|mov)(\?|$)/i.test(url) ? 'file' : 'hls' }, 4000)
       .catch(function () { return null; });
   }
   /* Provider stream-access probe (variants/UA/headers + user_info).
      Sequential bounded requests in the service; cached per provider.
      Resolves null when unavailable (older package). */
-  function probeStream(url, force) {
-    return call('probeStream', { url: url, force: !!force }, 120000)
+  function probeStream(url, force, kind) {
+    return call('probeStream', { url: url, force: !!force,
+      kind: kind || undefined }, 30000)
       .catch(function () { return null; });
   }
   /* TV-local image proxy fallback for logos the <img> cannot load

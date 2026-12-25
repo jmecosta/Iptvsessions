@@ -54,7 +54,7 @@ function headersFor(uaId, headerProfile, url, range) {
 /* Parse an Xtream stream URL into parts. Handles /live|movie|series/
    user/pass/id.ext and bare user/pass/id.ext. Returns null for
    non-Xtream URLs (probe then only tries scheme/ext of the raw URL). */
-function parseStreamUrl(raw) {
+function parseStreamUrl(raw, kindHint) {
   var url = String(raw || '').trim();
   var m = /^(https?):\/\/([^/?#]+)(\/[^?#]*)(\?[^#]*)?$/i.exec(url);
   if (!m) return null;
@@ -63,23 +63,31 @@ function parseStreamUrl(raw) {
   var at = authority.lastIndexOf('@');
   if (at >= 0) authority = authority.slice(at + 1);
   var seg = path.split('/').filter(function (s) { return s !== ''; });
-  var kind = null, user = '', pass = '', idExt = '';
-  if (seg.length >= 4 && /^(live|movie|series)$/i.test(seg[0])) {
-    kind = seg[0].toLowerCase(); user = seg[1]; pass = seg[2]; idExt = seg[3];
+  var kind = null, user = '', pass = '', idExt = '', explicitKind = false;
+  var kindAt = seg.length - 4;
+  if (kindAt >= 0 && /^(live|movie|series)$/i.test(seg[kindAt])) {
+    kind = seg[kindAt].toLowerCase(); explicitKind = true;
+    user = seg[kindAt + 1]; pass = seg[kindAt + 2]; idExt = seg[kindAt + 3];
   } else if (seg.length >= 3) {
-    kind = 'live'; user = seg[seg.length - 3]; pass = seg[seg.length - 2];
+    /* Bare user/pass/id has no kind in the URL. A movie/series hint
+       from the catalogue must win over the old live default: probing
+       a film under /live/ only earns HTTP 551/network-empty. */
+    kind = /^(movie|series)$/i.test(String(kindHint || ''))
+      ? String(kindHint).toLowerCase() : 'live';
+    user = seg[seg.length - 3]; pass = seg[seg.length - 2];
     idExt = seg[seg.length - 1];
   } else return null;
   var idMatch = /^(.+?)(\.[a-z0-9]{2,5})?$/i.exec(idExt);
-  var prefixSeg = (kind && seg.length >= 4 && /^(live|movie|series)$/i.test(seg[0]))
-    ? seg.slice(0, seg.length - 4) : seg.slice(0, seg.length - 3);
+  var prefixSeg = explicitKind ? seg.slice(0, kindAt)
+    : seg.slice(0, seg.length - 3);
   return {
     scheme: scheme, authority: authority, kind: kind,
     username: safeDecode(user), password: safeDecode(pass),
     streamId: idMatch ? idMatch[1] : idExt,
     ext: idMatch && idMatch[2] ? idMatch[2].toLowerCase() : '',
     prefix: prefixSeg.length ? '/' + prefixSeg.join('/') : '',
-    query: query,
+    query: query, explicitKind: explicitKind,
+    pathStyle: explicitKind ? kind : 'bare',
     providerBase: scheme + '://' + authority +
       (prefixSeg.length ? '/' + prefixSeg.join('/') : '')
   };
@@ -90,8 +98,10 @@ function safeDecode(s) {
 
 function buildUrl(parts, variant) {
   var path = parts.prefix;
-  if (variant.pathStyle === 'live' || parts.kind !== 'live') {
-    path += '/' + parts.kind;
+  /* pathStyle is the literal kind segment (live/movie/series) or
+     'bare'. Never force /live/ onto a movie/series probe. */
+  if (variant.pathStyle && variant.pathStyle !== 'bare') {
+    path += '/' + variant.pathStyle;
   }
   path += '/' + encodeURIComponent(parts.username) + '/' +
     encodeURIComponent(parts.password) + '/' +
@@ -100,9 +110,10 @@ function buildUrl(parts, variant) {
 }
 
 /* Apply a cached/winning profile to any channel URL of the provider. */
-function transformUrl(raw, profile) {
+function transformUrl(raw, profile, kindHint) {
   if (!profile) return raw;
-  var parts = parseStreamUrl(raw);
+  var parts = parseStreamUrl(raw, kindHint ||
+    (profile.streamKind !== 'vod' ? profile.streamKind : ''));
   if (!parts) return raw;
   if (parts.kind !== 'live') {
     if (profile.streamKind !== parts.kind && profile.streamKind !== 'vod') {
@@ -110,8 +121,10 @@ function transformUrl(raw, profile) {
     }
     var ext = (profile.ext && (!profile.origExt ||
       profile.origExt === parts.ext)) ? profile.ext : parts.ext;
+    var style = profile.pathStyle;
+    if (!style || style === 'live') style = parts.pathStyle;
     return buildUrl(parts, {
-      scheme: profile.scheme || parts.scheme, pathStyle: 'live', ext: ext
+      scheme: profile.scheme || parts.scheme, pathStyle: style, ext: ext
     });
   }
   return buildUrl(parts, {
@@ -292,22 +305,29 @@ function candidateCombos(parts, userInfo) {
       uaId: ua, headerProfile: headers });
   }
   if (parts.kind !== 'live') {
-    /* VOD/series like live: scheme + UA + headers first on the
-       declared container, then flipped scheme, then container ext
-       swaps (container_extension missing/wrong is common; the
-       episode may really be mkv/avi or even HLS/TS). */
+    /* VOD/series (0.6.38): literal movie/series path (or the bare
+       original first, canonical kind segment second), flipped
+       scheme early, then container swaps. Bounded and fast: the
+       old list labelled every VOD probe "live" and burned ~8s
+       before a 10-candidate fallback chain. */
     var origExt = parts.ext || '.mp4';
-    UA_ORDER.forEach(function (ua) { add(scheme, 'live', origExt, ua, 'referer'); });
-    UA_ORDER.forEach(function (ua) { add(flipped, 'live', origExt, ua, 'referer'); });
-    add(scheme, 'live', origExt, 'smartone', 'minimal');
-    add(scheme, 'live', origExt, 'vlc', 'minimal');
-    add(flipped, 'live', origExt, 'smartone', 'minimal');
-    ['.mp4', '.mkv', '.avi', '.m3u8', '.ts'].forEach(function (ext) {
-      if (ext === origExt) return;
-      add(scheme, 'live', ext, 'smartone', 'referer');
-      add(flipped, 'live', ext, 'smartone', 'referer');
-      add(scheme, 'live', ext, 'vlc', 'referer');
+    var style = parts.pathStyle || parts.kind;
+    var altStyle = style === 'bare' ? parts.kind : 'bare';
+    [scheme, flipped].forEach(function (s) {
+      add(s, style, origExt, 'smartone', 'referer');
     });
+    [scheme, flipped].forEach(function (s) {
+      add(s, altStyle, origExt, 'smartone', 'referer');
+    });
+    ['.mp4', '.mkv', '.avi', '.m3u8', '.ts'].forEach(function (ext) {
+      if (ext !== origExt) add(scheme, style, ext, 'smartone', 'referer');
+    });
+    ['.mp4', '.mkv', '.avi', '.m3u8', '.ts'].forEach(function (ext) {
+      if (ext !== origExt) add(scheme, style, ext, 'vlc', 'referer');
+    });
+    add(scheme, style, origExt, 'vlc', 'referer');
+    add(flipped, style, origExt, 'vlc', 'referer');
+    add(scheme, style, origExt, 'smartone', 'minimal');
     return combos;
   }
   /* Flipped scheme EARLY (0.6.36): many providers only answer on
@@ -397,7 +417,7 @@ StreamProbe.prototype.clearCache = function () {
 StreamProbe.prototype.probe = function (rawUrl, options) {
   options = options || {};
   var self = this;
-  var parts = parseStreamUrl(rawUrl);
+  var parts = parseStreamUrl(rawUrl, options.kind);
   if (!parts) {
     return Promise.resolve({ profile: null, attempts: [], userInfo: null,
       cached: false, code: 'invalid_url' });
@@ -410,15 +430,24 @@ StreamProbe.prototype.probe = function (rawUrl, options) {
         userInfo: cached.userInfo || null, cached: true });
     }
   }
-  var opts = { timeoutMs: options.timeoutMs || this.timeoutMs };
-  if (parts.kind !== 'live') opts.range = 'bytes=0-' + (SAMPLE_BYTES - 1);
-  return probeUserInfo(parts, opts).then(function (userInfo) {
+  var vod = parts.kind !== 'live';
+  var opts = { timeoutMs: options.timeoutMs ||
+    (vod ? Math.min(this.timeoutMs, 1200) : this.timeoutMs) };
+  if (vod) opts.range = 'bytes=0-' + (SAMPLE_BYTES - 1);
+  /* user_info formats are a live-output gate; skip that request for
+     movies/series instead of spending a probe timeout on it. */
+  var infoPromise = vod ? Promise.resolve(null)
+    : probeUserInfo(parts, opts);
+  return infoPromise.then(function (userInfo) {
     var combos = candidateCombos(parts, userInfo)
-      .slice(0, options.maxAttempts || self.maxAttempts);
+      .slice(0, options.maxAttempts || (vod ? 16 : self.maxAttempts));
     var attempts = [];
     var index = 0;
+    var probeStartedAt = Date.now();
+    var deadlineMs = vod ? 8000 : 20000;
     function next() {
-      if (index >= combos.length) {
+      if (index >= combos.length ||
+          (attempts.length && Date.now() - probeStartedAt > deadlineMs)) {
         return { profile: null, attempts: attempts, userInfo: userInfo,
           cached: false };
       }

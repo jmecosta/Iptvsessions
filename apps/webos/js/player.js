@@ -86,18 +86,24 @@
     return vod ? 'video/mp4;mediaOption=' + mediaOption('URI') : '';
   }
   /* Apply probe-winning scheme/pathStyle/ext to a live channel URL. */
-  function transformStreamUrl(url, profile) {
+  function transformStreamUrl(url, profile, kindHint) {
     if (!profile) return url;
     var m = /^(https?):\/\/([^/?#]+)(\/[^?#]*)(\?[^#]*)?$/i
       .exec(String(url || ''));
     if (!m) return url;
     var seg = m[3].split('/').filter(function (x) { return x !== ''; });
-    var kind = null, user, pass, idExt, prefix;
-    if (seg.length >= 4 && /^(live|movie|series)$/i.test(seg[0])) {
-      kind = seg[0].toLowerCase(); user = seg[1]; pass = seg[2];
-      idExt = seg[3]; prefix = seg.slice(0, seg.length - 4);
+    var kind = null, user, pass, idExt, prefix, explicitKind = false;
+    var kindAt = seg.length - 4;
+    if (kindAt >= 0 && /^(live|movie|series)$/i.test(seg[kindAt])) {
+      kind = seg[kindAt].toLowerCase(); explicitKind = true;
+      user = seg[kindAt + 1]; pass = seg[kindAt + 2];
+      idExt = seg[kindAt + 3]; prefix = seg.slice(0, kindAt);
     } else if (seg.length >= 3) {
-      kind = 'live'; user = seg[seg.length - 3];
+      var hint = kindHint || (profile.streamKind !== 'vod'
+        ? profile.streamKind : '');
+      kind = /^(movie|series)$/i.test(String(hint || ''))
+        ? String(hint).toLowerCase() : 'live';
+      user = seg[seg.length - 3];
       pass = seg[seg.length - 2]; idExt = seg[seg.length - 1];
       prefix = seg.slice(0, seg.length - 3);
     } else return url;
@@ -110,8 +116,11 @@
       if (profile.streamKind !== kind && profile.streamKind !== 'vod') return url;
       var ext = (profile.ext && (!profile.origExt ||
         profile.origExt === origExt)) ? profile.ext : origExt;
+      var style = profile.pathStyle;
+      if (!style || style === 'live') style = explicitKind ? kind : 'bare';
       var filePath = (prefix.length ? '/' + prefix.join('/') : '') +
-        '/' + kind + '/' + user + '/' + pass + '/' + id + ext;
+        (style === 'bare' ? '' : '/' + style) +
+        '/' + user + '/' + pass + '/' + id + ext;
       return (profile.scheme || m[1]) + '://' + m[2] + filePath + (m[4] || '');
     }
     var path = (prefix.length ? '/' + prefix.join('/') : '') +
@@ -328,8 +337,14 @@
      bytes/metadata are arriving give buffering time — no blocks
      from an over-eager timeout. */
   function startTimeout(vod, progress) {
-    return vod ? (progress ? 25000 : 10000) : (progress ? 12000 : 6000);
+    /* Fast fail (0.6.38): a silent movie candidate gets 6s, one
+       with bytes/metadata 12s. The old 10s/25s per candidate over
+       a 10-candidate chain was the ~60s Donnie Darko start. */
+    return vod ? (progress ? 12000 : 6000) : (progress ? 10000 : 5000);
   }
+  /* Whole start budget before giving up/re-probing: no candidate
+     chain may sit near a minute again. */
+  function startBudget(vod) { return vod ? 24000 : 20000; }
   /* Playback timing diagnostics (0.6.34): elapsed ms from the play
      request to each native pipeline milestone. Safe fields only. */
   function formatTiming(t) {
@@ -350,7 +365,8 @@
     STALL_MS: STALL_MS, MAX_RECOVERIES: MAX_RECOVERIES,
     VOD_STALL_MS: VOD_STALL_MS, MAX_RECOVERIES_VOD: MAX_RECOVERIES_VOD,
     START_BPS: START_BPS, formatTiming: formatTiming,
-    backoffDelay: backoffDelay, startTimeout: startTimeout, stallReason: stallReason,
+    backoffDelay: backoffDelay, startTimeout: startTimeout,
+    startBudget: startBudget, stallReason: stallReason,
     recoveryAction: recoveryAction,
     nextVariantIndex: nextVariantIndex,
     TEST_STREAM_URL: TEST_STREAM_URL,
