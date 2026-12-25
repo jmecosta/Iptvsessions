@@ -1,0 +1,91 @@
+# Installing Kanalisto
+
+Kanalisto installs **from the website** — no app store, no fees. The phone/
+desktop app is a PWA (`apps/pwa/`); Samsung/LG TVs get native apps via free
+Developer Mode. Positioning unchanged: bring your own playlist, no channels
+included, credentials never stored on the backend.
+
+> Requirement: the PWA must be served over **HTTPS** (or `localhost`) for the
+> install prompt and service worker. Plain HTTP on a LAN IP will not offer
+> install in Chrome.
+
+## Phone
+
+### Android (Chrome/Edge)
+1. Open the Kanalisto web app URL.
+2. Tap **Install app** on the App tab — or browser menu (⋮) →
+   **Install app / Add to Home screen**.
+3. Kanalisto appears on the home screen and opens full-screen (standalone).
+
+If no install button/prompt appears: the browser may need a moment, the app
+may already be installed, or the page isn't HTTPS. The in-app card always
+shows the manual menu route for your platform.
+
+### iPhone / iPad (Safari only)
+1. Open the web app URL in **Safari** (Chrome/Firefox on iOS cannot install).
+2. **Share** button → **Add to Home Screen** → Add.
+3. Opens full-screen from the home-screen icon. iOS has no automatic install
+   prompt — this manual step is the only route.
+
+## Desktop (Chrome/Edge)
+Open the web app → **Install app** button in Kanalisto, or the install icon
+in the address bar → **Install Kanalisto**. It gets its own window/taskbar
+icon and works offline for the app shell (search/remote still need the
+backend). Firefox/Safari on desktop: bookmark instead; no PWA install.
+
+## Share / get it onto another device
+In the PWA install card: **Share / copy link**. Send the link to your phone
+or open it on the TV. (No QR code is generated in-app — zero-dependency
+rule; use your phone camera/browser share sheet if you want a QR from the
+copied link.)
+
+## TV browser (LG webOS / Samsung Tizen) — honest limits
+TV browsers **generally cannot install PWAs**: no `beforeinstallprompt`, no
+home-screen web-app install, weaker codecs/remote-key handling, and browser
+storage can be cleared by the TV. What works today:
+
+- **LG:** open the web app URL in the TV browser → bookmark it (★) / add to
+  home if offered. Good for testing TV Mode + phone pairing.
+- **Samsung:** open the URL in the TV browser → bookmark it. Same limits.
+
+For a real launcher app on the TV, use the native builds below. That's the
+product; the TV-browser route is a test/demo path.
+
+## Native TV apps (free Developer Mode)
+
+### LG webOS
+Full steps: `apps/webos/README.md`. Summary: free LG developer account →
+Developer Mode app on TV (Dev Mode ON, restart) → on a computer
+`npm install -g @webosose/ares-cli`, `ares-setup-device`,
+`ares-novacom --getkey`, then in `apps/webos/`:
+`ares-package .` → `ares-install …ipk` → `ares-launch com.kanalisto.app`.
+Dev-mode installs expire and must be renewed; store distribution needs LG
+review/seller registration later.
+
+### Samsung Tizen
+Full steps: `apps/tizen/README.md`. Summary: Tizen Studio + TV Extensions →
+TV Apps, press **1 2 3 4 5**, Developer Mode ON + computer IP, restart →
+Device Manager connect → free Samsung certificate → import `apps/tizen/`,
+Run As → Tizen Web Application. Unsigned packages won't install on retail
+TVs; dev installs expire and are re-run from Tizen Studio.
+
+### Android phone/TV
+`apps/android/` builds a debug APK (`build-apk.sh`) for sideload testing.
+Play Store distribution is a later, paid step — the PWA install above is the
+free route for phones.
+
+## What install does/doesn't cache
+- Service worker (`apps/pwa/sw.js`, scope = PWA folder) caches **only the
+  static shell**: index, install.js, manifest, icons — offline start.
+- **Never cached:** auth/API responses, pairing/remote traffic, playlists,
+  credentials, tokens, video. Non-GET, cross-origin, `Authorization`-header,
+  and `/auth|/devices|/pairing|/catalogues|/health` requests bypass the
+  cache entirely.
+- Uninstall: long-press icon → Uninstall/Remove (Android/iOS), or browser
+  app settings on desktop. This clears the shell cache; your Kanalisto
+  account/devices live on the backend, playlist credentials only on the TV.
+
+## Deployment note
+Landing page install links use `../../apps/pwa/` (repo structure served
+as-is). If landing and PWA are deployed to separate hosts/paths, update the
+two links in `web/landing/index.html` to the hosted PWA URL.

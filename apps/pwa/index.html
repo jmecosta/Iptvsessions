@@ -4,6 +4,10 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <meta name="theme-color" content="#0b0f14">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="apple-mobile-web-app-title" content="Kanalisto">
 <meta name="description" content="Kanalisto — bring-your-own-playlist IPTV catalogue accelerator. No channels included.">
 <title>Kanalisto</title>
 <link rel="manifest" href="manifest.webmanifest">
@@ -64,6 +68,14 @@ video{width:100%;aspect-ratio:16/9;background:#000;border-radius:14px}
 <main>
   <!-- APP -->
   <section id="view-app" class="view on">
+    <div class="card hidden" id="installCard">
+      <h2>Install Kanalisto</h2>
+      <p>Install from this website — no app store, no fees. Works offline for the app shell; search/remote need the backend.</p>
+      <button class="btn" id="installBtn">Install app</button>
+      <button class="btn secondary" id="shareInstallBtn">Share / copy link</button>
+      <p id="installInstructions" style="font-size:13px"></p>
+      <div id="installStatus" class="status" role="status"></div>
+    </div>
     <div id="browse">
       <div class="searchrow">
         <input id="search" type="search" placeholder="Search 200 sample channels…" autocomplete="off" aria-label="Search channels">
@@ -184,7 +196,7 @@ video{width:100%;aspect-ratio:16/9;background:#000;border-radius:14px}
       <details><summary>Do you proxy or host video?</summary><p>No. Video goes directly from your provider to your device. We cache/index catalogue metadata so search is instant.</p></details>
       <details><summary>Are my credentials stored?</summary><p>Playlist username/password fields in this PWA are never stored or sent to Kanalisto. Your Kanalisto account password is hashed on the backend; stream URLs are templatized to {username}/{password} placeholders.</p></details>
       <details><summary>Why is my TV app search slow?</summary><p>Huge playlists are downloaded and searched locally on weak TV hardware. Kanalisto loads once, shares the catalogue cache, and sends only the channels you ask for.</p></details>
-      <details><summary>How do I install this app?</summary><p>Chrome on Android: open this page over HTTPS (or localhost) → menu → <b>Add to Home screen / Install app</b>.</p></details>
+      <details><summary>How do I install this app?</summary><p>Use <b>Install app</b> on the App tab. Android/desktop Chrome or Edge: install prompt or address-bar install icon. iPhone/iPad: Safari Share → <b>Add to Home Screen</b>. TV browsers generally cannot install web apps — bookmark the page, or use the native TV app (Developer Mode). Full guide: docs/INSTALL.md in the repo.</p></details>
     </div>
   </section>
 </main>
@@ -509,9 +521,11 @@ setInterval(() => { if(session && paired && $("view-remote").classList.contains(
 showAuth();
 showRemote();
 
-if("serviceWorker" in navigator){
-  window.addEventListener("load",()=>navigator.serviceWorker.register("sw.js").catch(()=>{}));
-}
+// Install prompt + service worker registration live in install.js.
+// Manifest shortcut deep-link: ./?tab=remote
+(function(){const t=new URLSearchParams(location.search).get("tab");
+  if(t){const b=document.querySelector('nav button[data-tab="'+t+'"]'); if(b) b.click();}})();
 </script>
+<script src="install.js" defer></script>
 </body>
 </html>

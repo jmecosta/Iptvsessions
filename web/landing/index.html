@@ -118,6 +118,7 @@
     <nav aria-label="Page sections">
       <a href="#problem">The problem</a>
       <a href="#how">How it works</a>
+      <a href="#install">Install</a>
       <a href="#pricing">Pricing</a>
       <a href="#faq">FAQ</a>
     </nav>
@@ -140,7 +141,7 @@
       </p>
       <div class="cta-row">
         <a class="btn" href="#join">Become a tester</a>
-        <a class="btn ghost" href="#how">See how it works</a>
+        <a class="btn ghost" href="../../apps/pwa/">Install the app</a>
       </div>
       <p class="fineprint">Free during testing · No channels included · Your subscription and credentials stay yours</p>
       <div class="trust" aria-label="Key principles">
@@ -234,6 +235,25 @@
         </div>
       </div>
       <p class="note">Illustrative comparison, not a measured guarantee. Tester results will replace these numbers.</p>
+    </div>
+  </section>
+
+  <!-- INSTALL -->
+  <section id="install">
+    <div class="wrap">
+      <h2>Install from the website</h2>
+      <p class="lead">No app store, no fees. Open the Kanalisto web app and install it straight from the browser. On a TV, bookmark it — TV browsers generally can't install web apps, the native TV app is the real install there.</p>
+      <!-- Link assumes the repo structure is served (web/landing + apps/pwa).
+           If landing and PWA deploy separately, point this at the hosted PWA URL. -->
+      <p><a class="btn" href="../../apps/pwa/">Open &amp; install Kanalisto</a></p>
+      <div class="grid cols3" style="margin-top:26px">
+        <div class="card"><h3>📱 Android</h3><p>Open the app in Chrome → tap <b>Install app</b> (or menu ⋮ → Install app / Add to Home screen). It lands on your home screen like a store app.</p></div>
+        <div class="card"><h3>🍎 iPhone / iPad</h3><p>Open the app in <b>Safari</b> → Share button → <b>Add to Home Screen</b>. Apple only allows install from Safari.</p></div>
+        <div class="card"><h3>💻 Desktop</h3><p>Chrome or Edge: tap <b>Install app</b> in Kanalisto, or the install icon in the address bar → Install Kanalisto.</p></div>
+        <div class="card"><h3>📺 LG TV browser</h3><p>Open the app URL in the TV browser → bookmark it / add to home. No true install in the LG browser — for a real launcher app use Developer Mode (free, see docs/INSTALL.md).</p></div>
+        <div class="card"><h3>📺 Samsung TV browser</h3><p>Same: open the URL, bookmark it. Samsung's browser doesn't install web apps — native install is Tizen Studio + Developer Mode (free).</p></div>
+        <div class="card"><h3>🔒 Safe by design</h3><p>Installing caches only the app shell for offline start. Playlist credentials are never stored on our backend — they stay on your TV.</p></div>
+      </div>
     </div>
   </section>
 

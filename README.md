@@ -63,7 +63,8 @@ See each app's README for free developer-mode install:
 - Samsung: `apps/tizen/README.md` (Tizen Studio + Developer Mode)
 - LG: `apps/webos/README.md` (Developer Mode app + `ares-package`)
 - Android: `apps/android/README.md` (`build-apk.sh`, sideload debug APK)
-- PWA: serve `apps/pwa/` over HTTPS, Add to Home Screen
+- PWA: serve `apps/pwa/` over HTTPS, tap **Install app** in the app (install-from-website, no store)
+- Full install guide (phone/desktop/TV browser/native): `docs/INSTALL.md`
 
 ## Status and limitations (v0.1 prototype)
 

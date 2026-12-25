@@ -1,0 +1,12 @@
+{
+  "description": "Kanalisto installable PWA (no dependencies)",
+  "engines": {
+    "node": ">=18"
+  },
+  "name": "kanalisto-pwa",
+  "private": true,
+  "scripts": {
+    "test": "node --test test/install.test.js"
+  },
+  "version": "0.1.0"
+}
