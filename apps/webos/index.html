@@ -3,14 +3,21 @@
 <meta name="viewport" content="width=1920,height=1080,initial-scale=1">
 <title>Kanalisto</title><link rel="stylesheet" href="css/style.css"></head>
 <body>
+<nav id="sideNav" class="sideNav" aria-label="Main">
+ <div class="sideLogo">K<span>.</span></div>
+ <button class="focusable sideBtn on" data-nav-row="sidenav" data-nav-order="0" data-focus-id="side-home" data-section="home" title="Home"><span class="sideIcon">⌂</span><span class="sideLabel">Home</span></button>
+ <button class="focusable sideBtn" data-nav-row="sidenav" data-nav-order="0" data-focus-id="side-live" data-section="live" title="Live"><span class="sideIcon">▣</span><span class="sideLabel">Live</span></button>
+ <button class="focusable sideBtn" data-nav-row="sidenav" data-nav-order="0" data-focus-id="side-movies" data-section="movies" title="Movies"><span class="sideIcon">▶</span><span class="sideLabel">Movies</span></button>
+ <button class="focusable sideBtn" data-nav-row="sidenav" data-nav-order="0" data-focus-id="side-series" data-section="series" title="Series"><span class="sideIcon">▦</span><span class="sideLabel">Series</span></button>
+ <button class="focusable sideBtn" data-nav-row="sidenav" data-nav-order="0" data-focus-id="side-search" data-section="search" title="Search"><span class="sideIcon">⌕</span><span class="sideLabel">Search</span></button>
+ <div class="sideSpacer"></div>
+ <button class="focusable sideBtn" data-nav-row="sidenav" data-nav-order="0" data-focus-id="side-pair" data-section="pair" title="Pair phone"><span class="sideIcon">▤</span><span class="sideLabel">Pair</span></button>
+ <button class="focusable sideBtn" data-nav-row="sidenav" data-nav-order="0" data-focus-id="side-settings" data-section="settings" title="Settings"><span class="sideIcon">⚙</span><span class="sideLabel">Settings</span></button>
+</nav>
 <header>
  <div class="logo">Kana<span>listo</span></div>
+ <div id="sectionTitle" class="sectionTitle">Home</div>
  <div id="stats" class="stats">Connecting…</div>
- <nav>
-  <button class="focusable navbtn" data-nav-row="header" data-nav-order="0" data-focus-id="nav-browse" data-view="browse">Browse</button>
-  <button class="focusable navbtn" data-nav-row="header" data-nav-order="0" data-focus-id="nav-pair" data-view="pair">Pair phone</button>
-  <button class="focusable navbtn" data-nav-row="header" data-nav-order="0" data-focus-id="nav-settings" data-view="settings">Settings</button>
- </nav>
 </header>
 
 <!-- First launch: pair screen only. No typing on the TV, ever. -->
@@ -30,12 +37,13 @@
 
 <main id="view-browse" class="view">
  <section class="toolbar">
+  <button id="countryBtn" class="focusable countryBtn" data-nav-row="toolbar" data-nav-order="10" data-focus-id="countryBtn"><span id="countryLabel">🌐 All countries</span> ▾</button>
   <button id="searchBtn" class="focusable searchBtn" data-nav-row="toolbar" data-nav-order="10" data-focus-id="searchBtn">⌕ <span id="searchLabel">Search…</span></button>
   <input id="search" class="searchInput hidden" type="text" placeholder="Search…" autocomplete="off" tabindex="-1">
-  <div id="countries" class="groups countries"></div>
-  <div id="groups" class="groups"></div>
   <div id="timing" class="timing"></div>
  </section>
+ <section id="countryRow" class="countryRow hidden" aria-label="Countries"></section>
+ <section class="groupBar"><div id="groups" class="groups"></div></section>
  <section id="home" class="home" aria-label="Home">
   <div id="hero" class="hero"></div>
   <div id="rails"></div>
@@ -62,7 +70,7 @@
   <div id="apiStatus" class="status"></div>
  </details>
  <h2>About</h2>
- <p>Kanalisto is a bring-your-own-playlist accelerator. No channels included, no shared accounts, no video proxying. Playlist credentials live only on this TV. Version 0.5.5.</p>
+ <p>Kanalisto is a bring-your-own-playlist accelerator. No channels included, no shared accounts, no video through our servers. Playlist credentials live only on this TV. Version 0.5.6.</p>
 </main>
 
 <section id="player" class="player hidden">

@@ -138,7 +138,7 @@ test('packaging files: service id begins with app id, commands match', () => {
   assert.equal(pkg.main, 'service.js');
   assert.equal(services.id, pkg.name);
   assert.ok(pkg.name.startsWith(appinfo.id + '.'));
-  assert.equal(appinfo.version, '0.5.5');
+  assert.equal(appinfo.version, '0.5.6');
   const names = services.services[0].commands.map((c) => c.name);
   for (const n of ['ping', 'loadPlaylist', 'getStatus', 'search', 'getChannels', 'clear'])
     assert.ok(names.includes(n), n);
@@ -232,4 +232,69 @@ test('job: xtream success skips M3U; both failing surfaces both codes', async ()
       err.message.includes('(timeout)') && err.message.includes('(dns)') &&
       !err.message.includes('demo-pass'));
   assert.equal(failing.snapshot().code, 'timeout');
+});
+
+test('stream proxy: HLS rewrite, segment pipe, headers, diagnostics, signature', async () => {
+  const { StreamProxy } = require(path.join(svcRoot, 'lib', 'stream-proxy'));
+  const seen = [];
+  const { server, port } = await serve((req, res) => {
+    seen.push({ url: req.url, ua: req.headers['user-agent'], referer: req.headers.referer });
+    if (req.url.startsWith('/live/demo-user/demo-pass/101.m3u8')) {
+      res.writeHead(302, { Location: '/hls/master.m3u8?token=abc' });
+      return res.end();
+    }
+    if (req.url.startsWith('/hls/master.m3u8')) {
+      res.writeHead(200, { 'Content-Type': 'application/vnd.apple.mpegurl' });
+      return res.end([
+        '#EXTM3U',
+        '#EXT-X-KEY:METHOD=AES-128,URI="key.bin"',
+        '#EXT-X-STREAM-INF:BANDWIDTH=800000',
+        'variant/index.m3u8',
+        ''
+      ].join('\n'));
+    }
+    if (req.url.startsWith('/hls/variant/index.m3u8')) {
+      res.writeHead(200, { 'Content-Type': 'application/x-mpegurl' });
+      return res.end('#EXTM3U\n#EXTINF:6,\nseg1.ts\n#EXTINF:6,\n/abs/seg2.ts\n');
+    }
+    if (req.url.endsWith('seg1.ts') || req.url.endsWith('seg2.ts')) {
+      res.writeHead(200, { 'Content-Type': 'video/mp2t' });
+      return res.end(Buffer.from([0x47, 0x40, 0x11, 0x10]));
+    }
+    if (req.url.startsWith('/forbidden')) { res.writeHead(403); return res.end('no'); }
+    res.writeHead(404); res.end('no');
+  });
+  const proxy = new StreamProxy();
+  try {
+    const prep = await proxy.prepare(
+      `http://127.0.0.1:${port}/live/demo-user/demo-pass/101.m3u8`);
+    assert.match(prep.proxyUrl, /^http:\/\/127\.0\.0\.1:\d+\/p\/[a-f0-9]+\.m3u8\?u=/);
+    const master = await (await fetch(prep.proxyUrl)).text();
+    assert.ok(master.includes('#EXTM3U'));
+    const urls = master.match(/http:\/\/127\.0\.0\.1:\d+\/p\/[^\s"]+/g);
+    assert.equal(urls.length, 2); // key URI + variant, both rewritten
+    assert.ok(!master.includes('demo-pass') && !master.includes('/hls/'));
+    const variant = await (await fetch(urls[1])).text();
+    const segUrls = variant.match(/http:\/\/127\.0\.0\.1:\d+\/p\/[^\s"]+/g);
+    assert.equal(segUrls.length, 2);
+    const seg = Buffer.from(await (await fetch(segUrls[0])).arrayBuffer());
+    assert.deepEqual([...seg], [0x47, 0x40, 0x11, 0x10]);
+    // Player-like headers reached the provider.
+    assert.ok(seen.every((r) => /SmartOne/.test(r.ua)));
+    assert.ok(seen.every((r) => r.referer === `http://127.0.0.1:${port}/`));
+    const diag = proxy.getDiagnostics();
+    assert.equal(diag.status, 200);
+    assert.equal(diag.code, 'ok');
+    assert.ok(!JSON.stringify(diag).includes('demo-pass'));
+    // Upstream 403 -> safe diagnostic code, 502 to the player.
+    const bad = await proxy.prepare(`http://127.0.0.1:${port}/forbidden.m3u8`);
+    const badRes = await fetch(bad.proxyUrl);
+    assert.equal(badRes.status, 502);
+    assert.equal(badRes.headers.get('x-kanalisto-error'), 'http_status_403');
+    assert.equal(proxy.getDiagnostics().code, 'http_status_403');
+    assert.equal(proxy.getDiagnostics().status, 403);
+    // Tampered signature is refused.
+    const tampered = prep.proxyUrl.replace(/\/p\/[a-f0-9]+/, '/p/00000000000000000000000000000000');
+    assert.equal((await fetch(tampered)).status, 403);
+  } finally { proxy.stop(); server.close(); }
 });

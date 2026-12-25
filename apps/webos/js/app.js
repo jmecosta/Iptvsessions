@@ -2,7 +2,7 @@
 'use strict';
 var $=function(id){return document.getElementById(id);};
 var catalogue=(window.KANALISTO_SAMPLE||[]).slice();
-var group='All', country='All', filtered=[], source='Sample catalogue';
+var group='All', country='All', filtered=[], source='Sample catalogue', section='home';
 /* Phone customization (synced via backend preferences): visible
    countries/groups, order, hide-other, default country, favourites. */
 var prefs={visibleCountries:null,countryOrder:[],hiddenGroups:[],groupOrder:[],
@@ -31,7 +31,7 @@ var deviceId=localStorage.getItem('kanalisto.deviceId')||'',
    Search is a button; the text input (and TV keyboard) opens only when
    the user selects it. Initial browse focus is hero Play, never search. */
 var nav=new KanalistoFocus.FocusManager({roots:function(){
- return [$('player').classList.contains('hidden')?document.querySelector('header'):null,
+ return [$('player').classList.contains('hidden')?$('sideNav'):null,
   $('player').classList.contains('hidden')?document.querySelector('.view.active'):$('player')];}});
 function refreshNav(preferred){if(searchEditing)return;nav.refresh(preferred||nav.currentId());}
 
@@ -59,8 +59,12 @@ function visibleChannel(c){
  if(prefs.visibleCountries&&prefs.visibleCountries.indexOf(code)<0)return false;
  if(prefs.hideOtherCountries&&code!==(prefs.defaultCountry||'FI'))return false;
  return true;}
+function channelKind(c){var t=c.streamUrlTemplate||c.url||'';
+ if(t.indexOf('/movie/')>=0)return 'movies';
+ if(t.indexOf('/series/')>=0)return 'series';return 'live';}
+function inSection(c){return section==='home'||channelKind(c)===section;}
 function groups(){var seen={},out=['All'];
- catalogue.forEach(function(c){if(!visibleChannel(c))return;
+ catalogue.forEach(function(c){if(!visibleChannel(c)||!inSection(c))return;
   if(country!=='All'&&(c.country||'OTHER')!==country)return;
   if(!seen[c.group]){seen[c.group]=1;out.push(c.group);}});
  if(prefs.groupOrder&&prefs.groupOrder.length){
@@ -68,16 +72,20 @@ function groups(){var seen={},out=['All'];
   out.sort(function(a,b){if(a==='All')return -1;if(b==='All')return 1;
    return (order[a]==null?999:order[a])-(order[b]==null?999:order[b]);});}
  return out.slice(0,25);}
-function renderCountries(){var box=$('countries');if(!box)return;box.innerHTML='';
- var list=countryList();
- [{code:'All',name:'All',flag:'\uD83C\uDF10',count:catalogue.length}].concat(list)
- .forEach(function(c){var b=document.createElement('button');
+function renderCountries(){var box=$('countryRow');if(!box)return;box.innerHTML='';
+ var list=countryList(),current=null;
+ [{code:'All',name:'All countries',flag:'\uD83C\uDF10',count:catalogue.length}].concat(list)
+ .forEach(function(c){if(c.code===country)current=c;
+  var b=document.createElement('button');
   b.className='focusable chip'+(c.code===country?' on':'');
-  b.textContent=c.flag+' '+c.name+' '+c.count;
-  b.setAttribute('data-nav-row','countries');b.setAttribute('data-nav-order','9');
+  b.textContent=c.flag+' '+c.name;
+  b.setAttribute('data-nav-row','countries');b.setAttribute('data-nav-order','11');
   b.setAttribute('data-focus-id','country-'+c.code);
-  b.onclick=function(){country=c.code;group='All';renderCountries();renderGroups();search();refreshNav('country-'+c.code);};
-  box.appendChild(b);});}
+  b.onclick=function(){country=c.code;group='All';
+   $('countryRow').classList.add('hidden');
+   renderCountries();renderGroups();search();refreshNav('countryBtn');};
+  box.appendChild(b);});
+ if(current)$('countryLabel').textContent=current.flag+' '+current.name;}
 function renderGroups(){var box=$('groups');box.innerHTML='';
  groups().forEach(function(g){var b=document.createElement('button');b.className='focusable chip'+(g===group?' on':'');b.textContent=g;
   b.setAttribute('data-nav-row','toolbar');b.setAttribute('data-nav-order','10');
@@ -90,7 +98,7 @@ function score(c,q){var n=c._fold||fold(c.name),g=c._gfold||fold(c.group);if(!q)
 function search(){var t0=performance.now(),q=fold($('search').value.trim());
  filtered=[];
  for(var i=0;i<catalogue.length;i++){var c=catalogue[i];
-  if(!visibleChannel(c))continue;
+  if(!visibleChannel(c)||!inSection(c))continue;
   if(country!=='All'&&(c.country||'OTHER')!==country)continue;
   if(group!=='All'&&c.group!==group)continue;
   var sc=score(c,q);if(sc>0)filtered.push({c:c,s:sc});}
@@ -148,7 +156,7 @@ function renderHome(){
    return (favourites.indexOf(channelKey(c))>=0||favourites.indexOf(fold(c.name))>=0);})
    .map(function(c){return {channel:c,meta:c.group};}).slice(0,20)]];
  var byCountry={},byGroup={};
- catalogue.forEach(function(c){if(!visibleChannel(c))return;
+ catalogue.forEach(function(c){if(!visibleChannel(c)||!inSection(c))return;
   if(country!=='All'&&(c.country||'OTHER')!==country)return;
   var code=c.country||'OTHER';(byCountry[code]=byCountry[code]||[]).push(c);
   (byGroup[c.group]=byGroup[c.group]||[]).push(c);});
@@ -195,24 +203,33 @@ function play(c){current=c;var url=buildStreamUrl(c);reportState('playing');
   $('playNote').textContent='Sample stream (example.com) — add your playlist on your phone for real playback.';}
  startPlayback(url);
  refreshNav('closePlayer');}
-/* Live Xtream: HLS (.m3u8) first — webOS <video> cannot play raw .ts —
-   then .ts, then no extension. Each attempt uses a <source> with the
-   proper MIME type; diagnostics name the format being tried. */
+/* Playback: TV-local stream proxy first (service fetches provider
+   natively, rewrites HLS), direct HLS/.ts/no-extension as fallback.
+   Diagnostics show proxy status/content-type/safe code on failure. */
 var playAttempt=0;
 function startPlayback(url){
- var v=$('video'),list=KanalistoStreamUrl.candidates(url),token=++playAttempt,idx=0;
+ var v=$('video'),token=++playAttempt,idx=0,list=null,proxyDiag='';
+ function diagText(){return proxyDiag?' Proxy: '+proxyDiag+'.':'';}
  function attempt(){
-  if(token!==playAttempt)return;
+  if(token!==playAttempt||!list)return;
   if(idx>=list.length){
    var code=v.error&&v.error.code?' (media error '+v.error.code+')':'';
    $('playNote').textContent='Playback failed'+code+'. Tried '+
-    list.map(function(x){return x.label;}).join(', ')+
-    '. Check the channel works in another player / connection limit.';
+    list.map(function(x){return x.label;}).join(', ')+'.'+diagText()+
+    ' Check the channel works in another player / connection limit.';
    reportState('stopped');return;}
   var cand=list[idx++],settled=false;
-  function fail(){if(!settled){settled=true;attempt();}}v._playFail=fail;
+  function fail(){if(settled||token!==playAttempt)return;settled=true;
+   if(cand.proxy&&window.KanalistoTvService){
+    KanalistoTvService.getStreamDiagnostics().then(function(d){
+     if(d)proxyDiag=(d.code||'')+(d.status?' HTTP '+d.status:'')+
+      (d.contentType?' '+d.contentType:'');
+     attempt();});}
+   else attempt();}
+  v._playFail=fail;
   if(url.indexOf('example.com')===-1)
-   $('playNote').textContent='Playing direct from provider ('+cand.label+'). Back returns to channels.';
+   $('playNote').textContent=(cand.proxy?'Playing via TV proxy (':'Playing direct from provider (')+
+    cand.label+'). Back returns to channels.';
   v.pause();v.removeAttribute('src');v.innerHTML='';
   var src=document.createElement('source');src.src=cand.url;
   if(cand.type)src.type=cand.type;
@@ -220,7 +237,16 @@ function startPlayback(url){
   var pr=v.play();
   if(pr&&pr.catch)pr.catch(fail);}
  v.onerror=function(){if(v._playFail)v._playFail();};
- attempt();}
+ var direct=KanalistoStreamUrl.candidates(url);
+ if(url.indexOf('example.com')>-1||!window.KanalistoTvService){
+  list=direct;attempt();return;}
+ /* Proxy the HLS candidate; direct candidates remain the fallback. */
+ KanalistoTvService.prepareStream(direct[0].url).then(function(prep){
+  if(token!==playAttempt)return;
+  list=(prep&&prep.proxyUrl
+   ?[{url:prep.proxyUrl,type:'application/vnd.apple.mpegurl',label:'HLS',proxy:true}]
+   :[]).concat(direct);
+  attempt();});}
 function closePlayer(){playAttempt++;var v=$('video');v.pause();v.removeAttribute('src');v.innerHTML='';v.load();reportState('stopped');
  $('player').classList.add('hidden');search();
  refreshNav(document.querySelector('#heroPlay')?'heroPlay':'result-0');}
@@ -485,7 +511,7 @@ $('trendingToggle').onclick=function(){shareTrending=!shareTrending;
  renderTrendingToggle();
 /* Settings > Account: paired account email, device, catalogue, versions,
    storage mode. No credentials are ever shown. */
-var APP_VERSION='0.5.5';
+var APP_VERSION='0.5.6';
 function fmtDate(iso){if(!iso)return '—';var d=new Date(iso);
  return isNaN(d)?'—':d.toLocaleString();}
 function loadAccountInfo(){
@@ -529,6 +555,10 @@ $('resetPairBtn').onclick=function(){
  renderGroups();search();showView('pair');createPairing();};
 
 function showView(name,preferred){if(name==='settings')loadAccountInfo();
+ document.querySelectorAll('.sideBtn').forEach(function(b){
+  var sec=b.getAttribute('data-section');
+  b.classList.toggle('on',name==='browse'?sec===section:sec===name);});
+ if(name!=='browse')$('sectionTitle').textContent=SECTION_TITLES[name]||'Home';
  document.querySelectorAll('.view').forEach(function(v){
   v.classList.toggle('active',v.id==='view-'+name);});
  /* Predictable entry focus per view; browse starts on hero Play. */
@@ -536,8 +566,24 @@ function showView(name,preferred){if(name==='settings')loadAccountInfo();
    ?(document.querySelector('#heroPlay')?'heroPlay':'searchBtn')
    :name==='pair'?'pairBtn':'sampleBtn');
  refreshNav(entry);}
-document.querySelectorAll('.navbtn').forEach(function(b){
- b.onclick=function(){showView(b.getAttribute('data-view'));};});
+/* Left icon rail: Home / Live / Movies / Series / Search / Pair / Settings. */
+var SECTION_TITLES={home:'Home',live:'Live TV',movies:'Movies',series:'Series',
+ search:'Search',pair:'Pair phone',settings:'Settings'};
+function setSection(name){
+ document.querySelectorAll('.sideBtn').forEach(function(b){
+  b.classList.toggle('on',b.getAttribute('data-section')===name);});
+ $('sectionTitle').textContent=SECTION_TITLES[name]||'Home';
+ if(name==='pair'){showView('pair');return;}
+ if(name==='settings'){showView('settings');return;}
+ section=name==='search'?'home':name;group='All';
+ renderGroups();search();showView('browse','heroPlay');
+ if(name==='search')openSearch();}
+document.querySelectorAll('.sideBtn').forEach(function(b){
+ b.onclick=function(){setSection(b.getAttribute('data-section'));};});
+$('countryBtn').onclick=function(){
+ var row=$('countryRow'),opening=row.classList.contains('hidden');
+ row.classList.toggle('hidden',!opening);
+ refreshNav(opening?'country-'+country:'countryBtn');};
 /* Search editor: keyboard opens only on explicit selection. */
 function openSearch(){searchEditing=true;
  $('searchBtn').classList.add('hidden');$('search').classList.remove('hidden');

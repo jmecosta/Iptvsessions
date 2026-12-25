@@ -29,14 +29,14 @@ test('customize card: countries/groups/favourites sync to TV preferences', () =>
   assert.ok(html.includes('Kanalisto build 2026.12.25.10'));
 });
 
-test('TV restore + country + overscan guards (webOS 0.5.5)', () => {
+test('TV restore + country + overscan guards (webOS 0.5.6)', () => {
   const tvRoot = path.join(root, '..', 'webos');
   const app = fs.readFileSync(path.join(tvRoot, 'js/app.js'), 'utf8');
   const css = fs.readFileSync(path.join(tvRoot, 'css/style.css'), 'utf8');
   const index = fs.readFileSync(path.join(tvRoot, 'index.html'), 'utf8');
   const appinfo = JSON.parse(fs.readFileSync(path.join(tvRoot, 'appinfo.json'), 'utf8'));
-  assert.equal(appinfo.version, '0.5.5');
-  assert.ok(index.includes('id="countries"'));
+  assert.equal(appinfo.version, '0.5.6');
+  assert.ok(index.includes('id="countryBtn"'));
   assert.ok(index.includes('js/country.js'));
   // Restore from service store before pairing; backend restart keeps browse.
   assert.ok(app.includes('fetchServiceCataloguePages'));

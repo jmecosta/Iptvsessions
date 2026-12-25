@@ -37,7 +37,7 @@ backend storage leaks, attackers get channel names and useless templates
 | Session tokens | hash only, 7-day expiry | ❌ | localStorage |
 | Pairing/device/controller tokens | hash only | device token | controller token |
 | Favourites, now-playing | channel ids/names only | ✅ | reads state |
-| Video | ❌ never proxied | provider → TV direct | — |
+| Video | ❌ never through backend | provider → TV-local proxy (127.0.0.1, in TV service) → player; direct fallback | — |
 
 Pirate-data mitigation: no raw playlists, no provider hostnames, no
 credentials, no user-to-user playlist sharing, private catalogues are
@@ -257,7 +257,8 @@ Explicit row model (`apps/{webos,tizen}/js/focus-nav.js`, shared verbatim;
 pure `FocusModel` + thin DOM `FocusManager`, SOLID):
 
 ```
-header -> toolbar (search button + group chips) -> hero -> rail 1 -> rail 2 ...
+sidenav (left icon column: Home/Live/Movies/Series/Search/Pair/Settings)
+  | toolbar (country selector + search) -> group row -> hero -> rails
 results grid = one row per visual row (5 cards)
 ```
 
@@ -269,6 +270,27 @@ results grid = one row per visual row (5 cards)
   typing closes the keyboard to first result / selected chip; Back closes
   keyboard, then clears search/filter, then navigates back.
 - Re-renders (trending refresh, chip select) preserve focus by id.
+- Sidenav is a column: up/down inside it, right exits to remembered
+  content, left from the first content item enters it; content up/down
+  skips it. Home is Netflix-style: compact flag+name country selector
+  (dropdown row), one horizontal group row, hero, rails — no chip walls.
+  Sections filter by stream kind (live/movie/series templates).
+
+## TV-local stream proxy (webOS 0.5.6)
+
+Direct HLS in the webOS `<video>` element fails for many providers
+(User-Agent gates, redirects, relative segments). The TV JS service
+therefore runs a localhost-only HTTP proxy (`lib/stream-proxy.js`,
+signed URLs, 127.0.0.1): the app plays a `127.0.0.1` URL, the service
+fetches the provider stream natively with player-like headers
+(SmartOne-style UA, Referer/Origin), follows redirects, rewrites HLS
+playlist segment/key/variant URLs through the proxy, and pipes TS
+segments (Range passthrough for VOD). Diagnostics
+(`getStreamDiagnostics`) expose only status/content-type/safe code —
+never URL/host/credentials — and the player shows them on failure.
+Direct HLS/.ts/no-extension remains the fallback when the proxy is
+unavailable or fails. Video never touches the Kanalisto backend;
+credentials stay on the TV.
 - Key-sequence tests: `node apps/tv/test/focus-nav.test.js`.
 
 ## Restore, countries, customization (webOS 0.5.3, PWA 2026.12.25.8)

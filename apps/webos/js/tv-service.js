@@ -97,12 +97,25 @@
   function clear() {
     return call('clear', {}, 8000).catch(function () { return null; });
   }
+  /* TV-local stream proxy: returns a 127.0.0.1 URL the <video> element
+     plays while the service fetches the provider stream natively.
+     Resolves null when unavailable so the app falls back to direct. */
+  function prepareStream(url) {
+    return call('prepareStream', { url: url }, 10000)
+      .catch(function () { return null; });
+  }
+  function getStreamDiagnostics() {
+    return call('getStreamDiagnostics', {}, 5000)
+      .catch(function () { return null; });
+  }
 
   var api = {
     available: available, call: call, ping: ping,
     loadPlaylist: loadPlaylist, search: search,
     getLocalLogosPage: getLocalLogosPage, getChannelsPage: getChannelsPage,
-    getCredentials: getCredentials, clear: clear, SERVICE: SERVICE
+    getCredentials: getCredentials, clear: clear,
+    prepareStream: prepareStream, getStreamDiagnostics: getStreamDiagnostics,
+    SERVICE: SERVICE
   };
   global.KanalistoTvService = api;
   if (typeof module !== 'undefined' && module.exports) module.exports = api;

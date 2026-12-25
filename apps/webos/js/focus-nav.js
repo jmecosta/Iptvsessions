@@ -1,7 +1,7 @@
 /* Kanalisto TV spatial navigation (shared verbatim by webOS / Tizen).
  *
  * Explicit row model instead of geometric nearest-neighbour guessing:
- *   header -> toolbar (search + chips) -> hero -> rail 1 -> rail 2 ...
+ *   sidenav (left icon column) | toolbar -> hero -> rail 1 -> rail 2 ...
  * Left/right move inside a row (clamped, no wrap). Up/down move to the
  * adjacent row, restoring that row's remembered item (focus memory), so
  * going down into cards and back up returns to the same chip/card.
@@ -59,10 +59,41 @@
     }
     return null;
   };
+  /* A row with id 'sidenav' is a left icon column, not a horizontal
+     row: up/down move inside it, right exits into content (remembered
+     row/item), left from the first content item enters it. Content
+     up/down skips the sidenav row entirely. */
   FocusModel.prototype.move = function (dir) {
     if (!this.rows.length) return null;
     if (this.rowIndex < 0) return this.focus(this.rows[0].items[0]);
     var row = this.rows[this.rowIndex];
+    var sideIndex = -1;
+    for (var i = 0; i < this.rows.length; i++) {
+      if (this.rows[i].id === 'sidenav') sideIndex = i;
+    }
+    if (row.id === 'sidenav') {
+      if (dir === 'up' || dir === 'down') {
+        var nextSide = this.itemIndex + (dir === 'down' ? 1 : -1);
+        nextSide = Math.max(0, Math.min(nextSide, row.items.length - 1));
+        return this.focus(row.items[nextSide]);
+      }
+      if (dir === 'right') {
+        var rememberedId = this.memory.__content;
+        if (rememberedId && this.focus(rememberedId)) return rememberedId;
+        for (var r = 0; r < this.rows.length; r++) {
+          if (this.rows[r].id !== 'sidenav') return this.focus(this.rows[r].items[0]);
+        }
+      }
+      return this.current();
+    }
+    this.memory.__content = this.current();
+    if (dir === 'left' && this.itemIndex === 0 && sideIndex >= 0) {
+      var side = this.rows[sideIndex];
+      var rememberedSide = this.memory.sidenav;
+      return this.focus(
+        rememberedSide && side.items.indexOf(rememberedSide) >= 0
+          ? rememberedSide : side.items[0]);
+    }
     if (dir === 'left' || dir === 'right') {
       var next = this.itemIndex + (dir === 'right' ? 1 : -1);
       next = Math.max(0, Math.min(next, row.items.length - 1));
@@ -70,6 +101,7 @@
     }
     if (dir === 'up' || dir === 'down') {
       var targetRow = this.rowIndex + (dir === 'down' ? 1 : -1);
+      if (targetRow === sideIndex) targetRow += (dir === 'down' ? 1 : -1);
       if (targetRow < 0 || targetRow >= this.rows.length) return this.current();
       var target = this.rows[targetRow];
       var remembered = this.memory[target.id];

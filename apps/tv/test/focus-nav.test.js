@@ -100,3 +100,41 @@ assert.equal(
   fs.readFileSync(path.join(repo, 'apps/tizen/js/poster.js'), 'utf8'));
 
 console.log('focus-nav: all pass');
+
+// Left icon rail (sidenav column): up/down inside, right into content,
+// left from first content item back to rail, content up/down skips rail.
+{
+  const m = new FocusModel();
+  m.setRows([
+    { id: 'sidenav', items: ['side-home', 'side-live', 'side-movies', 'side-series', 'side-search', 'side-settings'] },
+    { id: 'toolbar', items: ['countryBtn', 'searchBtn'] },
+    { id: 'hero', items: ['heroPlay', 'heroFav'] },
+    { id: 'rail-0', items: ['rail-0-0', 'rail-0-1'] },
+  ]);
+  m.focus('heroPlay');
+  assert.equal(m.move('left'), 'side-home'); // first content item -> rail
+  assert.deepEqual(press(m, ['down', 'down', 'up']),
+    ['side-live', 'side-movies', 'side-live']);
+  assert.equal(m.move('right'), 'heroPlay'); // remembered content
+  assert.equal(m.move('up'), 'countryBtn');  // toolbar, rail skipped
+  assert.equal(m.move('up'), 'countryBtn');  // clamped, not into rail
+  assert.equal(m.move('left'), 'side-live'); // remembered rail item
+  assert.equal(m.move('left'), 'side-live'); // clamped
+}
+// Redesign guards: icon rail, compact country selector, one group row.
+{
+  const html = fs.readFileSync(path.join(repo, 'apps/webos/index.html'), 'utf8');
+  const css = fs.readFileSync(path.join(repo, 'apps/webos/css/style.css'), 'utf8');
+  const js = fs.readFileSync(path.join(repo, 'apps/webos/js/app.js'), 'utf8');
+  for (const sec of ['home', 'live', 'movies', 'series', 'search', 'settings'])
+    assert.match(html, new RegExp('data-section="' + sec + '"'), sec);
+  assert.match(html, /id="countryBtn"/);
+  assert.match(html, /id="countryRow" class="countryRow hidden"/);
+  assert.doesNotMatch(html, /id="countries"/); // chip wall gone
+  assert.match(css, /\.sideNav\{position:fixed/);
+  assert.match(css, /\.groups\{[^}]*flex-wrap:nowrap/);
+  assert.match(css, /\.countryRow\{[^}]*flex-wrap:nowrap/);
+  assert.match(js, /prepareStream/); // proxy-first playback
+  assert.match(js, /getStreamDiagnostics/);
+}
+console.log('sidenav + redesign: all pass');

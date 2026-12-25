@@ -9,11 +9,13 @@
    clear. Commands are not public: only this app may call them. */
 var PlaylistJob = require('./lib/job').PlaylistJob;
 var Store = require('./lib/store').Store;
+var StreamProxy = require('./lib/stream-proxy').StreamProxy;
 
 var SERVICE_ID = 'com.kanalisto.app.service';
-var VERSION = '0.5.5';
+var VERSION = '0.5.6';
 
 var job = new PlaylistJob({ store: new Store() });
+var streamProxy = new StreamProxy();
 try { job.restore(); } catch (e) { /* fresh start */ }
 
 var subscriptions = {};
@@ -99,7 +101,27 @@ function register(service) {
     });
   });
 
+  /* TV-local stream proxy: app plays a 127.0.0.1 URL, this service
+     fetches the provider stream natively (player-like headers,
+     redirects, HLS rewrite). Backend never sees the stream. */
+  service.register('prepareStream', function (message) {
+    var p = message.payload || {};
+    streamProxy.prepare(p.url).then(function (result) {
+      message.respond(result);
+    }).catch(function (err) {
+      message.respond({
+        returnValue: false, code: err.code || 'network',
+        error: String(err && err.message || err)
+      });
+    });
+  });
+
+  service.register('getStreamDiagnostics', function (message) {
+    message.respond(streamProxy.getDiagnostics());
+  });
+
   service.register('clear', function (message) {
+    streamProxy.stop();
     message.respond(job.clear());
   });
 }
@@ -114,4 +136,7 @@ try {
   service = null;
 }
 
-module.exports = { register: register, job: job, SERVICE_ID: SERVICE_ID, VERSION: VERSION };
+module.exports = {
+  register: register, job: job, streamProxy: streamProxy,
+  SERVICE_ID: SERVICE_ID, VERSION: VERSION
+};

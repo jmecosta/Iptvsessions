@@ -1,0 +1,325 @@
+'use strict';
+/* TV-local stream proxy (single responsibility).
+   Direct HLS from the provider fails in the webOS <video> element for
+   many Xtream providers (User-Agent gates, redirects, relative segment
+   URLs, TLS quirks). This proxy runs inside the TV JS service on
+   127.0.0.1 only: the app plays a localhost URL, the service fetches
+   the provider stream natively with player-like headers, follows
+   redirects, rewrites HLS playlist segment/key/variant URLs back
+   through the proxy, and streams TS segments through.
+   Credentials exist only in target URLs held in TV memory / signed
+   localhost URLs — the Kanalisto backend never sees the stream.
+   Diagnostics carry only status/content-type/safe codes, never
+   URL/host/credentials. */
+var http = require('http');
+var https = require('https');
+var crypto = require('crypto');
+var zlib = require('zlib');
+
+var MAX_PLAYLIST_BYTES = 2 * 1024 * 1024;
+var HEADER_TIMEOUT_MS = 20000;
+var MAX_REDIRECTS = 5;
+/* Player-like headers: several providers gate streams by User-Agent
+   (SmartOne/Smart IPTV style) or require a Referer from their origin. */
+var USER_AGENT = 'Mozilla/5.0 (SMART-TV; Linux; Tizen 6.5) AppleWebKit/537.36 ' +
+  '(KHTML, like Gecko) SamsungBrowser/4.0 TV Safari/537.36 SmartOne/1.0';
+
+function fail(code, message) {
+  var e = new Error(message);
+  e.code = code;
+  return e;
+}
+function b64urlEncode(text) {
+  return Buffer.from(String(text), 'utf8').toString('base64')
+    .replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
+}
+function b64urlDecode(text) {
+  var s = String(text || '').replace(/-/g, '+').replace(/_/g, '/');
+  while (s.length % 4) s += '=';
+  return Buffer.from(s, 'base64').toString('utf8');
+}
+function extOf(url) {
+  var clean = String(url || '').split('?')[0].toLowerCase();
+  var m = /\.(m3u8|ts|mp4|mkv|aac|mp3|key)$/.exec(clean);
+  return m ? '.' + m[1] : '';
+}
+function originOf(url) {
+  var m = /^(https?:\/\/[^/?#]+)/i.exec(String(url || ''));
+  return m ? m[1] : '';
+}
+function resolveUrl(base, rel) {
+  try { return new URL(rel, base).href; } catch (e) { /* manual below */ }
+  if (/^https?:\/\//i.test(rel)) return rel;
+  if (rel.charAt(0) === '/') return originOf(base) + rel;
+  return base.replace(/[^/]*(\?.*)?$/, '') + rel;
+}
+function isPlaylist(contentType, url, head) {
+  var ct = String(contentType || '').toLowerCase();
+  if (ct.indexOf('mpegurl') >= 0 || ct.indexOf('x-mpegurl') >= 0) return true;
+  if (/\.m3u8(\?|$)/i.test(String(url || ''))) return true;
+  return !!head && head.indexOf('#EXTM3U') === 0;
+}
+
+function StreamProxy(options) {
+  options = options || {};
+  this.secret = options.secret || crypto.randomBytes(24).toString('hex');
+  this.server = null;
+  this.port = null;
+  this.starting = null;
+  this.diagnostics = { status: null, contentType: '', code: '', bytes: 0, at: null };
+  this.userAgent = options.userAgent || USER_AGENT;
+  this.headerTimeoutMs = options.headerTimeoutMs || HEADER_TIMEOUT_MS;
+}
+StreamProxy.prototype.sign = function (target) {
+  return crypto.createHmac('sha256', this.secret).update(String(target))
+    .digest('hex').slice(0, 32);
+};
+StreamProxy.prototype.proxyUrlFor = function (target) {
+  return 'http://127.0.0.1:' + this.port + '/p/' + this.sign(target) +
+    extOf(target) + '?u=' + b64urlEncode(target);
+};
+StreamProxy.prototype.verify = function (sig, target) {
+  var expected = this.sign(target);
+  if (!sig || sig.length !== expected.length) return false;
+  try {
+    return crypto.timingSafeEqual(Buffer.from(sig), Buffer.from(expected));
+  } catch (e) { return sig === expected; }
+};
+StreamProxy.prototype.note = function (patch) {
+  var d = this.diagnostics;
+  Object.keys(patch).forEach(function (k) { d[k] = patch[k]; });
+  d.at = Date.now();
+};
+StreamProxy.prototype.getDiagnostics = function () {
+  var d = this.diagnostics;
+  return {
+    returnValue: true, status: d.status, contentType: d.contentType,
+    code: d.code, bytes: d.bytes, at: d.at, port: this.port
+  };
+};
+StreamProxy.prototype.start = function () {
+  var self = this;
+  if (this.server && this.port) return Promise.resolve(this.port);
+  if (this.starting) return this.starting;
+  this.starting = new Promise(function (resolve, reject) {
+    var server = http.createServer(function (req, res) { self.handle(req, res); });
+    server.on('error', function (err) {
+      self.starting = null;
+      reject(fail('network', 'TV stream proxy could not start.'));
+    });
+    /* Localhost only: never reachable from the LAN. */
+    server.listen(0, '127.0.0.1', function () {
+      self.server = server;
+      self.port = server.address().port;
+      self.starting = null;
+      resolve(self.port);
+    });
+  });
+  return this.starting;
+};
+StreamProxy.prototype.stop = function () {
+  if (this.server) { try { this.server.close(); } catch (e) { /* ignore */ } }
+  this.server = null;
+  this.port = null;
+  this.secret = crypto.randomBytes(24).toString('hex');
+};
+/* App entry point: register a provider stream URL, get a localhost URL. */
+StreamProxy.prototype.prepare = function (target) {
+  var url = String(target || '').trim();
+  if (!/^https?:\/\//i.test(url)) {
+    return Promise.reject(fail('invalid_url', 'Stream link is not a valid http(s) URL.'));
+  }
+  var self = this;
+  return this.start().then(function () {
+    return {
+      returnValue: true, proxyUrl: self.proxyUrlFor(url),
+      diagnostics: self.getDiagnostics()
+    };
+  });
+};
+StreamProxy.prototype.rewritePlaylist = function (text, baseUrl) {
+  var self = this;
+  return String(text).split(/\r?\n/).map(function (line) {
+    var trimmed = line.trim();
+    if (!trimmed) return line;
+    if (trimmed.charAt(0) === '#') {
+      /* EXT-X-KEY / EXT-X-MAP / EXT-X-MEDIA URI="..." attributes. */
+      return line.replace(/URI="([^"]+)"/g, function (all, uri) {
+        return 'URI="' + self.proxyUrlFor(resolveUrl(baseUrl, uri)) + '"';
+      });
+    }
+    return self.proxyUrlFor(resolveUrl(baseUrl, trimmed));
+  }).join('\n');
+};
+StreamProxy.prototype.handle = function (req, res) {
+  var self = this;
+  var m = /^\/p\/([a-f0-9]+)(?:\.[a-z0-9]+)?\?u=([^&]+)/i.exec(req.url || '');
+  var target = '';
+  try { target = m ? b64urlDecode(decodeURIComponent(m[2])) : ''; } catch (e) { target = ''; }
+  if (!m || !/^https?:\/\//i.test(target) || !this.verify(m[1], target)) {
+    this.note({ status: 403, contentType: '', code: 'proxy_forbidden' });
+    res.writeHead(403, { 'Content-Type': 'text/plain' });
+    return res.end('forbidden');
+  }
+  this.fetchUpstream(target, req.headers.range, MAX_REDIRECTS, function (err, up) {
+    if (err) {
+      self.note({ status: err.status || 502, contentType: '', code: err.code || 'network' });
+      if (!res.headersSent) {
+        res.writeHead(502, {
+          'Content-Type': 'text/plain',
+          'X-Kanalisto-Error': err.code || 'network',
+          'Access-Control-Allow-Origin': '*'
+        });
+      }
+      return res.end('stream unavailable');
+    }
+    self.serve(req, res, target, up);
+  });
+};
+StreamProxy.prototype.fetchUpstream = function (url, range, redirectsLeft, cb) {
+  var self = this;
+  var parsed;
+  try { parsed = new URL(url); } catch (e) {
+    return cb(fail('invalid_url', 'Stream link is not valid.'));
+  }
+  var transport = parsed.protocol === 'https:' ? https : http;
+  var origin = originOf(url);
+  var headers = {
+    'User-Agent': this.userAgent,
+    Accept: '*/*',
+    'Accept-Language': 'en',
+    Referer: origin + '/',
+    Origin: origin,
+    Connection: 'close'
+  };
+  if (range) headers.Range = range;
+  var req = transport.request({
+    protocol: parsed.protocol,
+    hostname: parsed.hostname,
+    port: parsed.port || (parsed.protocol === 'https:' ? 443 : 80),
+    path: parsed.pathname + parsed.search,
+    method: 'GET',
+    auth: parsed.username
+      ? decodeURIComponent(parsed.username) + ':' + decodeURIComponent(parsed.password || '')
+      : undefined,
+    headers: headers
+  }, function (res) {
+    var status = res.statusCode || 0;
+    if (status >= 300 && status < 400 && res.headers.location) {
+      res.resume();
+      if (redirectsLeft <= 0) {
+        return cb(fail('redirect_blocked', 'Provider redirected too many times.'));
+      }
+      return self.fetchUpstream(
+        resolveUrl(url, res.headers.location), range, redirectsLeft - 1, cb);
+    }
+    if (status < 200 || status >= 300) {
+      res.resume();
+      var e = fail('http_status_' + status, 'Provider returned HTTP ' + status + ' for the stream.');
+      e.status = status;
+      return cb(e);
+    }
+    cb(null, { res: res, finalUrl: url, status: status });
+  });
+  req.setTimeout(this.headerTimeoutMs, function () {
+    req.destroy();
+    cb(fail('timeout', 'Provider stream timed out.'));
+  });
+  req.on('error', function (err) {
+    var code = err && err.code ? String(err.code) : '';
+    if (/CERT|SSL|TLS|EPROTO/.test(code)) cb(fail('tls', 'Secure connection to the provider failed.'));
+    else if (/ENOTFOUND|EAI_AGAIN/.test(code)) cb(fail('dns', 'Provider address could not be resolved.'));
+    else cb(fail('network', 'TV could not reach the provider stream.'));
+  });
+  req.end();
+};
+StreamProxy.prototype.serve = function (req, res, target, up) {
+  var self = this;
+  var upstream = up.res;
+  var contentType = String(upstream.headers['content-type'] || '');
+  var maybePlaylist = isPlaylist(contentType, up.finalUrl, null) ||
+    /text\/plain|application\/octet-stream/i.test(contentType);
+  this.note({ status: up.status, contentType: contentType, code: 'ok' });
+  if (!maybePlaylist) return this.pipeSegment(req, res, upstream, contentType, up.status);
+  /* Buffer small bodies to detect/rewrite HLS; large ones stream. */
+  var chunks = [], size = 0, decided = false;
+  var encoding = String(upstream.headers['content-encoding'] || '').toLowerCase();
+  var stream = upstream;
+  try {
+    if (encoding.indexOf('gzip') >= 0) stream = upstream.pipe(zlib.createGunzip());
+    else if (encoding.indexOf('deflate') >= 0) stream = upstream.pipe(zlib.createInflate());
+    else if (encoding.indexOf('br') >= 0 && zlib.createBrotliDecompress) {
+      stream = upstream.pipe(zlib.createBrotliDecompress());
+    }
+  } catch (e) { stream = upstream; }
+  stream.on('data', function (chunk) {
+    if (decided) { res.write(chunk); self.diagnostics.bytes += chunk.length; return; }
+    chunks.push(chunk);
+    size += chunk.length;
+    var head = Buffer.concat(chunks).toString('utf8', 0, Math.min(size, 64));
+    if (head.indexOf('#EXTM3U') !== 0 && size > 64) {
+      decided = true;
+      self.sendHeaders(res, contentType || 'video/mp2t', up.status, upstream.headers);
+      chunks.forEach(function (c) { res.write(c); });
+      chunks = [];
+    } else if (size > MAX_PLAYLIST_BYTES) {
+      decided = true;
+      self.note({ code: 'too_large' });
+      self.sendHeaders(res, contentType, up.status, upstream.headers);
+      chunks.forEach(function (c) { res.write(c); });
+      chunks = [];
+    }
+  });
+  stream.on('end', function () {
+    if (decided) return res.end();
+    var text = Buffer.concat(chunks).toString('utf8');
+    if (text.indexOf('#EXTM3U') === 0 || isPlaylist(contentType, up.finalUrl, text)) {
+      var rewritten = self.rewritePlaylist(text, up.finalUrl);
+      self.note({ status: up.status, contentType: 'application/vnd.apple.mpegurl', code: 'ok' });
+      res.writeHead(200, {
+        'Content-Type': 'application/vnd.apple.mpegurl',
+        'Cache-Control': 'no-cache',
+        'Access-Control-Allow-Origin': '*'
+      });
+      return res.end(rewritten);
+    }
+    self.sendHeaders(res, contentType || 'video/mp2t', up.status, upstream.headers);
+    res.end(Buffer.concat(chunks));
+  });
+  stream.on('error', function () {
+    self.note({ code: 'network' });
+    if (!res.headersSent) res.writeHead(502, { 'X-Kanalisto-Error': 'network' });
+    res.end();
+  });
+  req.on('close', function () { try { upstream.destroy(); } catch (e) { /* ignore */ } });
+};
+StreamProxy.prototype.sendHeaders = function (res, contentType, status, upstreamHeaders) {
+  var headers = {
+    'Content-Type': contentType || 'application/octet-stream',
+    'Cache-Control': 'no-cache',
+    'Access-Control-Allow-Origin': '*'
+  };
+  if (upstreamHeaders['content-range']) headers['Content-Range'] = upstreamHeaders['content-range'];
+  if (upstreamHeaders['accept-ranges']) headers['Accept-Ranges'] = upstreamHeaders['accept-ranges'];
+  res.writeHead(status === 206 ? 206 : 200, headers);
+};
+StreamProxy.prototype.pipeSegment = function (req, res, upstream, contentType, status) {
+  var self = this;
+  this.sendHeaders(res, contentType, status, upstream.headers);
+  upstream.on('data', function (chunk) { self.diagnostics.bytes += chunk.length; });
+  upstream.on('error', function () {
+    self.note({ code: 'network' });
+    try { res.end(); } catch (e) { /* ignore */ }
+  });
+  req.on('close', function () { try { upstream.destroy(); } catch (e) { /* ignore */ } });
+  upstream.pipe(res);
+};
+
+module.exports = {
+  StreamProxy: StreamProxy,
+  USER_AGENT: USER_AGENT,
+  b64urlEncode: b64urlEncode,
+  b64urlDecode: b64urlDecode,
+  resolveUrl: resolveUrl,
+  isPlaylist: isPlaylist
+};

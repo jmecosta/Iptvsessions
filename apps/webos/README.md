@@ -1,8 +1,8 @@
 # Kanalisto for LG webOS TV
 
 Free developer build of the Kanalisto TV app: cloud-cached, bring-your-own-playlist
-IPTV accelerator for LG TVs. No channels included, no shared accounts, no video
-proxying — streams go provider → TV directly.
+IPTV accelerator for LG TVs. No channels included, no shared accounts, no video through
+our servers — streams go provider → TV-local proxy → player.
 
 First launch is the pair screen only: a big code, no typing on the TV, no
 server URL to enter (backend baked in, `js/config.js`). Sign in on your phone,

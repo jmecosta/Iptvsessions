@@ -134,3 +134,39 @@ main{padding-left:0}
 .poster.focused,.poster:focus{transform:scale(1.045)}
 .posterArt.hasLogo{background:#0b1220!important}
 .posterArt.hasLogo .posterInitials{display:none!important}
+
+/* Netflix-style shell: left icon rail, compact country selector,
+   one horizontal group row — no chip walls. */
+body{padding-left:calc(3.6vw + 104px)}
+.sideNav{position:fixed;left:0;top:0;bottom:0;width:104px;z-index:5;
+ display:flex;flex-direction:column;align-items:center;gap:10px;
+ padding:26px 10px;background:linear-gradient(90deg,rgba(4,6,12,.97),rgba(4,6,12,.82));
+ border-right:1px solid rgba(255,255,255,.07)}
+.sideLogo{font-size:44px;font-weight:900;color:#fff;margin-bottom:26px}
+.sideLogo span{color:#e50914}
+.sideBtn{width:84px;padding:12px 0 9px;background:transparent;border:0;border-radius:14px;
+ color:#9fb2d8;display:flex;flex-direction:column;align-items:center;gap:3px}
+.sideIcon{font-size:30px;line-height:1}
+.sideLabel{font-size:16px;font-weight:700}
+.sideBtn.on{color:#fff}
+.sideBtn.on .sideIcon{color:#ff4d4d}
+.sideBtn.focused{background:rgba(255,255,255,.12);outline:3px solid #fff;color:#fff}
+.sideSpacer{flex:1}
+header{height:72px}
+.sectionTitle{font-size:30px;font-weight:800}
+.toolbar{flex-wrap:nowrap;gap:16px;margin-top:4px}
+.countryBtn{white-space:nowrap;background:rgba(20,28,45,.85);border-color:#33415e;
+ border-radius:999px;font-size:26px;padding:16px 26px}
+.toolbar .searchBtn{width:380px;font-size:26px;padding:16px 24px}
+.toolbar .searchInput{width:380px;font-size:26px;padding:16px 24px}
+.countryRow{display:flex;gap:12px;flex-wrap:nowrap;overflow-x:auto;max-width:100%;
+ padding:12px 2px 4px;scrollbar-width:none}
+.countryRow::-webkit-scrollbar{display:none}
+.countryRow .chip{white-space:nowrap;flex:0 0 auto;font-size:24px;padding:12px 22px}
+.groupBar{margin-top:10px}
+.groups{display:flex;gap:12px;flex-wrap:nowrap;overflow-x:auto;max-width:100%;
+ padding:6px 2px;scrollbar-width:none}
+.groups::-webkit-scrollbar{display:none}
+.groups .chip{white-space:nowrap;flex:0 0 auto;font-size:24px;padding:12px 22px}
+.home{height:calc(100vh - 300px)}
+.results{max-height:calc(100vh - 300px)}
