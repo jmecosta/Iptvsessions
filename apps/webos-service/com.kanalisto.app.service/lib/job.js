@@ -75,7 +75,7 @@ PlaylistJob.prototype.buildCombined = function (channels, savedAt) {
     (channels || []).length + ':' + this.combined.length;
   if (this.store) {
     this.store.writeJson('combined.json', {
-      version: 1, rawCount: (channels || []).length,
+      version: 2, rawCount: (channels || []).length,
       savedAt: savedAt || Date.now(),
       catalogueVersion: this.catalogueVersion,
       channels: this.combined
@@ -195,7 +195,7 @@ PlaylistJob.prototype.restore = function () {
   if (!saved || !saved.channels || !saved.channels.length) return false;
   this.index = playlist.buildIndex(saved.channels);
   var cached = this.store.readJson('combined.json');
-  if (cached && cached.version === 1 &&
+  if (cached && cached.version === 2 &&
       cached.rawCount === saved.channels.length &&
       Array.isArray(cached.channels) && cached.channels.length) {
     this.combined = cached.channels;
@@ -216,15 +216,42 @@ PlaylistJob.prototype.search = function (query, group, limit) {
   if (!this.index) return [];
   return playlist.searchIndex(this.index, query, group, limit);
 };
-PlaylistJob.prototype.channelsPage = function (offset, limit) {
+/* Relevant-first paging (0.6.25): filter {kind:'live',country:'PT'}
+   orders that country's live displays first (rest follow, no dupes),
+   so the app's small first page already holds the channels Home
+   shows instead of 5,000 provider-order rows. Order cached per
+   filter + catalogue version. */
+PlaylistJob.prototype.orderedCombined = function (filter) {
   var all = this.combined && this.combined.length ? this.combined
     : (this.index ? this.index.channels : []);
+  if (!filter || (!filter.country && !filter.kind)) return all;
+  var key = (filter.kind || '') + '|' + (filter.country || '') + '|' +
+    all.length + '|' + (this.catalogueVersion || '');
+  if (this._orderedKey === key && this._ordered) return this._ordered;
+  var first = [], rest = [];
+  all.forEach(function (c) {
+    var t = c.streamUrlTemplate || '';
+    var kind = c.kind === 'movie' || t.indexOf('/movie/') >= 0 ? 'movie'
+      : c.kind === 'series' || t.indexOf('/series/') >= 0 ? 'series'
+      : 'live';
+    var hit = (!filter.kind || kind === filter.kind) &&
+      (!filter.country || (c.country || 'OTHER') === filter.country);
+    (hit ? first : rest).push(c);
+  });
+  this._orderedKey = key;
+  this._ordered = first.concat(rest);
+  this._orderedFirst = first.length;
+  return this._ordered;
+};
+PlaylistJob.prototype.channelsPage = function (offset, limit, filter) {
+  var all = this.orderedCombined(filter);
   offset = Math.max(0, offset || 0);
   limit = Math.max(1, Math.min(limit || 1000, 5000));
   var channels = all.slice(offset, offset + limit);
   return { total: all.length, combined: !!(this.combined && this.combined.length),
     rawTotal: this.index ? this.index.channels.length : all.length,
     catalogueVersion: this.catalogueVersion,
+    relevantTotal: filter ? (this._orderedFirst || 0) : all.length,
     offset: offset, limit: limit,
     nextOffset: offset + channels.length,
     hasMore: channels.length === limit && offset + channels.length < all.length,

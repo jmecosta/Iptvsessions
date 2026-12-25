@@ -123,12 +123,18 @@ function countryList(){
    (order[b.code]==null?999:order[b.code])||b.count-a.count;});}
  cache.countryList=list;return list;}
 function channelGroups(c){
+ if(c._groupsCache&&c._groupsAt===(c.variants?c.variants.length:0))
+  return c._groupsCache;
  var seen={},out=[];
  (c.variants&&c.variants.length?c.variants:[c]).forEach(function(v){
   if(v.group&&!seen[v.group]){seen[v.group]=1;out.push(v.group);}});
- return out.length?out:[c.group||'Other'];}
-function topicOf(c){return window.KanalistoTopics?
- KanalistoTopics.topicOf(c):'General';}
+ var res=out.length?out:[c.group||'Other'];
+ c._groupsCache=res;c._groupsAt=c.variants?c.variants.length:0;return res;}
+function topicOf(c){
+ if(c._topicCache&&c._topicAt===(c.variants?c.variants.length:0))
+  return c._topicCache;
+ var t=window.KanalistoTopics?KanalistoTopics.topicOf(c):'General';
+ c._topicCache=t;c._topicAt=c.variants?c.variants.length:0;return t;}
 function isVodSection(){return section==='movies'||section==='series';}
 function cleanGenre(g){return window.KanalistoDisplay&&
  KanalistoDisplay.cleanGenre?KanalistoDisplay.cleanGenre(g):g;}
@@ -144,6 +150,9 @@ function updateBrowseChrome(){
  if(vod)$('countryRow').classList.add('hidden');
  document.querySelector('.toolbar').classList.toggle('vodToolbar',vod);}
 function visibleChannel(c){
+ if(c._visAt===prefsVersion)return c._visCache;
+ var v=visibleChannelNow(c);c._visAt=prefsVersion;c._visCache=v;return v;}
+function visibleChannelNow(c){
  if(prefs.hiddenGroups&&channelGroups(c).every(function(g){
   return prefs.hiddenGroups.indexOf(g)>=0;}))return false;
  if(prefs.hiddenTopics&&prefs.hiddenTopics.indexOf(topicOf(c))>=0)return false;
@@ -195,6 +204,7 @@ function groups(){
  var seen={},out=['All'];
  var topicMode=section==='home'||section==='live';
  list.forEach(function(c){if(!visibleChannel(c)||!inSection(c))return;
+  if(topicMode&&channelKind(c)!=='live')return;
   if(countryApplies()&&country!=='All'&&(c.country||'OTHER')!==country)return;
   (topicMode?[topicOf(c)]:channelGenres(c)).forEach(function(g){
    if(!seen[g]){seen[g]=1;out.push(g);}});});
@@ -238,14 +248,20 @@ function search(){var q=fold($('search').value.trim());
  var fkey=section+'|'+country+'|'+group+'|'+q;
  if(fkey!==gridKey){gridKey=fkey;gridStart=0;
   gridLimit=window.KanalistoGridPaging?KanalistoGridPaging.PAGE:60;}
+ /* Home "All" is the flat live-channel list for the chosen country
+    (Portugal: ~450, not 27,949 with every movie/series mixed in);
+    movies/series live in their sections, typed search spans kinds. */
+ var hint=q?null:isVodSection()?{kind:section}
+  :{kind:'live',country:country!=='All'?country:null};
  filtered=catalogueIndex.query(fkey+'|'+prefsVersion,q,function(c){
   if(!visibleChannel(c)||!inSection(c))return false;
+  if(section==='home'&&!q&&channelKind(c)!=='live')return false;
   if(countryApplies()&&country!=='All'&&channelKind(c)==='live'&&
    (c.country||'OTHER')!==country)return false;
   if(group!=='All'&&topicOf(c)!==group&&
    channelGroups(c).indexOf(group)<0&&
    channelGenres(c).indexOf(group)<0)return false;
-  return true;});
+  return true;},hint);
  $('timing').textContent=filtered.length.toLocaleString()+' channels';
  $('searchLabel').textContent=$('search').value.trim()||'Search\u2026';
  var kc=kindCounts();
@@ -1521,10 +1537,16 @@ function processPlaylist(){
  }).then(function(){onboardingBusy=false;});
 }
 function fetchServiceCataloguePages(offset,acc,onProgress){
- return KanalistoTvService.getChannelsPage(offset,5000,
-   KanalistoBoot.TIMEOUTS.servicePageMs).then(function(page){
+ /* First page small + relevant-country live first (service orders
+    it): Home opens on Portugal channels without transferring/
+    indexing 5,000 combined rows (variants included) up front. */
+ var limit=offset===0?1000:5000;
+ var filter={kind:'live',country:preferredCountry()||country!=='All'
+  ?(preferredCountry()||country):null};
+ return KanalistoTvService.getChannelsPage(offset,limit,
+   KanalistoBoot.TIMEOUTS.servicePageMs,filter).then(function(page){
   var batch=page.channels||[];var rows=acc.concat(batch);
-  var pg=KanalistoBoot.paging(offset,batch.length,5000,page.total,rows.length);
+  var pg=KanalistoBoot.paging(offset,batch.length,limit,page.total,rows.length);
   if(onProgress)onProgress(rows.length,pg.total,rows);
   if(!pg.done)return yieldPage(function(){
    return fetchServiceCataloguePages(pg.nextOffset,rows,onProgress);});
@@ -1615,7 +1637,7 @@ if(diagnosticsToggle)diagnosticsToggle.onclick=function(){
 renderDiagnosticsToggle();
 /* Settings > Account: paired account email, device, catalogue, versions,
    storage mode. No credentials are ever shown. */
-var APP_VERSION='0.6.24';
+var APP_VERSION='0.6.25';
 /* Installed version visible everywhere: header (home/browse), side rail,
    pairing screen, settings About. Service version appended when it answers. */
 function renderVersionBadges(serviceVersion){

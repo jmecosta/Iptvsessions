@@ -13,7 +13,7 @@ var StreamProxy = require('./lib/stream-proxy').StreamProxy;
 var StreamProbe = require('./lib/stream-probe').StreamProbe;
 
 var SERVICE_ID = 'com.kanalisto.app.service';
-var VERSION = '0.6.24';
+var VERSION = '0.6.25';
 
 var store = new Store();
 var job = new PlaylistJob({ store: store });
@@ -89,7 +89,7 @@ function register(service) {
 
   service.register('getChannels', function (message) {
     var p = message.payload || {};
-    var page = job.channelsPage(p.offset, p.limit);
+    var page = job.channelsPage(p.offset, p.limit, p.filter);
     message.respond(Object.assign({ returnValue: true }, page));
   });
 

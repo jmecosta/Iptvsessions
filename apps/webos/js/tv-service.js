@@ -85,9 +85,9 @@
   function search(query, group, limit) {
     return call('search', { query: query || '', group: group || 'All', limit: limit || 60 }, 10000);
   }
-  function getChannelsPage(offset, limit, timeoutMs) {
-    return call('getChannels', { offset: offset || 0, limit: limit || 5000 },
-      timeoutMs || 30000);
+  function getChannelsPage(offset, limit, timeoutMs, filter) {
+    return call('getChannels', { offset: offset || 0, limit: limit || 5000,
+      filter: filter || undefined }, timeoutMs || 30000);
   }
   function getCredentials(timeoutMs) {
     return call('getCredentials', {}, timeoutMs || 10000)

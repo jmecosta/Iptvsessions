@@ -57,14 +57,21 @@
     var vocabDirty = false;
     var filteredCache = {};
     var groupsCache = {};
+    /* Kind/country pools (0.6.25): Home "All" for Portugal must scan
+       the ~450 PT live displays, not all ~28k combined rows (movies/
+       series included) on every filter/render. */
+    var byKind = { live: [], movies: [], series: [] };
+    var liveByCountry = {}; /* code -> [live displays] */
 
     function indexDisplay(c) {
       c._kind = kindOf(c);
       c._fold = fold((c.displayName || c.name) + ' ' + c.name);
       c._gfold = fold(c.group);
       kindCounts[c._kind]++;
+      byKind[c._kind].push(c);
       if (c._kind === 'live') {
         var code = c.country || 'OTHER';
+        (liveByCountry[code] || (liveByCountry[code] = [])).push(c);
         var entry = countryCounts[code] || (countryCounts[code] = {
           code: code,
           name: (countryMod && countryMod.NAMES[code]) || code,
@@ -97,6 +104,10 @@
           name: (countryMod && countryMod.NAMES[code]) || code,
           count: 0 });
         entry.count++;
+        var oldPool = liveByCountry[prevCountry || 'OTHER'] || [];
+        var at = oldPool.indexOf(c);
+        if (at >= 0) oldPool.splice(at, 1);
+        (liveByCountry[code] || (liveByCountry[code] = [])).push(c);
       }
       c._gfold = fold(c.group);
       indexTokens(c);
@@ -148,10 +159,16 @@
 
     /* predicate(c) applies section/country/group/prefs exactly as
        the UI defines them; this module owns caching + search. */
-    function query(key, q, predicate) {
+    /* hint: {kind, country} narrows the scan pool before predicate;
+       a typed query still searches the token index across kinds. */
+    function query(key, q, predicate, hint) {
       var cacheKey = version + '|' + key;
       if (filteredCache[cacheKey]) return filteredCache[cacheKey];
-      var pool = candidatesFor(q) || combiner.list();
+      var pool = candidatesFor(q);
+      if (!pool && hint && hint.kind === 'live' && hint.country)
+        pool = liveByCountry[hint.country] || [];
+      if (!pool && hint && byKind[hint.kind]) pool = byKind[hint.kind];
+      if (!pool) pool = combiner.list();
       var scored = [];
       for (var i = 0; i < pool.length; i++) {
         var c = pool[i];
@@ -200,6 +217,12 @@
       rawCount: function () { return rawCount; },
       version: function () { return version; },
       kindCounts: function () { return kindCounts; },
+      poolSize: function (hint) {
+        if (hint && hint.kind === 'live' && hint.country)
+          return (liveByCountry[hint.country] || []).length;
+        if (hint && byKind[hint.kind]) return byKind[hint.kind].length;
+        return combiner.size();
+      },
       countryList: function () {
         return Object.keys(countryCounts)
           .map(function (code) { return countryCounts[code]; })

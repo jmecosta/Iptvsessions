@@ -95,7 +95,7 @@ test('0.6.24 wiring: index script, incremental merge, prefs diagnostics', () => 
   const app = fs.readFileSync(path.join(root, 'apps/webos/js/app.js'), 'utf8');
   const appinfo = JSON.parse(fs.readFileSync(
     path.join(root, 'apps/webos/appinfo.json'), 'utf8'));
-  assert.equal(appinfo.version, '0.6.24');
+  assert.equal(appinfo.version, '0.6.25');
   assert.ok(html.includes('js/catalogue-index.js'));
   assert.match(app, /rows\.slice\(catalogueIndex\.rawCount\(\)\)/);
   assert.match(app, /catalogueIndex\.query\(/);

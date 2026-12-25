@@ -1,12 +1,13 @@
 /* Kanalisto channel display (shared verbatim webOS/Tizen/PWA):
    clean messy provider names, hide separator rows, collapse quality
-   variants (HD/FHD/HEVC/4K) of the same channel into one card. */
+   variants (HD/FHD/HEVC/4K/RAW) of the same channel into one card. */
 (function (global) {
   'use strict';
   var QUALITY = [
     { re: /\b(4k|uhd|2160p?)\b/i, label: '4K', rank: 50 },
     { re: /\b(fhd|1080p?|full ?hd)\b/i, label: 'FHD', rank: 42 },
     { re: /\b(hevc|h\.?265)\b/i, label: 'HEVC', rank: 38 },
+    { re: /\braw\b/i, label: 'RAW', rank: 44 },
     { re: /\b(hd|720p?)\b/i, label: 'HD', rank: 30 },
     { re: /\b(sd|576p?|480p?)\b/i, label: 'SD', rank: 12 }
   ];
@@ -24,7 +25,7 @@
        same channel's HD/SD variant plays immediately. */
     var playbackRank = hevc ? 5
       : label === 'FHD' ? 50 : label === 'HD' ? 45
-      : label === '' ? 40 : label === 'SD' ? 35
+      : label === 'RAW' ? 43 : label === '' ? 40 : label === 'SD' ? 35
       : label === '4K' ? 25 : 20;
     return { label: label, rank: best ? best.rank : 20,
       playbackRank: playbackRank, hevc: hevc,
@@ -43,10 +44,10 @@
       if (next === s) break; s = next.trim();
     }
     /* Quality/codec suffixes belong in the badge, not the title.
-       Strip repeatedly: "RTP 1 HD HEVC" / "RTP 1 (HD)" -> "RTP 1",
+       Strip repeatedly: "RTP 1 HD HEVC" / "DAZN 1 RAW" -> "RTP 1" / "DAZN 1",
        so every quality variant shares one clean key. */
     for (var q = 0; q < 4; q++) {
-      var stripped = s.replace(/[\s\-–|:()\[\]]*\b(4k|uhd|2160p?|fhd|1080p?|full ?hd|hevc|h\.?265|hd|720p?|sd|576p?|480p?)\b[\s\-–|:()\[\]]*$/i, '')
+      var stripped = s.replace(/[\s\-–|:()\[\]]*\b(4k|uhd|2160p?|fhd|1080p?|full ?hd|hevc|h\.?265|hd|720p?|sd|576p?|480p?|raw)\b[\s\-–|:()\[\]]*$/i, '')
         .replace(/[\s\-–|:]+$/, '').trim();
       if (stripped === s) break;
       s = stripped;
@@ -171,11 +172,11 @@
         }
         return;
       }
+      var existing = byKey[key];
       var prevCountry = existing ? (existing.country || 'OTHER') : null;
       var variant = Object.assign({}, c,
         { qualityLabel: q.label || 'SD', qualityRank: q.rank,
           playbackRank: q.playbackRank, codec: q.codec, hevc: q.hevc });
-      var existing = byKey[key];
       if (!existing) {
         var yr = kindOf(c) !== 'live'
           ? (String(c.name || '').match(/\b(19|20)\d{2}\b/) || [''])[0] : '';
