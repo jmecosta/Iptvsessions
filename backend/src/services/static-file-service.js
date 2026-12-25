@@ -17,6 +17,7 @@ const MIME_TYPES = {
   '.svg': 'image/svg+xml',
   '.ico': 'image/x-icon',
   '.txt': 'text/plain; charset=utf-8',
+  '.sh': 'text/x-shellscript; charset=utf-8',
   '.woff2': 'font/woff2',
 };
 
@@ -26,7 +27,7 @@ const MIME_TYPES = {
 // so nothing private is ever cached by these headers.
 function cacheControlFor(filePath) {
   const base = path.basename(filePath);
-  if (base === 'sw.js' || base.endsWith('.html') || base.endsWith('.webmanifest')) {
+  if (base === 'sw.js' || base.endsWith('.html') || base.endsWith('.webmanifest') || base.endsWith('.sh')) {
     return 'no-cache';
   }
   return 'public, max-age=3600';
@@ -46,6 +47,11 @@ class StaticFileService {
       .map((m) => ({
         prefix: m.prefix === '/' ? '/' : `/${String(m.prefix).replace(/^\/+|\/+$/g, '')}`,
         root: path.resolve(m.root),
+        // Optional per-mount extension allowlist (e.g. /downloads serves
+        // only .sh installer scripts, nothing else from scripts/).
+        allowedExtensions: Array.isArray(m.allowedExtensions)
+          ? m.allowedExtensions.map((e) => String(e).toLowerCase())
+          : null,
       }))
       .sort((a, b) => b.prefix.length - a.prefix.length);
     this.fileSystem = fileSystem;
@@ -66,7 +72,9 @@ class StaticFileService {
     if (rel === '' || rel === '/') rel = '/index.html';
     const segments = rel.split('/').filter(Boolean);
     if (segments.some((s) => s === '.' || s === '..' || s.startsWith('.'))) return null;
-    if (!MIME_TYPES[path.extname(segments[segments.length - 1] || '').toLowerCase()]) {
+    const ext = path.extname(segments[segments.length - 1] || '').toLowerCase();
+    if (mount.allowedExtensions && !mount.allowedExtensions.includes(ext)) return null;
+    if (!MIME_TYPES[ext]) {
       // Extensionless directory-style path -> its index.html.
       segments.push('index.html');
     }

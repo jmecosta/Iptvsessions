@@ -77,6 +77,34 @@ Developer Mode app on TV (Dev Mode ON, restart) → on a computer
 Dev-mode installs expire and must be renewed; store distribution needs LG
 review/seller registration later.
 
+#### LG from your phone (Termux script, no computer)
+`scripts/install-kanalisto-tv.sh` automates the wireless install: it
+downloads the TV SSH key if missing, copies the `.ipk` to the TV over SSH,
+installs it, and launches Kanalisto. Phone and TV must be on the same home
+network; the TV needs Developer Mode ON.
+
+One-time Termux setup (install Termux from F-Droid, not Play Store):
+```bash
+pkg update && pkg install curl openssh
+termux-setup-storage
+```
+Download the Kanalisto `.ipk` to the phone's Downloads folder, then fetch
+and run the installer from the live backend:
+```bash
+curl -fO https://kanalisto.onrender.com/downloads/install-kanalisto-tv.sh
+bash install-kanalisto-tv.sh
+```
+With no argument it uses the newest `.ipk` in Downloads; pass a path to
+choose one: `bash install-kanalisto-tv.sh ~/storage/downloads/kanalisto.ipk`.
+Default TV address is `192.168.0.33`; override per run with
+`TV_IP=192.168.1.50 bash install-kanalisto-tv.sh`.
+
+Key Server note: before the first run (and whenever the key stops working),
+open the Developer Mode app on the TV, turn **Key Server ON**, and leave
+that screen open while the script downloads the key — it turns off when you
+leave the app. When SSH asks for a passphrase, enter the code shown on the
+TV Developer Mode screen. Later runs reuse the saved key in `~/.ssh/`.
+
 ### Samsung Tizen
 Full steps: `apps/tizen/README.md`. Summary: Tizen Studio + TV Extensions →
 TV Apps, press **1 2 3 4 5**, Developer Mode ON + computer IP, restart →
@@ -104,5 +132,7 @@ free route for phones.
 
 ## Deployment note
 Same-origin deploy: the backend serves the phone PWA at
-**https://kanalisto.onrender.com/** and the landing page at `/landing`
-(landing install links point at `/`). See `docs/DEPLOY-RENDER.md`.
+**https://kanalisto.onrender.com/**, the landing page at `/landing`
+(landing install links point at `/`), and the Termux TV installer at
+`/downloads/install-kanalisto-tv.sh` (only `.sh` files are served from
+`scripts/`). See `docs/DEPLOY-RENDER.md`.

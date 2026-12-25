@@ -92,6 +92,9 @@ function buildServer(opts = {}) {
   const staticFileService = opts.staticFileService || new StaticFileService({
     mounts: opts.staticMounts || [
       { prefix: '/landing', root: path.join(repoRoot, 'web', 'landing') },
+      // Phone Termux installer: curl it from
+      // /downloads/install-kanalisto-tv.sh (only .sh served from scripts/).
+      { prefix: '/downloads', root: path.join(repoRoot, 'scripts'), allowedExtensions: ['.sh'] },
       { prefix: '/', root: path.join(repoRoot, 'apps', 'pwa') },
     ],
     fileSystem: fs.promises,

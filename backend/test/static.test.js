@@ -14,36 +14,52 @@ function fixture() {
   const base = fs.mkdtempSync(path.join(os.tmpdir(), 'kanalisto-static-'));
   const pwa = path.join(base, 'pwa');
   const landing = path.join(base, 'landing');
+  const scripts = path.join(base, 'scripts');
   fs.mkdirSync(path.join(pwa, 'js'), { recursive: true });
   fs.mkdirSync(landing, { recursive: true });
+  fs.mkdirSync(scripts, { recursive: true });
   fs.writeFileSync(path.join(pwa, 'index.html'), '<title>Kanalisto phone</title>');
   fs.writeFileSync(path.join(pwa, 'sw.js'), '// sw');
   fs.writeFileSync(path.join(pwa, 'manifest.webmanifest'), '{"name":"Kanalisto"}');
   fs.writeFileSync(path.join(pwa, 'js', 'config.js'), '// config');
   fs.writeFileSync(path.join(pwa, 'icon-192.png'), generateIconPng(192));
   fs.writeFileSync(path.join(landing, 'index.html'), '<title>Landing</title>');
+  fs.writeFileSync(path.join(scripts, 'install-kanalisto-tv.sh'), '#!/bin/bash\necho install\n');
+  fs.writeFileSync(path.join(scripts, 'notes.txt'), 'do not serve');
   fs.writeFileSync(path.join(base, 'secret.txt'), 'do not serve');
   const service = new StaticFileService({
-    mounts: [{ prefix: '/landing', root: landing }, { prefix: '/', root: pwa }],
+    mounts: [
+      { prefix: '/landing', root: landing },
+      { prefix: '/downloads', root: scripts, allowedExtensions: ['.sh'] },
+      { prefix: '/', root: pwa },
+    ],
     fileSystem: fs.promises,
   });
-  return { base, pwa, landing, service };
+  return { base, pwa, landing, scripts, service };
 }
 
 test('resolvePath: root, assets, landing; traversal and dotfiles rejected', () => {
-  const { pwa, landing, service } = fixture();
+  const { pwa, landing, scripts, service } = fixture();
   assert.equal(service.resolvePath('/'), path.join(pwa, 'index.html'));
   assert.equal(service.resolvePath('/index.html'), path.join(pwa, 'index.html'));
   assert.equal(service.resolvePath('/js/config.js'), path.join(pwa, 'js', 'config.js'));
   assert.equal(service.resolvePath('/landing'), path.join(landing, 'index.html'));
   assert.equal(service.resolvePath('/landing/'), path.join(landing, 'index.html'));
+  assert.equal(
+    service.resolvePath('/downloads/install-kanalisto-tv.sh'),
+    path.join(scripts, 'install-kanalisto-tv.sh'),
+  );
+  // /downloads serves only .sh; no directory index, no other files.
+  assert.equal(service.resolvePath('/downloads'), null);
+  assert.equal(service.resolvePath('/downloads/notes.txt'), null);
+  assert.equal(service.resolvePath('/downloads/../secret.txt'), null);
   for (const evil of [
     '/../secret.txt', '/..%2fsecret.txt', '/%2e%2e/secret.txt',
     '/js/../../secret.txt', '/.env', '/js/.hidden.js', '/..\\secret.txt',
     '/%00', '/landing/../secret.txt', '/server.js%00.png',
   ]) {
     const resolved = service.resolvePath(evil);
-    assert.ok(resolved === null || resolved.startsWith(pwa) || resolved.startsWith(landing),
+    assert.ok(resolved === null || resolved.startsWith(pwa) || resolved.startsWith(landing) || resolved.startsWith(scripts),
       `${evil} escaped mount roots: ${resolved}`);
     assert.notEqual(resolved && path.basename(resolved), 'secret.txt', `${evil} served secret`);
   }
@@ -59,10 +75,14 @@ test('icon generator emits valid PNGs at install sizes', () => {
 });
 
 async function withServer(fn) {
-  const { pwa, landing } = fixture();
+  const { pwa, landing, scripts } = fixture();
   const app = buildServer({
     passwordParams: { N: 1024, r: 8, p: 1 },
-    staticMounts: [{ prefix: '/landing', root: landing }, { prefix: '/', root: pwa }],
+    staticMounts: [
+      { prefix: '/landing', root: landing },
+      { prefix: '/downloads', root: scripts, allowedExtensions: ['.sh'] },
+      { prefix: '/', root: pwa },
+    ],
   });
   await new Promise((resolve) => app.server.listen(0, '127.0.0.1', resolve));
   const base = `http://127.0.0.1:${app.server.address().port}`;
@@ -96,6 +116,17 @@ test('HTTP: / is phone app, /landing landing, assets MIME + cache, HEAD, ETag 30
     const icon = await fetch(`${base}/icon-192.png`);
     assert.equal(icon.headers.get('content-type'), 'image/png');
     assert.match(icon.headers.get('cache-control'), /max-age=3600/);
+
+    const installer = await fetch(`${base}/downloads/install-kanalisto-tv.sh`);
+    assert.equal(installer.status, 200);
+    assert.match(installer.headers.get('content-type'), /text\/x-shellscript/);
+    assert.equal(installer.headers.get('cache-control'), 'no-cache');
+    assert.match(await installer.text(), /echo install/);
+    for (const blocked of ['/downloads', '/downloads/notes.txt', '/downloads/../secret.txt']) {
+      const res = await fetch(`${base}${blocked}`);
+      assert.equal(res.status, 404, blocked);
+      assert.ok(!(await res.text()).includes('do not serve'), blocked);
+    }
 
     const head = await fetch(`${base}/`, { method: 'HEAD' });
     assert.equal(head.status, 200);
