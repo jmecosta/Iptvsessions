@@ -164,7 +164,7 @@ test('0.6.40 CC badge only when subtitles known, learned on open', () => {
   assert.match(app, /subtitleTracks\(\)\.length\)markSubtitlesKnown\(current\)/);
 });
 
-test('0.6.44 own cue renderer: parse VTT/SRT, cues at time, clean text', () => {
+test('0.6.45 own cue renderer: parse VTT/SRT, cues at time, clean text', () => {
   const cues = Subs.parseCues('WEBVTT\n\nNOTE ignore\n\n1\n' +
     '00:00:01.000 --> 00:00:03.500 align:center\n' +
     '<i>Hello</i> &amp; bye\nsecond line\n\n' +
@@ -179,7 +179,7 @@ test('0.6.44 own cue renderer: parse VTT/SRT, cues at time, clean text', () => {
   assert.equal(Subs.cleanCueText('<b>A</b> &lt;B&gt;'), 'A <B>');
 });
 
-test('0.6.44 detected track paints via overlay, native stays hidden', () => {
+test('0.6.45 detected track paints via overlay, native stays hidden', () => {
   const app = read('apps/webos/js/app.js');
   const html = read('apps/webos/index.html');
   const css = read('apps/webos/css/style.css');
@@ -201,7 +201,7 @@ test('0.6.44 detected track paints via overlay, native stays hidden', () => {
   assert.match(app, /active:subKey\(t\)===activeSubKey/);
 });
 
-test('0.6.44 Back from movie restores exact grid scroll/focus', () => {
+test('0.6.45 Back from movie restores exact grid scroll/focus', () => {
   const app = read('apps/webos/js/app.js');
   /* Snapshot before play from card, quality and episode picks. */
   assert.match(app, /captureBrowseState\(c\);play\(c\)/);
@@ -219,5 +219,5 @@ test('0.6.44 Back from movie restores exact grid scroll/focus', () => {
   assert.match(app, /if\(!restoreBrowseState\(\)\)\{search\(\);refreshNav\(homeFocusId\(\)\);\}/);
   /* Zap/next-episode inside the player never overwrites snapshot. */
   assert.match(app, /if\(playerOpen\(\)&&browseSnapshot\)return;/);
-  assert.equal(JSON.parse(read('apps/webos/appinfo.json')).version, '0.6.44');
+  assert.equal(JSON.parse(read('apps/webos/appinfo.json')).version, '0.6.45');
 });

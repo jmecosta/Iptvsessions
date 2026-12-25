@@ -594,7 +594,7 @@ function loadMoreHtml(prefix,order){var w=gridWindow();if(!w.hasMore)return '';
   '-more" data-nav-order="'+order+'" data-focus-id="'+prefix+
   'LoadMore">Load more \u00b7 showing '+(w.start+1).toLocaleString()+'\u2013'+
   w.rendered.toLocaleString()+' of '+w.total.toLocaleString()+'</button>';}
-function shiftGrid(dir,focusId){var w=gridWindow();
+function shiftGrid(dir,focusId,scrollToFocus){var w=gridWindow();
  var next=window.KanalistoGridPaging
   ?KanalistoGridPaging.shiftStart(gridStart,filtered.length,dir)
   :Math.max(0,gridStart+dir*60);
@@ -602,26 +602,33 @@ function shiftGrid(dir,focusId){var w=gridWindow();
  var resultsMode=!!($('search').value.trim()||group!=='All');
  var scroller=resultsMode?$('results'):$('home');
  var top=scroller?scroller.scrollTop:0;
- /* Compensate the top-spacer delta (0.6.34): preserving scrollTop
-    verbatim after a window shift left the viewport inside the
-    spacer — blank "All" grid with a correct channel count. */
+ /* Keep the same cards under the viewport (0.6.45 capped spacers:
+    compensation is the card-coordinate delta, not the raw spacer
+    growth). D-pad/Load-more shifts then scroll to the new focus. */
  if(window.KanalistoGridPaging)
-  top=Math.max(0,top+KanalistoGridPaging.scrollDelta(gridStart,next,
+  top=Math.max(0,top+KanalistoGridPaging.viewportDelta(gridStart,next,
    isVodSection()?440:196));
  gridStart=next;window._gridShiftAt=Date.now();
  if(resultsMode)renderResults();else renderHome();
  if(scroller)scroller.scrollTop=top;
- refreshNav(focusId||nav.currentId());return true;}
-function expandGrid(focusId){return shiftGrid(1,focusId);}
+ refreshNav(focusId||nav.currentId());
+ if(scrollToFocus&&focusId)nav.focusId(focusId);
+ return true;}
+function expandGrid(focusId,scrollToFocus){
+ return shiftGrid(1,focusId,scrollToFocus);}
 function bindLoadMore(root,prefix){
  var btn=root.querySelector('[data-focus-id="'+prefix+'LoadMore"]');
  if(btn)btn.onclick=function(){
-  expandGrid(prefix+'-'+gridWindow().rendered);};}
+  expandGrid(prefix+'-'+gridWindow().rendered,true);};}
 function gridSpacer(rows,rowHeight){
+ /* Capped (0.6.45): an honest spacer for 18k movies is ~1.3Mpx of
+    blank runway that strands wheel scroll + Load more. */
+ if(window.KanalistoGridPaging)
+  rows=KanalistoGridPaging.spacerRows(rows);
  if(rows<=0)return '';
  return '<div aria-hidden="true" style="grid-column:1/-1;height:'+
   (rows*rowHeight)+'px"></div>';}
-/* Browse restore (0.6.44): Back from a movie returns to the exact
+/* Browse restore (0.6.45): Back from a movie returns to the exact
    grid card + scroll position, never the top. Snapshot before play
    (card click / quality / episode pick); closePlayer re-renders
    (Recent rail may shift layout) then compensates the card's
@@ -780,10 +787,10 @@ function renderHome(){
      variantLabel:isVodSection()?'sources':'qualities',
      navRow:'grid-'+Math.floor(gi/6),
      navOrder:40+Math.floor(gi/6),focusId:'grid-'+gi}));}).join('')+
+   loadMoreHtml('grid',40+Math.ceil(win.rendered/6))+
    gridSpacer(Math.ceil((win.total-win.rendered)/6),
     isVodSection()?440:196)+
-   '</div>'+loadMoreHtml('grid',40+Math.ceil(win.rendered/6))+
-   '</section>';}
+   '</div></section>';}
  if(!filtered.length&&section==='live'){
   /* Never stuck at 0 when a catalogue exists on this TV: show
      restoring state, kick a background merge, offer refresh. */
@@ -818,8 +825,8 @@ function renderResults(){var box=$('results'),win=gridWindow();
    variantLabel:channelKind(c)!=='live'?'sources':'qualities',
    navRow:'results-'+Math.floor(gi/6),navOrder:30+Math.floor(gi/6),
    focusId:'result-'+gi}));}).join('')+
-  gridSpacer(Math.ceil((win.total-win.rendered)/6),rowH)+
-  loadMoreHtml('result',30+Math.ceil(win.rendered/6)))||
+  loadMoreHtml('result',30+Math.ceil(win.rendered/6))+
+  gridSpacer(Math.ceil((win.total-win.rendered)/6),rowH))||
   '<p>No channels match.</p>';
  if(!filtered.length)box.innerHTML='<p>No channels match.</p>';
  bindPosters(box);bindLoadMore(box,'result');}
@@ -1489,7 +1496,7 @@ function isVodCurrent(){
    every track, PT first then EN; the stored preference (default
    PT, EN fallback) auto-applies when tracks appear. */
 var externalSubs=[],activeSubKey='',subBlobUrl='',externalVtt={},subsScanning=false;
-/* Own cue renderer (0.6.44): detected English reported showing
+/* Own cue renderer (0.6.45): detected English reported showing
    but Starfish painted nothing. We draw cues in #subtitleCue
    for every source; native tracks stay hidden (cues readable,
    no double render if a firmware does paint them). */
@@ -1564,7 +1571,7 @@ function showExternalTrack(t,vtt){
  el.src=subBlobUrl;v.appendChild(el);
  function show(){try{el.track.mode='hidden';}catch(e){}}
  show();
- /* Hidden, not showing: our overlay draws the cues (0.6.44). */
+ /* Hidden, not showing: our overlay draws the cues (0.6.45). */
  el.addEventListener('load',show);
  setTimeout(show,300);setTimeout(show,1200);
  startSubtitleRenderer(window.KanalistoSubtitles?
@@ -2435,7 +2442,7 @@ if(diagnosticsToggle)diagnosticsToggle.onclick=function(){
 renderDiagnosticsToggle();
 /* Settings > Account: paired account email, device, catalogue, versions,
    storage mode. No credentials are ever shown. */
-var APP_VERSION='0.6.44';
+var APP_VERSION='0.6.45';
 /* Installed version visible everywhere: header (home/browse), side rail,
    pairing screen, settings About. Service version appended when it answers. */
 function renderVersionBadges(serviceVersion){
@@ -2665,12 +2672,12 @@ document.addEventListener('keydown',function(e){
    if(KanalistoGridPaging.shouldExpand(map[e.keyCode],gIdx,
        gw.rendered,gw.total)&&
       expandGrid(gm[1]+'-'+KanalistoGridPaging.targetIndex(
-       map[e.keyCode],gIdx,gw.total))){
+       map[e.keyCode],gIdx,gw.total),true)){
     e.preventDefault();return;}
    if(gw.hasPrev&&gIdx<=gw.start+5&&
       (map[e.keyCode]==='up'||map[e.keyCode]==='left')&&
       shiftGrid(-1,gm[1]+'-'+Math.max(0,gIdx-
-       (map[e.keyCode]==='up'?6:1)))){
+       (map[e.keyCode]==='up'?6:1)),true)){
     e.preventDefault();return;}}
   nav.move(map[e.keyCode]);e.preventDefault();}
  else if(e.keyCode===13){var el=nav.currentElement();
@@ -2678,14 +2685,30 @@ document.addEventListener('keydown',function(e){
  if(e.keyCode===415)$('video').play();
  if(e.keyCode===19)$('video').pause();
 });
-/* Magic Remote wheel / scroll near the bottom pages the grid too. */
+/* Magic Remote wheel pages the grid at the RENDERED window edge
+   (0.6.45), not the document bottom: 18,219 movies put the bottom
+   ~1.3Mpx of blank spacer away, so only 1-120 were reachable. */
 ['home','results'].forEach(function(id){var el=$(id);if(!el)return;
  el.addEventListener('scroll',function(){
+  var direction=el.scrollTop-(el._lastScrollTop||0);
+  el._lastScrollTop=el.scrollTop;
   /* Ignore the scroll event our own window-shift compensation
      causes, or expands cascade to the end of the list. */
-  if(Date.now()-(window._gridShiftAt||0)<350)return;
-  if(el.scrollTop+el.clientHeight>=el.scrollHeight-400)
-   expandGrid(nav.currentId());});});
+  if(Date.now()-(window._gridShiftAt||0)<350||!direction)return;
+  if(!window.KanalistoGridPaging)return;
+  var cards=el.querySelectorAll(
+   '[data-focus-id^="grid-"],[data-focus-id^="result-"]');
+  if(!cards.length)return;
+  var w=gridWindow(),box=el.getBoundingClientRect(),
+   first=cards[0].getBoundingClientRect(),
+   last=cards[cards.length-1].getBoundingClientRect();
+  var dir=KanalistoGridPaging.scrollShiftDirection({
+   direction:direction,scrollTop:el.scrollTop,
+   clientHeight:el.clientHeight,
+   renderedTop:el.scrollTop+first.top-box.top,
+   renderedBottom:el.scrollTop+last.bottom-box.top,
+   hasMore:w.hasMore,hasPrev:w.hasPrev,threshold:1200});
+  if(dir)shiftGrid(dir,nav.currentId(),false);});});
 document.addEventListener('mousemove',function(){
  if(playerOpen()&&!channelListOpen&&
     $('qualityPicker').classList.contains('hidden'))

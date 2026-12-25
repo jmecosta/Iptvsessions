@@ -43,26 +43,58 @@ test('grid paging: edge rules', () => {
     { total: 0, rendered: 0, hasMore: false });
 });
 
-test('virtual window: shift scroll compensation (All blank regression)', () => {
-  /* Live PT "All": 365 channels, count correct, grid blank after
-     wheel-scrolling; Sports worked. Shifting the window grows the
-     top spacer by PAGE/COLUMNS rows, so scrollTop must move by the
-     same delta or the viewport sits inside the spacer. */
-  assert.equal(paging.scrollDelta(0, 60, 196), 10 * 196);
-  assert.equal(paging.scrollDelta(60, 120, 196), 10 * 196);
-  assert.equal(paging.scrollDelta(120, 60, 196), -10 * 196);
-  assert.equal(paging.scrollDelta(0, 60, 440), 10 * 440);
-  /* Final partial shift (365 total: maxStart 305) compensates by
-     the actual spacer rows, not a full page. */
+test('virtual window: capped spacers, viewport compensation', () => {
+  /* 0.6.45: honest spacers for 18,219 movies made a ~1.3Mpx blank
+     runway; wheel scroll never reached the document-bottom trigger
+     and Load more sat below it — only 1-120 were reachable. */
+  assert.equal(paging.spacerRows(3017), paging.SPACER_ROWS);
+  assert.equal(paging.spacerRows(3), 3);
+  assert.equal(paging.spacerRows(-1), 0);
+  /* Same cards stay under the viewport: uncapped spacer growth
+     cancels the window slide; once capped, one page back. */
+  assert.equal(paging.viewportDelta(0, 60, 440), 0);
+  assert.equal(paging.viewportDelta(600, 660, 440), -10 * 440);
+  assert.equal(paging.viewportDelta(660, 600, 440), 10 * 440);
   assert.equal(paging.shiftStart(240, 365, 1), 300);
-  assert.equal(paging.scrollDelta(300, 305, 196),
-    (Math.floor(305 / 6) - Math.floor(300 / 6)) * 196);
   /* Wiring: shiftGrid compensates, topic/section change resets
      scroll, scroll handler ignores self-caused scroll events. */
-  assert.match(app, /scrollDelta\(gridStart,next/);
+  assert.match(app, /viewportDelta\(gridStart,next/);
   assert.match(app, /\$\('home'\)\.scrollTop=0/);
   assert.match(app, /\$\('results'\)\.scrollTop=0/);
   assert.match(app, /_gridShiftAt/);
+});
+
+test('wheel scroll pages at rendered edge: 18,219 movies reachable', () => {
+  const total = 18219, rowH = 440;
+  /* Rendered window 0-119 occupies 20 rows; viewport near its
+     bottom shifts forward long before the document bottom. */
+  const view = { direction: 1, scrollTop: 7600, clientHeight: 872,
+    renderedTop: 0, renderedBottom: 20 * rowH,
+    hasMore: true, hasPrev: false, threshold: 1200 };
+  assert.equal(paging.scrollShiftDirection(view), 1);
+  assert.equal(paging.scrollShiftDirection(
+    { ...view, scrollTop: 1000 }), 0);
+  assert.equal(paging.scrollShiftDirection(
+    { ...view, direction: -1 }), 0);
+  assert.equal(paging.scrollShiftDirection(
+    { ...view, hasMore: false }), 0);
+  /* Scrolling up near the rendered top shifts back. */
+  assert.equal(paging.scrollShiftDirection({ direction: -1,
+    scrollTop: 9000, clientHeight: 872, renderedTop: 8800,
+    renderedBottom: 17600, hasMore: true, hasPrev: true,
+    threshold: 1200 }), -1);
+  /* Repeated shifts walk the whole catalogue in bounded DOM. */
+  let start = 0, guard = 0;
+  while (paging.virtualWindow(total, start).hasMore && guard++ < 1000)
+    start = paging.shiftStart(start, total, 1);
+  assert.equal(paging.virtualWindow(total, start).end, total);
+  /* Load more sits beside rendered cards, before the spacer, and
+     the scroll handler measures rendered cards — not scrollHeight. */
+  assert.match(app, /loadMoreHtml\('grid'[\s\S]{0,200}gridSpacer\(Math\.ceil/);
+  assert.match(app, /loadMoreHtml\('result'[\s\S]{0,200}gridSpacer\(Math\.ceil/);
+  assert.match(app, /scrollShiftDirection/);
+  assert.doesNotMatch(app, /el\.scrollHeight-400/);
+  assert.match(app, /spacerRows\(rows\)/);
 });
 
 test('topic inference: variant groups classify combined channel', () => {
@@ -86,10 +118,10 @@ test('app wiring: paged grid/results, load more, D-pad + scroll expand', () => {
   assert.match(app, /loadMoreHtml\('grid'/);
   assert.match(app, /loadMoreHtml\('result'/);
   assert.match(app, /KanalistoGridPaging\.shouldExpand/);
-  assert.match(app, /expandGrid\(nav\.currentId\(\)\)/);
+  assert.match(app, /shiftGrid\(dir,nav\.currentId\(\),false\)/);
   assert.match(app, /fkey!==gridKey/);
   assert.match(index, /js\/grid-paging\.js/);
   const appinfo = JSON.parse(fs.readFileSync(
     path.join(root, 'apps/webos/appinfo.json'), 'utf8'));
-  assert.equal(appinfo.version, '0.6.44');
+  assert.equal(appinfo.version, '0.6.45');
 });

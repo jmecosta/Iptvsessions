@@ -3,7 +3,7 @@
    user picks in the picker becomes the stored preference, Off
    stays off. Embedded (textTracks) and external (sidecar) tracks
    share this shape: {language,label,external?,track?,urlTemplate?}.
-   Cue parsing/rendering is ours (0.6.44): webOS Starfish may
+   Cue parsing/rendering is ours (0.6.45): webOS Starfish may
    detect a track and report it showing yet paint no cues over
    the hardware video plane, so app.js draws cues itself. */
 (function (global) {
