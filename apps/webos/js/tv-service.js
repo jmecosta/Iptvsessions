@@ -44,8 +44,8 @@
     });
   }
 
-  function ping() {
-    return call('ping', {}, 8000).catch(function () { return null; });
+  function ping(timeoutMs) {
+    return call('ping', {}, timeoutMs || 8000).catch(function () { return null; });
   }
 
   /* Load a playlist in the service. onProgress(snapshot) receives real
@@ -85,11 +85,13 @@
   function search(query, group, limit) {
     return call('search', { query: query || '', group: group || 'All', limit: limit || 60 }, 10000);
   }
-  function getChannelsPage(offset, limit) {
-    return call('getChannels', { offset: offset || 0, limit: limit || 5000 }, 30000);
+  function getChannelsPage(offset, limit, timeoutMs) {
+    return call('getChannels', { offset: offset || 0, limit: limit || 5000 },
+      timeoutMs || 30000);
   }
-  function getCredentials() {
-    return call('getCredentials', {}, 10000).catch(function () { return null; });
+  function getCredentials(timeoutMs) {
+    return call('getCredentials', {}, timeoutMs || 10000)
+      .catch(function () { return null; });
   }
   function getLocalLogosPage(offset, limit) {
     return call('getLocalLogos', { offset: offset || 0, limit: limit || 500 }, 15000);

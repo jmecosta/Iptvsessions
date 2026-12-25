@@ -276,3 +276,18 @@ header .stats{display:none}
 .groups{flex-wrap:nowrap;overflow-x:auto;scrollbar-width:none}
 .groups::-webkit-scrollbar{display:none}
 .groups .chip{white-space:nowrap;flex:0 0 auto}
+
+/* Boot splash (0.6.8): full-screen before main UI, staged progress.
+   Rail/header/views hidden while body.booting; splash always ends. */
+body.booting .sideNav,body.booting header,body.booting main{visibility:hidden}
+.bootSplash{position:fixed;inset:0;z-index:60;display:flex;flex-direction:column;
+ align-items:center;justify-content:center;text-align:center;
+ background:radial-gradient(1200px 700px at 50% 30%,#1b1035 0%,#070b14 60%)}
+.bootSplash.hidden{display:none}
+.bootBar{width:520px;max-width:70vw;height:10px;border-radius:999px;
+ background:rgba(255,255,255,.14);margin-top:34px;overflow:hidden}
+.bootProgress{height:100%;width:5%;border-radius:999px;background:#e50914;
+ transition:width .35s ease}
+.bootError{margin-top:30px;max-width:900px}
+.bootError p{font-size:28px;color:#ffb4b4}
+.bootActions{justify-content:center;gap:24px}

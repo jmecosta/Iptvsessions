@@ -220,7 +220,7 @@ test('0.6.3 player overlay icons auto-hide, no bottom bar/native controls', () =
   assert.match(css, /video\{position:absolute;inset:0;width:100vw;height:100vh/);
   const appinfo = JSON.parse(fs.readFileSync(
     path.join(root, 'apps/webos/appinfo.json'), 'utf8'));
-  assert.equal(appinfo.version, '0.6.7');
+  assert.equal(appinfo.version, '0.6.8');
 });
 
 test('0.6.5 stream watchdog: stall detect, backoff, next variant', () => {
@@ -270,7 +270,7 @@ test('0.6.5 stream watchdog: stall detect, backoff, next variant', () => {
   assert.match(js, /if\(ev==='pause'&&userPaused\)showPlayerOverlay\(\)/);
   const appinfo = JSON.parse(fs.readFileSync(
     path.join(root, 'apps/webos/appinfo.json'), 'utf8'));
-  assert.equal(appinfo.version, '0.6.7');
+  assert.equal(appinfo.version, '0.6.8');
 });
 
 test('0.6.5 movies/series + topics + nav perf guards', () => {
@@ -311,7 +311,7 @@ test('0.6.7 series file sourceType mediaOption + transform + variants', () => {
 test('0.6.7 boot loading-only, pair only unpaired, back/exit, sections', () => {
   const html = fs.readFileSync(path.join(root, 'apps/webos/index.html'), 'utf8');
   const js = fs.readFileSync(path.join(root, 'apps/webos/js/app.js'), 'utf8');
-  assert.match(html, /id="view-loading" class="view active/);
+  assert.match(html, /id="bootSplash" class="bootSplash"/);
   assert.match(html, /id="view-pair" class="view pairView"/);
   assert.ok(!html.includes('Connecting…'));
   assert.match(js, /hasLocalConfig/);

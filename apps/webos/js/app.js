@@ -39,6 +39,7 @@ var deviceId=localStorage.getItem('kanalisto.deviceId')||'',
    Search is a button; the text input (and TV keyboard) opens only when
    the user selects it. Initial browse focus is hero Play, never search. */
 var nav=new KanalistoFocus.FocusManager({roots:function(){
+ if(!$('bootSplash').classList.contains('hidden'))return [$('bootSplash')];
  if(!$('exitConfirm').classList.contains('hidden'))
   return [$('exitConfirm')];
  if(!$('qualityPicker').classList.contains('hidden'))
@@ -1010,11 +1011,17 @@ function createPairing(){
 }
 $('pairBtn').onclick=createPairing;
 
-function fetchCataloguePages(offset,acc){
- return apiRetry('/devices/'+deviceId+'/catalogue?offset='+offset+'&limit=2000')
- .then(function(page){
+function fetchCataloguePages(offset,acc,opts){
+ opts=opts||{};
+ var path='/devices/'+deviceId+'/catalogue?offset='+offset+'&limit=2000';
+ /* Boot restore must not retry for a minute behind the splash:
+    single attempt per page, time-boxed; onboarding keeps apiRetry. */
+ var req=opts.boot?KanalistoBoot.withTimeout(api(path),
+   KanalistoBoot.TIMEOUTS.backendPageMs,'Server catalogue'):apiRetry(path);
+ return req.then(function(page){
   var rows=acc.concat(page.channels||[]);
-  if(rows.length<page.total)return fetchCataloguePages(rows.length,rows);
+  if(opts.onProgress)opts.onProgress(rows.length,page.total||rows.length,rows);
+  if(rows.length<page.total)return fetchCataloguePages(rows.length,rows,opts);
   return rows;});
 }
 function storeCredentials(base,user,pass){
@@ -1112,10 +1119,13 @@ function processPlaylist(){
     body:JSON.stringify({message:e.message,code:e.code||null})}).catch(function(){});}
  }).then(function(){onboardingBusy=false;});
 }
-function fetchServiceCataloguePages(offset,acc){
- return KanalistoTvService.getChannelsPage(offset,5000).then(function(page){
+function fetchServiceCataloguePages(offset,acc,onProgress){
+ return KanalistoTvService.getChannelsPage(offset,5000,
+   KanalistoBoot.TIMEOUTS.servicePageMs).then(function(page){
   var rows=acc.concat(page.channels||[]);
-  if(rows.length<page.total)return fetchServiceCataloguePages(rows.length,rows);
+  if(onProgress)onProgress(rows.length,page.total||rows.length,rows);
+  if(rows.length<page.total)
+   return fetchServiceCataloguePages(rows.length,rows,onProgress);
   return rows;});}
 function applyPreferences(next,updatedAt){
  invalidateCaches();prefs=next;prefsUpdatedAt=updatedAt||prefsUpdatedAt;
@@ -1173,7 +1183,7 @@ if(diagnosticsToggle)diagnosticsToggle.onclick=function(){
 renderDiagnosticsToggle();
 /* Settings > Account: paired account email, device, catalogue, versions,
    storage mode. No credentials are ever shown. */
-var APP_VERSION='0.6.7';
+var APP_VERSION='0.6.8';
 /* Installed version visible everywhere: header (home/browse), side rail,
    pairing screen, settings About. Service version appended when it answers. */
 function renderVersionBadges(serviceVersion){
@@ -1390,50 +1400,112 @@ function bootBrowse(rows){
  showView('browse','heroPlay');
  if(deviceId){pollCommands();pollOnboarding();pollPreferences();}
  else createPairing();}
-var restored=false;
-/* Local config = this TV was paired/loaded before (ready flag,
-   catalogue count, device, or provider login on the TV). Such a TV
-   boots straight Home: loading screen only while the service
-   catalogue restores, Pair only when truly unpaired. */
-function hasLocalConfig(){
- return localStorage.getItem('kanalisto.ready')==='1'||
-  Number(localStorage.getItem('kanalisto.catalogueCount')||0)>250||
-  catalogue.length>250||!!(deviceId&&providerBase);}
-function bootHomeUnavailable(){
- /* Paired before but catalogue restore failed: stay Home, re-pair
-    in background; never flash Pair at a configured TV. */
- showView('browse','heroPlay');
- $('stats').textContent='Catalogue unavailable — Refresh playlist in Settings';
- if(deviceId){pollCommands();pollOnboarding();pollPreferences();}
- else createPairing();}
-function restoreFromBackendOrPair(){
- if(hasRealCatalogue()&&deviceId){
-  fetchCataloguePages(0,[]).then(function(rows){
-   if(rows.length)bootBrowse(rows);
-   else if(hasLocalConfig())bootHomeUnavailable();
-   else bootPairing();
-  }).catch(function(){
-   if(catalogue.length>250)bootBrowse(catalogue);
-   else if(hasLocalConfig())bootHomeUnavailable();
-   else bootPairing();});
- }else if(catalogue.length>250)bootBrowse(catalogue);
- else if(hasLocalConfig())bootHomeUnavailable();
- else bootPairing();}
-if(catalogue.length>250){
- /* Local catalogue on disk: straight Home, service refresh behind. */
- restored=true;bootBrowse(catalogue);}
-if(window.KanalistoTvService&&KanalistoTvService.available()){
- KanalistoTvService.ping().then(function(pong){
-  if(!pong||!pong.channels)throw new Error('no service catalogue');
-  return KanalistoTvService.getCredentials().then(function(data){
-   if(data&&data.credentials)storeCredentials(data.credentials.providerBase,
-    data.credentials.username,data.credentials.password);
-   return fetchServiceCataloguePages(0,[]);});
+/* ---- Boot splash: staged, time-boxed, never infinite (0.6.8) ----
+   Full-screen splash first; main UI hidden until boot settles at
+   Home (cached/service/backend catalogue), Pair (truly unpaired),
+   or an error state with Retry / Open Home. Hard deadline +
+   generation token: late restore results cannot yank the user. */
+var bootGen=0,bootSettled=false,bootPartialRows=[],bootDeadlineTimer=null;
+function bootStage(text,pct){
+ $('bootStage').textContent=text;
+ if(pct!=null)$('bootProgress').style.width=
+  Math.max(3,Math.min(100,pct))+'%';}
+function finishBoot(){
+ bootSettled=true;
+ if(bootDeadlineTimer){clearTimeout(bootDeadlineTimer);bootDeadlineTimer=null;}
+ $('bootSplash').classList.add('hidden');
+ document.body.classList.remove('booting');}
+function bootFail(gen,reason){
+ if(gen!==bootGen||bootSettled)return;
+ /* Partial restore still beats an error screen. */
+ if(bootPartialRows.length>250){finishBoot();bootBrowse(bootPartialRows);return;}
+ if(catalogue.length>250){finishBoot();bootBrowse(catalogue);return;}
+ bootSettled=true; /* splash stays, but as an actionable error */
+ if(bootDeadlineTimer){clearTimeout(bootDeadlineTimer);bootDeadlineTimer=null;}
+ bootStage('Could not load your catalogue',100);
+ $('bootErrorText').textContent=reason+
+  ' Retry, or open Home with demo channels and refresh the playlist in Settings.';
+ $('bootError').classList.remove('hidden');
+ refreshNav('bootRetryBtn');}
+function bootRestore(){
+ var gen=++bootGen;bootSettled=false;bootPartialRows=[];
+ document.body.classList.add('booting');
+ $('bootSplash').classList.remove('hidden');
+ $('bootError').classList.add('hidden');
+ bootStage('Starting…',5);
+ bootDeadlineTimer=setTimeout(function(){
+  bootFail(gen,'Loading took too long.');},
+  KanalistoBoot.TIMEOUTS.deadlineMs);
+ function alive(){return gen===bootGen&&!bootSettled;}
+ function done(rows){
+  if(!alive())return;
+  bootStage('Opening your channels…',100);finishBoot();bootBrowse(rows);}
+ function backendOrPair(){
+  if(!alive())return;
+  if(hasRealCatalogue()&&deviceId){
+   bootStage('Loading catalogue from server…',55);
+   fetchCataloguePages(0,[],{boot:true,onProgress:function(n,total,rows){
+     bootPartialRows=rows;
+     bootStage('Loading catalogue from server… '+n+' / '+total,
+      KanalistoBoot.percent(n,total,55,95));}})
+   .then(function(rows){
+     if(!alive())return;
+     bootPartialRows=rows;
+     if(rows.length)done(rows);
+     else if(hasLocalConfig()){finishBoot();bootHomeUnavailable();}
+     else{finishBoot();bootPairing();}
+    }).catch(function(){
+     if(!alive())return;
+     if(catalogue.length>250)done(catalogue);
+     else if(hasLocalConfig()){finishBoot();bootHomeUnavailable();}
+     else{finishBoot();bootPairing();}});
+  }else if(catalogue.length>250)done(catalogue);
+  else if(hasLocalConfig()){finishBoot();bootHomeUnavailable();}
+  else{finishBoot();bootPairing();}}
+ if(catalogue.length>250){
+  /* Cached catalogue on disk: straight Home, service refresh behind. */
+  done(catalogue);refreshCatalogueBehind();return;}
+ if(window.KanalistoTvService&&KanalistoTvService.available()){
+  bootStage('Restoring catalogue from this TV…',15);
+  KanalistoTvService.ping(KanalistoBoot.TIMEOUTS.pingMs)
+  .then(function(pong){
+   if(!alive())return null;
+   if(!pong||!pong.channels)throw new Error('no service catalogue');
+   bootStage('Restoring catalogue from this TV…',25);
+   return KanalistoTvService.getCredentials(
+     KanalistoBoot.TIMEOUTS.credentialsMs).then(function(data){
+    if(data&&data.credentials)storeCredentials(data.credentials.providerBase,
+     data.credentials.username,data.credentials.password);
+    return fetchServiceCataloguePages(0,[],function(n,total,rows){
+     bootPartialRows=rows;
+     bootStage('Loading channels… '+n+' / '+total,
+      KanalistoBoot.percent(n,total,25,95));});});
+  }).then(function(rows){
+   if(!alive())return;
+   if(rows&&rows.length){bootPartialRows=rows;done(rows);}
+   else backendOrPair();
+  }).catch(function(){if(alive())backendOrPair();});
+ }else backendOrPair();
+}
+/* Background refresh after cached Home: update rows in place only,
+   never switch views or steal focus from what the user opened. */
+function refreshCatalogueBehind(){
+ if(!window.KanalistoTvService||!KanalistoTvService.available())return;
+ KanalistoTvService.ping(KanalistoBoot.TIMEOUTS.pingMs).then(function(pong){
+  if(!pong||!pong.channels)return null;
+  return fetchServiceCataloguePages(0,[]);
  }).then(function(rows){
-  if(rows&&rows.length){restored=true;bootBrowse(rows);}
-  else if(!restored)restoreFromBackendOrPair();
- }).catch(function(){
-  if(!restored)restoreFromBackendOrPair();
- });
-}else if(!restored)restoreFromBackendOrPair();
+  if(rows&&rows.length&&rows.length!==catalogue.length){
+   var keepSection=section;setCatalogue(rows,'Your catalogue');
+   section=keepSection;}
+ }).catch(function(){});}
+$('bootRetryBtn').onclick=function(){bootRestore();};
+$('bootHomeBtn').onclick=function(){
+ bootGen++;finishBoot();
+ if(hasLocalConfig())bootHomeUnavailable();
+ else{setCatalogue(catalogue.length?catalogue:(window.KANALISTO_SAMPLE||[]),
+   'Demo catalogue (fake channels)');showView('browse','heroPlay');
+  if(deviceId){pollCommands();pollOnboarding();pollPreferences();}
+  else createPairing();}};
+bootRestore();
 })();
