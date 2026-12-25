@@ -182,7 +182,11 @@ PlaylistJob.prototype.channelsPage = function (offset, limit) {
   var all = this.index ? this.index.channels : [];
   offset = Math.max(0, offset || 0);
   limit = Math.max(1, Math.min(limit || 1000, 5000));
-  return { total: all.length, offset: offset, channels: all.slice(offset, offset + limit) };
+  var channels = all.slice(offset, offset + limit);
+  return { total: all.length, offset: offset, limit: limit,
+    nextOffset: offset + channels.length,
+    hasMore: channels.length === limit && offset + channels.length < all.length,
+    channels: channels };
 };
 PlaylistJob.prototype.localLogosPage = function (offset, limit) {
   var keys = Object.keys(this.localLogos || {});
@@ -190,7 +194,11 @@ PlaylistJob.prototype.localLogosPage = function (offset, limit) {
   limit = Math.max(1, Math.min(limit || 500, 2000));
   var entries = {};
   keys.slice(offset, offset + limit).forEach(function (k) { entries[k] = this.localLogos[k]; }, this);
-  return { total: keys.length, offset: offset, entries: entries };
+  return { total: keys.length, offset: offset, limit: limit,
+    nextOffset: offset + Object.keys(entries).length,
+    hasMore: Object.keys(entries).length === limit &&
+      offset + Object.keys(entries).length < keys.length,
+    entries: entries };
 };
 /* Re-run Xtream/M3U load with credentials already stored on the TV
    (e.g. catalogue predates VOD/series or a VOD fetch failed silently).

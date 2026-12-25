@@ -306,7 +306,10 @@ class OnboardingService {
       groups: catalogue.listGroups(),
       countries: catalogue.listCountries(),
       offset: page.offset,
+      limit: page.limit,
       total: page.total,
+      nextOffset: page.nextOffset,
+      hasMore: page.hasMore,
       channels: page.channels,
     };
   }

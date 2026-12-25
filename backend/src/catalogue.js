@@ -219,10 +219,14 @@ class Catalogue {
   listChannels({ offset = 0, limit = 1000 } = {}) {
     const start = Math.max(parseInt(offset, 10) || 0, 0);
     const max = Math.min(Math.max(parseInt(limit, 10) || 1000, 1), 5000);
+    const slice = this.channels.slice(start, start + max);
     return {
       offset: start,
+      limit: max,
       total: this.channels.length,
-      channels: this.channels.slice(start, start + max).map((c) => ({
+      nextOffset: start + slice.length,
+      hasMore: slice.length === max && start + slice.length < this.channels.length,
+      channels: slice.map((c) => ({
         id: c.id, kind: c.kind, name: c.name, group: c.group, tvgId: c.tvgId,
         country: c.country, countryName: c.countryName, flag: c.flag,
         streamUrlTemplate: c.streamUrlTemplate, logoPathTemplate: c.logoPathTemplate,

@@ -6,9 +6,9 @@
   var TIMEOUTS = {
     pingMs: 4000,          /* TV service ping */
     credentialsMs: 5000,   /* TV service credentials */
-    servicePageMs: 12000,  /* one 5000-row service catalogue page */
-    backendPageMs: 12000,  /* one 2000-row backend catalogue page */
-    deadlineMs: 30000      /* whole boot: splash -> Home/Pair/error */
+    servicePageMs: 8000,  /* one 5000-row service catalogue page */
+    backendPageMs: 8000,  /* one 2000-row backend catalogue page */
+    deadlineMs: 20000      /* whole boot: splash -> Home/Pair/error */
   };
 
   /* Reject with code 'boot_timeout' if promise does not settle in ms.
@@ -41,7 +41,25 @@
     return Math.round(from + (to - from) * ratio);
   }
 
-  var api = { TIMEOUTS: TIMEOUTS, withTimeout: withTimeout, percent: percent };
+  /* Paging termination (0.6.9): a page loop ends on an empty page, a
+     short page (pageCount < limit: actual total is what we hold, even
+     if the source reported a larger total — e.g. 35000/40000 where the
+     catalogue really ends), reaching the reported total, or a
+     non-advancing offset. Never loop on empty pages forever. */
+  function paging(offset, pageCount, limit, total, accumulated) {
+    var hasTotal = typeof total === 'number' && total > 0;
+    var reported = hasTotal ? total : accumulated;
+    var done = pageCount <= 0 || pageCount < limit ||
+      (hasTotal && accumulated >= reported) || accumulated <= offset;
+    return {
+      done: done,
+      nextOffset: accumulated,
+      total: done ? Math.min(reported, accumulated) : reported
+    };
+  }
+
+  var api = { TIMEOUTS: TIMEOUTS, withTimeout: withTimeout,
+    percent: percent, paging: paging };
   global.KanalistoBoot = api;
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
 })(typeof window !== 'undefined' ? window : globalThis);

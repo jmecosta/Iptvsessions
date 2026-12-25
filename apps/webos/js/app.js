@@ -1019,9 +1019,10 @@ function fetchCataloguePages(offset,acc,opts){
  var req=opts.boot?KanalistoBoot.withTimeout(api(path),
    KanalistoBoot.TIMEOUTS.backendPageMs,'Server catalogue'):apiRetry(path);
  return req.then(function(page){
-  var rows=acc.concat(page.channels||[]);
-  if(opts.onProgress)opts.onProgress(rows.length,page.total||rows.length,rows);
-  if(rows.length<page.total)return fetchCataloguePages(rows.length,rows,opts);
+  var batch=page.channels||[];var rows=acc.concat(batch);
+  var pg=KanalistoBoot.paging(offset,batch.length,2000,page.total,rows.length);
+  if(opts.onProgress)opts.onProgress(rows.length,pg.total,rows);
+  if(!pg.done)return fetchCataloguePages(pg.nextOffset,rows,opts);
   return rows;});
 }
 function storeCredentials(base,user,pass){
@@ -1031,9 +1032,10 @@ function storeCredentials(base,user,pass){
  localStorage.setItem('kanalisto.password',tvPassword);}
 function fetchServiceLogos(offset,acc){
  return KanalistoTvService.getLocalLogosPage(offset,500).then(function(page){
-  Object.keys(page.entries||{}).forEach(function(k){acc[k]=page.entries[k];});
-  if(offset+Object.keys(page.entries||{}).length<page.total)
-   return fetchServiceLogos(offset+Object.keys(page.entries||{}).length,acc);
+  var keys=Object.keys(page.entries||{});
+  keys.forEach(function(k){acc[k]=page.entries[k];});
+  var pg=KanalistoBoot.paging(offset,keys.length,500,page.total,offset+keys.length);
+  if(!pg.done)return fetchServiceLogos(pg.nextOffset,acc);
   return acc;}).catch(function(){return acc;});
 }
 function processPlaylist(){
@@ -1122,10 +1124,10 @@ function processPlaylist(){
 function fetchServiceCataloguePages(offset,acc,onProgress){
  return KanalistoTvService.getChannelsPage(offset,5000,
    KanalistoBoot.TIMEOUTS.servicePageMs).then(function(page){
-  var rows=acc.concat(page.channels||[]);
-  if(onProgress)onProgress(rows.length,page.total||rows.length,rows);
-  if(rows.length<page.total)
-   return fetchServiceCataloguePages(rows.length,rows,onProgress);
+  var batch=page.channels||[];var rows=acc.concat(batch);
+  var pg=KanalistoBoot.paging(offset,batch.length,5000,page.total,rows.length);
+  if(onProgress)onProgress(rows.length,pg.total,rows);
+  if(!pg.done)return fetchServiceCataloguePages(pg.nextOffset,rows,onProgress);
   return rows;});}
 function applyPreferences(next,updatedAt){
  invalidateCaches();prefs=next;prefsUpdatedAt=updatedAt||prefsUpdatedAt;
@@ -1183,7 +1185,7 @@ if(diagnosticsToggle)diagnosticsToggle.onclick=function(){
 renderDiagnosticsToggle();
 /* Settings > Account: paired account email, device, catalogue, versions,
    storage mode. No credentials are ever shown. */
-var APP_VERSION='0.6.8';
+var APP_VERSION='0.6.9';
 /* Installed version visible everywhere: header (home/browse), side rail,
    pairing screen, settings About. Service version appended when it answers. */
 function renderVersionBadges(serviceVersion){
@@ -1400,28 +1402,34 @@ function bootBrowse(rows){
  showView('browse','heroPlay');
  if(deviceId){pollCommands();pollOnboarding();pollPreferences();}
  else createPairing();}
-/* ---- Boot splash: staged, time-boxed, never infinite (0.6.8) ----
+/* ---- Boot splash: staged, time-boxed, never infinite (0.6.9) ----
    Full-screen splash first; main UI hidden until boot settles at
    Home (cached/service/backend catalogue), Pair (truly unpaired),
    or an error state with Retry / Open Home. Hard deadline +
    generation token: late restore results cannot yank the user. */
-var bootGen=0,bootSettled=false,bootPartialRows=[],bootDeadlineTimer=null;
+var bootGen=0,bootSettled=false,bootPartialRows=[],bootDeadlineTimer=null,bootWatchdog=null;
 function bootStage(text,pct){
  $('bootStage').textContent=text;
  if(pct!=null)$('bootProgress').style.width=
   Math.max(3,Math.min(100,pct))+'%';}
-function finishBoot(){
- bootSettled=true;
+function clearBootTimers(){
  if(bootDeadlineTimer){clearTimeout(bootDeadlineTimer);bootDeadlineTimer=null;}
+ if(bootWatchdog){clearInterval(bootWatchdog);bootWatchdog=null;}}
+function finishBoot(){
+ bootSettled=true;clearBootTimers();
  $('bootSplash').classList.add('hidden');
  document.body.classList.remove('booting');}
 function bootFail(gen,reason){
  if(gen!==bootGen||bootSettled)return;
  /* Partial restore still beats an error screen. */
- if(bootPartialRows.length>250){finishBoot();bootBrowse(bootPartialRows);return;}
- if(catalogue.length>250){finishBoot();bootBrowse(catalogue);return;}
+ /* Deadline/failure with a usable partial catalogue: open Home now. */
+ var partial=bootPartialRows.length>250?bootPartialRows:
+  (catalogue.length>250?catalogue:null);
+ if(partial){finishBoot();
+  try{bootBrowse(partial);}catch(e){showView('browse','heroPlay');}
+  return;}
  bootSettled=true; /* splash stays, but as an actionable error */
- if(bootDeadlineTimer){clearTimeout(bootDeadlineTimer);bootDeadlineTimer=null;}
+ clearBootTimers();
  bootStage('Could not load your catalogue',100);
  $('bootErrorText').textContent=reason+
   ' Retry, or open Home with demo channels and refresh the playlist in Settings.';
@@ -1432,10 +1440,16 @@ function bootRestore(){
  document.body.classList.add('booting');
  $('bootSplash').classList.remove('hidden');
  $('bootError').classList.add('hidden');
- bootStage('Starting…',5);
+ bootStage('Starting…',5);clearBootTimers();
+ var bootStartedAt=Date.now();
  bootDeadlineTimer=setTimeout(function(){
   bootFail(gen,'Loading took too long.');},
   KanalistoBoot.TIMEOUTS.deadlineMs);
+ /* Watchdog: deadline holds even if a page callback stalls timers. */
+ bootWatchdog=setInterval(function(){
+  if(gen===bootGen&&!bootSettled&&
+     Date.now()-bootStartedAt>=KanalistoBoot.TIMEOUTS.deadlineMs)
+   bootFail(gen,'Loading took too long.');},1000);
  function alive(){return gen===bootGen&&!bootSettled;}
  function done(rows){
   if(!alive())return;

@@ -190,7 +190,7 @@ console.log('sidenav + redesign: all pass');
   assert.match(js, /renderVersionBadges/);
   assert.match(js, /svc v/); // service version appended
   // One version everywhere: appinfo = APP_VERSION = service.
-  assert.equal(appinfo.version, '0.6.8');
+  assert.equal(appinfo.version, '0.6.9');
   assert.match(js, new RegExp("APP_VERSION='" + appinfo.version.replace(/\./g, '\\.') + "'"));
   assert.equal(svcPkg.version, appinfo.version);
   assert.match(svc, new RegExp("VERSION = '" + appinfo.version.replace(/\./g, '\\.') + "'"));

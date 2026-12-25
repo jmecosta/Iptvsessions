@@ -16,7 +16,7 @@ function fakeTimers() {
   };
 }
 
-test('0.6.8 boot withTimeout rejects hung stage, passes fast stage', async () => {
+test('0.6.9 boot withTimeout rejects hung stage, passes fast stage', async () => {
   const timers = fakeTimers();
   const hung = Boot.withTimeout(new Promise(() => {}), 4000, 'Ping', timers);
   assert.equal(timers.pending[0].ms, 4000);
@@ -28,7 +28,7 @@ test('0.6.8 boot withTimeout rejects hung stage, passes fast stage', async () =>
     /nope/);
 });
 
-test('0.6.8 boot percent maps pages into progress band', () => {
+test('0.6.9 boot percent maps pages into progress band', () => {
   assert.equal(Boot.percent(0, 37000, 25, 95), 25);
   assert.equal(Boot.percent(18500, 37000, 25, 95), 60);
   assert.equal(Boot.percent(37000, 37000, 25, 95), 95);
@@ -37,7 +37,7 @@ test('0.6.8 boot percent maps pages into progress band', () => {
   assert.ok(Boot.TIMEOUTS.servicePageMs < 30000);
 });
 
-test('0.6.8 splash full-screen staged, deadline, retry/home fallback', () => {
+test('0.6.9 splash full-screen staged, deadline, retry/home fallback', () => {
   const html = fs.readFileSync(path.join(root, 'apps/webos/index.html'), 'utf8');
   const js = fs.readFileSync(path.join(root, 'apps/webos/js/app.js'), 'utf8');
   const css = fs.readFileSync(path.join(root, 'apps/webos/css/style.css'), 'utf8');
@@ -66,5 +66,43 @@ test('0.6.8 splash full-screen staged, deadline, retry/home fallback', () => {
   assert.match(js, /opts\.boot\?KanalistoBoot\.withTimeout\(api\(path\)/);
   const appinfo = JSON.parse(fs.readFileSync(
     path.join(root, 'apps/webos/appinfo.json'), 'utf8'));
-  assert.equal(appinfo.version, '0.6.8');
+  assert.equal(appinfo.version, '0.6.9');
+});
+
+test('0.6.9 paging ends on short/empty page, actual total (35000/40000)', () => {
+  // Full pages continue.
+  assert.deepEqual(Boot.paging(30000, 5000, 5000, 40000, 35000),
+    { done: false, nextOffset: 35000, total: 40000 });
+  // Short final page: catalogue really ends at 36913 despite reported
+  // 40000 — done, actual total shown, no empty-page loop.
+  assert.deepEqual(Boot.paging(35000, 1913, 5000, 40000, 36913),
+    { done: true, nextOffset: 36913, total: 36913 });
+  // Empty page and non-advancing offset always terminate.
+  assert.equal(Boot.paging(35000, 0, 5000, 40000, 35000).done, true);
+  assert.equal(Boot.paging(35000, 0, 5000, 40000, 35000).total, 35000);
+  assert.equal(Boot.paging(35000, 5000, 5000, 40000, 35000).done, true);
+  // Exact total and missing total.
+  assert.deepEqual(Boot.paging(35000, 5000, 5000, 40000, 40000),
+    { done: true, nextOffset: 40000, total: 40000 });
+  assert.equal(Boot.paging(0, 2000, 2000, undefined, 2000).done, false);
+  assert.equal(Boot.paging(0, 37, 2000, undefined, 37).total, 37);
+  // Simulated stuck loop now terminates.
+  let offset = 0, rows = 0, pages = 0;
+  while (pages++ < 100) {
+    const batch = Math.max(0, Math.min(5000, 36913 - offset));
+    rows += batch;
+    const pg = Boot.paging(offset, batch, 5000, 40000, rows);
+    if (pg.done) break;
+    offset = pg.nextOffset;
+  }
+  assert.equal(rows, 36913);
+  assert.ok(pages < 10);
+  // Wiring: all page loops + deadline watchdog + partial Home.
+  const js = fs.readFileSync(path.join(root, 'apps/webos/js/app.js'), 'utf8');
+  assert.match(js, /KanalistoBoot\.paging\(offset,batch\.length,5000/);
+  assert.match(js, /KanalistoBoot\.paging\(offset,batch\.length,2000/);
+  assert.match(js, /KanalistoBoot\.paging\(offset,keys\.length,500/);
+  assert.match(js, /bootWatchdog=setInterval/);
+  assert.match(js, /bootPartialRows\.length>250\?bootPartialRows/);
+  assert.ok(Boot.TIMEOUTS.deadlineMs <= 20000);
 });

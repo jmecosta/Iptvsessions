@@ -220,7 +220,7 @@ test('0.6.3 player overlay icons auto-hide, no bottom bar/native controls', () =
   assert.match(css, /video\{position:absolute;inset:0;width:100vw;height:100vh/);
   const appinfo = JSON.parse(fs.readFileSync(
     path.join(root, 'apps/webos/appinfo.json'), 'utf8'));
-  assert.equal(appinfo.version, '0.6.8');
+  assert.equal(appinfo.version, '0.6.9');
 });
 
 test('0.6.5 stream watchdog: stall detect, backoff, next variant', () => {
@@ -270,7 +270,7 @@ test('0.6.5 stream watchdog: stall detect, backoff, next variant', () => {
   assert.match(js, /if\(ev==='pause'&&userPaused\)showPlayerOverlay\(\)/);
   const appinfo = JSON.parse(fs.readFileSync(
     path.join(root, 'apps/webos/appinfo.json'), 'utf8'));
-  assert.equal(appinfo.version, '0.6.8');
+  assert.equal(appinfo.version, '0.6.9');
 });
 
 test('0.6.5 movies/series + topics + nav perf guards', () => {
