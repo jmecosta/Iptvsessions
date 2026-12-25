@@ -66,7 +66,8 @@ function StreamProxy(options) {
   this.server = null;
   this.port = null;
   this.starting = null;
-  this.diagnostics = { status: null, contentType: '', code: '', bytes: 0, at: null };
+  this.diagnostics = { status: null, contentType: '', code: '', bytes: 0,
+    at: null, kind: '', codec: '', requests: 0, segments: 0, playlists: 0 };
   this.userAgent = options.userAgent || USER_AGENT;
   this.headerTimeoutMs = options.headerTimeoutMs || HEADER_TIMEOUT_MS;
 }
@@ -94,7 +95,9 @@ StreamProxy.prototype.getDiagnostics = function () {
   var d = this.diagnostics;
   return {
     returnValue: true, status: d.status, contentType: d.contentType,
-    code: d.code, bytes: d.bytes, at: d.at, port: this.port
+    code: d.code, bytes: d.bytes, at: d.at, port: this.port,
+    kind: d.kind, codec: d.codec, requests: d.requests,
+    segments: d.segments, playlists: d.playlists
   };
 };
 StreamProxy.prototype.start = function () {
@@ -124,8 +127,9 @@ StreamProxy.prototype.stop = function () {
   this.secret = crypto.randomBytes(24).toString('hex');
 };
 /* App entry point: register a provider stream URL, get a localhost URL. */
-StreamProxy.prototype.prepare = function (target) {
+StreamProxy.prototype.prepare = function (target, mode) {
   var url = String(target || '').trim();
+  this.note({ kind: mode === 'ts' ? 'proxy-ts' : 'proxy-hls', code: 'prepared' });
   if (!/^https?:\/\//i.test(url)) {
     return Promise.reject(fail('invalid_url', 'Stream link is not a valid http(s) URL.'));
   }
@@ -161,7 +165,13 @@ StreamProxy.prototype.handle = function (req, res) {
     res.writeHead(403, { 'Content-Type': 'text/plain' });
     return res.end('forbidden');
   }
-  this.fetchUpstream(target, req.headers.range, MAX_REDIRECTS, function (err, up) {
+  var isTsTarget = /\.ts(\?|$)/i.test(target);
+  this.note({ kind: isTsTarget ? 'proxy-ts' : 'proxy-hls',
+    requests: (this.diagnostics.requests || 0) + 1 });
+  /* Never forward Range for playlists: a 206 partial playlist is
+     unplayable. Range only helps VOD/TS segment seeking. */
+  var range = /\.m3u8(\?|$)/i.test(target) ? undefined : req.headers.range;
+  this.fetchUpstream(target, range, MAX_REDIRECTS, function (err, up) {
     if (err) {
       self.note({ status: err.status || 502, contentType: '', code: err.code || 'network' });
       if (!res.headersSent) {
@@ -177,7 +187,10 @@ StreamProxy.prototype.handle = function (req, res) {
   });
 };
 StreamProxy.prototype.fetchUpstream = function (url, range, redirectsLeft, cb) {
-  var self = this;
+  var self = this, called = false, originalCb = cb;
+  cb = function (err, up) {
+    if (called) return; called = true; originalCb(err, up);
+  };
   var parsed;
   try { parsed = new URL(url); } catch (e) {
     return cb(fail('invalid_url', 'Stream link is not valid.'));
@@ -237,9 +250,13 @@ StreamProxy.prototype.serve = function (req, res, target, up) {
   var self = this;
   var upstream = up.res;
   var contentType = String(upstream.headers['content-type'] || '');
-  var maybePlaylist = isPlaylist(contentType, up.finalUrl, null) ||
-    /text\/plain|application\/octet-stream/i.test(contentType);
-  this.note({ status: up.status, contentType: contentType, code: 'ok' });
+  /* Sniff the first bytes even when the provider mislabels HLS as
+     video/mp2t/octet-stream (common Xtream .ts behaviour): if the
+     body is #EXTM3U it must be rewritten, not piped as raw TS.
+     Range/206 responses (VOD seeking) stream untouched. */
+  var maybePlaylist = up.status !== 206;
+  this.note({ status: up.status, contentType: contentType, code: 'ok',
+    kind: /\.ts(\?|$)/i.test(up.finalUrl) ? 'proxy-ts' : 'proxy-hls' });
   if (!maybePlaylist) return this.pipeSegment(req, res, upstream, contentType, up.status);
   /* Buffer small bodies to detect/rewrite HLS; large ones stream. */
   var chunks = [], size = 0, decided = false;
@@ -259,6 +276,7 @@ StreamProxy.prototype.serve = function (req, res, target, up) {
     var head = Buffer.concat(chunks).toString('utf8', 0, Math.min(size, 64));
     if (head.indexOf('#EXTM3U') !== 0 && size > 64) {
       decided = true;
+      self.diagnostics.segments += 1;
       self.sendHeaders(res, contentType || 'video/mp2t', up.status, upstream.headers);
       chunks.forEach(function (c) { res.write(c); });
       chunks = [];
@@ -275,7 +293,10 @@ StreamProxy.prototype.serve = function (req, res, target, up) {
     var text = Buffer.concat(chunks).toString('utf8');
     if (text.indexOf('#EXTM3U') === 0 || isPlaylist(contentType, up.finalUrl, text)) {
       var rewritten = self.rewritePlaylist(text, up.finalUrl);
-      self.note({ status: up.status, contentType: 'application/vnd.apple.mpegurl', code: 'ok' });
+      var codecMatch = /CODECS="([^"]+)"/i.exec(text);
+      self.diagnostics.playlists += 1;
+      self.note({ status: up.status, contentType: 'application/vnd.apple.mpegurl',
+        code: 'ok', codec: codecMatch ? codecMatch[1] : self.diagnostics.codec });
       res.writeHead(200, {
         'Content-Type': 'application/vnd.apple.mpegurl',
         'Cache-Control': 'no-cache',
@@ -291,7 +312,7 @@ StreamProxy.prototype.serve = function (req, res, target, up) {
     if (!res.headersSent) res.writeHead(502, { 'X-Kanalisto-Error': 'network' });
     res.end();
   });
-  req.on('close', function () { try { upstream.destroy(); } catch (e) { /* ignore */ } });
+  res.on('close', function () { if (!res.writableEnded) { try { upstream.destroy(); } catch (e) { /* ignore */ } } });
 };
 StreamProxy.prototype.sendHeaders = function (res, contentType, status, upstreamHeaders) {
   var headers = {
@@ -305,13 +326,14 @@ StreamProxy.prototype.sendHeaders = function (res, contentType, status, upstream
 };
 StreamProxy.prototype.pipeSegment = function (req, res, upstream, contentType, status) {
   var self = this;
+  this.diagnostics.segments += 1;
   this.sendHeaders(res, contentType, status, upstream.headers);
   upstream.on('data', function (chunk) { self.diagnostics.bytes += chunk.length; });
   upstream.on('error', function () {
     self.note({ code: 'network' });
     try { res.end(); } catch (e) { /* ignore */ }
   });
-  req.on('close', function () { try { upstream.destroy(); } catch (e) { /* ignore */ } });
+  res.on('close', function () { if (!res.writableEnded) { try { upstream.destroy(); } catch (e) { /* ignore */ } } });
   upstream.pipe(res);
 };
 

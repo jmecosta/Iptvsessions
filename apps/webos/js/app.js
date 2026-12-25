@@ -25,12 +25,15 @@ var deviceId=localStorage.getItem('kanalisto.deviceId')||'',
  favourites=JSON.parse(localStorage.getItem('kanalisto.favourites')||'[]'),
  recent=JSON.parse(localStorage.getItem('kanalisto.recent')||'[]'),
  localLogos=JSON.parse(localStorage.getItem('kanalisto.localLogos')||'{}'),
- trending=[], shareTrending=localStorage.getItem('kanalisto.shareTrending')!=='0',
- searchEditing=false;
+ trending=[], shareTrending=localStorage.getItem('kanalisto.shareTrending')==='1',
+ searchEditing=false, qualityChannel=null,
+ qualityChoices=JSON.parse(localStorage.getItem('kanalisto.qualityChoices')||'{}');
 /* Explicit spatial navigation: header -> toolbar -> hero -> rails.
    Search is a button; the text input (and TV keyboard) opens only when
    the user selects it. Initial browse focus is hero Play, never search. */
 var nav=new KanalistoFocus.FocusManager({roots:function(){
+ if(!$('qualityPicker').classList.contains('hidden'))
+  return [$('qualityPicker')];
  return [$('player').classList.contains('hidden')?$('sideNav'):null,
   $('player').classList.contains('hidden')?document.querySelector('.view.active'):$('player')];}});
 function refreshNav(preferred){if(searchEditing)return;nav.refresh(preferred||nav.currentId());}
@@ -40,8 +43,25 @@ function fold(s){return (s||'').toLowerCase().normalize? (s||'').toLowerCase().n
 function annotateAll(){catalogue.forEach(function(c){
  if(window.KanalistoCountry)KanalistoCountry.annotate(c);});
  if(window.KanalistoDisplay)catalogue=KanalistoDisplay.dedupe(catalogue);
+ catalogue.forEach(function(c){applyRememberedQuality(c);});
  catalogue.forEach(function(c){
   c._fold=fold((c.displayName||c.name)+' '+c.name);c._gfold=fold(c.group);});}
+function variantId(v){return (v.name||'')+'|'+(v.group||'')+'|'+
+ (v.streamUrlTemplate||v.url||'');}
+function applyRememberedQuality(c){
+ if(!c.variants||c.variants.length<2||!window.KanalistoDisplay)return c;
+ var wanted=qualityChoices[c.displayKey];if(!wanted)return c;
+ for(var i=0;i<c.variants.length;i++)
+  if(variantId(c.variants[i])===wanted)
+   return KanalistoDisplay.selectVariant(c,i);
+ return c;}
+function rememberQuality(c){
+ if(!c.displayKey)return;
+ qualityChoices[c.displayKey]=variantId(c);
+ try{localStorage.setItem('kanalisto.qualityChoices',
+  JSON.stringify(qualityChoices));}catch(e){}}
+function countryBadge(code){
+ return '<span class="countryBadge">'+escHtml(code==='All'?'ALL':code)+'</span>';}
 function countryList(){
  var list=window.KanalistoCountry?KanalistoCountry.summarize(catalogue):[];
  if(prefs.visibleCountries)list=list.filter(function(c){
@@ -53,8 +73,14 @@ function countryList(){
   list.sort(function(a,b){return (order[a.code]==null?999:order[a.code])-
    (order[b.code]==null?999:order[b.code])||b.count-a.count;});}
  return list;}
+function channelGroups(c){
+ var seen={},out=[];
+ (c.variants&&c.variants.length?c.variants:[c]).forEach(function(v){
+  if(v.group&&!seen[v.group]){seen[v.group]=1;out.push(v.group);}});
+ return out.length?out:[c.group||'Other'];}
 function visibleChannel(c){
- if(prefs.hiddenGroups&&prefs.hiddenGroups.indexOf(c.group)>=0)return false;
+ if(prefs.hiddenGroups&&channelGroups(c).every(function(g){
+  return prefs.hiddenGroups.indexOf(g)>=0;}))return false;
  var code=c.country||'OTHER';
  if(prefs.visibleCountries&&prefs.visibleCountries.indexOf(code)<0)return false;
  if(prefs.hideOtherCountries&&code!==(prefs.defaultCountry||'FI'))return false;
@@ -66,7 +92,8 @@ function inSection(c){return section==='home'||channelKind(c)===section;}
 function groups(){var seen={},out=['All'];
  catalogue.forEach(function(c){if(!visibleChannel(c)||!inSection(c))return;
   if(country!=='All'&&(c.country||'OTHER')!==country)return;
-  if(!seen[c.group]){seen[c.group]=1;out.push(c.group);}});
+  channelGroups(c).forEach(function(g){
+   if(!seen[g]){seen[g]=1;out.push(g);}});});
  if(prefs.groupOrder&&prefs.groupOrder.length){
   var order={};prefs.groupOrder.forEach(function(g,i){order[g]=i;});
   out.sort(function(a,b){if(a==='All')return -1;if(b==='All')return 1;
@@ -74,18 +101,18 @@ function groups(){var seen={},out=['All'];
  return out.slice(0,25);}
 function renderCountries(){var box=$('countryRow');if(!box)return;box.innerHTML='';
  var list=countryList(),current=null;
- [{code:'All',name:'All countries',flag:'\uD83C\uDF10',count:catalogue.length}].concat(list)
+ [{code:'All',name:'All countries',count:catalogue.length}].concat(list)
  .forEach(function(c){if(c.code===country)current=c;
   var b=document.createElement('button');
   b.className='focusable chip'+(c.code===country?' on':'');
-  b.textContent=c.flag+' '+c.name;
+  b.innerHTML=countryBadge(c.code)+escHtml(c.name)+' '+c.count;
   b.setAttribute('data-nav-row','countries');b.setAttribute('data-nav-order','11');
   b.setAttribute('data-focus-id','country-'+c.code);
   b.onclick=function(){country=c.code;group='All';
    $('countryRow').classList.add('hidden');
    renderCountries();renderGroups();search();refreshNav('countryBtn');};
   box.appendChild(b);});
- if(current)$('countryLabel').textContent=current.flag+' '+current.name;}
+ if(current)$('countryLabel').innerHTML=countryBadge(current.code)+escHtml(current.name);}
 function renderGroups(){var box=$('groups');box.innerHTML='';
  groups().forEach(function(g){var b=document.createElement('button');b.className='focusable chip'+(g===group?' on':'');b.textContent=g;
   b.setAttribute('data-nav-row','toolbar');b.setAttribute('data-nav-order','10');
@@ -100,7 +127,7 @@ function search(){var t0=performance.now(),q=fold($('search').value.trim());
  for(var i=0;i<catalogue.length;i++){var c=catalogue[i];
   if(!visibleChannel(c)||!inSection(c))continue;
   if(country!=='All'&&(c.country||'OTHER')!==country)continue;
-  if(group!=='All'&&c.group!==group)continue;
+  if(group!=='All'&&channelGroups(c).indexOf(group)<0)continue;
   var sc=score(c,q);if(sc>0)filtered.push({c:c,s:sc});}
  filtered.sort(function(a,b){return b.s-a.s||a.c.name.localeCompare(b.c.name);});
  filtered=filtered.map(function(x){return x.c;});
@@ -128,13 +155,22 @@ function railHtml(title,items,row){ /* items: [{channel,meta,badge}] */
    posterOpts({meta:it.meta,badge:it.badge,navRow:'rail-'+row,navOrder:30+row,
     focusId:'rail-'+row+'-'+i}));}).join('')+'</div></section>';}
 function bindPosters(root){root.querySelectorAll('.poster').forEach(function(b){
- b.onclick=function(){var c=findChannel(b.getAttribute('data-name'),null,b.getAttribute('data-key'));
+ var pressTimer=null,longPressed=false;
+ function channel(){return findChannel(b.getAttribute('data-name'),null,
+  b.getAttribute('data-key'));}
+ b.addEventListener('pointerdown',function(){longPressed=false;
+  pressTimer=setTimeout(function(){longPressed=true;
+   var c=channel();if(c)openQualityPicker(c);},650);});
+ ['pointerup','pointerleave','pointercancel'].forEach(function(ev){
+  b.addEventListener(ev,function(){if(pressTimer)clearTimeout(pressTimer);});});
+ b.onclick=function(){if(longPressed){longPressed=false;return;}
+  var c=channel();
   if(c)play(c);else $('stats').textContent='Not in your playlist';};});}
 function renderHome(){
  $('results').classList.add('hidden');$('home').classList.remove('hidden');
  var trendItems=trending.map(function(t){var c=findChannel(t.title,t.group);
    return {channel:c||{name:t.title,group:t.group},meta:t.group,
-    badge:'\u25b6 '+KanalistoPoster.formatPlays(t.plays)};}).slice(0,20);
+    badge:KanalistoPoster.formatPlays(t.plays)+' plays'};}).slice(0,20);
  var hero=(trendItems[0]&&findChannel(trending[0].title,trending[0].group))||
   (recent[0]&&findChannel(recent[0].name,recent[0].group))||catalogue[0];
  if(hero){var isFav=(favourites.indexOf(channelKey(hero))>=0||favourites.indexOf(fold(hero.name))>=0);
@@ -143,9 +179,17 @@ function renderHome(){
    '<div class="heroKicker">'+(trending.length?'#1 Trending':'Featured')+'</div>'+
    '<div class="heroTitle">'+KanalistoPoster.esc(hero.displayName||hero.name)+'</div>'+
    '<div class="heroMeta">'+KanalistoPoster.esc(hero.group||'')+
-   (trending[0]?' · \u25b6 '+KanalistoPoster.formatPlays(trending[0].plays)+' plays':'')+'</div>'+
-   '<div class="heroBtns"><button id="heroPlay" class="focusable heroPlay" data-nav-row="hero" data-nav-order="20" data-focus-id="heroPlay">\u25b6 Play</button>'+
-   '<button id="heroFav" class="focusable heroFav" data-nav-row="hero" data-nav-order="20" data-focus-id="heroFav">'+(isFav?'\u2605 My List':'\u2606 My List')+'</button></div></div>';
+   (trending[0]?' \u00b7 '+KanalistoPoster.formatPlays(trending[0].plays)+' plays':'')+'</div>'+
+   '<div class="heroBtns"><button id="heroPlay" class="focusable heroPlay" data-nav-row="hero" data-nav-order="20" data-focus-id="heroPlay"><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M7 4l13 8-13 8z"/></svg> Play</button>'+
+   '<button id="heroFav" class="focusable heroFav" data-nav-row="hero" data-nav-order="20" data-focus-id="heroFav">'+(isFav?'In My List':'Add to My List')+'</button></div></div>';
+  if(hero.variants&&hero.variants.length>1){
+   var qb=document.createElement('button');
+   qb.id='heroQuality';qb.className='focusable heroFav';
+   qb.setAttribute('data-nav-row','hero');qb.setAttribute('data-nav-order','20');
+   qb.setAttribute('data-focus-id','heroQuality');
+   qb.textContent='Quality: '+(hero.qualityLabel||'Auto')+' ('+hero.variants.length+')';
+   qb.onclick=function(){openQualityPicker(hero);};
+   document.querySelector('.heroBtns').appendChild(qb);}
   $('heroPlay').onclick=function(){play(hero);};
   $('heroFav').onclick=function(){toggleFavourite(hero);renderHome();refreshNav('heroFav');};}
  var railDefs=[['Trending now',trendItems],
@@ -159,11 +203,12 @@ function renderHome(){
  catalogue.forEach(function(c){if(!visibleChannel(c)||!inSection(c))return;
   if(country!=='All'&&(c.country||'OTHER')!==country)return;
   var code=c.country||'OTHER';(byCountry[code]=byCountry[code]||[]).push(c);
+  /* Combined card appears once on home: primary group rail only. */
   (byGroup[c.group]=byGroup[c.group]||[]).push(c);});
  countryList().slice(0,8).forEach(function(c){
   if(country!=='All'&&c.code!==country)return;
   var items=(byCountry[c.code]||[]).slice(0,20);
-  if(items.length)railDefs.push([c.flag+' '+c.name,
+  if(items.length)railDefs.push([c.code+' \u00b7 '+c.name,
    items.map(function(ch){return {channel:ch,meta:ch.group};})]);});
  Object.keys(byGroup).sort(function(a,b){
   var order={};(prefs.groupOrder||[]).forEach(function(g,i){order[g]=i;});
@@ -191,6 +236,39 @@ function inject(url,u,p){return (url||'').split('{username}').join(encodeURIComp
 function buildStreamUrl(c){var tpl=c.streamUrlTemplate||c.url||'';
  var url=tpl.charAt(0)==='/'?providerBase.replace(/\/$/,'')+tpl:tpl;
  return inject(url,tvUsername,tvPassword);}
+function openQualityPicker(c){
+ if(!c||!c.variants||c.variants.length<2){
+  $('stats').textContent='Only one quality for this channel';return;}
+ qualityChannel=c;
+ $('qualityTitle').textContent=(c.displayName||c.name)+' \u00b7 quality';
+ var box=$('qualityList');box.innerHTML='';
+ c.variants.forEach(function(v,i){
+  var b=document.createElement('button');
+  b.className='focusable qualityOption'+(i===(c.variantIndex||0)?' on':'');
+  b.setAttribute('data-nav-row','quality-'+i);b.setAttribute('data-nav-order',String(80+i));
+  b.setAttribute('data-focus-id','quality-'+i);
+  b.innerHTML='<span class="qLabel">'+escHtml(v.qualityLabel||'SD')+'</span>'+
+   '<span class="qGroup">'+escHtml(v.group||'')+'</span>'+
+   '<span class="qCodec">'+escHtml(v.codec||'')+
+   (v.hevc?' \u00b7 may stall':'')+'</span>';
+  b.onclick=function(){selectQuality(i,true);};
+  box.appendChild(b);});
+ $('qualityPicker').classList.remove('hidden');
+ refreshNav('quality-'+(c.variantIndex||0));}
+function closeQualityPicker(){
+ $('qualityPicker').classList.add('hidden');qualityChannel=null;
+ refreshNav(!$('player').classList.contains('hidden')?'playerQuality'
+  :document.querySelector('#heroPlay')?'heroPlay':'searchBtn');}
+function selectQuality(i,playNow){
+ if(!qualityChannel)return;
+ KanalistoDisplay.selectVariant(qualityChannel,i);
+ rememberQuality(qualityChannel);
+ var c=qualityChannel;
+ $('stats').textContent=(c.displayName||c.name)+' \u00b7 '+c.qualityLabel+
+  ' \u2014 remembered on this TV';
+ closeQualityPicker();search();
+ if(playNow)play(c);}
+$('qualityClose').onclick=closeQualityPicker;
 function play(c){current=c;var url=buildStreamUrl(c);reportState('playing');
  recent=[{name:c.name,group:c.group||'',at:Date.now()}].concat(
   recent.filter(function(r){return fold(r.name)!==fold(c.name);})).slice(0,20);
@@ -201,61 +279,136 @@ function play(c){current=c;var url=buildStreamUrl(c);reportState('playing');
  $('player').classList.remove('hidden');$('nowPlaying').textContent=(c.displayName||c.name)+(c.qualityLabel?' · '+c.qualityLabel:'');
  if(url.indexOf('example.com')>-1){
   $('playNote').textContent='Sample stream (example.com) — add your playlist on your phone for real playback.';}
- startPlayback(url);
+ $('playerQuality').textContent='Quality: '+(c.qualityLabel||'Auto')+
+  (c.variants&&c.variants.length>1?' ('+c.variants.length+')':'');
+ startPlayback(c);
  refreshNav('closePlayer');}
-/* Playback: TV-local stream proxy first (service fetches provider
-   natively, rewrites HLS), direct HLS/.ts/no-extension as fallback.
-   Diagnostics show proxy status/content-type/safe code on failure. */
+/* Playback fallback chain, per variant in playback order
+   (remembered choice, then FHD/HD/SD, 4K, HEVC last):
+   proxy HLS -> proxy TS -> direct HLS -> direct TS -> direct bare.
+   Each attempt times out instead of hanging on a blue screen, and
+   the diagnostics overlay shows proxy status/content-type/code,
+   media error and codec so failures are diagnosable from a photo. */
 var playAttempt=0;
-function startPlayback(url){
- var v=$('video'),token=++playAttempt,idx=0,list=null,proxyDiag='';
- function diagText(){return proxyDiag?' Proxy: '+proxyDiag+'.':'';}
+function streamDiag(lines){var el=$('streamDiag');
+ if(el)el.textContent=lines.filter(Boolean).join('\n');}
+function codecGuess(cand){
+ if(cand.codec)return cand.codec;
+ if(/hevc|h\.?265/i.test(cand.variantName||''))return 'HEVC/H.265';
+ return 'H.264 (assumed)';}
+function canPlaySummary(v){
+ function cp(t){try{return v.canPlayType(t)||'no';}catch(e){return 'no';}}
+ return 'canPlay HLS '+cp('application/vnd.apple.mpegurl')+
+  ' · TS '+cp('video/mp2t')+
+  ' · HEVC '+(cp('video/mp4; codecs="hvc1.1.6.L93.B0"')||'no');}
+function startPlayback(channel){
+ var v=$('video'),token=++playAttempt,idx=0,list=[],proxyDiag='';
+ var variants=(channel.variants&&channel.variants.length)
+  ?channel.variants.slice():[channel];
+ /* Remembered/current variant first, rest in playback order. */
+ var cur=variants[channel.variantIndex||0]||variants[0];
+ variants=[cur].concat(variants.filter(function(x){return x!==cur;}));
+ var sample=buildStreamUrl(channel).indexOf('example.com')>-1;
+ function diag(cand,extra){
+  streamDiag([
+   'Kanalisto stream diagnostics',
+   'Channel: '+(channel.displayName||channel.name)+
+    ' · '+(cand.qualityLabel||'SD')+' · '+(cand.group||''),
+   'Attempt '+(idx)+'/'+list.length+': '+cand.label,
+   'Codec: '+codecGuess(cand)+' · '+canPlaySummary(v),
+   'Video: readyState '+v.readyState+' networkState '+v.networkState+
+    (v.videoWidth?' · '+v.videoWidth+'x'+v.videoHeight:''),
+   proxyDiag?'Proxy: '+proxyDiag:'',
+   v.error?'Media error: '+v.error.code+
+    (v.error.message?' '+v.error.message:''):'',
+   extra||''
+  ]);}
  function attempt(){
-  if(token!==playAttempt||!list)return;
+  if(token!==playAttempt)return;
   if(idx>=list.length){
-   var code=v.error&&v.error.code?' (media error '+v.error.code+')':'';
-   $('playNote').textContent='Playback failed'+code+'. Tried '+
-    list.map(function(x){return x.label;}).join(', ')+'.'+diagText()+
-    ' Check the channel works in another player / connection limit.';
+   var last=list[list.length-1]||{qualityLabel:'',group:''};
+   diag(last,'All attempts failed. Check connection limit / channel in another player.');
+   $('playNote').textContent='Playback failed. Tried '+
+    list.map(function(x){return x.label;}).join(', ')+'.'+
+    (proxyDiag?' Proxy: '+proxyDiag+'.':'');
    reportState('stopped');return;}
   var cand=list[idx++],settled=false;
-  function fail(){if(settled||token!==playAttempt)return;settled=true;
+  var timer=setTimeout(function(){fail('timed out after 15s');},15000);
+  function done(){settled=true;clearTimeout(timer);}
+  function fail(reason){
+   if(settled||token!==playAttempt)return;done();
+   diag(cand,'Failed: '+(reason||'media error')+' — trying next');
    if(cand.proxy&&window.KanalistoTvService){
     KanalistoTvService.getStreamDiagnostics().then(function(d){
      if(d)proxyDiag=(d.code||'')+(d.status?' HTTP '+d.status:'')+
-      (d.contentType?' '+d.contentType:'');
+      (d.contentType?' '+d.contentType:'')+
+      (d.kind?' · '+d.kind:'')+(d.codec?' · '+d.codec:'')+
+      (d.bytes?' · '+d.bytes+' bytes':'');
+     diag(cand,'Failed: '+(reason||'media error')+' — trying next');
      attempt();});}
    else attempt();}
   v._playFail=fail;
-  if(url.indexOf('example.com')===-1)
-   $('playNote').textContent=(cand.proxy?'Playing via TV proxy (':'Playing direct from provider (')+
-    cand.label+'). Back returns to channels.';
+  v.onplaying=function(){if(token!==playAttempt)return;done();
+   diag(cand,'Playing');
+   if(!sample)$('playNote').textContent='Playing ('+cand.label+
+    ', '+(cand.qualityLabel||'SD')+'). Back returns to channels.';
+   reportState('playing');};
+  v.onwaiting=function(){if(token===playAttempt)diag(cand,'Buffering…');};
+  if(!sample)$('playNote').textContent='Trying '+cand.label+
+   ' ('+(cand.qualityLabel||'SD')+')…';
+  diag(cand,'Connecting…');
   v.pause();v.removeAttribute('src');v.innerHTML='';
   var src=document.createElement('source');src.src=cand.url;
   if(cand.type)src.type=cand.type;
   v.appendChild(src);v.load();
   var pr=v.play();
-  if(pr&&pr.catch)pr.catch(fail);}
- v.onerror=function(){if(v._playFail)v._playFail();};
- var direct=KanalistoStreamUrl.candidates(url);
- if(url.indexOf('example.com')>-1||!window.KanalistoTvService){
-  list=direct;attempt();return;}
- /* Proxy the HLS candidate; direct candidates remain the fallback. */
- KanalistoTvService.prepareStream(direct[0].url).then(function(prep){
+  if(pr&&pr.catch)pr.catch(function(e){
+   fail(e&&e.name?e.name:'play rejected');});}
+ v.onerror=function(){if(v._playFail)
+  v._playFail(v.error?'media error '+v.error.code:'media error');};
+ function directCandidates(variant){
+  return KanalistoStreamUrl.candidates(buildStreamUrl(variant))
+   .map(function(c){return {url:c.url,type:c.type,
+    label:'direct '+c.label,qualityLabel:variant.qualityLabel,
+    group:variant.group,codec:variant.codec,hevc:variant.hevc,
+    variantName:variant.name};});}
+ if(sample||!window.KanalistoTvService||!KanalistoTvService.available()){
+  variants.forEach(function(variant){
+   list=list.concat(directCandidates(variant));});
+  attempt();return;}
+ /* Prepare proxy HLS + proxy TS per variant; chain stays
+    proxy HLS -> proxy TS -> direct for variant 1, then variant 2... */
+ var jobs=variants.map(function(variant){
+  var direct=directCandidates(variant);
+  var hls=direct[0],ts=direct[1]||direct[0];
+  function prep(url,label,type){
+   return KanalistoTvService.prepareStream(url).then(function(r){
+    return r&&r.proxyUrl?{url:r.proxyUrl,type:type,label:label,proxy:true,
+     qualityLabel:variant.qualityLabel,group:variant.group,
+     codec:variant.codec,hevc:variant.hevc,variantName:variant.name}:null;});}
+  return Promise.all([
+   prep(hls.url,'proxy HLS','application/vnd.apple.mpegurl'),
+   prep(ts.url,'proxy TS','video/mp2t')
+  ]).then(function(proxyPair){
+   return proxyPair.filter(Boolean).concat(direct);});
+ });
+ Promise.all(jobs).then(function(perVariant){
   if(token!==playAttempt)return;
-  list=(prep&&prep.proxyUrl
-   ?[{url:prep.proxyUrl,type:'application/vnd.apple.mpegurl',label:'HLS',proxy:true}]
-   :[]).concat(direct);
-  attempt();});}
-function closePlayer(){playAttempt++;var v=$('video');v.pause();v.removeAttribute('src');v.innerHTML='';v.load();reportState('stopped');
+  var seen={},ordered=[];
+  perVariant.forEach(function(cands){cands.forEach(function(c){
+   if(!c||seen[c.url])return;seen[c.url]=1;ordered.push(c);});});
+  list=ordered;attempt();});}
+function closePlayer(){playAttempt++;streamDiag([]);var v=$('video');v.pause();v.removeAttribute('src');v.innerHTML='';v.load();reportState('stopped');
  $('player').classList.add('hidden');search();
  refreshNav(document.querySelector('#heroPlay')?'heroPlay':'result-0');}
 $('closePlayer').onclick=closePlayer;
+$('playerQuality').onclick=function(){if(current)openQualityPicker(current);};
 
 /* No playlist import on the TV: the phone adds it (see onboarding below).
    Sample/demo catalogue is secondary only. */
 function setCatalogue(list,label){if(!list.length)throw new Error('No channels found.');
- catalogue=list;source=label;group='All';annotateAll();
+ catalogue=list;source=label;group='All';
+annotateAll();
  var def=prefs.defaultCountry||'FI';
  country=catalogue.some(function(c){return c.country===def;})?def:'All';
  /* 38k channels overflow localStorage: persist only small catalogues.
@@ -488,7 +641,7 @@ function pollOnboarding(){
    if(!hasPairCode||(Date.now()>pairingExpiresAt&&pairingExpiresAt)){createPairing();return;}
    setPairStatus('Waiting for your phone…');
   }else if(st.onboardingStatus==='paired_waiting_playlist'){
-   $('pairCode').textContent='✓';
+   $('pairCode').textContent='Paired';
    setPairStatus(st.onboardingError?('Playlist failed: '+st.onboardingError)
     :'Phone paired. Add your playlist on the phone: Remote → Add playlist.');
   }else if(st.onboardingStatus==='loading_catalogue'){
@@ -508,10 +661,20 @@ function renderTrendingToggle(){$('trendingToggle').textContent=
  'Share trending: '+(shareTrending?'on':'off');}
 $('trendingToggle').onclick=function(){shareTrending=!shareTrending;
  localStorage.setItem('kanalisto.shareTrending',shareTrending?'1':'0');
- renderTrendingToggle();
+ renderTrendingToggle();};
 /* Settings > Account: paired account email, device, catalogue, versions,
    storage mode. No credentials are ever shown. */
-var APP_VERSION='0.5.6';
+var APP_VERSION='0.5.9';
+/* Installed version visible everywhere: header (home/browse), side rail,
+   pairing screen, settings About. Service version appended when it answers. */
+function renderVersionBadges(serviceVersion){
+ var label='v'+APP_VERSION+(serviceVersion?' · svc v'+serviceVersion:'');
+ ['appVersion','sideVersion','pairVersion','aboutVersion'].forEach(function(id){
+  var el=$(id);if(el)el.textContent=label;});}
+function refreshServiceVersion(){
+ if(window.KanalistoTvService&&KanalistoTvService.available()){
+  KanalistoTvService.ping().then(function(pong){
+   renderVersionBadges(pong&&pong.version);}).catch(function(){});}}
 function fmtDate(iso){if(!iso)return '—';var d=new Date(iso);
  return isNaN(d)?'—':d.toLocaleString();}
 function loadAccountInfo(){
@@ -539,7 +702,7 @@ function loadAccountInfo(){
   box.innerHTML=['Could not reach server.'].concat(local)
    .map(function(l){return escHtml(l);}).join('<br>');});}
 function escHtml(s){return String(s).replace(/[&<>"]/g,function(c){
- return {'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c];});}};
+ return {'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c];});}
 renderTrendingToggle();
 $('saveApi').onclick=function(){
  var v=$('apiBase').value.trim();
@@ -554,7 +717,7 @@ $('resetPairBtn').onclick=function(){
  catalogue=(window.KANALISTO_SAMPLE||[]).slice();source='Demo catalogue (fake channels)';
  renderGroups();search();showView('pair');createPairing();};
 
-function showView(name,preferred){if(name==='settings')loadAccountInfo();
+function showView(name,preferred){if(name==='settings'){try{loadAccountInfo();}catch(e){}}
  document.querySelectorAll('.sideBtn').forEach(function(b){
   var sec=b.getAttribute('data-section');
   b.classList.toggle('on',name==='browse'?sec===section:sec===name);});
@@ -562,6 +725,8 @@ function showView(name,preferred){if(name==='settings')loadAccountInfo();
  document.querySelectorAll('.view').forEach(function(v){
   v.classList.toggle('active',v.id==='view-'+name);});
  /* Predictable entry focus per view; browse starts on hero Play. */
+ /* Left from settings/pair content returns to that rail item. */
+ if(name==='settings'||name==='pair')nav.model.memory.sidenav='side-'+name;
  var entry=preferred||(name==='browse'
    ?(document.querySelector('#heroPlay')?'heroPlay':'searchBtn')
    :name==='pair'?'pairBtn':'sampleBtn');
@@ -610,7 +775,9 @@ document.addEventListener('keydown',function(e){
   return; /* left/right move the text cursor */
  }
  if(back){
-  if(!$('player').classList.contains('hidden')){closePlayer();e.preventDefault();}
+  if(!$('qualityPicker').classList.contains('hidden')){
+   closeQualityPicker();e.preventDefault();}
+  else if(!$('player').classList.contains('hidden')){closePlayer();e.preventDefault();}
   else if($('search').value||group!=='All'){ /* Back clears search/filter */
    $('search').value='';group='All';renderGroups();search();refreshNav('searchBtn');
    e.preventDefault();}
@@ -622,11 +789,7 @@ document.addEventListener('keydown',function(e){
   var el2=nav.currentElement();
   if(el2&&el2.classList.contains('poster')){
    var ch=findChannel(el2.getAttribute('data-name'),null,el2.getAttribute('data-key'));
-   if(ch&&ch.variants&&ch.variants.length>1){
-    KanalistoDisplay.cycleVariant(ch);
-    $('stats').textContent=(ch.displayName||ch.name)+' · '+ch.qualityLabel+
-     ' ('+(ch.variantIndex+1)+'/'+ch.variants.length+') — Play uses this quality';
-    search();refreshNav(el2.getAttribute('data-focus-id'));}
+   if(ch)openQualityPicker(ch);
    e.preventDefault();return;}}
  var map={37:'left',38:'up',39:'right',40:'down'};
  if(map[e.keyCode]){nav.move(map[e.keyCode]);e.preventDefault();}
@@ -639,6 +802,7 @@ document.addEventListener('mouseover',function(e){
  if(e.target.classList&&e.target.classList.contains('focusable')&&
     e.target.getAttribute('data-nav-row'))nav.focusElement(e.target);});
 
+renderVersionBadges();refreshServiceVersion();
 annotateAll();
 var bootDef=prefs.defaultCountry||'FI';
 if(catalogue.some(function(c){return c.country===bootDef;}))country=bootDef;

@@ -16,12 +16,14 @@ const MAX_CLAIM_FAILURES = 10;
 const CLAIM_FAILURE_WINDOW_MS = 10 * 60 * 1000;
 
 class PairingService {
-  constructor({ deviceRepository, now = () => Date.now(), codeTtlMs = DEFAULT_CODE_TTL_MS, onRevokeDevice = null }) {
+  constructor({ deviceRepository, now = () => Date.now(), codeTtlMs = DEFAULT_CODE_TTL_MS, onRevokeDevice = null, protector = null }) {
     if (!deviceRepository) throw new Error('PairingService requires a deviceRepository');
     this.devices = deviceRepository;
     this.now = now;
     this.codeTtlMs = codeTtlMs;
     this.onRevokeDevice = onRevokeDevice; // e.g. delete pending credential relay
+    const { DataProtector } = require('../data-protection');
+    this.protector = protector || new DataProtector({});
   }
 
   // TV side: register and get a fresh pairing code + device token.
@@ -57,10 +59,13 @@ class PairingService {
     let code;
     do {
       code = Array.from(crypto.randomBytes(6), (b) => CODE_ALPHABET[b % CODE_ALPHABET.length]).join('');
-    } while (this.devices.getCode(code));
-    this.devices.saveCode(code, { deviceId, expiresAt: this.now() + this.codeTtlMs });
+    } while (this.devices.getCode(this._codeKey(code)));
+    // Pairing codes are stored only as HMAC digests (like tokens).
+    this.devices.saveCode(this._codeKey(code), { deviceId, expiresAt: this.now() + this.codeTtlMs });
     return code;
   }
+
+  _codeKey(code) { return this.protector.hmac('pairing-code', String(code).toUpperCase()); }
 
   // Phone side: an authenticated user claims a code exactly once before it
   // expires, linking the TV to their account. A device already owned by a
@@ -69,27 +74,27 @@ class PairingService {
     if (!userId) {
       throw Object.assign(new Error('Sign in to pair a TV'), { status: 401 });
     }
-    const failures = this.devices.getClaimFailures(sourceKey)
+    const failures = this.devices.getClaimFailures(this.protector.sourceHash(sourceKey))
       .filter((t) => this.now() - t < CLAIM_FAILURE_WINDOW_MS);
     if (failures.length >= MAX_CLAIM_FAILURES) {
       throw Object.assign(new Error('Too many failed pairing attempts; try again later'), { status: 429 });
     }
     const fail = (msg) => {
       failures.push(this.now());
-      this.devices.saveClaimFailures(sourceKey, failures);
+      this.devices.saveClaimFailures(this.protector.sourceHash(sourceKey), failures);
       throw Object.assign(new Error(msg), { status: 400 });
     };
     const normalized = String(code || '').toUpperCase().replace(/[^A-Z0-9]/g, '');
-    const entry = this.devices.getCode(normalized);
+    const entry = this.devices.getCode(this._codeKey(normalized));
     if (!entry) fail('Invalid pairing code');
     if (this.now() > entry.expiresAt) {
-      this.devices.deleteCode(normalized);
+      this.devices.deleteCode(this._codeKey(normalized));
       fail('Pairing code expired; generate a new one on the TV');
     }
     const device = this.devices.getDevice(entry.deviceId);
-    if (!device) { this.devices.deleteCode(normalized); fail('Pairing code invalid'); }
+    if (!device) { this.devices.deleteCode(this._codeKey(normalized)); fail('Pairing code invalid'); }
     if (device.ownerUserId && device.ownerUserId !== userId) fail('Pairing code invalid');
-    this.devices.deleteCode(normalized); // single-use
+    this.devices.deleteCode(this._codeKey(normalized)); // single-use
     const controllerToken = newToken();
     device.ownerUserId = userId;
     if (!device.catalogueId) device.onboardingStatus = 'paired_waiting_playlist';

@@ -1,17 +1,18 @@
 'use strict';
 // IdentityRepository interface (duck-typed, dependency-inverted):
-//   saveIdentity(identity), getIdentity(provider, subject),
+//   saveIdentity(identity), getIdentity(provider, subjectHash),
 //   listIdentitiesForUser(userId), deleteIdentity(userId, provider),
 //   deleteIdentitiesForUser(userId)
 // (provider, subject) is unique. Stored identity:
-// {id, provider, subject, userId, email, createdAt, lastLoginAt}.
+// {id, provider, subjectHash, userId, emailEnc, createdAt, lastLoginAt}.
+// Raw provider subject + email are NEVER stored (HMAC + AES-GCM display).
 // Provider access tokens are NEVER stored (discarded after userinfo).
 
 class InMemoryIdentityRepository {
-  constructor() { this.identities = new Map(); } // `${provider}:${subject}` -> identity
-  _key(provider, subject) { return `${provider}:${subject}`; }
+  constructor() { this.identities = new Map(); } // `${provider}:${subjectHash}` -> identity
+  _key(provider, subjectHash) { return `${provider}:${subjectHash}`; }
   saveIdentity(identity) {
-    const key = this._key(identity.provider, identity.subject);
+    const key = this._key(identity.provider, identity.subjectHash);
     const existing = this.identities.get(key);
     if (existing && existing.userId !== identity.userId) {
       throw Object.assign(new Error('Identity already linked to another account'), { status: 409 });
@@ -19,9 +20,10 @@ class InMemoryIdentityRepository {
     this.identities.set(key, identity);
     return identity;
   }
-  getIdentity(provider, subject) {
-    return this.identities.get(this._key(provider, subject)) || null;
+  getIdentity(provider, subjectHash) {
+    return this.identities.get(this._key(provider, subjectHash)) || null;
   }
+  listIdentities() { return [...this.identities.values()]; }
   listIdentitiesForUser(userId) {
     return [...this.identities.values()].filter((i) => i.userId === userId);
   }

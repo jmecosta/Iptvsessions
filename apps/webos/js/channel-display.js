@@ -15,10 +15,20 @@
     QUALITY.forEach(function (q) {
       if (q.re.test(s) && (!best || q.rank > best.rank)) best = q;
     });
-    /* FHD+HEVC is the best playable combo on modern TVs. */
-    var bonus = /\b(hevc|h\.?265)\b/i.test(s) && best && best.rank >= 38 ? 3 : 0;
-    return best ? { label: best.label, rank: best.rank + bonus }
-      : { label: '', rank: 20 };
+    var hevc = /\b(hevc|h\.?265)\b/i.test(s);
+    var label = best ? best.label : '';
+    if (hevc && label && label !== 'HEVC') label += ' HEVC';
+    /* Playback order is deliberately not marketing quality order:
+       FHD/HD/SD H.264 first, 4K later, HEVC last. Many providers'
+       HEVC variants fail or stall in TV web players even when the
+       same channel's HD/SD variant plays immediately. */
+    var playbackRank = hevc ? 5
+      : label === 'FHD' ? 50 : label === 'HD' ? 45
+      : label === '' ? 40 : label === 'SD' ? 35
+      : label === '4K' ? 25 : 20;
+    return { label: label, rank: best ? best.rank : 20,
+      playbackRank: playbackRank, hevc: hevc,
+      codec: hevc ? 'HEVC/H.265' : 'H.264 (assumed)' };
   }
   function cleanName(name) {
     var s = String(name || '').trim();
@@ -52,9 +62,20 @@
       .normalize ? String(s || '').toLowerCase().normalize('NFD')
         .replace(/[\u0300-\u036f]/g, '') : String(s || '').toLowerCase();
   }
+  function kindOf(channel) {
+    var t = String((channel && (channel.streamUrlTemplate || channel.url)) || '');
+    if (t.indexOf('/movie/') >= 0) return 'movie';
+    if (t.indexOf('/series/') >= 0) return 'series';
+    return 'live';
+  }
+  /* Global combine: same clean channel + country is ONE card even when
+     the provider repeats it in many groups (YLE TV1 in Finland, HD &
+     HEVC, Play+ Raw...). Kind stays in the key so a live channel and
+     a movie with the same title never merge. Variants keep their own
+     group so group filtering / quality picker can show provenance. */
   function baseKey(channel) {
-    return fold(channel.country || '') + '|' + fold(channel.group || '') +
-      '|' + fold(cleanName(channel.name));
+    return fold(channel.country || '') + '|' + kindOf(channel) + '|' +
+      fold(cleanName(channel.name));
   }
   /* Collapse variants; keep best-quality channel fields for playback,
      retain every variant for quality switching. Order preserved. */
@@ -66,25 +87,28 @@
       if (c.displayKey === key && c.variants && c.variants.length) {
         if (!byKey[key]) { byKey[key] = c; out.push(c); } return; }
       var variant = Object.assign({}, c,
-        { qualityLabel: q.label || 'SD', qualityRank: q.rank });
+        { qualityLabel: q.label || 'SD', qualityRank: q.rank,
+          playbackRank: q.playbackRank, codec: q.codec, hevc: q.hevc });
       var existing = byKey[key];
       if (!existing) {
         var display = Object.assign({}, c, {
           displayName: cleanName(c.name), displayKey: key,
           qualityLabel: q.label, qualityRank: q.rank,
+          playbackRank: q.playbackRank, codec: q.codec, hevc: q.hevc,
           variants: [variant], variantIndex: 0
         });
         byKey[key] = display; out.push(display); return;
       }
       existing.variants.push(variant);
       existing.variants.sort(function (a, b) {
-        return b.qualityRank - a.qualityRank; });
+        return (b.playbackRank || 0) - (a.playbackRank || 0) ||
+          b.qualityRank - a.qualityRank; });
       var best = existing.variants[0];
       var keep = { displayName: existing.displayName, displayKey: key,
         variants: existing.variants, variantIndex: 0,
-        qualityLabel: best.qualityLabel === 'SD' && existing.variants.length > 1
-          ? best.qualityLabel : best.qualityLabel,
-        qualityRank: best.qualityRank };
+        qualityLabel: best.qualityLabel,
+        qualityRank: best.qualityRank, playbackRank: best.playbackRank,
+        codec: best.codec, hevc: best.hevc };
       Object.assign(existing, best, keep);
       if (!existing.logo && c.logo) existing.logo = c.logo;
       if (!existing.logoPathTemplate && c.logoPathTemplate)
@@ -96,21 +120,27 @@
     });
     return out;
   }
+  function selectVariant(channel, index) {
+    if (!channel || !channel.variants || !channel.variants.length)
+      return channel;
+    var i = Math.max(0, Math.min(index || 0, channel.variants.length - 1));
+    var v = channel.variants[i];
+    var keep = { displayName: channel.displayName,
+      displayKey: channel.displayKey, variants: channel.variants,
+      variantIndex: i, qualityLabel: v.qualityLabel,
+      qualityRank: v.qualityRank, playbackRank: v.playbackRank,
+      codec: v.codec, hevc: v.hevc };
+    return Object.assign(channel, v, keep);
+  }
   function cycleVariant(channel) {
     if (!channel || !channel.variants || channel.variants.length < 2)
       return channel;
-    channel.variantIndex = ((channel.variantIndex || 0) + 1) %
-      channel.variants.length;
-    var v = channel.variants[channel.variantIndex];
-    var keep = { displayName: channel.displayName,
-      displayKey: channel.displayKey, variants: channel.variants,
-      variantIndex: channel.variantIndex,
-      qualityLabel: v.qualityLabel, qualityRank: v.qualityRank };
-    return Object.assign(channel, v, keep);
+    return selectVariant(channel,
+      ((channel.variantIndex || 0) + 1) % channel.variants.length);
   }
   var api = { cleanName: cleanName, qualityOf: qualityOf,
-    isSeparator: isSeparator, baseKey: baseKey, dedupe: dedupe,
-    cycleVariant: cycleVariant };
+    isSeparator: isSeparator, baseKey: baseKey, kindOf: kindOf, dedupe: dedupe,
+    cycleVariant: cycleVariant, selectVariant: selectVariant };
   global.KanalistoDisplay = api;
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
 })(typeof window !== 'undefined' ? window : globalThis);

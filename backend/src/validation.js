@@ -51,4 +51,18 @@ function sanitizeChannel(channel) {
   return out;
 }
 
-module.exports = { assertNoCredentials, assertPathTemplate, sanitizeChannel, badRequest };
+/* Payments rule (docs/PAYMENTS.md): card data must NEVER reach Kanalisto.
+   Future billing is hosted checkout only (Stripe/Paddle); we store only
+   processor customer/subscription IDs. Reject card-shaped fields in any
+   user payload so a buggy client cannot send them to our storage. */
+function assertNoCardData(value, path = '') {
+  if (!value || typeof value !== 'object') return;
+  for (const [key, v] of Object.entries(value)) {
+    if (/^(card|cardNumber|card_number|pan|cvc|cvv|expiry|expMonth|expYear|iban|bankAccount)$/i.test(key)) {
+      throw badRequest(`Payment card field not accepted by Kanalisto: ${path}${key} (hosted checkout only)`);
+    }
+    assertNoCardData(v, `${path}${key}.`);
+  }
+}
+
+module.exports = { assertNoCredentials, assertNoCardData, assertPathTemplate, sanitizeChannel, badRequest };

@@ -24,10 +24,11 @@ provider account with others in breach of your provider's terms.
 
 ## 3. Accounts and credentials
 
-Keep your account secure. Kanalisto strips playlist credentials on import and
-does not store them in its shared cache; credentials you enter to generate a
-playlist are used only for that generation. [TODO: confirm final behaviour
-matches production implementation.]
+Keep your account secure; enable two-factor authentication (required for
+admin accounts). Playlist credentials live only on your TV — Kanalisto
+stores channel metadata and path templates, never your provider login.
+Email addresses are stored hashed/encrypted (see PRIVACY.md). You can
+export or delete your data in Account settings.
 
 ## 4. Acceptable use
 
@@ -37,6 +38,9 @@ suspend accounts that breach these terms. [TODO: notice/appeal process]
 
 ## 5. Pricing and payment
 
+Paid plans, when offered, are billed through a hosted checkout
+(Stripe/Paddle). Kanalisto never receives or stores card data; we keep
+only the processor customer/subscription IDs and plan status.
 [TODO: plans, prices incl. VAT, billing period, renewal, cancellation,
 refunds, and consumer withdrawal rights under Finnish/EU law.]
 

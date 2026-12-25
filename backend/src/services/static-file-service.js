@@ -4,6 +4,7 @@
 // injected mount roots, safely. No API/auth logic here; routes.js reserves
 // API prefixes before delegating GET/HEAD requests to this service.
 const path = require('node:path');
+const { SECURITY_HEADERS } = require('../http/security-headers');
 
 const MIME_TYPES = {
   '.html': 'text/html; charset=utf-8',
@@ -101,8 +102,7 @@ class StaticFileService {
       'Cache-Control': cacheControlFor(filePath),
       ETag: etag,
       'Last-Modified': new Date(stat.mtimeMs).toUTCString(),
-      'X-Content-Type-Options': 'nosniff',
-      'Referrer-Policy': 'same-origin',
+      ...SECURITY_HEADERS,
     };
     if (path.basename(filePath) === 'sw.js') headers['Service-Worker-Allowed'] = '/';
     if (req.headers['if-none-match'] === etag) {

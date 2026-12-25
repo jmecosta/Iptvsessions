@@ -27,7 +27,7 @@ var state = {
   recent: JSON.parse(localStorage.getItem('kanalisto.recent') || '[]'),
   localLogos: JSON.parse(localStorage.getItem('kanalisto.localLogos') || '{}'),
   trending: [],
-  shareTrending: localStorage.getItem('kanalisto.shareTrending') !== '0',
+  shareTrending: localStorage.getItem('kanalisto.shareTrending') === '1',
   current: null,
   polling: false,
   searchEditing: false

@@ -138,3 +138,61 @@ console.log('focus-nav: all pass');
   assert.match(js, /getStreamDiagnostics/);
 }
 console.log('sidenav + redesign: all pass');
+
+// Settings reachable/selectable from the rail (regression: a missing
+// brace trapped loadAccountInfo inside the trending-toggle handler, so
+// showView('settings') threw before switching views).
+{
+  const m = new FocusModel();
+  m.setRows([
+    { id: 'sidenav', items: ['side-home', 'side-live', 'side-movies', 'side-series', 'side-search', 'side-pair', 'side-settings'] },
+    { id: 'toolbar', items: ['countryBtn', 'searchBtn'] },
+    { id: 'hero', items: ['heroPlay', 'heroFav'] },
+  ]);
+  m.focus('heroPlay');
+  assert.equal(m.move('left'), 'side-home');
+  assert.deepEqual(press(m, ['down', 'down', 'down', 'down', 'down', 'down']),
+    ['side-live', 'side-movies', 'side-series', 'side-search', 'side-pair', 'side-settings']);
+  assert.equal(m.move('down'), 'side-settings'); // clamped at bottom
+  assert.equal(m.move('right'), 'heroPlay'); // remembered content
+  // Settings view rows: entry focus + up/down between action rows.
+  const s = new FocusModel();
+  s.setRows([
+    { id: 'sidenav', items: ['side-home', 'side-settings'] },
+    { id: 'settings-actions', items: ['sampleBtn', 'trendingToggle', 'resetPairBtn'] },
+    { id: 'settings-advanced', items: ['saveApi'] },
+  ]);
+  s.memory.sidenav = 'side-settings'; // showView presets rail memory
+  assert.equal(s.focus('sampleBtn'), 'sampleBtn');
+  assert.deepEqual(press(s, ['right', 'right', 'down', 'up']),
+    ['trendingToggle', 'resetPairBtn', 'saveApi', 'resetPairBtn']);
+  assert.equal(s.move('left'), 'trendingToggle');
+  assert.equal(s.move('left'), 'sampleBtn');
+  assert.equal(s.move('left'), 'side-settings'); // back to rail memory
+}
+{
+  const html = fs.readFileSync(path.join(repo, 'apps/webos/index.html'), 'utf8');
+  const js = fs.readFileSync(path.join(repo, 'apps/webos/js/app.js'), 'utf8');
+  const appinfo = JSON.parse(fs.readFileSync(path.join(repo, 'apps/webos/appinfo.json'), 'utf8'));
+  const svcPkg = JSON.parse(fs.readFileSync(path.join(repo,
+    'apps/webos-service/com.kanalisto.app.service/package.json'), 'utf8'));
+  const svc = fs.readFileSync(path.join(repo,
+    'apps/webos-service/com.kanalisto.app.service/service.js'), 'utf8');
+  // Trending handler closed before loadAccountInfo is defined at top level.
+  assert.match(js, /\$\('trendingToggle'\)\.onclick=function\(\)\{[^}]*renderTrendingToggle\(\);\};/);
+  assert.match(js, /\nfunction loadAccountInfo\(\)\{/);
+  assert.match(js, /data-section|setSection\(b\.getAttribute\('data-section'\)\)/);
+  assert.match(html, /data-focus-id="side-settings" data-section="settings"/);
+  // Installed version visible on home header, rail, pairing, settings.
+  for (const id of ['appVersion', 'sideVersion', 'pairVersion', 'aboutVersion'])
+    assert.match(html, new RegExp('id="' + id + '"'), id + ' badge');
+  assert.match(js, /nav\.model\.memory\.sidenav='side-'\+name/);
+  assert.match(js, /renderVersionBadges/);
+  assert.match(js, /svc v/); // service version appended
+  // One version everywhere: appinfo = APP_VERSION = service.
+  assert.equal(appinfo.version, '0.5.9');
+  assert.match(js, new RegExp("APP_VERSION='" + appinfo.version.replace(/\./g, '\\.') + "'"));
+  assert.equal(svcPkg.version, appinfo.version);
+  assert.match(svc, new RegExp("VERSION = '" + appinfo.version.replace(/\./g, '\\.') + "'"));
+}
+console.log('settings nav + version badges: all pass');

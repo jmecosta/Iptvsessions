@@ -36,6 +36,7 @@ services:
         sync: false
       - key: GOOGLE_CLIENT_SECRET
         sync: false
+      # Facebook login disabled/hidden for now; vars kept for later.
       - key: FACEBOOK_CLIENT_ID
         sync: false
       - key: FACEBOOK_CLIENT_SECRET
@@ -43,4 +44,22 @@ services:
       - key: OAUTH_REDIRECT_BASE
         sync: false
       - key: OAUTH_FRONTEND_URL
+        sync: false
+      # GDPR hardening (docs/PERSISTENCE.md): REQUIRED in production —
+      # server refuses to boot without DATA_PEPPER + DATA_ENCRYPTION_KEY.
+      - key: DATA_PEPPER
+        sync: false
+      - key: DATA_ENCRYPTION_KEY
+        sync: false
+      - key: DATA_ENCRYPTION_KEY_PREVIOUS
+        sync: false
+      # Admin allowlist (comma-separated emails; admins must enable 2FA).
+      - key: ADMIN_EMAILS
+        sync: false
+      # Email confirmation: Resend (preferred) or SMTP. MAIL_FROM required.
+      - key: RESEND_API_KEY
+        sync: false
+      - key: SMTP_URL
+        sync: false
+      - key: MAIL_FROM
         sync: false

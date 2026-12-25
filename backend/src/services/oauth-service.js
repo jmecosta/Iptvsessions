@@ -27,6 +27,11 @@ class OAuthService {
     frontendUrl = '', // where the browser lands after callback
     httpClient = defaultHttpClient,
     now = () => Date.now(),
+    protector = null,
+    audit = null,
+    // Facebook provider code is retained but disabled/hidden for now:
+    // only Google (+ email/password) is offered. Re-enable by listing it.
+    enabledProviders = ['google'],
   } = {}) {
     if (!identityRepository) throw new Error('OAuthService requires an identityRepository');
     if (!authService) throw new Error('OAuthService requires an authService');
@@ -37,20 +42,46 @@ class OAuthService {
     this.frontendUrl = String(frontendUrl || redirectBase || '').replace(/\/+$/, '');
     this.http = httpClient;
     this.now = now;
+    const { DataProtector } = require('../data-protection');
+    this.protector = protector || new DataProtector({});
+    this.audit = audit;
+    this.enabledProviders = new Set(enabledProviders);
+    this._migrateLegacyIdentities();
     this.pendingStates = new Map(); // sha256(state) -> pending flow
     this.pendingExchanges = new Map(); // sha256(code) -> {session, expiresAt}
   }
 
   listProviders() {
-    return [...this.providers.values()].map((p) => ({
-      name: p.name,
-      enabled: p.isConfigured() && !!this.redirectBase,
-    }));
+    return [...this.providers.values()]
+      .filter((p) => this.enabledProviders.has(p.name))
+      .map((p) => ({
+        name: p.name,
+        enabled: p.isConfigured() && !!this.redirectBase,
+      }));
+  }
+  /* Migrate pre-hardening identities {subject,email} -> hashed/encrypted. */
+  _migrateLegacyIdentities() {
+    if (!this.identities.listIdentities) return 0;
+    let migrated = 0;
+    for (const identity of [...this.identities.listIdentities()]) {
+      if (identity.subject && !identity.subjectHash) {
+        this.identities.deleteIdentity(identity.userId, identity.provider);
+        identity.subjectHash = this.protector.subjectHash(identity.provider, identity.subject);
+        identity.emailEnc = this.protector.encryptString(identity.email || null);
+        delete identity.subject;
+        delete identity.email;
+        this.identities.saveIdentity(identity);
+        migrated++;
+      }
+    }
+    return migrated;
   }
 
   _provider(name) {
     const provider = this.providers.get(name);
-    if (!provider) throw httpError(404, 'Unknown sign-in provider');
+    if (!provider || !this.enabledProviders.has(name)) {
+      throw httpError(404, 'Unknown sign-in provider');
+    }
     if (!provider.isConfigured() || !this.redirectBase) {
       throw httpError(503, `${name} sign-in is not configured yet`);
     }
@@ -105,17 +136,21 @@ class OAuthService {
     const profile = await provider.fetchProfile(accessToken, this.http);
     // accessToken goes out of scope here; never stored or logged.
     const user = this._resolveUser(providerName, profile, pending.linkUserId);
-    const session = this.auth.issueSessionForUser(user);
+    if (user.disabled) throw httpError(403, 'Account disabled');
     const exchangeCode = newToken();
+    // 2FA accounts: session is minted only after exchange() verifies TOTP.
     this.pendingExchanges.set(sha256(exchangeCode), {
-      session, provider: providerName, expiresAt: this.now() + EXCHANGE_TTL_MS,
+      userId: user.id, email: profile.email || null,
+      totpRequired: !!user.totpEnabled,
+      provider: providerName, expiresAt: this.now() + EXCHANGE_TTL_MS,
     });
-    return { exchangeCode, provider: providerName };
+    return { exchangeCode, provider: providerName, totpRequired: !!user.totpEnabled };
   }
 
   _resolveUser(providerName, profile, linkUserId) {
     if (!profile.subject) throw httpError(401, 'Provider did not return an account id');
-    const existingIdentity = this.identities.getIdentity(providerName, profile.subject);
+    const subjectHash = this.protector.subjectHash(providerName, profile.subject);
+    const existingIdentity = this.identities.getIdentity(providerName, subjectHash);
     if (existingIdentity) {
       if (linkUserId && existingIdentity.userId !== linkUserId) {
         throw httpError(409, 'This provider account is already linked to another Kanalisto account');
@@ -149,9 +184,9 @@ class OAuthService {
     this.identities.saveIdentity({
       id: crypto.randomUUID(),
       provider: providerName,
-      subject: profile.subject,
+      subjectHash,
       userId: user.id,
-      email: profile.email || user.email,
+      emailEnc: this.protector.encryptString(profile.email || null),
       createdAt: new Date(this.now()).toISOString(),
       lastLoginAt: new Date(this.now()).toISOString(),
     });
@@ -159,14 +194,23 @@ class OAuthService {
   }
 
   // One-time swap: exchange code -> session (same shape as password login).
-  exchange(exchangeCode) {
+  exchange(exchangeCode, { totpCode, recoveryCode } = {}) {
     if (!exchangeCode) throw httpError(400, 'Missing exchange code');
     const pending = this.pendingExchanges.get(sha256(exchangeCode));
-    this.pendingExchanges.delete(sha256(exchangeCode));
     if (!pending || this.now() > pending.expiresAt) {
+      this.pendingExchanges.delete(sha256(exchangeCode));
       throw httpError(400, 'Sign-in code expired or invalid. Try again.');
     }
-    return pending.session;
+    const user = this.auth.getAccountById(pending.userId);
+    if (!user) throw httpError(401, 'Linked account no longer exists');
+    if (pending.totpRequired
+        && !this.auth._verifySecondFactor(user, totpCode, recoveryCode)) {
+      // Keep the exchange code alive briefly so the PWA can prompt for TOTP.
+      throw Object.assign(httpError(401, 'Two-factor code required'), { code: 'totp_required' });
+    }
+    this.pendingExchanges.delete(sha256(exchangeCode));
+    if (this.audit) this.audit.log('account.oauth_login', { userId: user.id });
+    return this.auth.issueSessionForUser(user, pending.email);
   }
 
   // Frontend redirect target after callback (success or error). Only the
@@ -185,7 +229,7 @@ class OAuthService {
 
   listLinked(userId) {
     return this.identities.listIdentitiesForUser(userId).map((i) => ({
-      provider: i.provider, email: i.email, linkedAt: i.createdAt,
+      provider: i.provider, email: this.protector.decryptString(i.emailEnc), linkedAt: i.createdAt,
     }));
   }
 
@@ -198,6 +242,7 @@ class OAuthService {
       throw httpError(400, 'Cannot unlink your only sign-in method. Set a password first.');
     }
     this.identities.deleteIdentity(userId, providerName);
+    if (this.audit) this.audit.log('account.oauth_unlink', { userId });
     return { unlinked: providerName };
   }
 

@@ -29,6 +29,18 @@ class InMemoryDeviceRepository {
   deleteCode(code) { this.codes.delete(code); }
   getClaimFailures(sourceKey) { return this.claimFailures.get(sourceKey) || []; }
   saveClaimFailures(sourceKey, timestamps) { this.claimFailures.set(sourceKey, timestamps); }
+  pruneExpired(nowMs, failureWindowMs) {
+    let removed = 0;
+    for (const [code, entry] of this.codes) {
+      if (nowMs > entry.expiresAt) { this.codes.delete(code); removed++; }
+    }
+    for (const [key, ts] of this.claimFailures) {
+      const kept = ts.filter((t) => nowMs - t < failureWindowMs);
+      if (kept.length) this.claimFailures.set(key, kept);
+      else { this.claimFailures.delete(key); removed++; }
+    }
+    return removed;
+  }
 }
 
 module.exports = { InMemoryDeviceRepository };

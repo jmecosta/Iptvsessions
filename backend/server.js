@@ -27,12 +27,22 @@ const { TrendingService } = require('./src/services/trending-service');
 const { PreferencesService } = require('./src/services/preferences-service');
 const { InMemoryPreferencesRepository } = require('./src/repositories/in-memory-preferences-repository');
 const { createRouter } = require('./src/http/routes');
+const { DataProtector } = require('./src/data-protection');
+const { AuditLogger } = require('./src/audit-log');
+const { RetentionService } = require('./src/services/retention-service');
+const { DataExportService } = require('./src/services/data-export-service');
+const { AdminService } = require('./src/services/admin-service');
+const { mailerFromEnv } = require('./src/services/mailer');
 const { StaticFileService } = require('./src/services/static-file-service');
 
 function buildServer(opts = {}) {
   // Storage behind repository interfaces: Postgres adapters when
   // DATABASE_URL is set (see buildServerAsync), in-memory otherwise.
   const repos = opts.repositories || {};
+  // GDPR hardening: HMAC lookup hashes + AES-GCM at rest. Production
+  // refuses to boot without DATA_PEPPER + DATA_ENCRYPTION_KEY (env only).
+  const protector = opts.protector || DataProtector.fromEnv(opts.env || process.env);
+  const audit = opts.audit || new AuditLogger({ protector });
   const deviceRepository = repos.deviceRepository || new InMemoryDeviceRepository();
   const userRepository = repos.userRepository || new InMemoryUserRepository();
   const sessionRepository = repos.sessionRepository || new InMemorySessionRepository();
@@ -43,9 +53,13 @@ function buildServer(opts = {}) {
   const credentialRelayService = new CredentialRelayService({
     relayRepository, deviceRepository, now: opts.now,
   });
+  let preferencesService; // assigned below; revoke cascade references lazily
   const pairingService = new PairingService({
-    deviceRepository, now: opts.now,
-    onRevokeDevice: (deviceId) => credentialRelayService.deleteForDevice(deviceId),
+    deviceRepository, now: opts.now, protector,
+    onRevokeDevice: (deviceId) => {
+      credentialRelayService.deleteForDevice(deviceId);
+      if (preferencesService) preferencesService.deleteForDevice(deviceId);
+    },
   });
   const onboardingService = new OnboardingService({
     deviceRepository, catalogueService, credentialRelayService, now: opts.now,
@@ -56,7 +70,7 @@ function buildServer(opts = {}) {
   const remoteService = new RemoteService({ deviceRepository, now: opts.now });
   const trendingRepository = repos.trendingRepository || new InMemoryTrendingRepository();
   const trendingService = new TrendingService({ trendingRepository, now: opts.now });
-  const preferencesService = new PreferencesService({
+  preferencesService = new PreferencesService({
     preferencesRepository: repos.preferencesRepository || new InMemoryPreferencesRepository(), now: opts.now });
   const identityRepository = repos.identityRepository || new InMemoryIdentityRepository();
   let oauthService; // assigned below; delete cascade references it lazily
@@ -65,6 +79,13 @@ function buildServer(opts = {}) {
     sessionRepository,
     now: opts.now,
     passwordParams: opts.passwordParams,
+    protector, audit,
+    mailer: opts.mailer || mailerFromEnv(opts.env || process.env),
+    adminEmails: opts.adminEmails
+      ?? String((opts.env || process.env).ADMIN_EMAILS || '').split(','),
+    publicBaseUrl: opts.publicBaseUrl
+      ?? (opts.env || process.env).OAUTH_FRONTEND_URL
+      ?? (opts.env || process.env).PUBLIC_BASE_URL ?? '',
     // GDPR erasure cascade: own devices + private catalogues go with account.
     onDeleteAccount: (userId) => {
       pairingService.deleteDevicesForUser(userId);
@@ -93,7 +114,18 @@ function buildServer(opts = {}) {
     frontendUrl: oauthConfig.frontendUrl,
     httpClient: opts.oauthHttpClient,
     now: opts.now,
+    protector, audit,
   });
+  const dataExportService = new DataExportService({
+    authService, oauthService, pairingService, catalogueService, preferencesService, now: opts.now,
+  });
+  const adminService = new AdminService({
+    authService, pairingService, catalogueService, oauthService, protector, audit,
+  });
+  const retentionService = new RetentionService({
+    sessionRepository, deviceRepository, relayRepository, trendingService, now: opts.now,
+  });
+  retentionService.prune(); // boot-time retention sweep
   try {
     const sample = fs.readFileSync(path.join(__dirname, 'sample.m3u'), 'utf8');
     if (!catalogueService.get('sample')) catalogueService.addFromM3U('Sample (fake data)', sample, 'sample');
@@ -116,6 +148,7 @@ function buildServer(opts = {}) {
   const handle = createRouter({
     authService, oauthService, pairingService, remoteService, catalogueService,
     onboardingService, credentialRelayService, trendingService, preferencesService, staticFileService,
+    dataExportService, adminService, audit,
     allowedOrigins: opts.allowedOrigins ?? process.env.ALLOWED_ORIGINS,
     storageMode: opts.storageMode || (opts.repositories ? 'postgres' : 'memory'),
   });
@@ -124,6 +157,7 @@ function buildServer(opts = {}) {
     authService, oauthService, pairingService, remoteService, catalogueService,
     onboardingService, credentialRelayService, trendingService, preferencesService, trendingRepository, relayRepository,
     userRepository, sessionRepository, deviceRepository, identityRepository, staticFileService,
+    protector, audit, retentionService, dataExportService, adminService,
   };
 }
 
@@ -136,9 +170,10 @@ async function buildServerAsync(opts = {}) {
   if (!databaseUrl && !opts.pgPool) return buildServer(opts);
   const { PostgresStore, createPool } = require('./src/repositories/postgres-store');
   const { createPostgresRepositories } = require('./src/repositories/postgres-repositories');
-  const store = new PostgresStore({ pool: opts.pgPool || createPool(databaseUrl) });
-  const repositories = await createPostgresRepositories(store, { now: opts.now });
-  const built = buildServer({ ...opts, repositories, storageMode: 'postgres' });
+  const protector = opts.protector || DataProtector.fromEnv(opts.env || process.env);
+  const store = new PostgresStore({ pool: opts.pgPool || createPool(databaseUrl), protector });
+  const repositories = await createPostgresRepositories(store, { now: opts.now, protector });
+  const built = buildServer({ ...opts, repositories, protector, storageMode: 'postgres' });
   built.postgresStore = store;
   return built;
 }
@@ -146,7 +181,9 @@ async function buildServerAsync(opts = {}) {
 if (require.main === module) {
   const port = process.env.PORT || 3000;
   buildServerAsync()
-    .then(({ server, postgresStore }) => {
+    .then(({ server, postgresStore, retentionService }) => {
+      const sweep = setInterval(() => retentionService.prune(), 60 * 60 * 1000);
+      sweep.unref();
       server.listen(port, '0.0.0.0', () => {
         console.log(`Kanalisto listening on http://localhost:${port} ` +
           `(phone app at /, API same-origin, storage: ${postgresStore ? 'postgres' : 'memory'})`);

@@ -29,7 +29,7 @@ class GoogleOAuthProvider {
       client_id: this.clientId,
       redirect_uri: redirectUri,
       response_type: 'code',
-      scope: 'openid email profile',
+      scope: 'openid email', // minimized: no profile/name
       state,
       nonce,
       code_challenge: codeChallenge,
@@ -90,7 +90,7 @@ class FacebookOAuthProvider {
       client_id: this.clientId,
       redirect_uri: redirectUri,
       response_type: 'code',
-      scope: 'email,public_profile',
+      scope: 'email', // minimized (provider disabled/hidden for now)
       state,
     });
     return `https://www.facebook.com/${this.graphVersion}/dialog/oauth?${params}`;
@@ -114,7 +114,7 @@ class FacebookOAuthProvider {
   async fetchProfile(accessToken, http) {
     const { status, json } = await http({
       method: 'GET',
-      url: `https://graph.facebook.com/${this.graphVersion}/me?fields=id,name,email`,
+      url: `https://graph.facebook.com/${this.graphVersion}/me?fields=id,email`,
       headers: { Authorization: `Bearer ${accessToken}` },
     });
     if (status !== 200 || !json.id) throw httpError(401, 'Facebook sign-in failed');

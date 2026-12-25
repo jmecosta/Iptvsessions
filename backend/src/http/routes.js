@@ -11,6 +11,7 @@
 //   state. Device tokens never grant account access.
 const { generatePlaylist } = require('../playlist');
 const { isSafeDiagnosticCode } = require('../services/safe-playlist-fetcher');
+const { SECURITY_HEADERS } = require('./security-headers');
 
 const ENDPOINTS = [
   'GET / (phone PWA: sign in, pair TV, add playlist, remote) + /landing',
@@ -20,6 +21,12 @@ const ENDPOINTS = [
   'POST /auth/logout (session token)',
   'GET /auth/me (session token)',
   'DELETE /auth/me (session token) {password} — deletes account, devices, private catalogues',
+  'GET /auth/me/export (session) — GDPR data export JSON (no secrets, no card data)',
+  'POST /auth/verify-email {token} — confirm email (hashed token, 24h)',
+  'POST /auth/verify-email/resend (session) {email?}',
+  'POST /auth/totp/setup|confirm|disable (session) — 2FA + recovery codes (shown once)',
+  'GET /admin/users (admin session + 2FA) — pseudonymous accounts, no plaintext emails',
+  'POST /admin/users/:id/disable|enable, DELETE /admin/users/:id (admin + 2FA, audited)',
   'POST /auth/password-reset/request {email} (generic response; email TODO)',
   'GET /auth/providers -> {providers:[{name, enabled}]}',
   'GET /auth/oauth/:provider/start (optional session = link mode) -> {authorizationUrl}',
@@ -94,7 +101,7 @@ function bearer(req) {
   return m ? m[1].trim() : '';
 }
 
-function createRouter({ authService, oauthService, pairingService, remoteService, catalogueService, onboardingService, credentialRelayService, trendingService, preferencesService, allowedOrigins, staticFileService, storageMode = 'memory' }) {
+function createRouter({ authService, oauthService, pairingService, remoteService, catalogueService, onboardingService, credentialRelayService, trendingService, preferencesService, allowedOrigins, staticFileService, storageMode = 'memory', dataExportService = null, adminService = null, audit = null }) {
   const origins = Array.isArray(allowedOrigins) ? allowedOrigins : parseAllowedOrigins(allowedOrigins);
   function corsHeaders(req) {
     const origin = req.headers.origin;
@@ -107,7 +114,11 @@ function createRouter({ authService, oauthService, pairingService, remoteService
     };
   }
   function sendJson(req, res, status, obj) {
-    res.writeHead(status, { 'Content-Type': 'application/json; charset=utf-8', ...corsHeaders(req) });
+    res.writeHead(status, {
+      'Content-Type': 'application/json; charset=utf-8',
+      'Cache-Control': 'no-store',
+      ...SECURITY_HEADERS, ...corsHeaders(req),
+    });
     res.end(JSON.stringify(obj, null, 2));
   }
   // Session user or null; sends 401 and returns null when required.
@@ -115,6 +126,19 @@ function createRouter({ authService, oauthService, pairingService, remoteService
     const user = authService.authenticate(bearer(req));
     if (!user) sendJson(req, res, 401, { error: 'Sign in required' });
     return user;
+  }
+  // Unverified-email limits: pairing/playlist/catalogue need a confirmed
+  // email once a real mailer is configured (Google accounts are verified
+  // by Google). Returns true when the request may proceed.
+  function requireVerified(req, res, user) {
+    if (user && !user.emailVerified && authService.verificationEnforced()) {
+      sendJson(req, res, 403, {
+        error: 'Confirm your email first (check your inbox, or resend from Account)',
+        errorCode: 'email_unverified',
+      });
+      return false;
+    }
+    return true;
   }
   function optionalUser(req) {
     return authService.authenticate(bearer(req));
@@ -167,7 +191,7 @@ function createRouter({ authService, oauthService, pairingService, remoteService
       // (/) and landing (/landing) statically. API prefixes are reserved
       // first so auth/API responses are never served from disk or cached
       // as static assets.
-      const API_PREFIXES = ['health', 'auth', 'devices', 'pairing', 'catalogues', 'trending'];
+      const API_PREFIXES = ['health', 'auth', 'admin', 'devices', 'pairing', 'catalogues', 'trending'];
       if (staticFileService && (req.method === 'GET' || req.method === 'HEAD')
         && !API_PREFIXES.includes(parts[0])) {
         if (await staticFileService.serve(req, res, url.pathname)) return;
@@ -203,6 +227,54 @@ function createRouter({ authService, oauthService, pairingService, remoteService
         const data = await readJson(req);
         return sendJson(req, res, 200, authService.deleteAccount(user.id, data.password));
       }
+      if (req.method === 'GET' && url.pathname === '/auth/me/export') {
+        const user = requireUser(req, res);
+        if (!user) return;
+        if (audit) audit.log('account.export', { userId: user.id });
+        return sendJson(req, res, 200, dataExportService.exportForUser(user));
+      }
+      if (req.method === 'POST' && url.pathname === '/auth/verify-email') {
+        const data = await readJson(req);
+        return sendJson(req, res, 200, authService.verifyEmail(data.token));
+      }
+      if (req.method === 'POST' && url.pathname === '/auth/verify-email/resend') {
+        const user = requireUser(req, res);
+        if (!user) return;
+        const data = await readJson(req);
+        return sendJson(req, res, 200, await authService.resendVerification(user.id, data.email));
+      }
+      if (req.method === 'POST' && url.pathname === '/auth/totp/setup') {
+        const user = requireUser(req, res);
+        if (!user) return;
+        return sendJson(req, res, 200, authService.setupTotp(user.id));
+      }
+      if (req.method === 'POST' && url.pathname === '/auth/totp/confirm') {
+        const user = requireUser(req, res);
+        if (!user) return;
+        const data = await readJson(req);
+        return sendJson(req, res, 200, authService.confirmTotp(user.id, data.code));
+      }
+      if (req.method === 'POST' && url.pathname === '/auth/totp/disable') {
+        const user = requireUser(req, res);
+        if (!user) return;
+        return sendJson(req, res, 200, authService.disableTotp(user.id, await readJson(req)));
+      }
+      if (adminService && parts[0] === 'admin' && parts[1] === 'users') {
+        const user = requireUser(req, res);
+        if (!user) return;
+        if (req.method === 'GET' && parts.length === 2) {
+          return sendJson(req, res, 200, adminService.listUsers(user));
+        }
+        if (req.method === 'POST' && parts[3] === 'disable') {
+          return sendJson(req, res, 200, adminService.setDisabled(user, parts[2], true));
+        }
+        if (req.method === 'POST' && parts[3] === 'enable') {
+          return sendJson(req, res, 200, adminService.setDisabled(user, parts[2], false));
+        }
+        if (req.method === 'DELETE' && parts.length === 3) {
+          return sendJson(req, res, 200, adminService.deleteUser(user, parts[2]));
+        }
+      }
       if (req.method === 'POST' && url.pathname === '/auth/password-reset/request') {
         return sendJson(req, res, 202, await authService.requestPasswordReset(await readJson(req)));
       }
@@ -215,7 +287,7 @@ function createRouter({ authService, oauthService, pairingService, remoteService
       }
       if (oauthService && req.method === 'POST' && url.pathname === '/auth/oauth/exchange') {
         const data = await readJson(req);
-        return sendJson(req, res, 200, oauthService.exchange(data.code));
+        return sendJson(req, res, 200, oauthService.exchange(data.code, data));
       }
       if (oauthService && parts[0] === 'auth' && parts[1] === 'oauth' && parts[2]) {
         const provider = parts[2];
@@ -230,12 +302,12 @@ function createRouter({ authService, oauthService, pairingService, remoteService
               state: url.searchParams.get('state'),
               error: url.searchParams.get('error'),
             });
-            res.writeHead(302, { Location: oauthService.frontendRedirect(result), ...corsHeaders(req) });
+            res.writeHead(302, { Location: oauthService.frontendRedirect(result), ...SECURITY_HEADERS, ...corsHeaders(req) });
             return res.end();
           } catch (err) {
             res.writeHead(302, {
               Location: oauthService.frontendRedirect({ errorMessage: err.message }),
-              ...corsHeaders(req),
+              ...SECURITY_HEADERS, ...corsHeaders(req),
             });
             return res.end();
           }
@@ -258,7 +330,7 @@ function createRouter({ authService, oauthService, pairingService, remoteService
       }
       if (req.method === 'POST' && url.pathname === '/pairing/claim') {
         const user = requireUser(req, res);
-        if (!user) return;
+        if (!user || !requireVerified(req, res, user)) return;
         const data = await readJson(req);
         return sendJson(req, res, 200, pairingService.claimPairing(data.code, {
           controllerName: data.controllerName,
@@ -298,7 +370,7 @@ function createRouter({ authService, oauthService, pairingService, remoteService
           const owner = info.ownerUserId ? authService.getAccountById(info.ownerUserId) : null;
           const catalogue = info.catalogueId ? catalogueService.get(info.catalogueId) : null;
           return sendJson(req, res, 200, {
-            account: owner ? { email: owner.email } : null,
+            account: owner ? { email: authService.publicUser(owner).email } : null,
             device: {
               deviceId: info.deviceId, deviceName: info.deviceName, platform: info.platform,
               createdAt: info.createdAt, lastSeenAt: info.lastSeenAt,
@@ -344,12 +416,12 @@ function createRouter({ authService, oauthService, pairingService, remoteService
         }
         if (req.method === 'POST' && parts[2] === 'playlist' && parts.length === 3) {
           const user = requireDeviceOwner(req, res, deviceId);
-          if (!user) return;
+          if (!user || !requireVerified(req, res, user)) return;
           return sendJson(req, res, 201, onboardingService.addPlaylist(deviceId, user.id, await readJson(req)));
         }
         if (req.method === 'POST' && parts[2] === 'playlist' && parts[3] === 'fetch' && parts.length === 4) {
           const user = requireDeviceOwner(req, res, deviceId);
-          if (!user) return;
+          if (!user || !requireVerified(req, res, user)) return;
           const data = await readJson(req);
           return sendJson(req, res, 201, await onboardingService.addPlaylistFromUrl(
             deviceId, user.id, { playlistUrl: data.playlistUrl, name: data.name }, { sourceKey }));
@@ -469,7 +541,7 @@ function createRouter({ authService, oauthService, pairingService, remoteService
       // generic demo catalogue stays readable without an account.
       if (req.method === 'POST' && url.pathname === '/catalogues/metadata') {
         const user = requireUser(req, res);
-        if (!user) return;
+        if (!user || !requireVerified(req, res, user)) return;
         const data = await readJson(req);
         return sendJson(req, res, 201,
           catalogueService.addFromMetadata(data.name || 'Untitled catalogue', data.channels, data.providerHash, user.id).summary());
@@ -507,7 +579,7 @@ function createRouter({ authService, oauthService, pairingService, remoteService
         if (req.method === 'GET' && parts[2] === 'playlist.m3u') {
           // Path templates only; TV/client completes URLs locally.
           const channels = catalogue.select({ q, group, limit: limit || 200 });
-          res.writeHead(200, { 'Content-Type': 'audio/x-mpegurl; charset=utf-8', ...corsHeaders(req) });
+          res.writeHead(200, { 'Content-Type': 'audio/x-mpegurl; charset=utf-8', 'Cache-Control': 'no-store', ...SECURITY_HEADERS, ...corsHeaders(req) });
           return res.end(generatePlaylist(channels, {}));
         }
       }
@@ -519,7 +591,9 @@ function createRouter({ authService, oauthService, pairingService, remoteService
         .replace(/https?:\/\/\S+/gi, '[url]');
       // Safe diagnostic code only (dns/tls/http_status_403/…): whitelisted
       // shape, never a URL/host/credential, so the phone can show it.
-      const errorCode = err && isSafeDiagnosticCode(err.code) ? err.code : undefined;
+      const KNOWN_CODES = ['totp_required', 'admin_totp_required', 'email_unverified'];
+      const errorCode = err && (isSafeDiagnosticCode(err.code) || KNOWN_CODES.includes(err.code))
+        ? err.code : undefined;
       return sendJson(req, res, err.status || 500,
         errorCode ? { error: message, errorCode } : { error: message });
     }

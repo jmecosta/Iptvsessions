@@ -1,4 +1,8 @@
-# Social login — Google + Facebook setup
+# Social login — Google setup (Facebook disabled/hidden for now)
+
+> Facebook provider code is retained but disabled/hidden: it is not
+> listed by `GET /auth/providers`, its UI is removed, and begin/callback
+> return 404 until re-enabled in `OAuthService.enabledProviders`.
 
 Code is done. Buttons stay disabled until Jorge creates the provider apps
 and sets env vars. No secrets in repo, ever.
@@ -35,7 +39,7 @@ OAUTH_FRONTEND_URL=https://your-pwa-origin.example
 
 1. console.cloud.google.com → create/select project "Kanalisto".
 2. APIs & Services → OAuth consent screen: External, app name Kanalisto,
-   support email, developer email. Scopes: `openid`, `email`, `profile`
+   support email, developer email. Scopes: `openid`, `email` (minimized, no profile)
    (non-sensitive; no Google verification review needed for these).
    While in Testing mode only listed test users can sign in — click
    **Publish app** for everyone.

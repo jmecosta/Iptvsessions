@@ -49,6 +49,20 @@ in an HTTP route/UI handler, stop and refactor instead.
 - Positioning: bring-your-own-playlist speed tool. No channels included, no
   shared accounts, no playlist sharing between users, no video proxying.
 
+## Data minimization / GDPR — non-negotiable
+
+- Emails and OAuth subject ids are stored only as HMAC hashes
+  (`DATA_PEPPER`) plus AES-GCM encrypted display copies; all Postgres
+  documents are AES-256-GCM encrypted at rest (`DATA_ENCRYPTION_KEY`).
+  Production refuses to boot without both. Never log PII; audit logs
+  carry event + peppered actor hash only.
+- Trending sharing is opt-in, default off, anonymous aggregates only.
+- Payment card data must never reach Kanalisto: hosted checkout only
+  (Stripe/Paddle), store only customer/subscription IDs (docs/PAYMENTS.md).
+- Admin = `ADMIN_EMAILS` allowlist + mandatory TOTP, pseudonymous
+  lists, audited actions. Facebook login stays disabled/hidden until
+  explicitly re-enabled.
+
 ## Private code
 
 This repository is private and proprietary (see `LICENSE`). Keep it private.

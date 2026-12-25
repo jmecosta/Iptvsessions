@@ -19,8 +19,10 @@ const TABLES = [
   'credential_relays',
 ];
 
+const { DataProtector } = require('../data-protection');
+
 class PostgresStore {
-  constructor({ pool, logger = console } = {}) {
+  constructor({ pool, logger = console, protector = null } = {}) {
     if (!pool || typeof pool.query !== 'function') {
       throw new Error('PostgresStore requires a pg Pool (or compatible query())');
     }
@@ -28,6 +30,10 @@ class PostgresStore {
     this.logger = logger;
     this.queue = Promise.resolve();
     this.lastError = null;
+    // App-level AES-256-GCM encryption of every document at rest
+    // (catalogues, preferences, device names, accounts...). A DB dump
+    // without DATA_ENCRYPTION_KEY is ciphertext. See data-protection.js.
+    this.protector = protector;
   }
 
   async migrate() {
@@ -38,7 +44,7 @@ class PostgresStore {
     }
     // Lookup indexes on document fields used by account/device queries.
     await this.pool.query(
-      "CREATE INDEX IF NOT EXISTS users_email_idx ON users ((data->>'email'))");
+      "CREATE INDEX IF NOT EXISTS users_email_hash_idx ON users ((data->>'emailHash'))");
     await this.pool.query(
       "CREATE INDEX IF NOT EXISTS devices_owner_idx ON devices ((data->>'ownerUserId'))");
     await this.pool.query(
@@ -47,7 +53,13 @@ class PostgresStore {
 
   async loadAll(table) {
     const { rows } = await this.pool.query(`SELECT pk, data FROM ${table}`);
-    return rows.map((r) => ({ pk: r.pk, data: typeof r.data === 'string' ? JSON.parse(r.data) : r.data }));
+    return rows.map((r) => {
+      const raw = typeof r.data === 'string' ? JSON.parse(r.data) : r.data;
+      const legacyPlaintext = !!this.protector && this.protector.encryptionEnabled
+        && !DataProtector.isEncrypted(raw);
+      const data = this.protector ? this.protector.decryptJson(raw) : raw;
+      return { pk: r.pk, data, legacyPlaintext };
+    });
   }
 
   _enqueue(label, run) {
@@ -64,7 +76,8 @@ class PostgresStore {
 
   put(table, pk, data) {
     // Snapshot now: callers keep mutating the live object afterwards.
-    const snapshot = JSON.stringify(data);
+    const stored = this.protector ? this.protector.encryptJson(data) : data;
+    const snapshot = JSON.stringify(stored);
     return this._enqueue(`${table}.put`, () => this.pool.query(
       `INSERT INTO ${table} (pk, data, updated_at) VALUES ($1, $2::jsonb, now()) ` +
       'ON CONFLICT (pk) DO UPDATE SET data = EXCLUDED.data, updated_at = now()',

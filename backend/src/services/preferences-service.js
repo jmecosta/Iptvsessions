@@ -2,7 +2,7 @@
 /* Per-TV display customization set from the phone browser: visible
    countries/groups, order, hide-other-countries, favourites.
    Sanitized + size-capped; contains no credentials by construction. */
-const { assertNoCredentials } = require('../validation');
+const { assertNoCredentials, assertNoCardData } = require('../validation');
 
 const DEFAULTS = {
   visibleCountries: null, // null = all
@@ -26,6 +26,7 @@ function strings(value, max, len) {
 
 function sanitize(input = {}) {
   assertNoCredentials(input);
+  assertNoCardData(input);
   const prefs = {
     visibleCountries: input.visibleCountries == null
       ? null

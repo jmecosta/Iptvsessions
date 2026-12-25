@@ -9,11 +9,11 @@
 <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
 <meta name="apple-mobile-web-app-title" content="Kanalisto">
 <meta name="description" content="Kanalisto — bring-your-own-playlist IPTV catalogue accelerator. No channels included.">
-<meta name="kanalisto-build" content="2026.12.25.10">
+<meta name="kanalisto-build" content="2026.12.25.11">
 <title>Kanalisto</title>
-<link rel="manifest" href="manifest.webmanifest?v=2026.12.25.10">
-<link rel="icon" href="icon-192.png?v=2026.12.25.10">
-<link rel="apple-touch-icon" href="icon-192.png?v=2026.12.25.10">
+<link rel="manifest" href="manifest.webmanifest?v=2026.12.25.11">
+<link rel="icon" href="icon-192.png?v=2026.12.25.11">
+<link rel="apple-touch-icon" href="icon-192.png?v=2026.12.25.11">
 <style>
 :root{--bg:#070b14;--card:#141b24;--card2:#1a2431;--text:#f2f6fb;--muted:#9fb0c3;--accent:#e50914;--accent2:#ff4d4d;--line:#263244;--danger:#f87171}
 *{box-sizing:border-box}html,body{margin:0;background:var(--bg);color:var(--text);font-family:system-ui,-apple-system,Segoe UI,Roboto,Helvetica,Arial,sans-serif}
@@ -208,7 +208,7 @@ nav button.on{color:#ff4d4d}
       <p>Server is built in — nothing to set up. Override below is for development only; leave empty.</p>
       <label for="apiBase">Backend API override (optional, saved on this device)</label>
       <input id="apiBase" type="url" placeholder="Built-in server" autocomplete="off">
-      <button class="btn secondary" id="trendingToggle">Share trending: on</button>
+      <button class="btn secondary" id="trendingToggle">Share trending: off</button>
       <p style="font-size:13px">Trending shares only anonymous counts (title + group) so everyone sees what's popular. No account, credentials, provider or stream address is sent.</p>
       <button class="btn" id="saveApiBtn">Save</button>
       <button class="btn secondary" id="pingBtn">Ping /health</button>
@@ -232,16 +232,19 @@ nav button.on{color:#ff4d4d}
         <button class="btn" id="loginBtn">Sign in</button>
         <button class="btn secondary" id="registerBtn">Create account</button>
         <button class="btn secondary" id="googleLoginBtn" disabled>Continue with Google</button>
-        <button class="btn secondary" id="facebookLoginBtn" disabled>Continue with Facebook</button>
         <p class="meta" id="socialStatus"></p>
       </div>
       <div id="authLoggedIn" class="hidden">
         <p>Signed in as <b id="authWho"></b></p>
         <div id="linkedProviders" class="meta"></div>
         <button class="btn secondary hidden" id="linkGoogleBtn">Link Google</button>
-        <button class="btn secondary hidden" id="linkFacebookBtn">Link Facebook</button>
         <div id="myDevices" class="meta"></div>
         <div id="accountInfo" class="meta"></div>
+        <button class="btn secondary" id="exportBtn">Export my data</button>
+        <button class="btn secondary" id="resendVerifyBtn">Resend email confirmation</button>
+        <button class="btn secondary" id="totpBtn">Two-factor (2FA)</button>
+        <button class="btn secondary hidden" id="adminBtn">Admin</button>
+        <div id="adminPanel" class="meta"></div>
         <button class="btn secondary" id="logoutBtn">Sign out</button>
         <button class="btn secondary" id="deleteAccountBtn">Delete account</button>
       </div>
@@ -362,7 +365,7 @@ nav button.on{color:#ff4d4d}
       <details><summary>How do I install this app?</summary><p>Use <b>Install app</b> on the App tab. Android/desktop Chrome or Edge: install prompt or address-bar install icon. iPhone/iPad: Safari Share → <b>Add to Home Screen</b>. TV browsers generally cannot install web apps — bookmark the page, or use the native TV app (Developer Mode). Full guide: docs/INSTALL.md in the repo.</p></details>
     </div>
   </section>
-  <footer class="buildFooter">Kanalisto build 2026.12.25.10</footer>
+  <footer class="buildFooter">Kanalisto build 2026.12.25.11</footer>
 </main>
 
 <nav aria-label="Main">
@@ -372,14 +375,14 @@ nav button.on{color:#ff4d4d}
   <button data-tab="pricing"><span>€</span>Pricing</button>
 </nav>
 
-<script src="js/config.js?v=2026.12.25.10"></script>
-<script src="js/crypto-relay.js?v=2026.12.25.10"></script>
-<script src="js/country.js?v=2026.12.25.10"></script>
-<script src="js/channel-display.js?v=2026.12.25.10"></script>
-<script src="js/poster.js?v=2026.12.25.10"></script>
-<script src="js/qr.js?v=2026.12.25.10"></script>
-<script src="js/pairing-state.js?v=2026.12.25.10"></script>
-<script src="js/playlist-progress.js?v=2026.12.25.10"></script>
+<script src="js/config.js?v=2026.12.25.11"></script>
+<script src="js/crypto-relay.js?v=2026.12.25.11"></script>
+<script src="js/country.js?v=2026.12.25.11"></script>
+<script src="js/channel-display.js?v=2026.12.25.11"></script>
+<script src="js/poster.js?v=2026.12.25.11"></script>
+<script src="js/qr.js?v=2026.12.25.11"></script>
+<script src="js/pairing-state.js?v=2026.12.25.11"></script>
+<script src="js/playlist-progress.js?v=2026.12.25.11"></script>
 <script>
 "use strict";
 const BASES = {
@@ -408,7 +411,7 @@ let activeGroup = "All", activeCountry = "FI", query = "", sourceLabel = "200 fa
 let recent = JSON.parse(localStorage.getItem("kanalisto_recent") || "[]");
 let favourites = JSON.parse(localStorage.getItem("kanalisto_favourites") || "[]");
 let trending = [];
-let shareTrending = localStorage.getItem("kanalisto_share_trending") !== "0";
+let shareTrending = localStorage.getItem("kanalisto_share_trending") === "1"; // opt-in, default off
 const $ = id => document.getElementById(id);
 const esc = s => String(s).replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
 
@@ -693,7 +696,7 @@ function clearSession(){
 function showAuth(){
   $("authLoggedOut").classList.toggle("hidden", !!session);
   $("authLoggedIn").classList.toggle("hidden", !session);
-  if(session){ $("authWho").textContent = session.email; refreshMyDevices(); refreshLinkedProviders(); }
+  if(session){ $("authWho").textContent = session.email; refreshMyDevices(); refreshLinkedProviders(); refreshAdminButton(); }
 }
 async function refreshMyDevices(){
   if(!session) return;
@@ -743,16 +746,29 @@ async function authSubmit(path){
   if(!email || !password){ $("authStatus").textContent = "Enter email and password."; return; }
   $("authStatus").className = "status"; $("authStatus").textContent = "…";
   try {
-    const data = await apiCall(path, { method: "POST", body: JSON.stringify({ email, password }) }, null);
+    let data;
+    try {
+      data = await apiCall(path, { method: "POST", body: JSON.stringify({ email, password }) }, null);
+    } catch(e) {
+      if(e.errorCode !== "totp_required") throw e;
+      const totpCode = prompt("Enter your 6-digit two-factor code (or a recovery code):");
+      if(!totpCode) throw e;
+      const body = /^\d{6}$/.test(totpCode.trim())
+        ? { email, password, totpCode: totpCode.trim() }
+        : { email, password, recoveryCode: totpCode.trim() };
+      data = await apiCall(path, { method: "POST", body: JSON.stringify(body) }, null);
+    }
+    if(data.user && data.user.emailVerified === false)
+      $("authStatus").textContent = "Confirm your email to pair TVs and add playlists.";
     session = { token: data.token, email: data.user.email, expiresAt: data.expiresAt };
     localStorage.setItem("kanalisto_session", JSON.stringify(session));
     $("authPassword").value = "";
-    $("authStatus").textContent = "";
+    if(!(data.user && data.user.emailVerified === false)) $("authStatus").textContent = "";
     showAuth(); showRemote(true);
     if(pendingPairCode) pairWithCode(pendingPairCode);
   } catch(e){ $("authStatus").className = "status err"; $("authStatus").textContent = e.message; }
 }
-// ---- Social login (Google/Facebook OAuth via backend; see docs/AUTH-SOCIAL.md) ----
+// ---- Social login (Google OAuth via backend; Facebook hidden for now) ----
 let socialProviders = [];
 async function refreshSocialProviders(){
   try {
@@ -761,11 +777,9 @@ async function refreshSocialProviders(){
   } catch(e){ socialProviders = []; }
   const enabled = (name) => socialProviders.some(p => p.name === name && p.enabled);
   $("googleLoginBtn").disabled = !enabled("google");
-  $("facebookLoginBtn").disabled = !enabled("facebook");
   $("linkGoogleBtn").classList.toggle("hidden", !enabled("google"));
-  $("linkFacebookBtn").classList.toggle("hidden", !enabled("facebook"));
-  const anyEnabled = enabled("google") || enabled("facebook");
-  $("socialStatus").textContent = anyEnabled ? "" : "Google/Facebook sign-in not configured yet.";
+  const anyEnabled = enabled("google");
+  $("socialStatus").textContent = anyEnabled ? "" : "Google sign-in not configured yet.";
 }
 async function startSocialLogin(provider){
   try {
@@ -774,9 +788,7 @@ async function startSocialLogin(provider){
   } catch(e){ $("authStatus").textContent = e.message; $("authStatus").className = "status err"; }
 }
 $("googleLoginBtn").onclick = () => startSocialLogin("google");
-$("facebookLoginBtn").onclick = () => startSocialLogin("facebook");
 $("linkGoogleBtn").onclick = () => startSocialLogin("google");
-$("linkFacebookBtn").onclick = () => startSocialLogin("facebook");
 async function refreshLinkedProviders(){
   if(!session) return;
   try {
@@ -784,7 +796,7 @@ async function refreshLinkedProviders(){
     $("linkedProviders").innerHTML = data.identities.length
       ? data.identities.map(i => esc(i.provider) + " linked (" + esc(i.email || "") + ")" +
           ' <button class="favBtn" data-unlink="' + esc(i.provider) + '" aria-label="Unlink provider">✕</button>').join("<br>")
-      : "No Google/Facebook linked.";
+      : "No Google linked.";
     document.querySelectorAll("[data-unlink]").forEach(b => b.onclick = async () => {
       try { await apiCall("/auth/identities/" + b.dataset.unlink, { method: "DELETE" }); refreshLinkedProviders(); }
       catch(e){ $("authStatus").textContent = e.message; $("authStatus").className = "status err"; }
@@ -799,7 +811,17 @@ async function handleOAuthCallback(){
   history.replaceState({}, "", location.pathname + location.hash);
   if(error){ $("authStatus").textContent = error; $("authStatus").className = "status err"; return; }
   try {
-    const data = await apiCall("/auth/oauth/exchange", { method: "POST", body: JSON.stringify({ code }) }, null);
+    let data;
+    try {
+      data = await apiCall("/auth/oauth/exchange", { method: "POST", body: JSON.stringify({ code }) }, null);
+    } catch(e) {
+      if(e.errorCode !== "totp_required") throw e;
+      const totpCode = prompt("Enter your 6-digit two-factor code (or a recovery code):");
+      if(!totpCode) throw e;
+      const body = /^\d{6}$/.test(totpCode.trim())
+        ? { code, totpCode: totpCode.trim() } : { code, recoveryCode: totpCode.trim() };
+      data = await apiCall("/auth/oauth/exchange", { method: "POST", body: JSON.stringify(body) }, null);
+    }
     session = { token: data.token, email: data.user.email, expiresAt: data.expiresAt };
     localStorage.setItem("kanalisto_session", JSON.stringify(session));
     $("authStatus").textContent = ""; $("authStatus").className = "status";
@@ -813,6 +835,75 @@ $("logoutBtn").onclick = async () => {
   try { await apiCall("/auth/logout", { method: "POST", body: "{}" }); } catch(e) {}
   clearSession();
 };
+$("exportBtn").onclick = async () => {
+  try {
+    const data = await apiCall("/auth/me/export");
+    const blob = new Blob([JSON.stringify(data, null, 2)], { type: "application/json" });
+    const a = document.createElement("a");
+    a.href = URL.createObjectURL(blob); a.download = "kanalisto-my-data.json"; a.click();
+    URL.revokeObjectURL(a.href);
+  } catch(e){ $("authStatus").className = "status err"; $("authStatus").textContent = e.message; }
+};
+$("resendVerifyBtn").onclick = async () => {
+  try {
+    const data = await apiCall("/auth/verify-email/resend", { method: "POST", body: "{}" });
+    $("authStatus").className = "status";
+    $("authStatus").textContent = data.alreadyVerified ? "Email already confirmed." : "Confirmation email sent.";
+  } catch(e){ $("authStatus").className = "status err"; $("authStatus").textContent = e.message; }
+};
+$("totpBtn").onclick = async () => {
+  try {
+    const setup = await apiCall("/auth/totp/setup", { method: "POST", body: "{}" });
+    const code = prompt("Add this secret to your authenticator app, then enter the 6-digit code:\n" + setup.secret);
+    if(!code) return;
+    const data = await apiCall("/auth/totp/confirm",
+      { method: "POST", body: JSON.stringify({ code: code.trim() }) });
+    prompt("Two-factor on. Save these recovery codes (shown once):", data.recoveryCodes.join(" "));
+    $("authStatus").className = "status"; $("authStatus").textContent = "Two-factor enabled.";
+  } catch(e){ $("authStatus").className = "status err"; $("authStatus").textContent = e.message; }
+};
+$("adminBtn").onclick = async () => {
+  try {
+    const data = await apiCall("/admin/users");
+    $("adminPanel").innerHTML = data.users.map(u =>
+      esc(u.idHash) + " · " + esc(u.plan) + " · " + esc(u.status) +
+      " · devices " + u.devices + " · catalogues " + u.catalogues +
+      " · last login " + esc(u.lastLoginAt || "—") +
+      ' <button class="favBtn" data-admin-disable="' + esc(u.id) + '">' +
+      (u.status === "disabled" ? "enable" : "disable") + "</button>" +
+      ' <button class="favBtn" data-admin-delete="' + esc(u.id) + '">delete</button>'
+    ).join("<br>") || "No accounts.";
+    document.querySelectorAll("[data-admin-disable]").forEach(b => b.onclick = async () => {
+      const u = data.users.find(x => x.id === b.dataset.adminDisable);
+      await apiCall("/admin/users/" + b.dataset.adminDisable + "/" +
+        (u.status === "disabled" ? "enable" : "disable"), { method: "POST", body: "{}" });
+      $("adminBtn").click();
+    });
+    document.querySelectorAll("[data-admin-delete]").forEach(b => b.onclick = async () => {
+      if(!confirm("Delete this account and all its data?")) return;
+      await apiCall("/admin/users/" + b.dataset.adminDelete, { method: "DELETE" });
+      $("adminBtn").click();
+    });
+  } catch(e){ $("authStatus").className = "status err"; $("authStatus").textContent = e.message; }
+};
+// Show Admin button only when the API says this account is an admin
+// (403 admin_totp_required also reveals it: setup 2FA first).
+async function refreshAdminButton(){
+  if(!session){ $("adminBtn").classList.add("hidden"); return; }
+  try { await apiCall("/admin/users"); $("adminBtn").classList.remove("hidden"); }
+  catch(e){ $("adminBtn").classList.toggle("hidden", e.errorCode !== "admin_totp_required"); }
+}
+// Email confirmation link: /?verify=TOKEN
+async function handleVerifyCallback(){
+  const params = new URLSearchParams(location.search);
+  const token = params.get("verify");
+  if(!token) return;
+  history.replaceState({}, "", location.pathname + location.hash);
+  try {
+    await apiCall("/auth/verify-email", { method: "POST", body: JSON.stringify({ token }) }, null);
+    $("authStatus").className = "status"; $("authStatus").textContent = "Email confirmed. Sign in.";
+  } catch(e){ $("authStatus").className = "status err"; $("authStatus").textContent = e.message; }
+}
 $("deleteAccountBtn").onclick = async () => {
   const password = prompt("Delete account, TVs and private catalogues? Enter password to confirm:");
   if(!password) return;
@@ -1046,7 +1137,7 @@ if("BarcodeDetector" in window && navigator.mediaDevices && navigator.mediaDevic
 })();
 document.querySelectorAll("[data-cmd]").forEach(b => b.onclick = () => sendCommand(b.dataset.cmd));
 $("remoteSearch").addEventListener("input", renderRemote);
-refreshSocialProviders(); handleOAuthCallback();
+refreshSocialProviders(); handleOAuthCallback(); handleVerifyCallback();
 setInterval(() => { if(session && paired && $("view-remote").classList.contains("on")) refreshTvState(); }, 3000);
 showAuth();
 showRemote();
@@ -1398,7 +1489,7 @@ $("saveCustomizeBtn").onclick=async()=>{
 <script>
 (function registerKanalistoServiceWorker(){
   if(!("serviceWorker" in navigator)) return;
-  var build = "2026.12.25.10";
+  var build = "2026.12.25.11";
   var hadController = !!navigator.serviceWorker.controller;
   var reloadKey = "kanalisto_sw_reloaded_" + build;
   navigator.serviceWorker.addEventListener("controllerchange", function() {
@@ -1417,6 +1508,6 @@ $("saveCustomizeBtn").onclick=async()=>{
     .catch(function() {});
 })();
 </script>
-<script src="install.js?v=2026.12.25.10" defer></script>
+<script src="install.js?v=2026.12.25.11" defer></script>
 </body>
 </html>

@@ -18,6 +18,13 @@ class InMemoryRelayRepository {
   }
   // Test/inspection helper: everything currently stored, as plain objects.
   snapshot() { return [...this.byDevice.values()]; }
+  pruneExpired(nowMs) {
+    let removed = 0;
+    for (const [id, relay] of this.byDevice) {
+      if (relay.expiresAt && nowMs > relay.expiresAt) { this.byDevice.delete(id); removed++; }
+    }
+    return removed;
+  }
 }
 
 module.exports = { InMemoryRelayRepository };

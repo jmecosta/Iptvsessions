@@ -13,14 +13,23 @@ const { sha256, newToken } = require('../tokens');
 const { hashPassword, verifyPassword, MIN_PASSWORD_LENGTH, MAX_PASSWORD_LENGTH } = require('../passwords');
 const { InMemoryRateLimiter } = require('../rate-limiter');
 const { NoopMailer } = require('./mailer');
+const totp = require('../totp');
+const VERIFY_TTL_MS = 24 * 60 * 60 * 1000;
 
 const DEFAULT_SESSION_TTL_MS = 7 * 24 * 60 * 60 * 1000; // 7 days
 const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 
 function httpError(status, message) { return Object.assign(new Error(message), { status }); }
 function normalizeEmail(email) { return String(email || '').trim().toLowerCase(); }
-function publicUser(user) {
-  return { id: user.id, email: user.email, emailVerified: !!user.emailVerified, createdAt: user.createdAt };
+function publicUser(user, displayEmail = null) {
+  // Email is never stored plaintext: display comes from the transient
+  // login/register/Google profile value or the AES-GCM display copy.
+  return {
+    id: user.id, email: displayEmail, emailVerified: !!user.emailVerified,
+    createdAt: user.createdAt, plan: user.plan || 'free',
+    status: user.disabled ? 'disabled' : 'active',
+    totpEnabled: !!user.totpEnabled,
+  };
 }
 
 class AuthService {
@@ -34,6 +43,10 @@ class AuthService {
     registerRateLimiter,
     mailer = new NoopMailer(),
     onDeleteAccount = () => {}, // cascade: devices + private catalogues
+    protector = null, // DataProtector: email HMAC + encrypted display copy
+    audit = null,
+    adminEmails = [], // ADMIN_EMAILS allowlist (hashed immediately, not stored)
+    publicBaseUrl = '', // for verification links
   } = {}) {
     if (!userRepository) throw new Error('AuthService requires a userRepository');
     if (!sessionRepository) throw new Error('AuthService requires a sessionRepository');
@@ -48,6 +61,14 @@ class AuthService {
       || new InMemoryRateLimiter({ maxAttempts: 10, windowMs: 60 * 60 * 1000, now });
     this.mailer = mailer;
     this.onDeleteAccount = onDeleteAccount;
+    const { DataProtector } = require('../data-protection');
+    this.protector = protector || new DataProtector({});
+    this.audit = audit;
+    this.publicBaseUrl = String(publicBaseUrl || '').replace(/\/+$/, '');
+    this.adminEmailHashes = new Set((adminEmails || [])
+      .map((e) => normalizeEmail(e)).filter(Boolean)
+      .map((e) => this.protector.emailHash(e)));
+    this._migrateLegacyUsers();
     // Verified against for unknown emails so login timing does not reveal
     // whether an account exists.
     this._dummyHash = hashPassword(crypto.randomBytes(24).toString('base64'), passwordParams);
@@ -61,6 +82,29 @@ class AuthService {
     if (password.length > MAX_PASSWORD_LENGTH) throw httpError(400, 'Password is too long');
   }
 
+  _displayEmail(user, transientEmail = null) {
+    return transientEmail || this.protector.decryptString(user && user.emailEnc);
+  }
+  publicUser(user, transientEmail = null) {
+    return publicUser(user, this._displayEmail(user, transientEmail));
+  }
+  /* Migrate pre-hardening rows {email} -> {emailHash, emailEnc} in place
+     and re-save (Postgres adapter persists the rewrite, encrypted). */
+  _migrateLegacyUsers() {
+    if (!this.users.listUsers) return 0;
+    let migrated = 0;
+    for (const user of this.users.listUsers()) {
+      if (user.email && !user.emailHash) {
+        user.emailVerified = true; // grandfather pre-confirmation accounts
+        user.emailHash = this.protector.emailHash(user.email);
+        user.emailEnc = this.protector.encryptString(normalizeEmail(user.email));
+        delete user.email;
+        this.users.saveUser(user);
+        migrated++;
+      }
+    }
+    return migrated;
+  }
   _issueSession(user) {
     // Rotation: a fresh login/register revokes every previous session, so a
     // leaked old token dies as soon as the owner signs in again.
@@ -77,41 +121,52 @@ class AuthService {
   async register({ email, password } = {}, { sourceKey = 'unknown' } = {}) {
     const normalized = normalizeEmail(email);
     this._validateCredentials(normalized, password);
-    if (this.registerLimiter.isLimited(`register:${sourceKey}`)) {
+    if (this.registerLimiter.isLimited(`register:${this.protector.sourceHash(sourceKey)}`)) {
       throw httpError(429, 'Too many attempts; try again later');
     }
-    this.registerLimiter.record(`register:${sourceKey}`);
-    if (this.users.getUserByEmail(normalized)) {
+    this.registerLimiter.record(`register:${this.protector.sourceHash(sourceKey)}`);
+    if (this.users.getUserByEmailHash(this.protector.emailHash(normalized))) {
       // Generic: do not confirm that the email is already registered.
       throw httpError(400, 'Registration failed. Check your details or sign in.');
     }
     const user = this.users.saveUser({
       id: crypto.randomUUID(),
-      email: normalized,
+      emailHash: this.protector.emailHash(normalized),
+      emailEnc: this.protector.encryptString(normalized),
       passwordHash: hashPassword(password, this.passwordParams),
       emailVerified: false,
+      plan: 'free', disabled: false, lastLoginAt: null,
+      totpEnabled: false, totpSecretEnc: null, recoveryCodeHashes: [],
       createdAt: new Date(this.now()).toISOString(),
     });
-    // Verification email is a production TODO (NoopMailer sends nothing).
-    await this.mailer.sendEmailVerification({ email: user.email, token: newToken() });
-    return { user: publicUser(user), ...this._issueSession(user) };
+    await this._sendVerification(user, normalized);
+    if (this.audit) this.audit.log('account.register', { userId: user.id });
+    return { user: this.publicUser(user, normalized), ...this._issueSession(user) };
   }
 
-  login({ email, password } = {}, { sourceKey = 'unknown' } = {}) {
+  login({ email, password, totpCode, recoveryCode } = {}, { sourceKey = 'unknown' } = {}) {
     const normalized = normalizeEmail(email);
-    const limitKey = `login:${sourceKey}:${normalized}`;
+    const limitKey = `login:${this.protector.sourceHash(sourceKey)}:${this.protector.emailHash(normalized)}`;
     if (this.loginLimiter.isLimited(limitKey)) {
       throw httpError(429, 'Too many attempts; try again later');
     }
-    const user = EMAIL_RE.test(normalized) ? this.users.getUserByEmail(normalized) : null;
+    const user = EMAIL_RE.test(normalized) ? this.users.getUserByEmailHash(this.protector.emailHash(normalized)) : null;
     const ok = verifyPassword(String(password || ''), user && user.passwordHash ? user.passwordHash : this._dummyHash);
     // Social-only accounts have passwordHash=null: password login always fails.
-    if (!user || !ok) {
+    if (!user || !ok || user.disabled) {
       this.loginLimiter.record(limitKey);
       throw httpError(401, 'Invalid email or password');
     }
+    if (user.totpEnabled && !this._verifySecondFactor(user, totpCode, recoveryCode)) {
+      this.loginLimiter.record(limitKey);
+      throw Object.assign(httpError(401, 'Two-factor code required'),
+        { code: 'totp_required' });
+    }
+    user.lastLoginAt = new Date(this.now()).toISOString();
+    this.users.saveUser(user);
     this.loginLimiter.reset(limitKey);
-    return { user: publicUser(user), ...this._issueSession(user) };
+    if (this.audit) this.audit.log('account.login', { userId: user.id });
+    return { user: this.publicUser(user, normalized), ...this._issueSession(user) };
   }
 
   // Returns the public user for a bearer session token, or null.
@@ -124,7 +179,7 @@ class AuthService {
       return null;
     }
     const user = this.users.getUserById(session.userId);
-    return user ? publicUser(user) : null;
+    return user ? this.publicUser(user) : null;
   }
 
   logout(token) {
@@ -145,16 +200,142 @@ class AuthService {
     this.onDeleteAccount(user.id);
     this.sessions.deleteSessionsForUser(user.id);
     this.users.deleteUser(user.id);
+    if (this.audit) this.audit.log('account.delete', { userId: user.id });
     return { deleted: true };
   }
 
   // --- Social login support (OAuthService) ---
   // Issue a normal session for an already-authenticated user (social login
   // gets exactly the same session semantics as password login).
-  issueSessionForUser(user) {
-    return { user: publicUser(user), ...this._issueSession(user) };
+  issueSessionForUser(user, transientEmail = null) {
+    if (user.disabled) throw httpError(403, 'Account disabled');
+    user.lastLoginAt = new Date(this.now()).toISOString();
+    this.users.saveUser(user);
+    return { user: this.publicUser(user, transientEmail), ...this._issueSession(user) };
   }
-  getAccountByEmail(email) { return this.users.getUserByEmail(normalizeEmail(email)); }
+  /* Unverified limits bite only once a real mailer is configured;
+     otherwise confirmation is impossible and locking users out helps no one. */
+  verificationEnforced() { return this.mailer.constructor.name !== 'NoopMailer'; }
+  isAdmin(userId) {
+    const user = this.users.getUserById(userId);
+    return !!user && this.adminEmailHashes.has(user.emailHash);
+  }
+  /* --- Email confirmation: hashed single-use token, 24h expiry --- */
+  async _sendVerification(user, email) {
+    const token = newToken();
+    user.verifyTokenHash = this.protector.hmac('email-verify', token);
+    user.verifyExpiresAt = this.now() + VERIFY_TTL_MS;
+    this.users.saveUser(user);
+    const verifyUrl = `${this.publicBaseUrl}/?verify=${encodeURIComponent(token)}`;
+    try { await this.mailer.sendEmailVerification({ email, token, verifyUrl }); }
+    catch { /* generic: registration still succeeds, resend available */ }
+    return { sent: true };
+  }
+  async resendVerification(userId, email) {
+    const user = this.users.getUserById(userId);
+    if (!user) throw httpError(404, 'Account not found');
+    if (user.emailVerified) return { sent: false, alreadyVerified: true };
+    const addr = normalizeEmail(email) || this._displayEmail(user);
+    if (!addr || this.protector.emailHash(addr) !== user.emailHash) {
+      throw httpError(400, 'Enter the account email to resend confirmation');
+    }
+    return this._sendVerification(user, addr);
+  }
+  verifyEmail(token) {
+    const hash = this.protector.hmac('email-verify', String(token || ''));
+    const user = this.users.listUsers().find((u) => u.verifyTokenHash === hash);
+    if (!user || !user.verifyExpiresAt || this.now() > user.verifyExpiresAt) {
+      throw httpError(400, 'Confirmation link expired or invalid. Sign in and resend.');
+    }
+    user.emailVerified = true;
+    user.verifyTokenHash = null;
+    user.verifyExpiresAt = null;
+    this.users.saveUser(user);
+    if (this.audit) this.audit.log('account.email_verified', { userId: user.id });
+    return { verified: true };
+  }
+  /* --- TOTP 2FA + recovery codes (hashed, single-use) --- */
+  _verifySecondFactor(user, totpCode, recoveryCode) {
+    const secret = this.protector.decryptString(user.totpSecretEnc);
+    if (totpCode && secret && totp.verifyCode(secret, totpCode, this.now())) return true;
+    if (recoveryCode) {
+      const hash = this.protector.hmac('recovery-code',
+        String(recoveryCode).toUpperCase().replace(/[^A-Z0-9]/g, ''));
+      const idx = (user.recoveryCodeHashes || []).indexOf(hash);
+      if (idx >= 0) {
+        user.recoveryCodeHashes.splice(idx, 1); // single-use
+        this.users.saveUser(user);
+        return true;
+      }
+    }
+    return false;
+  }
+  setupTotp(userId) {
+    const user = this.users.getUserById(userId);
+    if (!user) throw httpError(404, 'Account not found');
+    if (user.totpEnabled) throw httpError(400, 'Two-factor already enabled');
+    const secret = totp.generateSecret();
+    user.totpPendingSecretEnc = this.protector.encryptString(secret);
+    if (!user.totpPendingSecretEnc) {
+      throw httpError(503, 'Encryption key not configured; cannot store 2FA secret safely');
+    }
+    this.users.saveUser(user);
+    const label = encodeURIComponent(this._displayEmail(user) || 'Kanalisto account');
+    return { secret, otpauthUrl: `otpauth://totp/Kanalisto:${label}?secret=${secret}&issuer=Kanalisto` };
+  }
+  confirmTotp(userId, code) {
+    const user = this.users.getUserById(userId);
+    if (!user) throw httpError(404, 'Account not found');
+    const secret = this.protector.decryptString(user.totpPendingSecretEnc);
+    if (!secret || !totp.verifyCode(secret, code, this.now())) {
+      throw httpError(400, 'Invalid two-factor code');
+    }
+    const recoveryCodes = totp.generateRecoveryCodes();
+    user.totpSecretEnc = user.totpPendingSecretEnc;
+    user.totpPendingSecretEnc = null;
+    user.totpEnabled = true;
+    user.recoveryCodeHashes = recoveryCodes.map((c) =>
+      this.protector.hmac('recovery-code', c.replace(/[^A-Z0-9]/g, '')));
+    this.users.saveUser(user);
+    if (this.audit) this.audit.log('account.totp_enabled', { userId: user.id });
+    return { totpEnabled: true, recoveryCodes }; // shown once, never stored plaintext
+  }
+  disableTotp(userId, { password, totpCode, recoveryCode } = {}) {
+    const user = this.users.getUserById(userId);
+    if (!user) throw httpError(404, 'Account not found');
+    if (this.isAdmin(userId)) throw httpError(400, 'Admin accounts must keep two-factor enabled');
+    const passwordOk = user.passwordHash
+      ? verifyPassword(String(password || ''), user.passwordHash) : true;
+    if (!passwordOk || !this._verifySecondFactor(user, totpCode, recoveryCode)) {
+      throw httpError(401, 'Invalid password or two-factor code');
+    }
+    user.totpEnabled = false;
+    user.totpSecretEnc = null;
+    user.recoveryCodeHashes = [];
+    this.users.saveUser(user);
+    if (this.audit) this.audit.log('account.totp_disabled', { userId: user.id });
+    return { totpEnabled: false };
+  }
+  /* Admin actions (AdminService enforces allowlist + admin 2FA). */
+  setDisabled(userId, disabled) {
+    const user = this.users.getUserById(userId);
+    if (!user) throw httpError(404, 'Account not found');
+    user.disabled = !!disabled;
+    this.users.saveUser(user);
+    if (disabled) this.sessions.deleteSessionsForUser(userId);
+    return user;
+  }
+  deleteAccountAdmin(userId) {
+    const user = this.users.getUserById(userId);
+    if (!user) throw httpError(404, 'Account not found');
+    this.onDeleteAccount(user.id);
+    this.sessions.deleteSessionsForUser(user.id);
+    this.users.deleteUser(user.id);
+    return { deleted: true };
+  }
+  getAccountByEmail(email) {
+    return this.users.getUserByEmailHash(this.protector.emailHash(normalizeEmail(email)));
+  }
   getAccountById(id) { return this.users.getUserById(id); }
   hasPassword(userId) {
     const user = this.users.getUserById(userId);
@@ -163,14 +344,17 @@ class AuthService {
   createSocialAccount({ email, emailVerified }) {
     const normalized = normalizeEmail(email);
     if (!EMAIL_RE.test(normalized)) throw httpError(400, 'Provider did not share a valid email');
-    if (this.users.getUserByEmail(normalized)) {
+    if (this.users.getUserByEmailHash(this.protector.emailHash(normalized))) {
       throw httpError(409, 'An account with this email already exists. Sign in, then link the provider.');
     }
     return this.users.saveUser({
       id: crypto.randomUUID(),
-      email: normalized,
+      emailHash: this.protector.emailHash(normalized),
+      emailEnc: this.protector.encryptString(normalized),
       passwordHash: null, // social-only until a password is set
-      emailVerified: !!emailVerified,
+      emailVerified: !!emailVerified, // Google asserts verification
+      plan: 'free', disabled: false, lastLoginAt: null,
+      totpEnabled: false, totpSecretEnc: null, recoveryCodeHashes: [],
       createdAt: new Date(this.now()).toISOString(),
     });
   }
@@ -179,8 +363,9 @@ class AuthService {
   // tokens/emails are a production TODO behind the mailer interface; the
   // stub mailer sends nothing, so no reset is possible yet.
   async requestPasswordReset({ email } = {}) {
-    const user = this.users.getUserByEmail(normalizeEmail(email));
-    if (user) await this.mailer.sendPasswordReset({ email: user.email, token: newToken() });
+    const normalized = normalizeEmail(email);
+    const user = this.users.getUserByEmailHash(this.protector.emailHash(normalized));
+    if (user) await this.mailer.sendPasswordReset({ email: normalized, token: newToken() });
     return { accepted: true };
   }
 }

@@ -1,16 +1,59 @@
 'use strict';
-// Mailer interface (dependency-inverted): sendEmailVerification({email, token}),
-// sendPasswordReset({email, token}). Production injects a real transactional
-// email implementation (EU processor, see docs/LEGAL.md).
-//
-// This stub deliberately sends NOTHING — no fake email sending. Until a real
-// mailer is wired in server.js, email verification and password reset are
-// unavailable and accounts are usable without verification (documented
-// production TODO in docs/ARCHITECTURE.md).
-
+/* Mailer interface (dependency-inverted):
+     sendEmailVerification({email, token, verifyUrl})
+     sendPasswordReset({email, token})
+   Implementations from env (never commit keys):
+   - RESEND_API_KEY + MAIL_FROM  -> Resend HTTP API (preferred)
+   - SMTP_URL + MAIL_FROM        -> nodemailer SMTP transport
+   - neither                     -> NoopMailer (sends nothing)
+   Tokens are single-use, hashed at rest in AuthService, 24h expiry. */
 class NoopMailer {
   async sendEmailVerification() { return { queued: false, reason: 'mailer-not-configured' }; }
   async sendPasswordReset() { return { queued: false, reason: 'mailer-not-configured' }; }
 }
-
-module.exports = { NoopMailer };
+class ResendMailer {
+  constructor({ apiKey, from, fetchImpl = globalThis.fetch }) {
+    this.apiKey = apiKey; this.from = from; this.fetch = fetchImpl;
+  }
+  async _send(to, subject, text) {
+    const res = await this.fetch('https://api.resend.com/emails', {
+      method: 'POST',
+      headers: { Authorization: `Bearer ${this.apiKey}`, 'Content-Type': 'application/json' },
+      body: JSON.stringify({ from: this.from, to: [to], subject, text }),
+    });
+    if (!res.ok) throw new Error(`Resend send failed (${res.status})`);
+    return { queued: true };
+  }
+  sendEmailVerification({ email, verifyUrl }) {
+    return this._send(email, 'Confirm your Kanalisto email',
+      `Confirm your Kanalisto account (link expires in 24 hours):\n${verifyUrl}\n\nIf you did not sign up, ignore this email.`);
+  }
+  sendPasswordReset({ email }) {
+    return this._send(email, 'Kanalisto password reset',
+      'Password reset was requested for your Kanalisto account. If this was not you, ignore this email.');
+  }
+}
+class SmtpMailer {
+  constructor({ smtpUrl, from, transport = null }) {
+    this.from = from;
+    this.transport = transport || require('nodemailer').createTransport(smtpUrl);
+  }
+  async _send(to, subject, text) {
+    await this.transport.sendMail({ from: this.from, to, subject, text });
+    return { queued: true };
+  }
+  sendEmailVerification({ email, verifyUrl }) {
+    return this._send(email, 'Confirm your Kanalisto email',
+      `Confirm your Kanalisto account (link expires in 24 hours):\n${verifyUrl}\n\nIf you did not sign up, ignore this email.`);
+  }
+  sendPasswordReset({ email }) {
+    return this._send(email, 'Kanalisto password reset',
+      'Password reset was requested for your Kanalisto account. If this was not you, ignore this email.');
+  }
+}
+function mailerFromEnv(env = process.env) {
+  if (env.RESEND_API_KEY && env.MAIL_FROM) return new ResendMailer({ apiKey: env.RESEND_API_KEY, from: env.MAIL_FROM });
+  if (env.SMTP_URL && env.MAIL_FROM) return new SmtpMailer({ smtpUrl: env.SMTP_URL, from: env.MAIL_FROM });
+  return new NoopMailer();
+}
+module.exports = { NoopMailer, ResendMailer, SmtpMailer, mailerFromEnv };

@@ -28,6 +28,13 @@ class PostgresSessionRepository extends InMemorySessionRepository {
     if (r) this.store.remove('sessions', h);
     return r;
   }
+  pruneExpired(nowMs) {
+    const hashes = [...this.sessions.values()]
+      .filter((s) => nowMs > s.expiresAt).map((s) => s.tokenHash);
+    const r = super.pruneExpired(nowMs);
+    for (const h of hashes) this.store.remove('sessions', h);
+    return r;
+  }
   deleteSessionsForUser(userId) {
     const hashes = [...this.sessions.values()]
       .filter((s) => s.userId === userId).map((s) => s.tokenHash);
@@ -48,6 +55,14 @@ class PostgresDeviceRepository extends InMemoryDeviceRepository {
       .filter(([, e]) => e.deviceId === deviceId).map(([c]) => c);
     super.deleteCodesForDevice(deviceId);
     for (const c of codes) this.store.remove('pairing_codes', c);
+  }
+  pruneExpired(nowMs, failureWindowMs) {
+    const codes = [...this.codes.entries()]
+      .filter(([, e]) => nowMs > e.expiresAt).map(([c]) => c);
+    const r = super.pruneExpired(nowMs, failureWindowMs);
+    for (const c of codes) this.store.remove('pairing_codes', c);
+    for (const [key, ts] of this.claimFailures) this.store.put('claim_failures', key, ts);
+    return r;
   }
   saveClaimFailures(key, ts) {
     super.saveClaimFailures(key, ts);
@@ -76,19 +91,19 @@ class PostgresIdentityRepository extends InMemoryIdentityRepository {
   constructor(store) { super(); this.store = store; }
   saveIdentity(identity) {
     const r = super.saveIdentity(identity); // throws 409 before any write
-    this.store.put('oauth_identities', this._key(identity.provider, identity.subject), identity);
+    this.store.put('oauth_identities', this._key(identity.provider, identity.subjectHash), identity);
     return r;
   }
   deleteIdentity(userId, provider) {
     const found = [...this.identities.values()]
       .find((i) => i.userId === userId && i.provider === provider);
     const r = super.deleteIdentity(userId, provider);
-    if (r && found) this.store.remove('oauth_identities', this._key(found.provider, found.subject));
+    if (r && found) this.store.remove('oauth_identities', this._key(found.provider, found.subjectHash));
     return r;
   }
   deleteIdentitiesForUser(userId) {
     const keys = [...this.identities.values()]
-      .filter((i) => i.userId === userId).map((i) => this._key(i.provider, i.subject));
+      .filter((i) => i.userId === userId).map((i) => this._key(i.provider, i.subjectHash));
     const r = super.deleteIdentitiesForUser(userId);
     for (const k of keys) this.store.remove('oauth_identities', k);
     return r;
@@ -106,6 +121,13 @@ class PostgresRelayRepository extends InMemoryRelayRepository {
   deleteForDevices(deviceIds) {
     const r = super.deleteForDevices(deviceIds);
     for (const id of deviceIds) this.store.remove('credential_relays', id);
+    return r;
+  }
+  pruneExpired(nowMs) {
+    const ids = [...this.byDevice.values()]
+      .filter((relay) => relay.expiresAt && nowMs > relay.expiresAt).map((relay) => relay.deviceId);
+    const r = super.pruneExpired(nowMs);
+    for (const id of ids) this.store.remove('credential_relays', id);
     return r;
   }
 }
@@ -140,7 +162,7 @@ class PostgresPreferencesRepository extends InMemoryPreferencesRepository {
 
 /* Build all adapters over one store and load the cache from Postgres.
    Expired sessions/pairing codes/relays are dropped on load. */
-async function createPostgresRepositories(store, { now = () => Date.now() } = {}) {
+async function createPostgresRepositories(store, { now = () => Date.now(), protector = null } = {}) {
   await store.migrate();
   const repos = {
     userRepository: new PostgresUserRepository(store),
@@ -160,27 +182,64 @@ async function createPostgresRepositories(store, { now = () => Date.now() } = {}
     store.loadAll('trending'), store.loadAll('oauth_identities'),
     store.loadAll('credential_relays'),
   ]);
-  for (const { data } of users) repos.userRepository.users.set(data.id, data);
+  for (const row of users) {
+    const data = row.data;
+    // Migrate plaintext-email rows to HMAC + encrypted display copy.
+    if (protector && data.email && !data.emailHash) {
+      data.emailHash = protector.emailHash(data.email);
+      data.emailEnc = protector.encryptString(String(data.email).trim().toLowerCase());
+      delete data.email;
+      row.legacyPlaintext = true;
+    }
+    repos.userRepository.users.set(data.id, data);
+    if (row.legacyPlaintext) store.put('users', data.id, data); // re-encrypt
+  }
   for (const { data } of sessions) {
     if (data.expiresAt > now()) repos.sessionRepository.sessions.set(data.tokenHash, data);
     else store.remove('sessions', data.tokenHash);
   }
-  for (const { data } of devices) repos.deviceRepository.devices.set(data.id, data);
+  for (const row of devices) {
+    repos.deviceRepository.devices.set(row.data.id, row.data);
+    if (row.legacyPlaintext) store.put('devices', row.data.id, row.data);
+  }
   for (const { pk, data } of codes) {
     if (data.expiresAt > now()) repos.deviceRepository.codes.set(pk, data);
     else store.remove('pairing_codes', pk);
   }
   for (const { pk, data } of failures) repos.deviceRepository.claimFailures.set(pk, data);
-  for (const { data } of catalogues) {
+  for (const row of catalogues) {
+    const data = row.data;
     const catalogue = Catalogue.restore(data);
+    if (row.legacyPlaintext) store.put('catalogues', catalogue.id, catalogue.serialize());
     repos.catalogueRepository.map.set(catalogue.id, catalogue);
     const n = /^cat-(\d+)$/.exec(catalogue.id);
     if (n) repos.catalogueRepository.counter =
       Math.max(repos.catalogueRepository.counter, parseInt(n[1], 10));
   }
-  for (const { pk, data } of preferences) repos.preferencesRepository.byDevice.set(pk, data);
-  for (const { pk, data } of trending) repos.trendingRepository.entries.set(pk, data);
-  for (const { pk, data } of identities) repos.identityRepository.identities.set(pk, data);
+  for (const row of preferences) {
+    repos.preferencesRepository.byDevice.set(row.pk, row.data);
+    if (row.legacyPlaintext) store.put('preferences', row.pk, row.data);
+  }
+  for (const row of trending) {
+    repos.trendingRepository.entries.set(row.pk, row.data);
+    if (row.legacyPlaintext) store.put('trending', row.pk, row.data);
+  }
+  for (const row of identities) {
+    const data = row.data;
+    let pk = row.pk;
+    // Migrate raw subject/email rows; old pk embedded the raw subject.
+    if (protector && data.subject && !data.subjectHash) {
+      data.subjectHash = protector.subjectHash(data.provider, data.subject);
+      data.emailEnc = protector.encryptString(data.email || null);
+      delete data.subject;
+      delete data.email;
+      pk = `${data.provider}:${data.subjectHash}`;
+      store.remove('oauth_identities', row.pk);
+      row.legacyPlaintext = true;
+    }
+    repos.identityRepository.identities.set(pk, data);
+    if (row.legacyPlaintext) store.put('oauth_identities', pk, data);
+  }
   for (const { data } of relays) {
     if (data.expiresAt > now()) repos.relayRepository.byDevice.set(data.deviceId, data);
     else store.remove('credential_relays', data.deviceId);

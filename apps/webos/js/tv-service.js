@@ -101,7 +101,8 @@
      plays while the service fetches the provider stream natively.
      Resolves null when unavailable so the app falls back to direct. */
   function prepareStream(url) {
-    return call('prepareStream', { url: url }, 10000)
+    return call('prepareStream', { url: url,
+      mode: /\.ts(\?|$)/i.test(url) ? 'ts' : 'hls' }, 10000)
       .catch(function () { return null; });
   }
   function getStreamDiagnostics() {

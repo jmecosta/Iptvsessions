@@ -55,3 +55,33 @@ syncs never overwrite or expose it.
   plans); on free tier, the data is small enough to re-create by
   re-pairing TVs, but accounts would need re-registering if Neon data is
   lost — export periodically if that matters.
+
+
+## Data-protection env vars (required in production)
+
+The server **refuses to boot in production** without both (set in
+Render → Environment, never commit):
+
+| Var | Value |
+|---|---|
+| `DATA_PEPPER` | 32+ random chars. Keys email/subject/source HMAC hashes. |
+| `DATA_ENCRYPTION_KEY` | 32-byte base64/hex. AES-256-GCM for all DB documents. Generate: `node -e "console.log(require('crypto').randomBytes(32).toString('base64'))"` |
+| `ADMIN_EMAILS` | Comma-separated admin allowlist (hashed at boot). Admins must enable 2FA. |
+| `RESEND_API_KEY` + `MAIL_FROM` | Email confirmation via Resend (or `SMTP_URL` + `MAIL_FROM`). Unverified limits apply once configured. |
+
+**Losing `DATA_ENCRYPTION_KEY` = database is unreadable ciphertext.**
+Back it up in a password manager. Losing/changing `DATA_PEPPER`
+breaks email/subject lookup hashes (accounts cannot be found).
+
+**Key rotation:** set `DATA_ENCRYPTION_KEY` to the new key and
+`DATA_ENCRYPTION_KEY_PREVIOUS` to the old key (comma-separated for
+several). Rows decrypt with either and re-encrypt with the new key on
+write/load-migration; remove the previous key after a full rewrite
+(e.g. after all rows have been touched or a maintenance re-save).
+
+**Migration:** pre-hardening plaintext rows (email/subject/catalogues)
+are transformed and re-encrypted automatically on first boot with the
+keys set. Legacy accounts are grandfathered as email-verified.
+
+**EU region:** create Neon + Render in EU/Frankfurt. Keep the
+database and app in the EEA; document any change in PRIVACY.md.

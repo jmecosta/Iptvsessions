@@ -11,6 +11,11 @@ try { ({ newDb } = require('pg-mem')); } catch { newDb = null; }
 const { PostgresStore } = require('../src/repositories/postgres-store');
 const { createPostgresRepositories } = require('../src/repositories/postgres-repositories');
 const { buildServerAsync } = require('../server');
+const { DataProtector } = require('../src/data-protection');
+const PROTECTOR = new DataProtector({
+  pepper: 'test-pepper-at-least-32-characters-long',
+  encryptionKey: Buffer.alloc(32, 7).toString('base64'),
+});
 
 const FAST = { N: 1024, r: 8, p: 1, keylen: 32 };
 
@@ -23,10 +28,10 @@ function freshPool() {
 test('postgres repositories survive a restart (users/sessions/devices/catalogues/prefs/trending/oauth/relay)',
   { skip: !newDb && 'pg-mem not installed' }, async () => {
     const pool = freshPool();
-    const store = new PostgresStore({ pool, logger: { error() {} } });
-    const repos = await createPostgresRepositories(store);
+    const store = new PostgresStore({ pool, logger: { error() {} }, protector: PROTECTOR });
+    const repos = await createPostgresRepositories(store, { protector: PROTECTOR });
 
-    repos.userRepository.saveUser({ id: 'u1', email: 'a@example.com', passwordHash: 'scrypt$fake', emailVerified: false, createdAt: '2026-12-25T00:00:00Z' });
+    repos.userRepository.saveUser({ id: 'u1', emailHash: PROTECTOR.emailHash('a@example.com'), emailEnc: PROTECTOR.encryptString('a@example.com'), passwordHash: 'scrypt$fake', emailVerified: false, createdAt: '2026-12-25T00:00:00Z' });
     repos.sessionRepository.saveSession({ tokenHash: 'hash1', userId: 'u1', createdAt: 1, expiresAt: Date.now() + 60000 });
     repos.sessionRepository.saveSession({ tokenHash: 'expired', userId: 'u1', createdAt: 1, expiresAt: Date.now() - 1000 });
     repos.deviceRepository.saveDevice({ id: 'd1', name: 'LG TV', ownerUserId: 'u1', catalogueId: 'cat-1', commands: [], favourites: [], state: { status: 'idle' } });
@@ -37,15 +42,20 @@ test('postgres repositories survive a restart (users/sessions/devices/catalogues
     ], 'a'.repeat(64), 'u1'));
     repos.preferencesRepository.save('d1', { preferences: { defaultCountry: 'FI', hiddenGroups: ['X'] }, updatedAt: 't' });
     repos.trendingRepository.increment('yle tv1', { title: 'YLE TV1', group: 'Finland' }, '2026-12-25', 123);
-    repos.identityRepository.saveIdentity({ id: 'i1', provider: 'google', subject: 'sub1', userId: 'u1', email: 'a@example.com' });
+    repos.identityRepository.saveIdentity({ id: 'i1', provider: 'google', subjectHash: PROTECTOR.subjectHash('google', 'sub1'), userId: 'u1', emailEnc: PROTECTOR.encryptString('a@example.com') });
     repos.relayRepository.save({ id: 'r1', deviceId: 'd1', ciphertext: 'abc', expiresAt: Date.now() + 60000, deliveredAt: null });
     await store.flush();
     assert.equal(store.lastError, null);
 
     // "Restart": brand-new adapters over the same database.
-    const store2 = new PostgresStore({ pool, logger: { error() {} } });
-    const repos2 = await createPostgresRepositories(store2);
-    assert.equal(repos2.userRepository.getUserByEmail('a@example.com').id, 'u1');
+    // Raw rows are ciphertext: no email, channel name, or device name.
+    const raw = await pool.query('SELECT data FROM users');
+    assert.ok(!JSON.stringify(raw.rows).includes('a@example.com'));
+    const rawCat = await pool.query('SELECT data FROM catalogues');
+    assert.ok(!JSON.stringify(rawCat.rows).includes('YLE TV1'));
+    const store2 = new PostgresStore({ pool, logger: { error() {} }, protector: PROTECTOR });
+    const repos2 = await createPostgresRepositories(store2, { protector: PROTECTOR });
+    assert.equal(repos2.userRepository.getUserByEmailHash(PROTECTOR.emailHash('a@example.com')).id, 'u1');
     assert.equal(repos2.sessionRepository.getSessionByTokenHash('hash1').userId, 'u1');
     assert.equal(repos2.sessionRepository.getSessionByTokenHash('expired'), null); // pruned on load
     assert.equal(repos2.deviceRepository.getDevice('d1').ownerUserId, 'u1');
@@ -57,7 +67,7 @@ test('postgres repositories survive a restart (users/sessions/devices/catalogues
     assert.equal(repos2.catalogueRepository.nextId(), 'cat-2'); // counter restored
     assert.equal(repos2.preferencesRepository.get('d1').preferences.defaultCountry, 'FI');
     assert.equal(repos2.trendingRepository.list()[0].total, 1);
-    assert.equal(repos2.identityRepository.getIdentity('google', 'sub1').userId, 'u1');
+    assert.equal(repos2.identityRepository.getIdentity('google', PROTECTOR.subjectHash('google', 'sub1')).userId, 'u1');
     assert.equal(repos2.relayRepository.getByDevice('d1').ciphertext, 'abc');
 
     // Deletes persist too.
@@ -65,7 +75,8 @@ test('postgres repositories survive a restart (users/sessions/devices/catalogues
     repos2.catalogueRepository.deleteByOwner('u1');
     await store2.flush();
     const repos3 = await createPostgresRepositories(
-      new PostgresStore({ pool, logger: { error() {} } }));
+      new PostgresStore({ pool, logger: { error() {} }, protector: PROTECTOR }),
+      { protector: PROTECTOR });
     assert.equal(repos3.userRepository.getUserById('u1'), null);
     assert.equal(repos3.catalogueRepository.get('cat-1'), null);
   });

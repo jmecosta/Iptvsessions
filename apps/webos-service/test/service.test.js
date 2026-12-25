@@ -138,7 +138,7 @@ test('packaging files: service id begins with app id, commands match', () => {
   assert.equal(pkg.main, 'service.js');
   assert.equal(services.id, pkg.name);
   assert.ok(pkg.name.startsWith(appinfo.id + '.'));
-  assert.equal(appinfo.version, '0.5.6');
+  assert.equal(appinfo.version, '0.5.9');
   const names = services.services[0].commands.map((c) => c.name);
   for (const n of ['ping', 'loadPlaylist', 'getStatus', 'search', 'getChannels', 'clear'])
     assert.ok(names.includes(n), n);
@@ -261,6 +261,11 @@ test('stream proxy: HLS rewrite, segment pipe, headers, diagnostics, signature',
       res.writeHead(200, { 'Content-Type': 'video/mp2t' });
       return res.end(Buffer.from([0x47, 0x40, 0x11, 0x10]));
     }
+    if (req.url.startsWith('/live/demo-user/demo-pass/202.ts')) {
+      // Mislabelled HLS playlist served as TS (Xtream quirk).
+      res.writeHead(200, { 'Content-Type': 'video/mp2t' });
+      return res.end('#EXTM3U\n#EXT-X-STREAM-INF:BANDWIDTH=1,CODECS="avc1.640028,mp4a.40.2"\nseg.ts\n');
+    }
     if (req.url.startsWith('/forbidden')) { res.writeHead(403); return res.end('no'); }
     res.writeHead(404); res.end('no');
   });
@@ -293,6 +298,15 @@ test('stream proxy: HLS rewrite, segment pipe, headers, diagnostics, signature',
     assert.equal(badRes.headers.get('x-kanalisto-error'), 'http_status_403');
     assert.equal(proxy.getDiagnostics().code, 'http_status_403');
     assert.equal(proxy.getDiagnostics().status, 403);
+    // Proxy TS mode + mislabelled playlist sniff/rewrite + codec diag.
+    const tsPrep = await proxy.prepare(
+      `http://127.0.0.1:${port}/live/demo-user/demo-pass/202.ts`, 'ts');
+    const tsBody = await (await fetch(tsPrep.proxyUrl)).text();
+    assert.ok(tsBody.includes('#EXTM3U'));
+    assert.ok(tsBody.includes('/p/')); // segment rewritten through proxy
+    assert.equal(proxy.getDiagnostics().kind, 'proxy-ts');
+    assert.match(proxy.getDiagnostics().codec, /avc1/);
+    assert.ok(proxy.getDiagnostics().playlists >= 2);
     // Tampered signature is refused.
     const tampered = prep.proxyUrl.replace(/\/p\/[a-f0-9]+/, '/p/00000000000000000000000000000000');
     assert.equal((await fetch(tampered)).status, 403);

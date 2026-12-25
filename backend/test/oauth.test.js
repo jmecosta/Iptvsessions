@@ -54,6 +54,7 @@ function buildOAuth({ profiles, configured = true, now } = {}) {
     frontendUrl: 'https://app.example',
     httpClient: fakeHttp(profiles),
     now,
+    enabledProviders: ['google', 'facebook'],
   });
   return { auth, oauth, userRepository, sessionRepository, identityRepository };
 }
@@ -206,9 +207,9 @@ test('HTTP routes: providers list, start, callback redirect, exchange, identitie
   const base = `http://127.0.0.1:${server.address().port}`;
   try {
     const providers = await (await fetch(`${base}/auth/providers`)).json();
+    // Facebook login UI/provider hidden for now: Google only.
     assert.deepEqual(providers.providers, [
       { name: 'google', enabled: true },
-      { name: 'facebook', enabled: false },
     ]);
     const start = await (await fetch(`${base}/auth/oauth/google/start`)).json();
     const state = stateFrom(start.authorizationUrl);

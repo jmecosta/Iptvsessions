@@ -12,6 +12,7 @@
   },
   "version": "0.1.0",
   "dependencies": {
+    "nodemailer": "^11.2.0",
     "pg": "^8.13.1"
   },
   "devDependencies": {

@@ -19,6 +19,14 @@ class InMemorySessionRepository {
     return removed;
   }
   countSessions() { return this.sessions.size; }
+  listSessions() { return [...this.sessions.values()]; }
+  pruneExpired(nowMs) {
+    let removed = 0;
+    for (const [hash, s] of this.sessions) {
+      if (nowMs > s.expiresAt) { this.sessions.delete(hash); removed++; }
+    }
+    return removed;
+  }
 }
 
 module.exports = { InMemorySessionRepository };

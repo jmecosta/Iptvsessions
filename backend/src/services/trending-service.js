@@ -7,7 +7,7 @@
 // disable sharing in Settings (they simply stop sending play events).
 const crypto = require('node:crypto');
 const { fold } = require('../catalogue');
-const { assertNoCredentials, badRequest } = require('../validation');
+const { assertNoCredentials, assertNoCardData, badRequest } = require('../validation');
 const { InMemoryRateLimiter } = require('../rate-limiter');
 
 const DAY_MS = 24 * 60 * 60 * 1000;
@@ -53,6 +53,7 @@ class TrendingService {
 
   recordPlay(input = {}, actorKey) {
     assertNoCredentials(input);
+  assertNoCardData(input);
     const { title, group } = input;
     const cleanTitle = cleanLabel(title, 160);
     const cleanGroup = cleanLabel(group, 80) || 'Other';

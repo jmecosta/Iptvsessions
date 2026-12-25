@@ -95,7 +95,7 @@ TV first launch                Phone (PWA/Android)              Backend
 ---------------                -------------------              -------
 generate keypair (WebCrypto)
 POST /pairing {publicKeyJwk} ------------------------------->  device +
-show big 6-char code           sign in (email/Google/FB)       code (5 min)
+show big 6-char code           sign in (email/Google)       code (5 min)
                                POST /pairing/claim {code} --->  TV linked to
   status: paired, waiting      Add playlist: paste URL /       account
   for playlist                 upload / paste M3U text
@@ -210,7 +210,7 @@ for that reason; the phone PWA no longer uses it by default.
 | `POST /devices/:id/onboarding/ready` | device | TV confirms loaded + ready |
 | `POST /auth/register` / `login` / `logout`, `GET`/`DELETE /auth/me` | session for me/logout/delete | account auth (see above) |
 | `GET /trending?limit=` | public | anonymous aggregate play counts (title+group, 7-day decay) |
-| `POST /trending/play` / `POST /devices/:id/trending/play` | session / device | anonymous play event, rate-limited, opt-out in client Settings |
+| `POST /trending/play` / `POST /devices/:id/trending/play` | session / device | anonymous play event, rate-limited, opt-in in client Settings, default off |
 
 Trending + posters: clients are cinematic (hero, Trending / Continue
 watching / My List / group rails, poster cards). Poster art is the user's
