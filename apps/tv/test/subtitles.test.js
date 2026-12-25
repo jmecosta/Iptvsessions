@@ -156,8 +156,9 @@ test('0.6.40 CC badge only when subtitles known, learned on open', () => {
   assert.match(app, /channelKind\(c\)==='live'\)return false/);
   assert.match(app, /v\.subtitles&&v\.subtitles\.length/);
   assert.match(app, /kanalisto\.subtitleKnown/);
-  /* Cards in rails, grid and search results all pass cc. */
-  assert.equal((app.match(/cc:hasKnownSubtitles\(/g) || []).length, 3);
+  /* Cards in rails pass cc; pool grid/results bind cc in poolBind. */
+  assert.equal((app.match(/cc:hasKnownSubtitles\(/g) || []).length, 1);
+  assert.match(app, /hasKnownSubtitles\(c\)\s*\n?\s*\?' <b class="ccBadge"/);
   /* Learned on open/detail: movie info, episode list, playback. */
   assert.match(app, /markSubtitlesKnown\(forChannel\)/);
   assert.match(app, /ep\.subtitles&&ep\.subtitles\.length/);
@@ -221,7 +222,7 @@ test('0.6.46 Back from movie restores exact grid scroll/focus', () => {
   assert.match(app, /if\(!restoreBrowseState\(\)\)\{search\(\);refreshNav\(homeFocusId\(\)\);\}/);
   /* Zap/next-episode inside the player never overwrites snapshot. */
   assert.match(app, /if\(playerOpen\(\)&&browseSnapshot\)return;/);
-  assert.equal(JSON.parse(read('apps/webos/appinfo.json')).version, '0.6.53');
+  assert.equal(JSON.parse(read('apps/webos/appinfo.json')).version, '0.6.54');
 });
 
 test('0.6.46 visible test cue + diagnostics count/first/nearest', () => {

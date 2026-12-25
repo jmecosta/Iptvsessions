@@ -15,7 +15,7 @@ var ProviderQueue = require('./lib/provider-queue').ProviderQueue;
 var MediaSubtitles = require('./lib/media-subtitles').MediaSubtitles;
 
 var SERVICE_ID = 'com.kanalisto.app.service';
-var VERSION = '0.6.53';
+var VERSION = '0.6.54';
 
 var store = new Store();
 var job = new PlaylistJob({ store: store });
@@ -24,7 +24,7 @@ var streamProbe = new StreamProbe({ store: store });
 /* Sequential provider access (0.6.50): probe + subtitle scan/
    extraction never hold provider connections concurrently. */
 var providerQueue = new ProviderQueue();
-/* Service-side pipeline subtitles (0.6.53, CleanYourTV pattern):
+/* Service-side pipeline subtitles (0.6.54, CleanYourTV pattern):
    this service switches com.webos.media tracks for the app. */
 var mediaSubtitles = new MediaSubtitles(null);
 try { job.restore(); } catch (e) { /* fresh start */ }

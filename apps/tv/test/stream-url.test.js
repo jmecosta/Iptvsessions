@@ -221,7 +221,7 @@ test('0.6.3 player overlay icons auto-hide, no bottom bar/native controls', () =
   assert.match(css, /video\{position:absolute;inset:0;width:100vw;height:100vh/);
   const appinfo = JSON.parse(fs.readFileSync(
     path.join(root, 'apps/webos/appinfo.json'), 'utf8'));
-  assert.equal(appinfo.version, '0.6.53');
+  assert.equal(appinfo.version, '0.6.54');
 });
 
 test('0.6.5 stream watchdog: stall detect, backoff, next variant', () => {
@@ -271,7 +271,7 @@ test('0.6.5 stream watchdog: stall detect, backoff, next variant', () => {
   assert.match(js, /if\(ev==='pause'&&userPaused\)showPlayerOverlay\(\)/);
   const appinfo = JSON.parse(fs.readFileSync(
     path.join(root, 'apps/webos/appinfo.json'), 'utf8'));
-  assert.equal(appinfo.version, '0.6.53');
+  assert.equal(appinfo.version, '0.6.54');
 });
 
 test('0.6.5 movies/series + topics + nav perf guards', () => {
@@ -334,7 +334,7 @@ test('0.6.7 boot loading-only, pair only unpaired, back/exit, sections', () => {
   assert.match(css, /\.countryRow\{position:absolute/);
   assert.match(js, /filtered\.slice\(win\.start,win\.rendered\)/);
   assert.match(js, /homeRails/);
-  assert.match(js, /flatGrid/);
+  assert.match(js, /poolGrid|renderPool/);
 });
 
 test('0.6.7 global combine RTP1 across groups/countries', () => {

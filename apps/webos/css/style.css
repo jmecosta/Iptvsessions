@@ -419,3 +419,14 @@ body.booting .sideNav,body.booting header,body.booting main{visibility:hidden}
  white-space:pre-line;pointer-events:none;
  text-shadow:0 2px 8px rgba(0,0,0,.9)}
 .subtitleCue.hidden{display:none}
+
+/* 0.6.54 recycled grid pool: fixed-geometry box, cards absolutely
+   positioned by transform on a wrapper (focus scale stays on the
+   button). No grid layout/reflow per window shift; containment
+   keeps poster paint off the rest of the page. */
+.poolGrid{position:relative;width:1522px;contain:layout style}
+.poolSlot{position:absolute;left:0;top:0;width:242px;contain:layout style paint}
+.poolSlot .poster{display:block}
+.results.poolResults{display:block}
+.results.poolResults .loadMoreBtn{margin-left:520px}
+#gridSection .loadMoreBtn{margin-left:520px}

@@ -181,8 +181,14 @@
     try { el.focus({ preventScroll: true }); } catch (e) { el.focus(); }
     if (scroll !== false && el.scrollIntoView) {
       var isCard = el.classList.contains('poster');
-      el.scrollIntoView({ block: 'nearest', behavior: 'auto',
-        inline: isCard ? 'center' : 'nearest' });
+      /* Pool cards (0.6.54) are transform-positioned: scrollIntoView
+         forces layout + horizontal centring per D-pad press.
+         ensureVisible alone nudges the scroller by the exact delta. */
+      var inPool = el.parentNode && el.parentNode.classList &&
+        el.parentNode.classList.contains('poolSlot');
+      if (!inPool)
+        el.scrollIntoView({ block: 'nearest', behavior: 'auto',
+          inline: isCard ? 'center' : 'nearest' });
       if (isCard) this.ensureVisible(el);
     }
     this.onFocus(el, id);
@@ -193,13 +199,14 @@
      also covers the scale still animating when measured. */
   FocusManager.prototype.ensureVisible = function (el) {
     var margin = 20;
+    var rect = el.getBoundingClientRect();
     var node = el.parentElement || el.parentNode;
     while (node && node !== document.body) {
       if (node.getBoundingClientRect) {
         var canY = node.scrollHeight > node.clientHeight + 1;
         var canX = node.scrollWidth > node.clientWidth + 1;
         if (canY || canX) {
-          var d = scrollDelta(el.getBoundingClientRect(),
+          var d = scrollDelta(rect,
             node.getBoundingClientRect(), margin);
           if (canY && d.y) node.scrollTop += d.y;
           if (canX && d.x) node.scrollLeft += d.x;

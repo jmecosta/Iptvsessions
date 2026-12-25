@@ -247,8 +247,10 @@ function channelGenres(c){var seen={},out=[];
  channelGroups(c).forEach(function(g){var clean=cleanGenre(g);
   if(clean!=='Other'&&!seen[clean]){seen[clean]=1;out.push(clean);}});
  return out;}
-function cardMeta(c){return channelKind(c)==='live'?topicOf(c):
- (channelGenres(c)[0]||(channelKind(c)==='movies'?'Movie':'Series'));}
+function cardMeta(c){if(c._cardMeta)return c._cardMeta;
+ c._cardMeta=channelKind(c)==='live'?topicOf(c):
+ (channelGenres(c)[0]||(channelKind(c)==='movies'?'Movie':'Series'));
+ return c._cardMeta;}
 function updateBrowseChrome(){
  var vod=isVodSection(),home=section==='home';
  $('countryBtn').classList.toggle('hidden',vod);
@@ -514,6 +516,7 @@ function swapVisibleLogo(url){
  var proxy=logoProxyUrls[url];if(!proxy)return;
  document.querySelectorAll('img.posterImg').forEach(function(img){
   if(img.getAttribute('data-logo-url')===url&&
+   img.getAttribute('src')&&
    img.getAttribute('src')!==proxy)img.src=proxy;});}
 function finishArtwork(url,ok,cached,code){
  artActive--;artStats.done++;
@@ -658,11 +661,87 @@ function gridWindow(){return window.KanalistoGridPaging
  :{total:filtered.length,start:0,rendered:Math.min(filtered.length,120),
    end:Math.min(filtered.length,120),hasMore:filtered.length>120,
    hasPrev:false};}
-function loadMoreHtml(prefix,order){var w=gridWindow();if(!w.hasMore)return '';
- return '<button class="focusable loadMoreBtn" data-nav-row="'+prefix+
-  '-more" data-nav-order="'+order+'" data-focus-id="'+prefix+
-  'LoadMore">Load more \u00b7 showing '+(w.start+1).toLocaleString()+'\u2013'+
-  w.rendered.toLocaleString()+' of '+w.total.toLocaleString()+'</button>';}
+function gridRowPitch(){return isVodSection()?444:218;}
+/* Recycled grid pool (0.6.54): card elements created once, ring-
+   buffered by global index; a page shift rebinds only changed
+   slots, positions by transform, defers poster decodes. The old
+   innerHTML rebuild of 48 portrait cards per shift was the
+   Movies/Series "going down is very very slow" root cause. */
+var gridPool=null,resultsPool=null;
+function poolBind(prefix,rowPrefix){
+ return function(slot,c,gi){
+  var portrait=channelKind(c)!=='live';
+  var opts=posterOpts({portrait:portrait});
+  var name=KanalistoPoster.displayName(c);
+  var url=KanalistoPoster.logoUrl(c,opts);
+  if(url&&brokenLogos[url])url='';
+  var displayUrl=url&&logoProxyUrls[url]?logoProxyUrls[url]:url;
+  var cached=!!url&&(displayUrl!==url||!!warmedLogos[url]);
+  var logoCard=KanalistoPoster.isLiveLogoCard(c,opts);
+  var pal=KanalistoPoster.palette(name);
+  slot.el.className='poster focusable'+(portrait?' posterPortrait':'');
+  slot.el.setAttribute('data-name',name);
+  slot.el.setAttribute('data-key',c.displayKey||'');
+  slot.el.setAttribute('data-nav-row',rowPrefix+'-'+Math.floor(gi/6));
+  slot.el.setAttribute('data-nav-order',String((prefix==='grid'?40:30)+
+   Math.floor(gi/6)));
+  slot.el.setAttribute('data-focus-id',prefix+'-'+gi);
+  slot.art.className='posterArt'+(url?' hasLogo':'')+
+   (logoCard?' logoCard':'');
+  slot.art.style.background=logoCard
+   ?'linear-gradient(150deg,#ffffff 0%,#eef2f7 55%,#d7e0ec 100%)'
+   :'linear-gradient(150deg,'+pal[0]+','+pal[1]+')';
+  slot.initials.textContent=KanalistoPoster.initials(name);
+  if(url)slot.img.setAttribute('data-logo-url',url);
+  slot.title.textContent=name;
+  var quality=c.qualityLabel||(window.KanalistoDisplay
+   ?KanalistoDisplay.qualityOf(c.name).label:'');
+  slot.meta.innerHTML=KanalistoPoster.esc(cardMeta(c))+
+   (quality?' <b class="qualityBadge">'+
+    KanalistoPoster.esc(quality)+'</b>':'')+
+   (c.variants&&c.variants.length>1
+    ?' <span class="variantCount">'+c.variants.length+' '+
+     (portrait?'sources':'qualities')+'</span>':'')+
+   (hasKnownSubtitles(c)
+    ?' <b class="ccBadge" title="Subtitles available">CC</b>':'');
+  return {src:displayUrl,cached:cached};};}
+function ensurePools(){
+ if(!window.KanalistoGridPool)return false;
+ if(!gridPool){
+  gridPool=KanalistoGridPool.create({bind:poolBind('grid','grid')});
+  gridPool.mount($('gridPool'));
+  resultsPool=KanalistoGridPool.create(
+   {bind:poolBind('result','results')});
+  resultsPool.mount($('resultsPool'));}
+ return true;}
+function renderPool(pool,win){
+ var gm=/^(?:grid|result)-(\d+)$/.exec(nav.currentId()||'');
+ pool.render(filtered.slice(win.start,win.rendered),win.start,{
+  cap:gridProfile()?gridProfile().window:48,
+  rowPitch:gridRowPitch(),colPitch:256,
+  focusIndex:gm?Number(gm[1]):win.start,
+  signature:function(c,gi){
+   return section+'|'+(c.displayKey||c.name)+'|'+cardMeta(c)+'|'+
+    (hasKnownSubtitles(c)?1:0)+'|'+((c.variants||[]).length);}});}
+function updateLoadMore(btn,prefix,win,orderBase){
+ if(!btn)return;
+ btn.classList.toggle('hidden',!win.hasMore);
+ if(!win.hasMore)return;
+ btn.setAttribute('data-nav-order',
+  String(orderBase+Math.ceil(win.rendered/6)));
+ var text='Load more \u00b7 showing '+(win.start+1).toLocaleString()+
+  '\u2013'+win.rendered.toLocaleString()+' of '+
+  win.total.toLocaleString();
+ if(btn.textContent!==text)btn.textContent=text;
+ if(!btn._poolBound){btn._poolBound=true;
+  btn.onclick=function(){
+   expandGrid(prefix+'-'+gridWindow().rendered,true);};}
+}
+function setSpacer(el,rows){
+ if(!el)return;
+ var h=window.KanalistoGridPaging
+  ?KanalistoGridPaging.spacerRows(rows,gridProfile())*gridRowPitch():0;
+ if(el._spacerH!==h){el._spacerH=h;el.style.height=h+'px';}}
 function shiftGrid(dir,focusId,scrollToFocus){var w=gridWindow();
  var next=window.KanalistoGridPaging
   ?KanalistoGridPaging.shiftStart(gridStart,filtered.length,dir,
@@ -677,7 +756,7 @@ function shiftGrid(dir,focusId,scrollToFocus){var w=gridWindow();
     growth). D-pad/Load-more shifts then scroll to the new focus. */
  if(window.KanalistoGridPaging)
   top=Math.max(0,top+KanalistoGridPaging.viewportDelta(gridStart,next,
-   isVodSection()?440:196,gridProfile()));
+   gridRowPitch(),gridProfile()));
  gridStart=next;window._gridShiftAt=Date.now();
  if(resultsMode)renderResults();else renderHome();
  if(scroller)scroller.scrollTop=top;
@@ -694,24 +773,13 @@ function prefetchGridArtwork(){
  if(!isVodSection()||playerOpen())return;
  var win=gridWindow(),page=gridProfile().page;
  var next=filtered.slice(win.rendered,win.rendered+page);
- var prev=filtered.slice(Math.max(0,win.start-page),win.start);
- queueArtworkUrls(artworkUrls(next.concat(prev)),false);}
+ queueArtworkUrls(artworkUrls(next),false);}
 function prefetchGridArtworkSoon(){
  if(gridPrefetchTimer)clearTimeout(gridPrefetchTimer);
+ /* 700ms settle (0.6.54): prefetch decodes must not compete
+    with D-pad scrolling; each shift re-arms the timer. */
  gridPrefetchTimer=setTimeout(function(){gridPrefetchTimer=null;
-  prefetchGridArtwork();},60);}
-function bindLoadMore(root,prefix){
- var btn=root.querySelector('[data-focus-id="'+prefix+'LoadMore"]');
- if(btn)btn.onclick=function(){
-  expandGrid(prefix+'-'+gridWindow().rendered,true);};}
-function gridSpacer(rows,rowHeight){
- /* Capped (0.6.46): an honest spacer for 18k movies is ~1.3Mpx of
-    blank runway that strands wheel scroll + Load more. */
- if(window.KanalistoGridPaging)
-  rows=KanalistoGridPaging.spacerRows(rows,gridProfile());
- if(rows<=0)return '';
- return '<div aria-hidden="true" style="grid-column:1/-1;height:'+
-  (rows*rowHeight)+'px"></div>';}
+  prefetchGridArtwork();},700);}
 /* Browse restore (0.6.46): Back from a movie returns to the exact
    grid card + scroll position, never the top. Snapshot before play
    (card click / quality / episode pick); closePlayer re-renders
@@ -771,8 +839,11 @@ function restoreBrowseState(){
  refreshNav(el?el.getAttribute('data-focus-id'):snap.focusId);
  return true;}
 function homeFocusId(){
- var card=document.querySelector('#rails .poster')||
-  document.querySelector('#results .poster');
+ /* Pool cards persist hidden (0.6.54): only visible cards count. */
+ var cards=document.querySelectorAll('#rails .poster,#results .poster');
+ var card=null;
+ for(var i=0;i<cards.length;i++)
+  if(cards[i].offsetParent!==null){card=cards[i];break;}
  if(card)return card.getAttribute('data-focus-id');
  return section==='home'?'side-home':'searchBtn';}
 /* kind: 'live' | 'vod' (movies+series, Home Continue watching) |
@@ -843,7 +914,10 @@ function renderHome(){
     '<button id="homeLiveBtn" class="focusable primary" '+
     'data-nav-row="hero" data-nav-order="20" '+
     'data-focus-id="homeLiveBtn">Browse Live TV</button></div>';}
-  $('rails').innerHTML=homeHtml;bindPosters($('rails'));
+  $('homeRails').innerHTML=homeHtml;
+  $('recentRail').innerHTML='';recentRailCache={key:'',html:''};
+  $('gridSection').classList.add('hidden');
+  bindPosters($('rails'));
   var hlb=$('homeLiveBtn');
   if(hlb)hlb.onclick=function(){setSection('live');};
   preloadArtwork(homeRails.reduce(function(all,def){
@@ -853,44 +927,26 @@ function renderHome(){
     country dropdown + topic chips + Customize prefs. Movies and
     Series lead with a Recent rail of watched titles of that kind
     (0.6.40), then the latest-first grid below. */
- var win=gridWindow(),grid=filtered.slice(win.start,win.rendered),rails='';
+ var win=gridWindow(),grid=filtered.slice(win.start,win.rendered);
+ $('homeRails').innerHTML='';
+ var emptyHtml='';
  if(isVodSection()){
-  /* Recent rail cached across page shifts (0.6.47): rebuilding it
-     (findChannel per entry + 20 poster cards) on every shift was
-     pure waste; it only changes when history/catalogue changes. */
+  /* Recent rail cached across page shifts (0.6.47) and kept in
+     its own persistent container (0.6.54): a shift touches
+     neither it nor the overlapping pool cards. */
   var recentKey2=section+'|'+catalogue.length+'|'+
    (recent||[]).map(function(r){return r.key||r.name;}).join(',');
   if(recentRailCache.key!==recentKey2){
    var recentVod=recentItems(section);
    recentRailCache={key:recentKey2,
     html:recentVod.length?railHtml('Recent',recentVod,0,false,true):''};
+   $('recentRail').innerHTML=recentRailCache.html;
    if(recentVod.length)
     preloadArtwork(recentVod.map(function(it){return it.channel;}));}
-  rails+=recentRailCache.html;}
- if(grid.length){
-  rails+='<section class="rail"><h2 class="railTitle">'+
-   KanalistoPoster.esc(section==='live'?'Live TV':
-    section==='movies'?'Movies':'Series')+
-   (win.total>grid.length?' \u00b7 '+(win.start+1).toLocaleString()+'\u2013'+
-    win.rendered.toLocaleString()+' of '+win.total.toLocaleString():'')+
-   '</h2><div class="results flatGrid">'+
-   gridSpacer(Math.floor(win.start/6),isVodSection()?440:196)+
-   grid.map(function(c,i){var gi=win.start+i;
-    return KanalistoPoster.cardHtml(c,
-    posterOpts({meta:cardMeta(c),portrait:isVodSection(),
-     lazy:isVodSection()&&i>=12,
-     cc:hasKnownSubtitles(c),
-     variantLabel:isVodSection()?'sources':'qualities',
-     navRow:'grid-'+Math.floor(gi/6),
-     navOrder:40+Math.floor(gi/6),focusId:'grid-'+gi}));}).join('')+
-   loadMoreHtml('grid',40+Math.ceil(win.rendered/6))+
-   gridSpacer(Math.ceil((win.total-win.rendered)/6),
-    isVodSection()?440:196)+
-   '</div></section>';}
+ }else if(recentRailCache.key!==''){
+  recentRailCache={key:'',html:''};$('recentRail').innerHTML='';}
  if(!filtered.length&&section==='live'){
-  /* Never stuck at 0 when a catalogue exists on this TV: show
-     restoring state, kick a background merge, offer refresh. */
-  rails='<div class="emptyState"><h2>Restoring your channels\u2026</h2>'+
+  emptyHtml='<div class="emptyState"><h2>Restoring your channels\u2026</h2>'+
    '<p>'+(country!=='All'?escHtml(country)+' channels are still loading from this TV.':
     'Channels are still loading from this TV.')+'</p>'+
    '<button id="emptyRefreshBtn" class="focusable primary" data-nav-row="hero" '+
@@ -899,35 +955,48 @@ function renderHome(){
    window.__emptyRestoreAt=Date.now();
    setTimeout(function(){refreshCatalogueBehind();},0);}}
  if((section==='movies'||section==='series')&&kindCounts()[section]===0){
-  rails='<div class="emptyState"><h2>No '+(section==='movies'?'movies':'series')+
+  emptyHtml='<div class="emptyState"><h2>No '+(section==='movies'?'movies':'series')+
    ' in this catalogue yet</h2><p>Refresh the playlist on this TV to load '+
    'movies and series from your provider.</p>'+
    '<button id="emptyRefreshBtn" class="focusable primary" data-nav-row="hero" '+
    'data-nav-order="20" data-focus-id="emptyRefreshBtn">Refresh playlist</button></div>';}
- $('rails').innerHTML=rails;bindPosters($('rails'));
- bindLoadMore($('rails'),'grid');prefetchGridArtworkSoon();
+ if(emptyHtml||!grid.length){
+  $('homeRails').innerHTML=emptyHtml;
+  $('gridSection').classList.add('hidden');
+ }else{
+  $('gridSection').classList.remove('hidden');
+  var title=(section==='live'?'Live TV':
+    section==='movies'?'Movies':'Series')+
+   (win.total>grid.length?' \u00b7 '+(win.start+1).toLocaleString()+'\u2013'+
+    win.rendered.toLocaleString()+' of '+win.total.toLocaleString():'');
+  if($('gridTitle').textContent!==title)$('gridTitle').textContent=title;
+  setSpacer($('gridTopSpacer'),Math.floor(win.start/6));
+  if(ensurePools())renderPool(gridPool,win);
+  updateLoadMore($('gridLoadMore'),'grid',win,40);
+  setSpacer($('gridBottomSpacer'),
+   Math.ceil((win.total-win.rendered)/6));}
+ bindPosters($('rails'));prefetchGridArtworkSoon();
  var erb=$('emptyRefreshBtn');if(erb)erb.onclick=function(){refreshPlaylist();};}
 function toggleFavourite(c){var key=channelKey(c),at=favourites.indexOf(key);
  if(at>=0)favourites.splice(at,1);else favourites.push(key);
  localStorage.setItem('kanalisto.favourites',JSON.stringify(favourites));
  reportState(current?'playing':'idle');}
 function renderResults(){var box=$('results'),win=gridWindow();
- var rowH=section==='movies'||section==='series'?440:196;
- box.innerHTML=(gridSpacer(Math.floor(win.start/6),rowH)+
-  filtered.slice(win.start,win.rendered).map(function(c,i){
-  var gi=win.start+i;
-  return KanalistoPoster.cardHtml(c,posterOpts({meta:cardMeta(c),
-   lazy:channelKind(c)!=='live'&&i>=12,
-   cc:hasKnownSubtitles(c),portrait:channelKind(c)!=='live',
-   variantLabel:channelKind(c)!=='live'?'sources':'qualities',
-   navRow:'results-'+Math.floor(gi/6),navOrder:30+Math.floor(gi/6),
-   focusId:'result-'+gi}));}).join('')+
-  loadMoreHtml('result',30+Math.ceil(win.rendered/6))+
-  gridSpacer(Math.ceil((win.total-win.rendered)/6),rowH))||
-  '<p>No channels match.</p>';
- if(!filtered.length)box.innerHTML='<p>No channels match.</p>';
- bindPosters(box);bindLoadMore(box,'result');
- prefetchGridArtworkSoon();}
+ var empty=!filtered.length;
+ $('resultsEmpty').classList.toggle('hidden',!empty);
+ $('resultsPool').classList.toggle('hidden',empty);
+ if(empty){
+  setSpacer($('resultsTopSpacer'),0);
+  setSpacer($('resultsBottomSpacer'),0);
+  updateLoadMore($('resultLoadMore'),'result',
+   {hasMore:false,rendered:0,total:0,start:0},30);
+ }else{
+  setSpacer($('resultsTopSpacer'),Math.floor(win.start/6));
+  if(ensurePools())renderPool(resultsPool,win);
+  updateLoadMore($('resultLoadMore'),'result',win,30);
+  setSpacer($('resultsBottomSpacer'),
+   Math.ceil((win.total-win.rendered)/6));}
+ bindPosters(box);prefetchGridArtworkSoon();}
 function inject(url,u,p){return (url||'').split('{username}').join(encodeURIComponent(u||''))
  .split('{password}').join(encodeURIComponent(p||''));}
 function buildStreamUrl(c){var tpl=c.streamUrlTemplate||c.url||'';
@@ -3020,7 +3089,7 @@ if(diagnosticsToggle)diagnosticsToggle.onclick=function(){
 renderDiagnosticsToggle();
 /* Settings > Account: paired account email, device, catalogue, versions,
    storage mode. No credentials are ever shown. */
-var APP_VERSION='0.6.53';
+var APP_VERSION='0.6.54';
 /* Installed version visible everywhere: header (home/browse), side rail,
    pairing screen, settings About. Service version appended when it answers. */
 function renderVersionBadges(serviceVersion){
@@ -3190,8 +3259,7 @@ document.addEventListener('keydown',function(e){
  if(searchEditing){
   if(back){closeSearch('searchBtn');e.preventDefault();}
   else if(e.keyCode===13){ /* Enter: done typing, go to first result */
-   closeSearch(document.querySelector('.poster')?
-    document.querySelector('.poster').getAttribute('data-focus-id'):'searchBtn');
+   closeSearch(homeFocusId());
    e.preventDefault();}
   else if(e.keyCode===40){closeSearch('chip-'+group);e.preventDefault();}
   else if(e.keyCode===38){closeSearch('searchBtn');e.preventDefault();}

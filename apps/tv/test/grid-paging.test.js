@@ -90,11 +90,13 @@ test('wheel scroll pages at rendered edge: 18,219 movies reachable', () => {
   assert.equal(paging.virtualWindow(total, start).end, total);
   /* Load more sits beside rendered cards, before the spacer, and
      the scroll handler measures rendered cards — not scrollHeight. */
-  assert.match(app, /loadMoreHtml\('grid'[\s\S]{0,200}gridSpacer\(Math\.ceil/);
-  assert.match(app, /loadMoreHtml\('result'[\s\S]{0,200}gridSpacer\(Math\.ceil/);
+  /* 0.6.54: persistent Load more + spacers beside the pool. */
+  assert.match(app, /updateLoadMore\(\$\('gridLoadMore'\)/);
+  assert.match(app, /updateLoadMore\(\$\('resultLoadMore'\)/);
+  assert.match(app, /setSpacer\(\$\('gridBottomSpacer'\)/);
   assert.match(app, /scrollShiftDirection/);
   assert.doesNotMatch(app, /el\.scrollHeight-400/);
-  assert.match(app, /spacerRows\(rows,gridProfile\(\)\)/);
+  assert.match(app, /spacerRows\(rows,gridProfile\(\)\)\*gridRowPitch/);
 });
 
 test('topic inference: variant groups classify combined channel', () => {
@@ -115,15 +117,15 @@ test('app wiring: paged grid/results, load more, D-pad + scroll expand', () => {
   assert.doesNotMatch(app, /filtered\.slice\(0,60\)/);
   assert.doesNotMatch(app, /filtered\.slice\(0,36\)/);
   assert.match(app, /filtered\.slice\(win\.start,win\.rendered\)/);
-  assert.match(app, /loadMoreHtml\('grid'/);
-  assert.match(app, /loadMoreHtml\('result'/);
+  assert.match(app, /renderPool\(gridPool,win\)/);
+  assert.match(app, /renderPool\(resultsPool,win\)/);
   assert.match(app, /KanalistoGridPaging\.shouldExpand/);
   assert.match(app, /shiftGrid\(dir,nav\.currentId\(\),false\)/);
   assert.match(app, /fkey!==gridKey/);
   assert.match(index, /js\/grid-paging\.js/);
   const appinfo = JSON.parse(fs.readFileSync(
     path.join(root, 'apps/webos/appinfo.json'), 'utf8'));
-  assert.equal(appinfo.version, '0.6.53');
+  assert.equal(appinfo.version, '0.6.54');
 });
 
 test('0.6.47 VOD page buffer: 24-page slide, 48-card DOM, prefetch', () => {
@@ -147,7 +149,8 @@ test('0.6.47 VOD page buffer: 24-page slide, 48-card DOM, prefetch', () => {
   assert.match(app, /KanalistoGridPaging\.profile\(isVodSection\(\)\)/);
   assert.match(app, /prefetchGridArtworkSoon/);
   assert.match(app, /win\.rendered\+page/);
-  assert.match(app, /lazy:isVodSection\(\)&&i>=12/);
+  assert.match(fs.readFileSync(path.join(root,
+    'apps/webos/js/grid-pool.js'),'utf8'),/imageQueue\.push/);
   assert.match(app, /root\._postersBound/);
   assert.match(app, /recentRailCache/);
   assert.match(app, /_scrollCheckAt/);
