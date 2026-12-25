@@ -128,7 +128,7 @@ test('0.6.40 picker/default survive late tracks and fetch races', () => {
   assert.match(app, /'loadeddata','canplay'/);
   assert.match(app, /textTracks\.addEventListener\('addtrack'/);
   /* Chosen embedded track re-shown after candidate teardown. */
-  assert.match(app, /cur\.track\.mode!=='showing'/);
+  assert.match(app, /cur\.track\.mode!=='hidden'/);
   /* Empty get_vod_info never erases known sidecars; picker
      opened before the fetch landed refreshes with the list. */
   assert.match(app, /mergeSubtitleTracks\(\(r&&r\.subtitles\)\|\|\[\],forChannel\)/);
@@ -162,4 +162,62 @@ test('0.6.40 CC badge only when subtitles known, learned on open', () => {
   assert.match(app, /markSubtitlesKnown\(forChannel\)/);
   assert.match(app, /ep\.subtitles&&ep\.subtitles\.length/);
   assert.match(app, /subtitleTracks\(\)\.length\)markSubtitlesKnown\(current\)/);
+});
+
+test('0.6.44 own cue renderer: parse VTT/SRT, cues at time, clean text', () => {
+  const cues = Subs.parseCues('WEBVTT\n\nNOTE ignore\n\n1\n' +
+    '00:00:01.000 --> 00:00:03.500 align:center\n' +
+    '<i>Hello</i> &amp; bye\nsecond line\n\n' +
+    '00:04,500 --> 00:06,000\nNext cue\n\n' +
+    'bad --> block\nnope\n');
+  assert.equal(cues.length, 2);
+  assert.deepEqual(cues[0], { start: 1, end: 3.5,
+    text: 'Hello & bye\nsecond line' });
+  assert.deepEqual(Subs.cuesAt(cues, 2), ['Hello & bye\nsecond line']);
+  assert.deepEqual(Subs.cuesAt(cues, 3.5), []);
+  assert.deepEqual(Subs.cuesAt(cues, 5), ['Next cue']);
+  assert.equal(Subs.cleanCueText('<b>A</b> &lt;B&gt;'), 'A <B>');
+});
+
+test('0.6.44 detected track paints via overlay, native stays hidden', () => {
+  const app = read('apps/webos/js/app.js');
+  const html = read('apps/webos/index.html');
+  const css = read('apps/webos/css/style.css');
+  assert.match(html, /id="subtitleCue" class="subtitleCue hidden"/);
+  assert.match(css, /\.subtitleCue\{[^}]*pointer-events:none/);
+  /* External/demux VTT parsed and drawn by us; Blob track hidden
+     so a firmware that does paint cannot double-render. */
+  assert.match(app, /parseCues\(vtt\)/);
+  assert.match(app, /el\.track\.mode='hidden'/);
+  assert.doesNotMatch(app, /track\.mode='showing'/);
+  /* Embedded native track: hidden mode, cues read by renderer. */
+  assert.match(app, /cur\.track\.activeCues\|\|cur\.track\.cues/);
+  assert.match(app, /setInterval\(updateSubtitleCue,200\)/);
+  assert.match(app, /ev==='timeupdate'\)updateSubtitleCue\(\)/);
+  /* Off/close/reset stop the renderer; empty track is honest. */
+  assert.match(app, /stopSubtitleRenderer\(\);clearExternalTrackEl/);
+  assert.match(app, /Subtitle track is empty/);
+  /* Active label follows the chosen key, not native mode. */
+  assert.match(app, /active:subKey\(t\)===activeSubKey/);
+});
+
+test('0.6.44 Back from movie restores exact grid scroll/focus', () => {
+  const app = read('apps/webos/js/app.js');
+  /* Snapshot before play from card, quality and episode picks. */
+  assert.match(app, /captureBrowseState\(c\);play\(c\)/);
+  assert.match(app, /var c=qualityChannel;captureBrowseState\(c\);/);
+  assert.match(app, /captureBrowseState\(c\);closeQualityPicker\(\);playEpisode/);
+  /* Snapshot carries focus, virtual grid window and scrolls. */
+  assert.match(app, /gridStart:gridStart,focusId:focusId/);
+  assert.match(app, /homeTop:.*scrollTop/);
+  assert.match(app, /resultsTop:.*scrollTop/);
+  assert.match(app, /cardDy:rect&&srect\?rect\.top-srect\.top:null/);
+  /* Restore compensates layout shift (Recent rail) then refocuses
+     the same card; fallback only when no snapshot/section changed. */
+  assert.match(app, /scroller\.scrollTop\+= \(rect\.top-srect\.top\)-snap\.cardDy/);
+  assert.match(app, /refreshNav\(el\?el\.getAttribute\('data-focus-id'\):snap\.focusId\)/);
+  assert.match(app, /if\(!restoreBrowseState\(\)\)\{search\(\);refreshNav\(homeFocusId\(\)\);\}/);
+  /* Zap/next-episode inside the player never overwrites snapshot. */
+  assert.match(app, /if\(playerOpen\(\)&&browseSnapshot\)return;/);
+  assert.equal(JSON.parse(read('apps/webos/appinfo.json')).version, '0.6.44');
 });

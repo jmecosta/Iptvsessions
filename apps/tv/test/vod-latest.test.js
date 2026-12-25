@@ -91,8 +91,8 @@ test('0.6.39 Live default order untouched by latest sort', () => {
   assert.match(app, /sortRecentFirst\(filtered\.slice\(\)\)/);
 });
 
-test('version 0.6.43', () => {
-  assert.equal(JSON.parse(read('apps/webos/appinfo.json')).version, '0.6.43');
+test('version 0.6.44', () => {
+  assert.equal(JSON.parse(read('apps/webos/appinfo.json')).version, '0.6.44');
 });
 
 test('0.6.43 future years never categorise as latest', () => {

@@ -2,7 +2,10 @@
    Default preference is Portuguese, then English; a language the
    user picks in the picker becomes the stored preference, Off
    stays off. Embedded (textTracks) and external (sidecar) tracks
-   share this shape: {language,label,external?,track?,urlTemplate?}. */
+   share this shape: {language,label,external?,track?,urlTemplate?}.
+   Cue parsing/rendering is ours (0.6.44): webOS Starfish may
+   detect a track and report it showing yet paint no cues over
+   the hardware video plane, so app.js draws cues itself. */
 (function (global) {
   'use strict';
   var LABELS = { pt: 'Portuguese', en: 'English', es: 'Spanish',
@@ -57,8 +60,48 @@
     }
     return null;
   }
+
+  function cleanCueText(raw) {
+    return String(raw || '')
+      .replace(/<[^>]*>/g, '')
+      .replace(/&nbsp;/gi, ' ').replace(/&amp;/gi, '&')
+      .replace(/&lt;/gi, '<').replace(/&gt;/gi, '>')
+      .replace(/&quot;/gi, '"').replace(/&#39;|&apos;/gi, "'")
+      .replace(/[ \t]+\n/g, '\n').trim();
+  }
+  function cueTime(raw) {
+    var m = /(?:(\d+):)?(\d{1,2}):(\d{2})[.,](\d{1,3})/.exec(
+      String(raw || ''));
+    if (!m) return null;
+    return (+(m[1] || 0)) * 3600 + (+m[2]) * 60 + (+m[3]) +
+      (+((m[4] + '000').slice(0, 3))) / 1000;
+  }
+  /* WebVTT (and SRT, just in case) -> [{start,end,text}] sorted. */
+  function parseCues(text) {
+    var blocks = String(text || '').replace(/^\uFEFF/, '')
+      .replace(/\r\n?/g, '\n').split(/\n{2,}/), cues = [];
+    blocks.forEach(function (block) {
+      var lines = block.split('\n'), at = -1;
+      for (var i = 0; i < lines.length; i++)
+        if (lines[i].indexOf('-->') >= 0) { at = i; break; }
+      if (at < 0) return;
+      var parts = lines[at].split('-->');
+      var start = cueTime(parts[0]), end = cueTime(parts[1]);
+      var body = cleanCueText(lines.slice(at + 1).join('\n'));
+      if (start !== null && end !== null && end > start && body)
+        cues.push({ start: start, end: end, text: body });
+    });
+    return cues.sort(function (a, b) { return a.start - b.start; });
+  }
+  function cuesAt(cues, time) {
+    var t = +time || 0, out = [];
+    (cues || []).forEach(function (c) {
+      if (t >= c.start && t < c.end) out.push(c.text); });
+    return out;
+  }
   var api = { langOf: langOf, labelOf: labelOf, sortTracks: sortTracks,
-    pickPreferred: pickPreferred, LABELS: LABELS };
+    pickPreferred: pickPreferred, LABELS: LABELS,
+    cleanCueText: cleanCueText, parseCues: parseCues, cuesAt: cuesAt };
   global.KanalistoSubtitles = api;
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
 })(typeof window !== 'undefined' ? window : globalThis);
