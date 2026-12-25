@@ -12,6 +12,7 @@
 const { generatePlaylist } = require('../playlist');
 
 const ENDPOINTS = [
+  'GET / (phone PWA: sign in, pair TV, add playlist, remote) + /landing',
   'GET /health',
   'POST /auth/register {email, password} -> {user, token, expiresAt}',
   'POST /auth/login {email, password} -> {user, token, expiresAt}',
@@ -81,7 +82,7 @@ function bearer(req) {
   return m ? m[1].trim() : '';
 }
 
-function createRouter({ authService, oauthService, pairingService, remoteService, catalogueService, onboardingService, credentialRelayService, allowedOrigins }) {
+function createRouter({ authService, oauthService, pairingService, remoteService, catalogueService, onboardingService, credentialRelayService, allowedOrigins, staticFileService }) {
   const origins = Array.isArray(allowedOrigins) ? allowedOrigins : parseAllowedOrigins(allowedOrigins);
   function corsHeaders(req) {
     const origin = req.headers.origin;
@@ -150,6 +151,15 @@ function createRouter({ authService, oauthService, pairingService, remoteService
     const sourceKey = req.socket.remoteAddress || 'unknown';
     try {
       if (req.method === 'OPTIONS') return sendJson(req, res, 204, {});
+      // Same-origin phone app: GET/HEAD for non-API paths serve the PWA
+      // (/) and landing (/landing) statically. API prefixes are reserved
+      // first so auth/API responses are never served from disk or cached
+      // as static assets.
+      const API_PREFIXES = ['health', 'auth', 'devices', 'pairing', 'catalogues'];
+      if (staticFileService && (req.method === 'GET' || req.method === 'HEAD')
+        && !API_PREFIXES.includes(parts[0])) {
+        if (await staticFileService.serve(req, res, url.pathname)) return;
+      }
       if (req.method === 'GET' && url.pathname === '/health') {
         return sendJson(req, res, 200, {
           status: 'ok', catalogues: catalogueService.count(),

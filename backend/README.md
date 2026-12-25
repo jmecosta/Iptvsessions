@@ -14,7 +14,7 @@ Zero dependencies. Node.js ≥ 18 only.
 ```bash
 cd iptv-cloud-prototype
 node server.js            # http://localhost:3000, sample catalogue auto-loaded
-npm test                  # 44 tests, node:test runner
+npm test                  # 48 tests, node:test runner
 node generate-sample.js   # regenerate sample.m3u (200 fake channels)
 ```
 
@@ -56,6 +56,8 @@ templates before storage. SOLID layering is mandatory — see `../AGENTS.md`:
 
 | Endpoint | Purpose |
 |---|---|
+| `GET /` | Phone PWA (sign in, pair, add playlist, remote), same-origin API |
+| `GET /landing` | Marketing landing page |
 | `GET /health` | Liveness + catalogue/device counts (public) |
 | `POST /auth/register` / `login` / `logout`, `GET`/`DELETE /auth/me` | Account auth; delete cascades devices + private catalogues |
 | `POST /catalogues/metadata` | Signed-in credential-free ingest, private to owner |

@@ -1,4 +1,9 @@
-# Render Blueprint — Kanalisto backend (free plan).
+# Render Blueprint — Kanalisto backend + phone PWA (free plan).
+# Builds from the REPO ROOT (no rootDir) so apps/pwa + web/landing ship in
+# the same deploy: GET / serves the phone app, /landing the landing page,
+# API same-origin. If an existing service still has Root Directory =
+# backend in the dashboard, clear it (Settings) or delete + re-apply this
+# Blueprint, otherwise the static files will not be in the deploy.
 # Dashboard: New > Blueprint > connect private repo jmecosta/Iptvsessions > Apply.
 # See docs/DEPLOY-RENDER.md. No secrets in this file; set real values in the
 # Render dashboard (Environment tab) if/when they exist.
@@ -7,18 +12,17 @@ services:
     name: kanalisto
     runtime: node
     plan: free
-    rootDir: backend
-    # Zero-dependency backend: nothing to install, but keep the step explicit.
-    buildCommand: npm install --omit=dev
-    startCommand: npm start
+    # Zero-dependency backend. Icons are generated at build time because
+    # binary PNGs do not travel in the text snapshot sync to GitHub.
+    buildCommand: node backend/scripts/generate-pwa-icons.js && cd backend && npm install --omit=dev
+    startCommand: cd backend && npm start
     healthCheckPath: /health
     envVars:
       - key: NODE_ENV
         value: production
       # PORT is injected automatically by Render; backend binds 0.0.0.0:$PORT.
-      # Restrict browser CORS to the PWA/web origins once known, e.g.
-      # https://kanalisto.pages.dev — comma-separated. Unset = allow all
-      # (dev default; bearer tokens are not cookies).
+      # Phone PWA is same-origin (served at /); CORS only gates other
+      # browser origins. Unset = allow all (bearer tokens, not cookies).
       - key: ALLOWED_ORIGINS
         sync: false
       # Social login (docs/AUTH-SOCIAL.md). Set values in Render dashboard;

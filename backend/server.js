@@ -23,6 +23,7 @@ const { CredentialRelayService } = require('./src/services/credential-relay-serv
 const { OnboardingService } = require('./src/services/onboarding-service');
 const { InMemoryRelayRepository } = require('./src/repositories/in-memory-relay-repository');
 const { createRouter } = require('./src/http/routes');
+const { StaticFileService } = require('./src/services/static-file-service');
 
 function buildServer(opts = {}) {
   const deviceRepository = new InMemoryDeviceRepository();
@@ -83,16 +84,28 @@ function buildServer(opts = {}) {
     const sample = fs.readFileSync(path.join(__dirname, 'sample.m3u'), 'utf8');
     catalogueService.addFromM3U('Sample (fake data)', sample, 'sample');
   } catch { /* sample.m3u missing: run node generate-sample.js */ }
+  // Same-origin phone flow: GET / serves the PWA (sign in, pair, add
+  // playlist, remote), /landing the marketing page, API paths stay API.
+  // Render builds from the repo root (see render.yaml) so apps/pwa and
+  // web/landing are present next to backend/ in the deploy.
+  const repoRoot = path.resolve(__dirname, '..');
+  const staticFileService = opts.staticFileService || new StaticFileService({
+    mounts: opts.staticMounts || [
+      { prefix: '/landing', root: path.join(repoRoot, 'web', 'landing') },
+      { prefix: '/', root: path.join(repoRoot, 'apps', 'pwa') },
+    ],
+    fileSystem: fs.promises,
+  });
   const handle = createRouter({
     authService, oauthService, pairingService, remoteService, catalogueService,
-    onboardingService, credentialRelayService,
+    onboardingService, credentialRelayService, staticFileService,
     allowedOrigins: opts.allowedOrigins ?? process.env.ALLOWED_ORIGINS,
   });
   return {
     server: http.createServer(handle),
     authService, oauthService, pairingService, remoteService, catalogueService,
     onboardingService, credentialRelayService, relayRepository,
-    userRepository, sessionRepository, deviceRepository, identityRepository,
+    userRepository, sessionRepository, deviceRepository, identityRepository, staticFileService,
   };
 }
 
@@ -101,8 +114,7 @@ const { server } = buildServer();
 if (require.main === module) {
   const port = process.env.PORT || 3000;
   server.listen(port, '0.0.0.0', () => {
-    console.log(`Kanalisto prototype listening on http://localhost:${port}`);
-    console.log(`Try: curl "http://localhost:${port}/catalogues/sample/search?q=sports"`);
+    console.log(`Kanalisto listening on http://localhost:${port} (phone app at /, API same-origin)`);
   });
 }
 module.exports = { server, buildServer };

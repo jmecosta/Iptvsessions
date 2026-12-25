@@ -90,7 +90,8 @@ Play Store distribution is a later, paid step — the PWA install above is the
 free route for phones.
 
 ## What install does/doesn't cache
-- Service worker (`apps/pwa/sw.js`, scope = PWA folder) caches **only the
+- Service worker (`apps/pwa/sw.js`, scope = site root `/` when served by
+  the backend) caches **only the
   static shell**: index, install.js, js/config.js, js/crypto-relay.js,
   manifest, icons — offline start.
 - **Never cached:** auth/API responses, pairing/remote traffic, playlists,
@@ -102,6 +103,6 @@ free route for phones.
   account/devices live on the backend, playlist credentials only on the TV.
 
 ## Deployment note
-Landing page install links use `../../apps/pwa/` (repo structure served
-as-is). If landing and PWA are deployed to separate hosts/paths, update the
-two links in `web/landing/index.html` to the hosted PWA URL.
+Same-origin deploy: the backend serves the phone PWA at
+**https://kanalisto.onrender.com/** and the landing page at `/landing`
+(landing install links point at `/`). See `docs/DEPLOY-RENDER.md`.

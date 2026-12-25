@@ -1,9 +1,9 @@
 "use strict";
-/* Kanalisto app-shell service worker (scope: this folder only).
+/* Kanalisto app-shell service worker (scope: site root when served by the backend).
    Caches ONLY the static shell allowlist below. Auth/API responses,
    playlists, credentials, tokens, and video are never cached: anything
    not on the allowlist goes straight to the network untouched. */
-const CACHE = "kanalisto-shell-v3";
+const CACHE = "kanalisto-shell-v4";
 const SHELL = [
   "./",
   "./index.html",

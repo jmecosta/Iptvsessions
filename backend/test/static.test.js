@@ -1,0 +1,132 @@
+'use strict';
+// Same-origin phone flow: backend serves PWA at / and landing at /landing,
+// API prefixes stay API, traversal/dotfiles never escape the mount roots.
+const test = require('node:test');
+const assert = require('node:assert/strict');
+const fs = require('node:fs');
+const os = require('node:os');
+const path = require('node:path');
+const { StaticFileService } = require('../src/services/static-file-service');
+const { generateIconPng } = require('../scripts/generate-pwa-icons');
+const { buildServer } = require('../server');
+
+function fixture() {
+  const base = fs.mkdtempSync(path.join(os.tmpdir(), 'kanalisto-static-'));
+  const pwa = path.join(base, 'pwa');
+  const landing = path.join(base, 'landing');
+  fs.mkdirSync(path.join(pwa, 'js'), { recursive: true });
+  fs.mkdirSync(landing, { recursive: true });
+  fs.writeFileSync(path.join(pwa, 'index.html'), '<title>Kanalisto phone</title>');
+  fs.writeFileSync(path.join(pwa, 'sw.js'), '// sw');
+  fs.writeFileSync(path.join(pwa, 'manifest.webmanifest'), '{"name":"Kanalisto"}');
+  fs.writeFileSync(path.join(pwa, 'js', 'config.js'), '// config');
+  fs.writeFileSync(path.join(pwa, 'icon-192.png'), generateIconPng(192));
+  fs.writeFileSync(path.join(landing, 'index.html'), '<title>Landing</title>');
+  fs.writeFileSync(path.join(base, 'secret.txt'), 'do not serve');
+  const service = new StaticFileService({
+    mounts: [{ prefix: '/landing', root: landing }, { prefix: '/', root: pwa }],
+    fileSystem: fs.promises,
+  });
+  return { base, pwa, landing, service };
+}
+
+test('resolvePath: root, assets, landing; traversal and dotfiles rejected', () => {
+  const { pwa, landing, service } = fixture();
+  assert.equal(service.resolvePath('/'), path.join(pwa, 'index.html'));
+  assert.equal(service.resolvePath('/index.html'), path.join(pwa, 'index.html'));
+  assert.equal(service.resolvePath('/js/config.js'), path.join(pwa, 'js', 'config.js'));
+  assert.equal(service.resolvePath('/landing'), path.join(landing, 'index.html'));
+  assert.equal(service.resolvePath('/landing/'), path.join(landing, 'index.html'));
+  for (const evil of [
+    '/../secret.txt', '/..%2fsecret.txt', '/%2e%2e/secret.txt',
+    '/js/../../secret.txt', '/.env', '/js/.hidden.js', '/..\\secret.txt',
+    '/%00', '/landing/../secret.txt', '/server.js%00.png',
+  ]) {
+    const resolved = service.resolvePath(evil);
+    assert.ok(resolved === null || resolved.startsWith(pwa) || resolved.startsWith(landing),
+      `${evil} escaped mount roots: ${resolved}`);
+    assert.notEqual(resolved && path.basename(resolved), 'secret.txt', `${evil} served secret`);
+  }
+});
+
+test('icon generator emits valid PNGs at install sizes', () => {
+  for (const size of [192, 512]) {
+    const png = generateIconPng(size);
+    assert.deepEqual([...png.subarray(0, 8)], [0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]);
+    assert.equal(png.readUInt32BE(16), size);
+    assert.equal(png.readUInt32BE(20), size);
+  }
+});
+
+async function withServer(fn) {
+  const { pwa, landing } = fixture();
+  const app = buildServer({
+    passwordParams: { N: 1024, r: 8, p: 1 },
+    staticMounts: [{ prefix: '/landing', root: landing }, { prefix: '/', root: pwa }],
+  });
+  await new Promise((resolve) => app.server.listen(0, '127.0.0.1', resolve));
+  const base = `http://127.0.0.1:${app.server.address().port}`;
+  try { await fn(base); } finally { app.server.close(); }
+}
+
+test('HTTP: / is phone app, /landing landing, assets MIME + cache, HEAD, ETag 304', async () => {
+  await withServer(async (base) => {
+    const root = await fetch(`${base}/`);
+    assert.equal(root.status, 200);
+    assert.match(root.headers.get('content-type'), /text\/html/);
+    assert.equal(root.headers.get('cache-control'), 'no-cache');
+    assert.match(await root.text(), /Kanalisto phone/);
+    const etag = root.headers.get('etag');
+    assert.ok(etag);
+    const cached = await fetch(`${base}/`, { headers: { 'if-none-match': etag } });
+    assert.equal(cached.status, 304);
+
+    const landing = await fetch(`${base}/landing`);
+    assert.match(await landing.text(), /Landing/);
+
+    const manifest = await fetch(`${base}/manifest.webmanifest`);
+    assert.match(manifest.headers.get('content-type'), /application\/manifest\+json/);
+    assert.equal(manifest.headers.get('cache-control'), 'no-cache');
+
+    const sw = await fetch(`${base}/sw.js`);
+    assert.match(sw.headers.get('content-type'), /text\/javascript/);
+    assert.equal(sw.headers.get('cache-control'), 'no-cache');
+    assert.equal(sw.headers.get('service-worker-allowed'), '/');
+
+    const icon = await fetch(`${base}/icon-192.png`);
+    assert.equal(icon.headers.get('content-type'), 'image/png');
+    assert.match(icon.headers.get('cache-control'), /max-age=3600/);
+
+    const head = await fetch(`${base}/`, { method: 'HEAD' });
+    assert.equal(head.status, 200);
+    assert.equal(await head.text(), '');
+  });
+});
+
+test('HTTP: API still wins over static; traversal + unknown paths 404, no leaks', async () => {
+  await withServer(async (base) => {
+    const health = await fetch(`${base}/health`);
+    assert.equal(health.status, 200);
+    assert.equal((await health.json()).status, 'ok');
+
+    const providers = await fetch(`${base}/auth/providers`);
+    assert.equal(providers.status, 200);
+    assert.ok(Array.isArray((await providers.json()).providers));
+
+    const register = await fetch(`${base}/auth/register`, {
+      method: 'POST', headers: { 'content-type': 'application/json' },
+      body: JSON.stringify({ email: 'phone@example.fi', password: 'correct horse battery' }),
+    });
+    assert.equal(register.status, 201);
+    assert.ok((await register.json()).token);
+
+    for (const evil of ['/../secret.txt', '/%2e%2e/secret.txt', '/.env', '/nope.html', '/auth/nope']) {
+      const res = await fetch(`${base}${evil}`);
+      assert.equal(res.status, 404, evil);
+      assert.ok(!(await res.text()).includes('do not serve'), evil);
+    }
+    // Static handler never answers non-GET/HEAD.
+    const post = await fetch(`${base}/index.html`, { method: 'POST' });
+    assert.equal(post.status, 404);
+  });
+});

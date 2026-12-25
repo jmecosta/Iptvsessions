@@ -49,21 +49,24 @@ Prebuilt binaries are intentionally **not** in this repo: `kanalisto-debug.apk`,
 ```bash
 cd backend
 node server.js            # http://localhost:3000, sample catalogue auto-loaded
-npm test                  # 44 tests
+npm test                  # 48 tests
 curl "localhost:3000/catalogues/sample/search?q=sports"
 curl "localhost:3000/catalogues/sample/playlist.m3u?group=Sports&limit=50"
 ```
 Requires Node.js >= 18. No dependencies to install.
 
-### Landing page
-Open `web/landing/index.html` in a browser, or deploy free per `docs/DEPLOY-FREE.md` (Cloudflare Pages / GitHub Pages / Netlify).
+### Phone app + landing page (same origin as API)
+Backend serves the PWA at `/` and landing at `/landing`:
+**https://kanalisto.onrender.com/** is the phone flow (sign in → pair TV →
+add playlist → remote). Locally: `node backend/server.js`, open
+`http://localhost:3000/`. Deploy: `docs/DEPLOY-RENDER.md`.
 
 ### TV / phone apps
 See each app's README for free developer-mode install:
 - Samsung: `apps/tizen/README.md` (Tizen Studio + Developer Mode)
 - LG: `apps/webos/README.md` (Developer Mode app + `ares-package`)
 - Android: `apps/android/README.md` (`build-apk.sh`, sideload debug APK)
-- PWA: serve `apps/pwa/` over HTTPS, tap **Install app** in the app (install-from-website, no store)
+- PWA: open https://kanalisto.onrender.com/ on the phone, tap **Install app** (install-from-website, no store)
 - Full install guide (phone/desktop/TV browser/native): `docs/INSTALL.md`
 
 ## Status and limitations (v0.1 prototype)

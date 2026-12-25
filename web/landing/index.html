@@ -141,7 +141,7 @@
       </p>
       <div class="cta-row">
         <a class="btn" href="#join">Become a tester</a>
-        <a class="btn ghost" href="../../apps/pwa/">Install the app</a>
+        <a class="btn ghost" href="/">Install the app</a>
       </div>
       <p class="fineprint">Free during testing · No channels included · Your subscription and credentials stay yours</p>
       <div class="trust" aria-label="Key principles">
@@ -244,9 +244,9 @@
     <div class="wrap">
       <h2>Install from the website</h2>
       <p class="lead">No app store, no fees. Open the Kanalisto web app and install it straight from the browser. On a TV, bookmark it — TV browsers generally can't install web apps, the native TV app is the real install there.</p>
-      <!-- Link assumes the repo structure is served (web/landing + apps/pwa).
-           If landing and PWA deploy separately, point this at the hosted PWA URL. -->
-      <p><a class="btn" href="../../apps/pwa/">Open &amp; install Kanalisto</a></p>
+      <!-- Same-origin deploy: backend serves this page at /landing and
+           the phone PWA at / (see render.yaml + docs/DEPLOY-RENDER.md). -->
+      <p><a class="btn" href="/">Open &amp; install Kanalisto</a></p>
       <div class="grid cols3" style="margin-top:26px">
         <div class="card"><h3>📱 Android</h3><p>Open the app in Chrome → tap <b>Install app</b> (or menu ⋮ → Install app / Add to Home screen). It lands on your home screen like a store app.</p></div>
         <div class="card"><h3>🍎 iPhone / iPad</h3><p>Open the app in <b>Safari</b> → Share button → <b>Add to Home Screen</b>. Apple only allows install from Safari.</p></div>

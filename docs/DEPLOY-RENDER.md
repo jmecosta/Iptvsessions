@@ -12,15 +12,27 @@ changes needed: the backend is zero-dependency Node, binds `0.0.0.0:$PORT`
 3. **Connect GitHub** if prompted, and give Render access to the **private**
    repo `jmecosta/Iptvsessions` (only that repo).
 4. Select `jmecosta/Iptvsessions`. Render reads `render.yaml` and shows one
-   service: **kanalisto**, free plan, root directory `backend`.
-5. Optional before applying: set `ALLOWED_ORIGINS` to your PWA/web origin(s),
-   comma-separated (e.g. `https://kanalisto.pages.dev`). Leave unset to
-   allow all browser origins for now.
+   service: **kanalisto**, free plan, **no root directory** (builds from repo
+   root so `apps/pwa/` + `web/landing/` ship with `backend/`).
+5. Optional: social login env vars per `docs/AUTH-SOCIAL.md`
+   (`OAUTH_REDIRECT_BASE=https://kanalisto.onrender.com`,
+   `OAUTH_FRONTEND_URL=https://kanalisto.onrender.com/`). The phone PWA is
+   same-origin, so no CORS origin setup is needed for it.
 6. Click **Apply**. First deploy takes a few minutes.
 7. Expected URL: **https://kanalisto.onrender.com** (if the name is taken,
    Render appends a suffix — use whatever URL the dashboard shows).
-8. Verify: open `https://kanalisto.onrender.com/health` → `{"status":"ok",…}`.
-   Demo search: `/catalogues/sample/search?q=sports`.
+8. Verify: open `https://kanalisto.onrender.com/health` → `{"status":"ok",…}`,
+   then **https://kanalisto.onrender.com/** — that is the phone app
+   (sign in → pair TV → add playlist → remote), API same-origin.
+   Landing page: `/landing`. Demo search: `/catalogues/sample/search?q=sports`.
+
+> **Existing service created with Root Directory = `backend`?** A Blueprint
+> sync should clear it; if `/` 404s after deploy, open the service →
+> Settings → clear **Root Directory**, confirm Build Command
+> `node backend/scripts/generate-pwa-icons.js && cd backend && npm install --omit=dev`
+> and Start Command `cd backend && npm start`, then Manual Deploy.
+> PWA icons are generated in the build because binary PNGs do not travel
+> in the text snapshot sync to GitHub.
 
 ## Free-tier limits — read this
 
@@ -46,7 +58,9 @@ taken), update the config constants in one commit — do not make users type
 it. An advanced override exists in app Settings for development only.
 
 First run after deploy: open the TV app (pairing code appears) → phone
-Kanalisto → Remote → sign in → enter code → Add playlist. While the free
+browser **https://kanalisto.onrender.com/** → sign in → Remote → enter
+code → Add playlist. Install it from there (Install app) for the home
+screen. While the free
 tier wakes, apps show "Connecting… / Waking server…" and retry.
 
 ## Later (with revenue)
