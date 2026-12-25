@@ -68,6 +68,7 @@ main{padding:6px 0 0 64px}
 .posterTitle{display:block;font-size:27px;font-weight:700;margin:12px 4px 2px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .posterMeta{display:block;font-size:22px;color:#9fb0c3;margin:0 4px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .posterBadge{color:#ff4d4d}
+.ccBadge{display:inline-block;color:#fff;background:rgba(255,255,255,.16);border:1px solid rgba(255,255,255,.4);border-radius:5px;padding:0 6px;font-size:15px;line-height:1.35;vertical-align:1px}
 .results{display:grid;grid-template-columns:repeat(5,1fr);gap:26px 20px;padding:18px 64px 60px 6px;max-height:760px;overflow-y:auto;scrollbar-width:none}
 .results .poster{flex:none}
 .focused{border-color:#fff!important;box-shadow:0 0 0 4px #fff;transform:scale(1.07);outline:none;z-index:2}

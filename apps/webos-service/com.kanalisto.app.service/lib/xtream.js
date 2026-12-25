@@ -275,7 +275,8 @@ function parseEpisodes(data, creds) {
         /* External sidecar subtitles when the panel lists them;
            templates only, credentials stay on this TV. */
         subtitles: subtitles.parseExternal(
-          ep.subtitles || (ep.info && ep.info.subtitles), creds)
+          ep.subtitles || ep.subtitle ||
+          (ep.info && (ep.info.subtitles || ep.info.subtitle)), creds)
       });
     });
   });

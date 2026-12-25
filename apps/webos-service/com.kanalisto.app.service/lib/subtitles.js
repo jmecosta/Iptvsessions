@@ -10,7 +10,7 @@ var playlist = require('./playlist');
 
 function langOf(raw) {
   var s = String(raw || '').toLowerCase().trim();
-  if (/^(pt|por|portuguese|portugues|pt[-_ ]?br|brazilian)/.test(s)) return 'pt';
+  if (/^(pt|por|portuguese|portugues|português|portugu|pt[-_ ]?br|brazilian)/.test(s)) return 'pt';
   if (/^(en|eng|english)/.test(s)) return 'en';
   if (/^(es|spa|spanish|espanol)/.test(s)) return 'es';
   if (/^(fr|fra|fre|french)/.test(s)) return 'fr';
@@ -88,11 +88,15 @@ function fromVodInfo(data, creds) {
     data.movie_data && data.movie_data.subtitles,
     data.info && data.info.subtitle,
     data.subtitle];
-  for (var i = 0; i < spots.length; i++) {
-    var out = parseExternal(spots[i], creds);
-    if (out.length) return out;
-  }
-  return [];
+  var seen = {}, merged = [];
+  spots.forEach(function (spot) {
+    parseExternal(spot, creds).forEach(function (t) {
+      if (!seen[t.urlTemplate]) {
+        seen[t.urlTemplate] = 1; merged.push(t);
+      }
+    });
+  });
+  return merged;
 }
 function srtToVtt(text) {
   var s = String(text || '').replace(/^\ufeff/, '')

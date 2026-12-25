@@ -97,3 +97,69 @@ test('0.6.39 picker wiring: embedded+external, auto PT/EN, Back focus', () => {
   assert.match(svc, /register\('getSubtitles'/);
   assert.match(svc, /register\('getSubtitleText'/);
 });
+
+test('0.6.40 labels: bare codes/generic read as language, PT accents', () => {
+  assert.equal(Subs.langOf('Português'), 'pt');
+  assert.equal(Subs.labelOf({ language: 'pt', label: 'pt' }), 'Portuguese');
+  assert.equal(Subs.labelOf({ language: 'en', label: 'Subs 1' }), 'English');
+  assert.equal(Subs.labelOf({ language: 'pt', label: 'Portuguese forced' }),
+    'Portuguese forced');
+  assert.equal(svcSubs.langOf('Português (BR)'), 'pt');
+  /* get_vod_info spots merge instead of first-nonempty winning. */
+  const creds = { providerBase: 'http://provider.example',
+    username: 'demo-user', password: 'demo-pass' };
+  const merged = svcSubs.fromVodInfo({
+    subtitles: [{ language: 'en', url: '/s/en.srt' }],
+    info: { subtitles: [{ language: 'pt', url: '/s/pt.srt' },
+      { language: 'en', url: '/s/en.srt' }] },
+  }, creds);
+  assert.deepEqual(merged.map((t) => t.language), ['en', 'pt']);
+  /* Singular episode subtitle field shape. */
+  const eps = xtream.parseEpisodes({ episodes: { 1: [{
+    id: 9, episode_num: 1, container_extension: 'mkv',
+    info: { subtitle: [{ language: 'pt', url: '/subs/ep-pt.srt' }] },
+  }] } }, creds);
+  assert.equal(eps[0].subtitles[0].language, 'pt');
+});
+
+test('0.6.40 picker/default survive late tracks and fetch races', () => {
+  const app = read('apps/webos/js/app.js');
+  /* Embedded tracks appearing after loadedmetadata auto-apply. */
+  assert.match(app, /'loadeddata','canplay'/);
+  assert.match(app, /textTracks\.addEventListener\('addtrack'/);
+  /* Chosen embedded track re-shown after candidate teardown. */
+  assert.match(app, /cur\.track\.mode!=='showing'/);
+  /* Empty get_vod_info never erases known sidecars; picker
+     opened before the fetch landed refreshes with the list. */
+  assert.match(app, /externalSubs\.concat\(\(r&&r\.subtitles\)\|\|\[\]\)/);
+  assert.match(app, /pickerMode==='subs'&&/);
+  /* Default preference still PT, picker always visible for VOD. */
+  assert.match(app, /getItem\('kanalisto\.subtitleLang'\)\|\|'pt'/);
+  assert.match(app, /\$\('playerSubs'\)\.classList\.toggle\('hidden',!vod\)/);
+});
+
+test('0.6.40 CC badge only when subtitles known, learned on open', () => {
+  const Poster = require('../../webos/js/poster.js');
+  const movie = { name: 'Harbour Lights (2026)', kind: 'movie',
+    group: 'Drama', streamUrlTemplate: '/movie/{username}/{password}/1.mkv' };
+  assert.match(Poster.cardHtml(movie, { cc: true }), /ccBadge[^>]*>CC</);
+  assert.doesNotMatch(Poster.cardHtml(movie, {}), /ccBadge/);
+  assert.doesNotMatch(Poster.cardHtml(movie, { cc: false }), /ccBadge/);
+  /* Verbatim poster copies stay identical. */
+  const poster = read('apps/webos/js/poster.js');
+  assert.equal(read('apps/tizen/js/poster.js'), poster);
+  assert.equal(read('apps/pwa/js/poster.js'), poster);
+  const app = read('apps/webos/js/app.js');
+  /* Known = catalogue row/variant subtitles or learned cache;
+     live never badges, unknown never guesses. */
+  assert.match(app, /function hasKnownSubtitles\(c\)/);
+  assert.match(app, /channelKind\(c\)==='live'\)return false/);
+  assert.match(app, /v\.subtitles&&v\.subtitles\.length/);
+  assert.match(app, /kanalisto\.subtitleKnown/);
+  /* Cards in rails, grid and search results all pass cc. */
+  assert.equal((app.match(/cc:hasKnownSubtitles\(/g) || []).length, 3);
+  /* Learned on open/detail: movie info, episode list, playback. */
+  assert.match(app, /markSubtitlesKnown\(forChannel\)/);
+  assert.match(app, /ep\.subtitles&&ep\.subtitles\.length/);
+  assert.match(app, /subtitleTracks\(\)\.length\)markSubtitlesKnown\(current\)/);
+});

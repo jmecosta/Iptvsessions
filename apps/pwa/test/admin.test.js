@@ -9,7 +9,7 @@ test('admin area: search/detail/actions/audit, confirm dialogs, build .20', () =
   for (const needle of ['/admin/users','/reveal-email','reset-2fa','mark-verified',
     'resend-confirmation','/admin/audit','emailMasked','confirm('])
     assert.ok(html.includes(needle), needle);
-  assert.ok(html.includes('Kanalisto build 2026.12.25.36'));
+  assert.ok(html.includes('Kanalisto build 2026.12.25.37'));
 });
 
 test('account + admin are bottom-nav tabs, out of Remote', () => {

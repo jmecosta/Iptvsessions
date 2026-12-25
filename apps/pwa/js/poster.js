@@ -150,6 +150,7 @@
       (quality ? ' <b class="qualityBadge">' + esc(quality) + '</b>' : '') +
       (channel.variants && channel.variants.length > 1
         ? ' <span class="variantCount">' + channel.variants.length + ' ' + esc(opts.variantLabel || 'qualities') + '</span>' : '') +
+      (opts.cc ? ' <b class="ccBadge" title="Subtitles available">CC</b>' : '') +
       (opts.badge ? ' <b class="posterBadge">' + esc(opts.badge) + '</b>' : '') + '</span></button>';
   }
   function formatPlays(n) {

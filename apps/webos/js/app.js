@@ -88,6 +88,38 @@ function refreshNav(preferred){if(searchEditing)return;nav.refresh(preferred||na
 
 function fold(s){return (s||'').toLowerCase().normalize? (s||'').toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g,''):(s||'').toLowerCase();}
 function recentKey(c){return c.displayKey||fold(c.displayName||c.name)+'|'+channelKind(c);}
+/* Episodes used to be recorded under their synthetic "Title S1E2"
+   name, which is not a catalogue row: strip the suffix so the
+   parent series is what lands in Recent / Continue watching. */
+function recentLookupName(name){
+ return String(name||'').replace(/\s+S\d+E\d+$/i,'');}
+/* CC badge (0.6.40): shown only when subtitles are KNOWN — on the
+   catalogue row/variant, or learned from movie info / episode list
+   / playback tracks and cached on this TV. Unknown = no badge;
+   opening the title checks (get_vod_info / episode info / tracks). */
+var subtitleKnown={};
+try{subtitleKnown=JSON.parse(
+ localStorage.getItem('kanalisto.subtitleKnown')||'{}');}catch(e){}
+function hasKnownSubtitles(c){
+ if(!c||channelKind(c)==='live')return false;
+ if(c.subtitles&&c.subtitles.length)return true;
+ if(c.variants&&c.variants.some(function(v){
+  return v.subtitles&&v.subtitles.length;}))return true;
+ return !!subtitleKnown[recentKey(c)];}
+function markSubtitlesKnown(c){
+ var target=(c&&c._episode&&seriesContext&&seriesContext.series)
+  ?seriesContext.series:c;
+ if(!target||channelKind(target)==='live')return;
+ var key=recentKey(target);
+ if(subtitleKnown[key])return;
+ subtitleKnown[key]=Date.now();
+ var keys=Object.keys(subtitleKnown);
+ if(keys.length>500){
+  keys.sort(function(a,b){return subtitleKnown[a]-subtitleKnown[b];});
+  keys.slice(0,keys.length-500).forEach(function(k){
+   delete subtitleKnown[k];});}
+ try{localStorage.setItem('kanalisto.subtitleKnown',
+  JSON.stringify(subtitleKnown));}catch(e){}}
 var recentMigratedVersion=-1;
 function migrateRecent(){
  /* Cached per catalogue version: renderHome used to re-migrate (and
@@ -98,12 +130,13 @@ function migrateRecent(){
     entry; stored rows gain the combined displayKey. */
  var seen={},out=[];
  (recent||[]).forEach(function(r){
-  var c=findChannel(r.name,r.group,r.key);
+  var c=findChannel(recentLookupName(r.name),r.group,r.key)||
+   findChannel(r.name,r.group,r.key);
   var key=c?recentKey(c):(r.key||fold(r.name));
   if(seen[key])return; seen[key]=1;
   out.push({name:c?c.name:r.name,group:c?c.group:(r.group||''),
    key:key,at:r.at||0});});
- recent=out.slice(0,20);
+ recent=out.slice(0,60);
  try{localStorage.setItem('kanalisto.recent',JSON.stringify(recent));}catch(e){}
  return recent;}
 function indexRows(rows){
@@ -524,11 +557,15 @@ function posterOpts(extra){var o={providerBase:providerBase,username:tvUsername,
 function channelKey(c){return c.id||fold(c.name)+'|'+fold(c.group);}
 function findChannel(name,grp,key){
  return catalogueIndex.find(name,grp,key);}
-function railHtml(title,items,row,compact){ /* items: [{channel,meta,badge}] */
+function railHtml(title,items,row,compact,portrait){
+ /* items: [{channel,meta,badge}] */
  if(!items.length)return '';
  return '<section class="rail'+(compact?' railCompact':'')+'"><h2 class="railTitle">'+KanalistoPoster.esc(title)+'</h2><div class="railRow">'+
   items.map(function(it,i){return KanalistoPoster.cardHtml(it.channel,
-   posterOpts({meta:it.meta,badge:it.badge,navRow:'rail-'+row,navOrder:30+row,
+   posterOpts({meta:it.meta,badge:it.badge,portrait:!!portrait,
+    cc:hasKnownSubtitles(it.channel),
+    variantLabel:portrait?'sources':'qualities',
+    navRow:'rail-'+row,navOrder:30+row,
     focusId:'rail-'+row+'-'+i}));}).join('')+'</div></section>';}
 function bindPosters(root){root.querySelectorAll('.poster').forEach(function(b){
  var pressTimer=null,longPressed=false;
@@ -584,14 +621,23 @@ function homeFocusId(){
   document.querySelector('#results .poster');
  if(card)return card.getAttribute('data-focus-id');
  return section==='home'?'side-home':'searchBtn';}
+/* kind: 'live' | 'vod' (movies+series, Home Continue watching) |
+   'movies' | 'series' (Recent rail inside each VOD section).
+   Most-recent first, one card per combined title. */
 function recentItems(kind){
- return migrateRecent().map(function(r){
-  var c=findChannel(r.name,r.group,r.key);
-  if(!c)return null;
-  var live=channelKind(c)==='live';
-  if(kind==='live'&&!live)return null;
-  if(kind==='vod'&&live)return null;
-  return {channel:c,meta:cardMeta(c)};}).filter(Boolean).slice(0,20);}
+ var seen={},out=[];
+ migrateRecent().forEach(function(r){
+  var c=findChannel(recentLookupName(r.name),r.group,r.key)||
+   findChannel(r.name,r.group,r.key);
+  if(!c)return;
+  var k=channelKind(c);
+  if(kind==='live'&&k!=='live')return;
+  if(kind==='vod'&&k==='live')return;
+  if((kind==='movies'||kind==='series')&&k!==kind)return;
+  if(seen[recentKey(c)])return;
+  seen[recentKey(c)]=1;
+  out.push({channel:c,meta:cardMeta(c)});});
+ return out.slice(0,20);}
 function favouriteItems(){
  var seen={},out=[];
  (favourites||[]).forEach(function(key){
@@ -647,9 +693,16 @@ function renderHome(){
   preloadArtwork(homeRails.reduce(function(all,def){
    return all.concat(def[1].map(function(it){return it.channel;}));},[]));
   return;}
- /* Live/Movies/Series: flat combined grid only, filtered by the
-    country dropdown + topic chips + Customize prefs. */
+ /* Live/Movies/Series: flat combined grid, filtered by the
+    country dropdown + topic chips + Customize prefs. Movies and
+    Series lead with a Recent rail of watched titles of that kind
+    (0.6.40), then the latest-first grid below. */
  var win=gridWindow(),grid=filtered.slice(win.start,win.rendered),rails='';
+ if(isVodSection()){
+  var recentVod=recentItems(section);
+  if(recentVod.length){
+   rails+=railHtml('Recent',recentVod,0,false,true);
+   preloadArtwork(recentVod.map(function(it){return it.channel;}));}}
  if(grid.length){
   rails+='<section class="rail"><h2 class="railTitle">'+
    KanalistoPoster.esc(section==='live'?'Live TV':
@@ -661,6 +714,7 @@ function renderHome(){
    grid.map(function(c,i){var gi=win.start+i;
     return KanalistoPoster.cardHtml(c,
     posterOpts({meta:cardMeta(c),portrait:isVodSection(),
+     cc:hasKnownSubtitles(c),
      variantLabel:isVodSection()?'sources':'qualities',
      navRow:'grid-'+Math.floor(gi/6),
      navOrder:40+Math.floor(gi/6),focusId:'grid-'+gi}));}).join('')+
@@ -698,7 +752,7 @@ function renderResults(){var box=$('results'),win=gridWindow();
   filtered.slice(win.start,win.rendered).map(function(c,i){
   var gi=win.start+i;
   return KanalistoPoster.cardHtml(c,posterOpts({meta:cardMeta(c),
-   portrait:channelKind(c)!=='live',
+   cc:hasKnownSubtitles(c),portrait:channelKind(c)!=='live',
    variantLabel:channelKind(c)!=='live'?'sources':'qualities',
    navRow:'results-'+Math.floor(gi/6),navOrder:30+Math.floor(gi/6),
    focusId:'result-'+gi}));}).join('')+
@@ -787,6 +841,8 @@ function openEpisodePicker(c){
   return;}
  KanalistoTvService.getSeriesInfo(id).then(function(result){
   var eps=(result&&result.episodes)||[];
+  if(eps.some(function(ep){return ep.subtitles&&ep.subtitles.length;}))
+   markSubtitlesKnown(c);
   box.innerHTML='';
   eps.slice(0,200).forEach(function(ep,i){
    var b=document.createElement('button');
@@ -836,10 +892,17 @@ function play(c,explicitQuality,focusId,opts){opts=opts||{};
  current=c;if(!c._episode)seriesContext=null;
  resetSubtitles(c);
  userPaused=false;var url=buildStreamUrl(c);reportState('playing');
- recent=[{name:c.name,group:c.group||'',key:recentKey(c),at:Date.now()}].concat(
+ /* Recent records the catalogue title: an episode records its
+    parent series, so Series Recent / Continue watching find it. */
+ var recentChannel=(c._episode&&seriesContext&&seriesContext.series)
+  ?seriesContext.series:c;
+ recent=[{name:recentChannel.name,group:recentChannel.group||'',
+  key:recentKey(recentChannel),at:Date.now()}].concat(
   recent.filter(function(r){
-   var rc=findChannel(r.name,r.group,r.key);
-   return (rc?recentKey(rc):(r.key||fold(r.name)))!==recentKey(c);})).slice(0,20);
+   var rc=findChannel(recentLookupName(r.name),r.group,r.key);
+   return (rc?recentKey(rc):(r.key||fold(r.name)))!==
+    recentKey(recentChannel);})).slice(0,60);
+ recentMigratedVersion=catalogueIndex.version();
  localStorage.setItem('kanalisto.recent',JSON.stringify(recent));
  if(shareTrending&&deviceId&&url.indexOf('example.com')===-1){
   api('/devices/'+deviceId+'/trending/play',{method:'POST',
@@ -1434,20 +1497,26 @@ function applySubtitle(t,remember){
  renderPlayerOverlay();}
 function autoApplySubtitles(){
  if(!isVodCurrent()||!window.KanalistoSubtitles)return;
+ if(subtitleTracks().length)markSubtitlesKnown(current);
  if(activeSubKey){
-  /* Candidate teardown wipes <track> children: re-add the chosen
-     external track from cached WebVTT, never refetch. */
-  var cur=externalSubs.filter(function(t){
+  /* Candidate teardown wipes <track> children and resets embedded
+     modes: re-add the chosen external track from cached WebVTT
+     (never refetch), or re-show the chosen embedded track once
+     the new source exposes it again. */
+  var cur=subtitleTracks().filter(function(t){
    return subKey(t)===activeSubKey;})[0];
-  if(cur&&externalVtt[cur.urlTemplate]&&
+  if(cur&&cur.external&&externalVtt[cur.urlTemplate]&&
      !$('video').querySelector('track[data-kanalisto-external]'))
    showExternalTrack(cur,externalVtt[cur.urlTemplate]);
+  else if(cur&&!cur.external&&cur.track&&cur.track.mode!=='showing')
+   cur.track.mode='showing';
   return;}
  var pick=KanalistoSubtitles.pickPreferred(
   subtitleTracks(),subtitlePref());
  if(pick)applySubtitle(pick,false);}
 function resetSubtitles(c){
  externalSubs=(c&&c.subtitles)||[];activeSubKey='';
+ if(externalSubs.length)markSubtitlesKnown(c);
  clearExternalTrackEl();
  if(!c||channelKind(c)!=='movies')return;
  var ref=c.refId||((/\/movie\/\{username\}\/\{password\}\/(\d+)/
@@ -1457,8 +1526,19 @@ function resetSubtitles(c){
  var forChannel=c;
  KanalistoTvService.getSubtitles('movie',ref).then(function(r){
   if(current!==forChannel)return;
-  externalSubs=(r&&r.subtitles)||[];
+  /* Merge with any sidecars already on the catalogue row; an
+     empty get_vod_info answer must not erase known tracks. */
+  var seen={},merged=[];
+  externalSubs.concat((r&&r.subtitles)||[]).forEach(function(t){
+   var k=t.urlTemplate||t.label;
+   if(k&&!seen[k]){seen[k]=1;merged.push(t);}});
+  externalSubs=merged;
+  if(externalSubs.length)markSubtitlesKnown(forChannel);
   autoApplySubtitles();renderPlayerOverlay();
+  /* Picker opened before the fetch landed: refresh its list. */
+  if(pickerMode==='subs'&&
+     !$('qualityPicker').classList.contains('hidden'))
+   openSubtitlePicker();
  }).catch(function(){});}
 function openSubtitlePicker(){
  pickerMode='subs';
@@ -1730,10 +1810,19 @@ $('video').addEventListener('click',function(){
  if(channelListOpen)closeChannelList('playerPlayPause');
  else if(overlayVisible)hidePlayerOverlay();
  else showPlayerOverlay('playerPlayPause');});
-['timeupdate','durationchange','progress','loadedmetadata'].forEach(
+['timeupdate','durationchange','progress','loadedmetadata',
+ 'loadeddata','canplay'].forEach(
  function(ev){$('video').addEventListener(ev,function(){
-  if(playerOpen()){if(ev==='loadedmetadata')autoApplySubtitles();
+  if(playerOpen()){
+   /* Embedded tracks can appear after loadedmetadata on webOS:
+      re-check on each readiness event, not just metadata. */
+   if(ev!=='timeupdate'&&ev!=='progress')autoApplySubtitles();
    renderPlayerOverlay();}});});
+try{
+ if($('video').textTracks&&$('video').textTracks.addEventListener)
+  $('video').textTracks.addEventListener('addtrack',function(){
+   if(playerOpen()){autoApplySubtitles();renderPlayerOverlay();}});
+}catch(e){}
 ['play','playing','pause','waiting','ended'].forEach(function(ev){
  $('video').addEventListener(ev,function(){
   if(!playerOpen())return;
@@ -2209,7 +2298,7 @@ if(diagnosticsToggle)diagnosticsToggle.onclick=function(){
 renderDiagnosticsToggle();
 /* Settings > Account: paired account email, device, catalogue, versions,
    storage mode. No credentials are ever shown. */
-var APP_VERSION='0.6.39';
+var APP_VERSION='0.6.40';
 /* Installed version visible everywhere: header (home/browse), side rail,
    pairing screen, settings About. Service version appended when it answers. */
 function renderVersionBadges(serviceVersion){

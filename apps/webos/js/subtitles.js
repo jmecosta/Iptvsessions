@@ -10,7 +10,7 @@
     fi: 'Finnish', sv: 'Swedish', da: 'Danish', no: 'Norwegian' };
   function langOf(raw) {
     var s = String(raw || '').toLowerCase().trim();
-    if (/^(pt|por|portuguese|portugues)/.test(s)) return 'pt';
+    if (/^(pt|por|portuguese|portugues|português|portugu)/.test(s)) return 'pt';
     if (/^(en|eng|english)/.test(s)) return 'en';
     if (/^(es|spa|spanish)/.test(s)) return 'es';
     if (/^(fr|fra|fre|french)/.test(s)) return 'fr';
@@ -21,8 +21,13 @@
   }
   function labelOf(t) {
     var lang = langOf(t && (t.language || t.label));
-    return (t && t.label) || LABELS[lang] ||
-      (lang ? lang.toUpperCase() : 'Subtitles');
+    var label = String((t && t.label) || '').trim();
+    /* Bare codes ("pt", "por") and generic labels ("Subs 1") read
+       as the language name; descriptive labels are kept. */
+    if (!label || /^[a-z]{2,3}([-_][a-z]{2})?$/i.test(label) ||
+        /^subs?\s*\d*$/i.test(label))
+      return LABELS[lang] || (lang ? lang.toUpperCase() : 'Subtitles');
+    return label;
   }
   /* PT first, EN second, then the rest A-Z by label. */
   function rank(t) {
