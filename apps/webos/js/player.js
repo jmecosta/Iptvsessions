@@ -239,6 +239,56 @@
     }
     return (list || []).length;
   }
+
+  /* VOD/series controls policy (0.6.14): movies/episodes get a
+     timeline + seek, live keeps channel zapping. Pure logic. */
+  function isVod(channel) {
+    if (!channel) return false;
+    if (channel.kind === 'movie' || channel.kind === 'series' ||
+        channel._episode) return true;
+    var t = String(channel.streamUrlTemplate || channel.url || '');
+    return t.indexOf('/movie/') >= 0 || t.indexOf('/series/') >= 0;
+  }
+  function formatTime(sec) {
+    if (!isFinite(sec) || sec < 0) return '--:--';
+    sec = Math.floor(sec);
+    var h = Math.floor(sec / 3600), m = Math.floor(sec % 3600 / 60),
+      s = sec % 60, mm = (m < 10 && h ? '0' : '') + m,
+      ss = (s < 10 ? '0' : '') + s;
+    return h ? h + ':' + mm + ':' + ss : mm + ':' + ss;
+  }
+  function seekTarget(current, delta, duration) {
+    var t = (isFinite(current) ? current : 0) + delta;
+    if (t < 0) t = 0;
+    if (isFinite(duration) && duration > 0 && t > duration - 1) {
+      t = Math.max(0, duration - 1);
+    }
+    return t;
+  }
+  function timeline(current, duration, bufferedEnd) {
+    var ok = isFinite(duration) && duration > 0;
+    var pct = ok ? Math.max(0, Math.min(100, current / duration * 100)) : 0;
+    var bpct = ok && isFinite(bufferedEnd)
+      ? Math.max(pct, Math.min(100, bufferedEnd / duration * 100)) : pct;
+    return { percent: pct, bufferedPercent: bpct,
+      elapsed: formatTime(current),
+      remaining: ok ? '-' + formatTime(Math.max(0, duration - current))
+        : '--:--',
+      duration: ok ? formatTime(duration) : '--:--', seekable: ok };
+  }
+  /* Next episode in picker order (season/episode sorted by service). */
+  function nextEpisode(episodes, index) {
+    if (!episodes || index == null || index < 0 ||
+        index + 1 >= episodes.length) return null;
+    return { episode: episodes[index + 1], index: index + 1 };
+  }
+  /* Cycle tracks: -1 = off (subtitles) then 0..count-1. */
+  function cycleTrack(current, count, allowOff) {
+    if (!count) return -1;
+    var next = current + 1;
+    if (next >= count) return allowOff ? -1 : 0;
+    return next;
+  }
   var api = {
     STALL_MS: STALL_MS, MAX_RECOVERIES: MAX_RECOVERIES,
     backoffDelay: backoffDelay, stallReason: stallReason,
@@ -250,7 +300,10 @@
     fileUrlVariants: fileUrlVariants,
     formatProxyDiag: formatProxyDiag, formatUserInfo: formatUserInfo,
     formatProbeAttempts: formatProbeAttempts,
-    formatProxyAttempts: formatProxyAttempts
+    formatProxyAttempts: formatProxyAttempts,
+    isVod: isVod, formatTime: formatTime, seekTarget: seekTarget,
+    timeline: timeline, nextEpisode: nextEpisode,
+    cycleTrack: cycleTrack
   };
   global.KanalistoPlayer = api;
   if (typeof module !== 'undefined' && module.exports) module.exports = api;

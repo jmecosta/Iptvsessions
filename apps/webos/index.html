@@ -13,13 +13,13 @@
  <div class="sideSpacer"></div>
  <button class="focusable sideBtn" data-nav-row="sidenav" data-nav-order="0" data-focus-id="side-pair" data-section="pair" title="Pair phone"><span class="sideIcon"><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M7 2h10v20H7zM10 19h4v2h-4z"/></svg></span><span class="sideLabel">Pair</span></button>
  <button class="focusable sideBtn" data-nav-row="sidenav" data-nav-order="0" data-focus-id="side-settings" data-section="settings" title="Settings"><span class="sideIcon"><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M10 2h4l.7 3.2a8 8 0 0 1 2.8 1.6L20.5 6l2 3.5-2.4 2.1a8 8 0 0 1 0 3.3l2.4 2.1-2 3.5-3-1.2a8 8 0 0 1-2.8 1.6L14 24h-4l-.7-3.1a8 8 0 0 1-2.8-1.6l-3 1.2-2-3.5L3.9 14.9a8 8 0 0 1 0-3.3L1.5 9.5l2-3.5 3 1.3a8 8 0 0 1 2.8-1.7zM12 9a3 3 0 1 0 0 6 3 3 0 0 0 0-6z" transform="scale(.92)"/></svg></span><span class="sideLabel">Settings</span></button>
- <div id="sideVersion" class="sideVersion">v0.6.13</div>
+ <div id="sideVersion" class="sideVersion">v0.6.14</div>
 </nav>
 <header>
  <div class="logo">Kana<span>listo</span></div>
  <div id="sectionTitle" class="sectionTitle">Home</div>
  <div id="stats" class="stats"></div>
- <div id="appVersion" class="appVersion">v0.6.13</div>
+ <div id="appVersion" class="appVersion">v0.6.14</div>
 </header>
 
 <!-- Boot splash: full-screen, staged progress, hard deadline in
@@ -69,7 +69,7 @@
   <button id="pairBtn" class="focusable primary" data-nav-row="pair-actions" data-nav-order="10" data-focus-id="pairBtn">New code</button>
   <button id="demoBtn" class="focusable" data-nav-row="pair-actions" data-nav-order="10" data-focus-id="demoBtn">Browse demo channels</button>
  </div>
- <p class="hint">Kanalisto <span id="pairVersion">v0.6.13</span> · No channels included. Bring your own playlist. Your playlist password is encrypted to this TV and never stored by Kanalisto.</p>
+ <p class="hint">Kanalisto <span id="pairVersion">v0.6.14</span> · No channels included. Bring your own playlist. Your playlist password is encrypted to this TV and never stored by Kanalisto.</p>
 </main>
 
 <main id="view-browse" class="view">
@@ -110,7 +110,7 @@
   <div id="apiStatus" class="status"></div>
  </details>
  <h2>About</h2>
- <p>Kanalisto is a bring-your-own-playlist accelerator. No channels included, no shared accounts, no video through our servers. Playlist credentials live only on this TV. Installed version: <span id="aboutVersion">v0.6.13</span>.</p>
+ <p>Kanalisto is a bring-your-own-playlist accelerator. No channels included, no shared accounts, no video through our servers. Playlist credentials live only on this TV. Installed version: <span id="aboutVersion">v0.6.14</span>.</p>
 </main>
 
 <section id="player" class="player hidden">
@@ -118,11 +118,21 @@
  <div id="streamDiag" class="streamDiag hidden" aria-live="polite"></div>
  <div id="playerOverlay" class="playerOverlay" aria-label="Player controls">
   <div class="playerMeta"><strong id="nowPlaying"></strong><span id="playNote"></span></div>
+  <div id="playerTimeline" class="playerTimeline hidden">
+   <span id="timeElapsed">0:00</span>
+   <div id="seekBar" class="seekBar focusable" data-nav-row="player-timeline" data-nav-order="-1" data-focus-id="seekBar" role="slider" aria-label="Seek" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0" tabindex="-1"><div id="seekBuffered" class="seekBuffered"></div><div id="seekPlayed" class="seekPlayed"></div><div id="seekKnob" class="seekKnob"></div></div>
+   <span id="timeRemaining">--:--</span>
+  </div>
   <div class="playerBtns">
    <button id="closePlayer" class="focusable playerBtn" data-nav-row="player" data-nav-order="0" data-focus-id="closePlayer" aria-label="Back to channels" title="Back"><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M15.5 4.5 8 12l7.5 7.5-2.2 2.2L3.5 12l9.8-9.7z"/></svg><span class="playerBtnLabel">Back</span></button>
    <button id="playerPrev" class="focusable playerBtn" data-nav-row="player" data-nav-order="0" data-focus-id="playerPrev" aria-label="Previous channel" title="Channel down"><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M6 5h2.5v14H6zM20 5v14L9.5 12z"/></svg><span class="playerBtnLabel">Ch −</span></button>
+   <button id="seekBack" class="focusable playerBtn hidden" data-nav-row="player" data-nav-order="0" data-focus-id="seekBack" aria-label="Back 10 seconds" title="Back 10 seconds"><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 5V1L6 6l6 5V7a6 6 0 1 1-6 6H4a8 8 0 1 0 8-8z"/></svg><span class="playerBtnLabel">-10s</span></button>
    <button id="playerPlayPause" class="focusable playerBtn playerBtnMain" data-nav-row="player" data-nav-order="0" data-focus-id="playerPlayPause" aria-label="Pause" title="Pause / play"><span id="iconPause"><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M6 4h4.5v16H6zM13.5 4H18v16h-4.5z"/></svg></span><span id="iconPlay" class="hidden"><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M7 4l13 8-13 8z"/></svg></span><span class="playerBtnLabel" id="playPauseLabel">Pause</span></button>
    <button id="playerNext" class="focusable playerBtn" data-nav-row="player" data-nav-order="0" data-focus-id="playerNext" aria-label="Next channel" title="Channel up"><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M15.5 5H18v14h-2.5zM4 5v14l10.5-7z"/></svg><span class="playerBtnLabel">Ch +</span></button>
+   <button id="seekFwd" class="focusable playerBtn hidden" data-nav-row="player" data-nav-order="0" data-focus-id="seekFwd" aria-label="Forward 10 seconds" title="Forward 10 seconds"><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 5V1l6 5-6 5V7a6 6 0 1 0 6 6h2a8 8 0 1 1-8-8z"/></svg><span class="playerBtnLabel">+10s</span></button>
+   <button id="playerNextEp" class="focusable playerBtn hidden" data-nav-row="player" data-nav-order="0" data-focus-id="playerNextEp" aria-label="Next episode" title="Next episode"><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 5v14l10.5-7zM15.5 5H18v14h-2.5zM18 5h2v14h-2z"/></svg><span class="playerBtnLabel">Next ep</span></button>
+   <button id="playerSubs" class="focusable playerBtn hidden" data-nav-row="player" data-nav-order="0" data-focus-id="playerSubs" aria-label="Subtitles" title="Subtitles"><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M3 5h18a1 1 0 0 1 1 1v12a1 1 0 0 1-1 1H3a1 1 0 0 1-1-1V6a1 1 0 0 1 1-1zm3 9H5v2h1zm6 0H8v2h4zm7 0h-5v2h5zm-4-4H5v2h10zm4 0h-2v2h2z"/></svg><span class="playerBtnLabel" id="playerSubsLabel">Subs</span></button>
+   <button id="playerAudio" class="focusable playerBtn hidden" data-nav-row="player" data-nav-order="0" data-focus-id="playerAudio" aria-label="Audio track" title="Audio track"><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 9v6h4l6 5V4L8 9H4zm13.5 3a3.5 3.5 0 0 0-2-3.15v6.3a3.5 3.5 0 0 0 2-3.15zM15.5 3.2v2.1a7 7 0 0 1 0 13.4v2.1a9 9 0 0 0 0-17.6z"/></svg><span class="playerBtnLabel" id="playerAudioLabel">Audio</span></button>
    <button id="playerFav" class="focusable playerBtn" data-nav-row="player" data-nav-order="0" data-focus-id="playerFav" aria-label="Favourite" title="Favourite" aria-pressed="false"><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 2.6l2.9 5.9 6.5.9-4.7 4.6 1.1 6.5L12 17.4l-5.8 3.1 1.1-6.5L2.6 9.4l6.5-.9z"/></svg><span class="playerBtnLabel">Favourite</span></button>
    <button id="playerQuality" class="focusable playerBtn" data-nav-row="player" data-nav-order="0" data-focus-id="playerQuality" aria-label="Quality" title="Quality"><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7h9v3H4zM16 7h4v3h-4zM4 14h3v3H4zM10 14h10v3H10zM13 5h3v7h-3zM7 12h3v7H7z"/></svg><span class="playerBtnLabel" id="playerQualityLabel">Quality</span></button>
   </div>
