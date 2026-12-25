@@ -4,8 +4,67 @@
 // (docs/PAYMENTS.md). Zero-dependency: injected fetch for tests.
 const crypto = require('node:crypto');
 
-function httpError(status, message, code) {
-  return Object.assign(new Error(message), { status, code });
+function httpError(status, message, code, extra = {}) {
+  return Object.assign(new Error(message), { status, code, ...extra });
+}
+
+/* Paddle errors are useful setup diagnostics (missing default payment
+   link, API-key permission, invalid price/tax category), but provider
+   text is untrusted: surface only a whitelisted code plus redacted,
+   length-capped detail/field messages. Never echo keys, tokens, price
+   or transaction ids, URLs, emails, or long opaque values. */
+const SAFE_PROVIDER_CODE = /^[a-z][a-z0-9_]{2,80}$/;
+const SAFE_FIELD = /^[a-z][a-z0-9_.\[\]]{0,80}$/i;
+function safeProviderText(value, max = 240) {
+  return String(value || '')
+    .replace(/https?:\/\/\S+/gi, '[url]')
+    .replace(/\b[^\s@]+@[^\s@]+\.[^\s@]+\b/g, '[email]')
+    .replace(/\b(?:pdl|test|live|pri|pro|txn|ctm|sub|evt)_[A-Za-z0-9_-]+\b/g, '[redacted]')
+    .replace(/\b[A-Za-z0-9_-]{32,}\b/g, '[redacted]')
+    .replace(/[\u0000-\u001f\u007f]/g, ' ')
+    .replace(/\s+/g, ' ')
+    .trim()
+    .slice(0, max);
+}
+function providerHint(code) {
+  if (code === 'transaction_default_checkout_url_not_set') {
+    return 'Set + save the default payment link in Paddle Checkout settings (sandbox and live are separate).';
+  }
+  if (code === 'forbidden' || code === 'invalid_token' || code === 'authentication_error') {
+    return 'Check the Render Paddle API key is from this environment and has transaction write permission.';
+  }
+  if (/tax/.test(code || '')) {
+    return 'Check the Kanalisto product tax category in Paddle Catalog.';
+  }
+  if (/price|product/.test(code || '')) {
+    return 'Check the Render price IDs match active prices in this Paddle environment.';
+  }
+  return '';
+}
+function paddleRejection(res, body) {
+  const providerError = body && typeof body.error === 'object' ? body.error : {};
+  const providerCode = SAFE_PROVIDER_CODE.test(providerError.code || '')
+    ? providerError.code : 'unknown_provider_error';
+  const detail = safeProviderText(providerError.detail);
+  const fields = (Array.isArray(providerError.errors) ? providerError.errors : [])
+    .slice(0, 3)
+    .map((entry) => {
+      const field = SAFE_FIELD.test(entry && entry.field || '') ? entry.field : '';
+      const message = safeProviderText(entry && entry.message, 160);
+      return [field, message].filter(Boolean).join(': ');
+    })
+    .filter(Boolean);
+  const parts = [
+    `Payment provider rejected checkout (${providerCode})`,
+    detail,
+    fields.length ? fields.join('; ') : '',
+    providerHint(providerCode),
+  ].filter(Boolean);
+  return httpError(502, parts.join(' — '), 'billing_unavailable', {
+    providerCode,
+    providerDetail: [detail, ...fields].filter(Boolean).join(' — '),
+    providerStatus: Number(res && res.status) || null,
+  });
 }
 
 class PaddleClient {
@@ -70,9 +129,7 @@ class PaddleClient {
       throw httpError(502, 'Payment provider unreachable', 'billing_unavailable');
     }
     const body = await res.json().catch(() => ({}));
-    if (!res.ok || !body.data || !body.data.id) {
-      throw httpError(502, 'Payment provider rejected checkout', 'billing_unavailable');
-    }
+    if (!res.ok || !body.data || !body.data.id) throw paddleRejection(res, body);
     return {
       transactionId: body.data.id,
       clientToken: this.clientToken,

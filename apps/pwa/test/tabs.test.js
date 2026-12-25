@@ -27,7 +27,7 @@ test('account profile + admin populate with loading/error states', () => {
   for (const needle of ['renderProfile', 'refreshProfile', '"/auth/me"',
     'Loading profile', 'Could not load TVs', 'renderAdminSummary',
     'Loading accounts', 'Could not load accounts', 'adminRetryBtn',
-    'Kanalisto build 2026.12.25.39'])
+    'Kanalisto build 2026.12.25.40'])
     assert.ok(html.includes(needle), needle);
   assert.ok(!html.includes('session.totpSetupRequired){ btn.classList.add'),
     'admin probe not gated on stale local flag');
@@ -38,6 +38,10 @@ test('pricing is €1/month and €10/year', () => {
   assert.ok(pricing.includes('€1<small>/mo</small>'));
   assert.ok(pricing.includes('€10<small>/yr</small>'));
   assert.ok(pricing.includes('about €0.83/mo'));
+  assert.ok(html.includes('err.providerCode = data.providerCode'),
+    'safe Paddle diagnostic code preserved for checkout errors');
+  assert.ok(html.includes('err.providerDetail = data.providerDetail'),
+    'redacted Paddle diagnostic detail preserved for checkout errors');
 });
 
 test('account session survives corrupt storage and background 401s', () => {
@@ -47,5 +51,5 @@ test('account session survives corrupt storage and background 401s', () => {
   assert.ok(html.includes('id="adminInfo"'), 'admin status visible on Account');
   assert.ok(html.includes('Admin: yes — use the Admin tab.'));
   const sw = fs.readFileSync(path.join(__dirname, '../sw.js'), 'utf8');
-  assert.ok(sw.includes('kanalisto-shell-v8-') && sw.includes('2026.12.25.39'), 'cache bust v8 build 23');
+  assert.ok(sw.includes('kanalisto-shell-v8-') && sw.includes('2026.12.25.40'), 'cache bust v8 build 23');
 });

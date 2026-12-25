@@ -696,8 +696,22 @@ function createRouter({ authService, oauthService, pairingService, remoteService
       const KNOWN_CODES = ['totp_required', 'totp_setup_required', 'admin_totp_required', 'email_unverified', 'mailer_not_configured', 'email_send_failed', 'trial_expired', 'billing_not_configured', 'billing_unavailable'];
       const errorCode = err && (isSafeDiagnosticCode(err.code) || KNOWN_CODES.includes(err.code))
         ? err.code : undefined;
-      return sendJson(req, res, err.status || 500,
-        errorCode ? { error: message, errorCode } : { error: message });
+      // Paddle setup diagnostics: PaddleClient already whitelists the
+      // provider code and redacts/caps detail; re-check shapes here so
+      // no other error path can smuggle arbitrary provider fields out.
+      const provider = err && err.code === 'billing_unavailable'
+        && /^[a-z][a-z0-9_]{2,80}$/.test(err.providerCode || '')
+        ? {
+          providerCode: err.providerCode,
+          providerDetail: String(err.providerDetail || '')
+            .replace(/https?:\/\/\S+/gi, '[url]').slice(0, 500),
+          providerStatus: Number(err.providerStatus) || null,
+        } : {};
+      return sendJson(req, res, err.status || 500, {
+        error: message,
+        ...(errorCode ? { errorCode } : {}),
+        ...provider,
+      });
     }
   };
 }

@@ -4,7 +4,7 @@
    next load instead of stale-while-revalidate serving yesterday's app.
    Only the static shell allowlist is cached. Auth/API responses,
    playlists, credentials, tokens, and video are never cached. */
-const BUILD_VERSION = "2026.12.25.39";
+const BUILD_VERSION = "2026.12.25.40";
 const CACHE = "kanalisto-shell-v8-" + BUILD_VERSION;
 const versioned = (path) => path + "?v=" + BUILD_VERSION;
 const SHELL = [

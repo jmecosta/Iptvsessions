@@ -82,6 +82,40 @@ test('checkout creates sandbox transaction, returns id + client token only', asy
   await assert.rejects(() => svc.checkout(user(repo), { plan: 'weekly' }), /monthly or yearly/);
 });
 
+test('checkout rejection surfaces safe Paddle code/detail, redacts secrets/ids', async () => {
+  const paddle = fakePaddle({
+    fetchImpl: async () => ({
+      ok: false,
+      status: 400,
+      json: async () => ({
+        error: {
+          type: 'request_error',
+          code: 'transaction_default_checkout_url_not_set',
+          detail: 'No default payment link for pri_secretprice using pdl_sdbx_apikey_secret at https://example.com/x',
+          errors: [{ field: 'items[0].price_id', message: 'Price pri_secretprice is invalid' }],
+        },
+        meta: { request_id: 'req_secret' },
+      }),
+    }),
+  });
+  await assert.rejects(
+    () => paddle.createCheckout({ userId: 'u1', plan: 'monthly' }),
+    (err) => {
+      assert.equal(err.status, 502);
+      assert.equal(err.code, 'billing_unavailable');
+      assert.equal(err.providerCode, 'transaction_default_checkout_url_not_set');
+      assert.equal(err.providerStatus, 400);
+      assert.match(err.message, /transaction_default_checkout_url_not_set/);
+      assert.match(err.message, /No default payment link/);
+      assert.match(err.message, /items\[0\]\.price_id: Price \[redacted\] is invalid/);
+      assert.match(err.message, /Set \+ save the default payment link/);
+      assert.doesNotMatch(JSON.stringify(err) + err.message,
+        /pri_secretprice|pdl_sdbx_apikey_secret|example\.com|req_secret/);
+      return true;
+    },
+  );
+});
+
 test('webhook: verified subscription unlocks, bad signature rejected, idempotent', () => {
   const repo = new InMemoryUserRepository();
   const u = user(repo);

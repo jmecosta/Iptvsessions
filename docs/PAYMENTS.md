@@ -66,6 +66,20 @@ card-shaped fields (`assertNoCardData` in `backend/src/validation.js`).
    test card on Paddle's page (never in Kanalisto), verify webhook
    unlocks plan in Account/Pricing.
 
+## Checkout rejected — read the provider code
+
+`POST /billing/checkout` now surfaces Paddle's safe `error.code` +
+redacted/capped `error.detail` in Pricing (keys, tokens, price/product/
+transaction ids, URLs and emails are stripped). Likely setup causes:
+
+- `transaction_default_checkout_url_not_set` — default payment link not
+  set/saved in **this** environment (sandbox ≠ live): Checkout settings
+  → `https://kanalisto.onrender.com/`.
+- `forbidden` / `invalid_token` — Render API key is from the wrong
+  environment or lacks transaction write permission.
+- tax-category / price / product errors — product tax category unset, or
+  Render `pri_…` ids do not match active prices in this environment.
+
 ## Before live money
 
 - Finnish business registration (toiminimi/Oy), bank, bookkeeping.
