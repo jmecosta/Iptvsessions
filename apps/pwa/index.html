@@ -9,12 +9,12 @@
 <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
 <meta name="apple-mobile-web-app-title" content="Kanalisto">
 <meta name="description" content="Kanalisto — bring-your-own-playlist IPTV catalogue accelerator. No channels included.">
-<meta name="kanalisto-build" content="2026.12.25.25">
+<meta name="kanalisto-build" content="2026.12.25.26">
 <title>Kanalisto</title>
-<link rel="manifest" href="manifest.webmanifest?v=2026.12.25.25">
-<link rel="icon" type="image/png" sizes="32x32" href="favicon-32.png?v=2026.12.25.25">
-<link rel="icon" type="image/png" sizes="16x16" href="favicon-16.png?v=2026.12.25.25">
-<link rel="apple-touch-icon" sizes="180x180" href="apple-touch-icon.png?v=2026.12.25.25">
+<link rel="manifest" href="manifest.webmanifest?v=2026.12.25.26">
+<link rel="icon" type="image/png" sizes="32x32" href="favicon-32.png?v=2026.12.25.26">
+<link rel="icon" type="image/png" sizes="16x16" href="favicon-16.png?v=2026.12.25.26">
+<link rel="apple-touch-icon" sizes="180x180" href="apple-touch-icon.png?v=2026.12.25.26">
 <style>
 :root{--bg:#070b14;--card:#141b24;--card2:#1a2431;--text:#f2f6fb;--muted:#9fb0c3;--accent:#e50914;--accent2:#ff4d4d;--line:#263244;--danger:#f87171}
 *{box-sizing:border-box}html,body{margin:0;background:var(--bg);color:var(--text);font-family:system-ui,-apple-system,Segoe UI,Roboto,Helvetica,Arial,sans-serif}
@@ -428,7 +428,7 @@ nav button.on{color:#ff4d4d}
       <details><summary>Why is my TV app search slow?</summary><p>Huge playlists are downloaded and searched locally on weak TV hardware. Kanalisto loads once, shares the catalogue cache, and sends only the channels you ask for.</p></details>
     </div>
   </section>
-  <footer class="buildFooter">Kanalisto build 2026.12.25.25</footer>
+  <footer class="buildFooter">Kanalisto build 2026.12.25.26</footer>
 </main>
 
 <div id="totpEmailResetLanding" class="totpGate hidden" role="dialog" aria-modal="true" aria-labelledby="totpEmailResetTitle">
@@ -481,16 +481,16 @@ nav button.on{color:#ff4d4d}
   <button data-tab="pricing"><span>€</span>Pricing</button>
 </nav>
 
-<script src="js/config.js?v=2026.12.25.25"></script>
-<script src="js/crypto-relay.js?v=2026.12.25.25"></script>
-<script src="js/country.js?v=2026.12.25.25"></script>
-<script src="js/topics.js?v=2026.12.25.25"></script>
-<script src="js/channel-display.js?v=2026.12.25.25"></script>
-<script src="js/poster.js?v=2026.12.25.25"></script>
-<script src="js/qr.js?v=2026.12.25.25"></script>
-<script src="js/pairing-state.js?v=2026.12.25.25"></script>
-<script src="js/playlist-progress.js?v=2026.12.25.25"></script>
-<script src="js/history-nav.js?v=2026.12.25.25"></script>
+<script src="js/config.js?v=2026.12.25.26"></script>
+<script src="js/crypto-relay.js?v=2026.12.25.26"></script>
+<script src="js/country.js?v=2026.12.25.26"></script>
+<script src="js/topics.js?v=2026.12.25.26"></script>
+<script src="js/channel-display.js?v=2026.12.25.26"></script>
+<script src="js/poster.js?v=2026.12.25.26"></script>
+<script src="js/qr.js?v=2026.12.25.26"></script>
+<script src="js/pairing-state.js?v=2026.12.25.26"></script>
+<script src="js/playlist-progress.js?v=2026.12.25.26"></script>
+<script src="js/history-nav.js?v=2026.12.25.26"></script>
 <script>
 "use strict";
 const BASES = {
@@ -623,8 +623,21 @@ function toggleFavourite(c){
 }
 function renderHome(){
   $("list").classList.add("hidden"); $("home").classList.remove("hidden");
-  const trendItems=trending.map(t=>({channel:findChannel(t.title,t.group)||{name:t.title,group:t.group},
-    meta:t.group, badge:"▶ "+KanalistoPoster.formatPlays(t.plays)})).slice(0,20);
+  const trendByKey={}; const trendItems=[];
+  trending.forEach(t=>{
+    const clean=window.KanalistoDisplay?KanalistoDisplay.cleanName(t.title):t.title;
+    const key=clean.toLowerCase().normalize("NFD").replace(/[\u0300-\u036f]/g,"").replace(/[^a-z0-9]+/g,"");
+    const c=findChannel(t.title,t.group);
+    if(trendByKey[key]){const prev=trendByKey[key];
+      prev.plays=(prev.plays||0)+(t.plays||0);
+      prev.badge="▶ "+KanalistoPoster.formatPlays(prev.plays);
+      if(!prev.found&&c){prev.channel=c;prev.found=true;} return;}
+    const item={channel:c||{name:clean,group:t.group},meta:t.group,
+      plays:t.plays||0,found:!!c,
+      badge:"▶ "+KanalistoPoster.formatPlays(t.plays)};
+    trendByKey[key]=item; trendItems.push(item);
+  });
+  trendItems.splice(20);
   const hero=(trending[0]&&findChannel(trending[0].title,trending[0].group))||
     (recent[0]&&findChannel(recent[0].name,recent[0].group))||channels[0];
   if(hero){
@@ -2073,6 +2086,7 @@ function moveItem(list,index,dir){
 function renderCustomize(){
   if(!customSummary||!customPrefs)return;
   $("hideOtherCountries").checked=!!customPrefs.hideOtherCountries;
+  $("hideOtherCountries").onchange=()=>{customPrefs.hideOtherCountries=$("hideOtherCountries").checked;if(customPrefs.hideOtherCountries)customPrefs.visibleCountries=[customPrefs.defaultCountry||"FI"];renderCustomize();};
   const dc=$("defaultCountry");
   const dcOptions=customSummary.countries.filter(c=>c.code!=="OTHER");
   dc.innerHTML=dcOptions.length?dcOptions
@@ -2080,7 +2094,7 @@ function renderCustomize(){
       (c.code===(customPrefs.defaultCountry||"FI")?" selected":"")+'>'+
       esc(c.flag+" "+c.name+" ("+c.code+") · "+c.count.toLocaleString())+'</option>').join("")
     :'<option value="">No countries in catalogue</option>';
-  dc.onchange=()=>{customPrefs.defaultCountry=dc.value;};
+  dc.onchange=()=>{customPrefs.defaultCountry=dc.value;if(customPrefs.hideOtherCountries){customPrefs.visibleCountries=[dc.value];renderCustomize();}};
   const order=customPrefs.countryOrder&&customPrefs.countryOrder.length
     ?customPrefs.countryOrder:customSummary.countries.map(c=>c.code);
   const byCode={}; customSummary.countries.forEach(c=>byCode[c.code]=c);
@@ -2201,13 +2215,37 @@ $("saveCustomizeBtn").onclick=async()=>{
   customPrefs.hideOtherCountries=$("hideOtherCountries").checked;
   customPrefs.defaultCountry=$("defaultCountry").value||customPrefs.defaultCountry||"FI";
   if(!customPrefs.defaultCountry)customPrefs.defaultCountry="FI";
+  if(customPrefs.hideOtherCountries)
+    customPrefs.visibleCountries=[customPrefs.defaultCountry];
   try{
-    await apiCall("/devices/"+paired.deviceId+"/preferences",{
+    // Re-resolve the account's current TV at save time: saving to a
+    // stale duplicate device (TV reinstalled/re-paired after this
+    // card loaded) silently never reaches the real TV.
+    const data=await apiCall("/devices");
+    const best=bestAccountDevice(data.devices);
+    if(best&&best.deviceId!==paired.deviceId){
+      paired={deviceId:best.deviceId,deviceName:best.deviceName,platform:best.platform};
+      localStorage.setItem("kanalisto_paired",JSON.stringify(paired));
+      customLoadedFor="";
+      await loadCustomize(true);
+      $("customizeStatus").className="status err";
+      $("customizeStatus").textContent=
+        "Your TV pairing changed — settings reloaded for the current TV. Check and save again.";
+      return;
+    }
+    const saved=await apiCall("/devices/"+paired.deviceId+"/preferences",{
       method:"PUT",body:JSON.stringify({preferences:customPrefs})});
+    if(saved&&saved.preferences){
+      customPrefs=saved.preferences; renderCustomize();
+    }
     favourites=(customPrefs.favourites||[]).slice();
     localStorage.setItem("kanalisto_favourites",JSON.stringify(favourites));
     $("customizeStatus").className="status";
-    $("customizeStatus").textContent="Saved — your TV applies this within seconds.";
+    $("customizeStatus").textContent="Saved "+
+      (customPrefs.hideOtherCountries
+        ?customPrefs.defaultCountry+" only"
+        :"default "+customPrefs.defaultCountry)+
+      " — your TV applies this within seconds.";
   }catch(e){
     $("customizeStatus").className="status err";
     $("customizeStatus").textContent=e.message;
@@ -2222,7 +2260,7 @@ $("saveCustomizeBtn").onclick=async()=>{
 <script>
 (function registerKanalistoServiceWorker(){
   if(!("serviceWorker" in navigator)) return;
-  var build = "2026.12.25.25";
+  var build = "2026.12.25.26";
   var hadController = !!navigator.serviceWorker.controller;
   var reloadKey = "kanalisto_sw_reloaded_" + build;
   navigator.serviceWorker.addEventListener("controllerchange", function() {
@@ -2241,6 +2279,6 @@ $("saveCustomizeBtn").onclick=async()=>{
     .catch(function() {});
 })();
 </script>
-<script src="install.js?v=2026.12.25.25" defer></script>
+<script src="install.js?v=2026.12.25.26" defer></script>
 </body>
 </html>

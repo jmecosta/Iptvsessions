@@ -1,7 +1,7 @@
 'use strict';
 const test = require('node:test');
 const assert = require('node:assert/strict');
-const { TrendingService, normalizeTitle } = require('../src/services/trending-service');
+const { TrendingService, normalizeTitle, trendingKey } = require('../src/services/trending-service');
 const { InMemoryTrendingRepository } = require('../src/repositories/in-memory-trending-repository');
 const { Catalogue } = require('../src/catalogue');
 const { buildServer } = require('../server');
@@ -117,4 +117,18 @@ test('HTTP: trending write needs auth, read is aggregate-only', async (t) => {
   assert.equal(list.json.trending[0].totalPlays, 2);
   const stored = JSON.stringify(trendingRepository.snapshot());
   assert.ok(!stored.includes('trend@example.fi') && !stored.includes(pair.json.deviceId));
+});
+
+test('RTP 1 HD + RTP1 across groups combine into one trending entry', () => {
+  assert.equal(trendingKey('RTP 1 HD'), trendingKey('RTP1'));
+  assert.equal(trendingKey('PT: RTP 1 FHD'), 'rtp1');
+  const nowRef = { t: Date.parse('2026-12-25T12:00:00Z') };
+  const { svc } = makeService(nowRef);
+  svc.recordPlay({ title: 'RTP 1 HD', group: 'PT Portugal' }, 'u1');
+  svc.recordPlay({ title: 'RTP1', group: 'Vodafone' }, 'u2');
+  svc.recordPlay({ title: 'RTP 1', group: 'Generalistas' }, 'u3');
+  const list = svc.trending(10);
+  assert.equal(list.length, 1);
+  assert.equal(list[0].totalPlays, 3);
+  assert.equal(list[0].title, 'RTP 1');
 });

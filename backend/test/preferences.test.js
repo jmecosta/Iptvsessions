@@ -39,7 +39,7 @@ test('preferences sanitize: caps, dedupe, no credentials', () => {
     hiddenGroups: ['FI: Adult', 'FI: Adult'], hideOtherCountries: true,
     defaultCountry: 'fi', favourites: ['abc'],
   });
-  assert.deepEqual(prefs.visibleCountries, ['FI', 'UK']);
+  assert.deepEqual(prefs.visibleCountries, ['FI']); // hideOther = default only
   assert.deepEqual(prefs.hiddenGroups, ['FI: Adult']);
   assert.equal(prefs.defaultCountry, 'FI');
   assert.throws(() => sanitize({ password: 'x' }), /Credential field/);

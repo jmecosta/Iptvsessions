@@ -66,7 +66,7 @@ test('0.6.13 splash full-screen staged, deadline, retry/home fallback', () => {
   assert.match(js, /opts\.boot\?KanalistoBoot\.withTimeout\(api\(path\)/);
   const appinfo = JSON.parse(fs.readFileSync(
     path.join(root, 'apps/webos/appinfo.json'), 'utf8'));
-  assert.equal(appinfo.version, '0.6.15');
+  assert.equal(appinfo.version, '0.6.16');
 });
 
 test('0.6.13 paging ends on short/empty page, actual total (35000/40000)', () => {

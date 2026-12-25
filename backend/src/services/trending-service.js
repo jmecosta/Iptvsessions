@@ -16,10 +16,23 @@ const WINDOW_DAYS = 7;
 // "Finland One HD", "finland one [FHD]", "FINLAND ONE 4K" -> "finland one"
 function normalizeTitle(title) {
   return fold(title)
+    .replace(/^\s*[\[|({]?\s*[a-z]{2,3}\s*[\]|)}]\s*/, ' ')
+    .replace(/^\s*[a-z]{2,3}\s*[:\-|/]\s*/, ' ')
     .replace(/\[[^\]]*\]|\([^)]*\)/g, ' ')
     .replace(/\b(hd|fhd|uhd|4k|8k|sd|hevc|h265|h264|1080p|720p|480p)\b/g, ' ')
     .replace(/[^a-z0-9]+/g, ' ')
     .trim().replace(/\s+/g, ' ');
+}
+/* Combined-channel key: quality/country/group/spacing variants are
+   ONE channel (RTP 1 HD in PT + RTP1 in Vodafone = rtp1). */
+function trendingKey(title) {
+  return normalizeTitle(title).replace(/\s+/g, '');
+}
+function displayTitle(title) {
+  return String(title || '')
+    .replace(/^\s*[\[|({]?\s*[A-Za-z]{2,3}\s*[\]|)}]\s*/, '')
+    .replace(/\s*[\[\(]?\b(HD|FHD|UHD|4K|8K|SD|HEVC|H\.?265|1080p|720p|480p)\b[\]\)]?\s*$/i, '')
+    .trim() || String(title || '');
 }
 function dayKey(ms) { return new Date(ms).toISOString().slice(0, 10); }
 function cleanLabel(value, max) {
@@ -60,7 +73,7 @@ class TrendingService {
     const normalized = normalizeTitle(cleanTitle);
     if (!normalized) throw badRequest('Trending play needs a title');
     const actor = this._actorHash(actorKey);
-    const key = `${normalized}|${fold(cleanGroup)}`;
+    const key = trendingKey(cleanTitle); // group is provenance, not identity
     if (this.actorLimiter.isLimited(actor)) {
       throw Object.assign(new Error('Too many play events — slow down'), { status: 429 });
     }
@@ -88,16 +101,28 @@ class TrendingService {
     const nowMs = this.now();
     this.repo.prune(this._windowDayKeys(nowMs));
     const max = Math.min(Math.max(parseInt(limit, 10) || 20, 1), 100);
-    return this.repo.list()
-      .map((e) => ({
-        title: e.title, group: e.group,
-        plays: this._score(e, nowMs),
-        totalPlays: e.total,
-        lastPlayedAt: new Date(e.lastPlayedAt).toISOString(),
-      }))
-      .filter((e) => e.plays > 0)
+    const merged = new Map();
+    for (const e of this.repo.list()) {
+      const key = trendingKey(e.title);
+      const plays = this._score(e, nowMs);
+      if (!key || plays <= 0) continue;
+      const cur = merged.get(key);
+      if (!cur) {
+        merged.set(key, { title: displayTitle(e.title), group: e.group,
+          plays, totalPlays: e.total, lastPlayedAt: e.lastPlayedAt });
+      } else {
+        cur.plays = Math.round((cur.plays + plays) * 100) / 100;
+        cur.totalPlays += e.total;
+        cur.lastPlayedAt = Math.max(cur.lastPlayedAt, e.lastPlayedAt);
+        if (displayTitle(e.title).length < cur.title.length)
+          cur.title = displayTitle(e.title);
+      }
+    }
+    return [...merged.values()]
+      .map((e) => ({ ...e,
+        lastPlayedAt: new Date(e.lastPlayedAt).toISOString() }))
       .sort((a, b) => b.plays - a.plays || b.totalPlays - a.totalPlays || a.title.localeCompare(b.title))
       .slice(0, max);
   }
 }
-module.exports = { TrendingService, normalizeTitle };
+module.exports = { TrendingService, normalizeTitle, trendingKey };

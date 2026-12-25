@@ -46,6 +46,24 @@ function sanitize(input = {}) {
       ? input.defaultCountry.toUpperCase() : 'FI',
     favourites: strings(input.favourites, 500, 200),
   };
+  /* Country config must be internally consistent, or the TV shows
+     "All countries" / an empty grid: "only my country" (hideOther)
+     means visibleCountries is exactly [defaultCountry]; a visible
+     list that excludes the default moves the default into the list;
+     a single visible country is "only" that country. */
+  if (prefs.hideOtherCountries) {
+    prefs.visibleCountries = [prefs.defaultCountry];
+  } else if (Array.isArray(prefs.visibleCountries) &&
+      prefs.visibleCountries.length === 1) {
+    prefs.defaultCountry = prefs.visibleCountries[0];
+    prefs.hideOtherCountries = true;
+  } else if (Array.isArray(prefs.visibleCountries) &&
+      prefs.visibleCountries.length &&
+      !prefs.visibleCountries.includes(prefs.defaultCountry)) {
+    prefs.defaultCountry = prefs.visibleCountries[0];
+  }
+  if (Array.isArray(prefs.visibleCountries) &&
+      !prefs.visibleCountries.length) prefs.visibleCountries = null;
   return prefs;
 }
 

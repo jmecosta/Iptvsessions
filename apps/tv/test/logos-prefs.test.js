@@ -52,8 +52,8 @@ test('0.6.13 browser Customize propagates live to TV', () => {
   // TV: single 5s poll loop, changed default/hidden country switches.
   assert.match(app, /prefsPolling/);
   assert.match(app, /setTimeout\(tick,5000\)/);
-  assert.match(app, /def!==prevDefault/);
-  assert.match(app, /countryHidden/);
+  assert.match(app, /preferredCountry\(\)!==prevDefault/);
+  assert.match(app, /enforceCountrySelection/);
 });
 
 test('0.6.13 flat combined grid, no group/provider rails', () => {

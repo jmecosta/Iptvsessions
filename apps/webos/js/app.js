@@ -121,6 +121,28 @@ function visibleChannel(c){
  if(prefs.visibleCountries&&prefs.visibleCountries.indexOf(code)<0)return false;
  if(prefs.hideOtherCountries&&code!==(prefs.defaultCountry||'FI'))return false;
  return true;}
+function countryRestricted(){
+ return !!prefs.hideOtherCountries||
+  (Array.isArray(prefs.visibleCountries)&&prefs.visibleCountries.length>0);}
+function preferredCountry(){
+ var def=prefs.defaultCountry||'FI';
+ if(Array.isArray(prefs.visibleCountries)&&prefs.visibleCountries.length&&
+  prefs.visibleCountries.indexOf(def)<0)def=prefs.visibleCountries[0];
+ return def;}
+function catalogueHasCountry(code){
+ return catalogue.some(function(c){return c.country===code;});}
+/* Enforce phone country config on the selected country. First-page
+   boot may contain no PT rows yet, so this runs again on merge and
+   on every preferences apply: "All countries" must not survive a
+   Portugal-only/default-PT configuration. */
+function enforceCountrySelection(){
+ var def=preferredCountry();
+ var hidden=country!=='All'&&
+  ((prefs.visibleCountries&&prefs.visibleCountries.indexOf(country)<0)||
+   (prefs.hideOtherCountries&&country!==def));
+ if((country==='All'||hidden)&&catalogueHasCountry(def))country=def;
+ else if(hidden)country='All';
+ return country;}
 function kindCounts(){if(cache.kindCounts)return cache.kindCounts;
  var n={live:0,movies:0,series:0};
  catalogue.forEach(function(c){n[channelKind(c)]++;});
@@ -151,7 +173,10 @@ function groups(){
  out=out.slice(0,25);cache.groups[gkey]=out;return out;}
 function renderCountries(){var box=$('countryRow');if(!box)return;box.innerHTML='';
  var list=countryList(),current=null;
- [{code:'All',name:'All countries',count:catalogue.length}].concat(list)
+ enforceCountrySelection();
+ var allCount=list.reduce(function(n,c){return n+c.count;},0);
+ (countryRestricted()?list:
+  [{code:'All',name:'All countries',count:allCount}].concat(list))
  .forEach(function(c){if(c.code===country)current=c;
   var b=document.createElement('button');
   b.className='focusable chip'+(c.code===country?' on':'');
@@ -162,6 +187,7 @@ function renderCountries(){var box=$('countryRow');if(!box)return;box.innerHTML=
    $('countryRow').classList.add('hidden');
    renderCountries();renderGroups();search();refreshNav('countryBtn');};
   box.appendChild(b);});
+ if(!current&&list.length)current=list[0];
  if(current)$('countryLabel').innerHTML=countryBadge(current.code)+escHtml(current.name);}
 function renderGroups(){var box=$('groups');box.innerHTML='';
  groups().forEach(function(g){var b=document.createElement('button');b.className='focusable chip'+(g===group?' on':'');b.textContent=g;
@@ -261,11 +287,19 @@ function renderHome(){
  var seenTrend={},trendItems=[];
  trending.forEach(function(t){
   var c=findChannel(t.title,t.group);
-  var key=c?recentKey(c):fold(window.KanalistoDisplay
-   ?KanalistoDisplay.cleanName(t.title):t.title);
-  if(seenTrend[key])return;seenTrend[key]=1;
-  trendItems.push({channel:c||{name:t.title,group:t.group},meta:t.group,
-   badge:KanalistoPoster.formatPlays(t.plays)+' plays'});});
+  /* Combined key: RTP 1 HD / RTP1 / PT RTP 1 are one card, plays sum. */
+  var clean=window.KanalistoDisplay
+   ?KanalistoDisplay.cleanName(t.title):t.title;
+  var key=fold(clean).replace(/[^a-z0-9]+/g,'');
+  if(seenTrend[key]){
+   var prev=seenTrend[key];prev.plays=(prev.plays||0)+(t.plays||0);
+   prev.badge=KanalistoPoster.formatPlays(prev.plays)+' plays';
+   if(!prev.found&&c){prev.channel=c;prev.found=true;}
+   return;}
+  var item={channel:c||{name:clean,group:t.group},meta:t.group,
+   plays:t.plays||0,found:!!c,
+   badge:KanalistoPoster.formatPlays(t.plays)+' plays'};
+  seenTrend[key]=item;trendItems.push(item);});
  trendItems=trendItems.slice(0,20);
  /* Hero/trending/continue are Home-only: Live/Movies/Series get
     their own rails, never live hero/trending/continue rows. */
@@ -1014,8 +1048,7 @@ if(testStreamBtn)testStreamBtn.onclick=function(){
 function setCatalogue(list,label){if(!list.length)throw new Error('No channels found.');
  invalidateCaches();catalogue=list;source=label;group='All';
 annotateAll();
- var def=prefs.defaultCountry||'FI';
- country=catalogue.some(function(c){return c.country===def;})?def:'All';
+ country='All';enforceCountrySelection();
  /* 38k channels overflow localStorage: persist only small catalogues.
     The TV service store + backend cache are the restore sources. */
  try{/* Never JSON.stringify 35-40k rows on the TV main thread: that
@@ -1288,16 +1321,11 @@ function applyPreferences(next,updatedAt){
  if(prefs.favourites&&prefs.favourites.length){
   favourites=prefs.favourites.slice();
   try{localStorage.setItem('kanalisto.favourites',JSON.stringify(favourites));}catch(e){}}
- var def=prefs.defaultCountry||'FI';
- /* Browser config must visibly propagate: a changed default country
-    switches the TV to it, and a now-hidden current country falls
-    back to the default instead of staying selected. */
- var countryHidden=country!=='All'&&
-  ((prefs.visibleCountries&&prefs.visibleCountries.indexOf(country)<0)||
-   (prefs.hideOtherCountries&&country!==def));
- if((def!==prevDefault||country==='All'||countryHidden)&&
-  catalogue.some(function(c){return c.country===def;}))country=def;
- else if(countryHidden)country='All';
+ /* Browser config must visibly propagate: saving Portugal-only /
+    default PT switches the TV to PT even if it was on All, and a
+    now-hidden current country falls back to the default. */
+ if(preferredCountry()!==prevDefault)country='All';
+ enforceCountrySelection();
  if(group!=='All'&&((prefs.hiddenTopics||[]).indexOf(group)>=0||
   (prefs.hiddenGroups||[]).indexOf(group)>=0))group='All';
  renderCountries();renderGroups();search();
@@ -1352,7 +1380,7 @@ if(diagnosticsToggle)diagnosticsToggle.onclick=function(){
 renderDiagnosticsToggle();
 /* Settings > Account: paired account email, device, catalogue, versions,
    storage mode. No credentials are ever shown. */
-var APP_VERSION='0.6.15';
+var APP_VERSION='0.6.16';
 /* Installed version visible everywhere: header (home/browse), side rail,
    pairing screen, settings About. Service version appended when it answers. */
 function renderVersionBadges(serviceVersion){
@@ -1368,6 +1396,9 @@ function fmtDate(iso){if(!iso)return '—';var d=new Date(iso);
 function loadAccountInfo(){
  var box=$('accountInfo');if(!box)return;
  var local=['App version: '+APP_VERSION,
+  'Country config: '+(countryRestricted()?
+   preferredCountry()+' only':'default '+preferredCountry())+
+   ' · showing '+country,
   'Last boot: '+(lastBootReason||localStorage.getItem('kanalisto.lastBootReason')||'ok'),
   'Channels on this TV: '+catalogue.length+' ('+kindCounts().live+' live · '+
    kindCounts().movies+' movies · '+kindCounts().series+' series)',
@@ -1564,8 +1595,7 @@ document.addEventListener('mouseover',function(e){
 
 renderVersionBadges();refreshServiceVersion();
 annotateAll();
-var bootDef=prefs.defaultCountry||'FI';
-if(catalogue.some(function(c){return c.country===bootDef;}))country=bootDef;
+enforceCountrySelection();
 renderCountries();renderGroups();search();fetchTrending();setInterval(fetchTrending,5*60*1000);
 /* Restore first, pair only if truly unpaired: TV service store ->
    backend catalogue cache -> pairing screen. */
@@ -1614,6 +1644,9 @@ function mergeCatalogueBehind(rows){
    !!document.querySelector('#view-browse.active');
  invalidateCaches();catalogue=rows;source='Your catalogue';annotateAll();
  section=keepSection;country=keepCountry;group=keepGroup;
+ /* Full catalogue merged behind first-page Home: PT rows may only
+    exist now, so re-enforce default/restricted country here. */
+ enforceCountrySelection();
  try{localStorage.setItem('kanalisto.catalogueCount',String(rows.length));}
  catch(e){}
  if(playerOpen()||!browseActive)return;
