@@ -91,7 +91,7 @@ test("manifest is complete and installable-shaped", () => {
   const sizes = m.icons.map((i) => i.sizes + ":" + i.purpose);
   for (const need of ["192x192:any", "512x512:any", "192x192:maskable", "512x512:maskable"])
     assert.ok(sizes.includes(need), need);
-  for (const icon of m.icons) assert.ok(fs.existsSync(path.join(root, icon.src)), icon.src);
+  for (const icon of m.icons) assert.ok(fs.existsSync(path.join(root, icon.src.split("?")[0])), icon.src);
 });
 
 test("service worker caches shell allowlist only, never auth/API", () => {
@@ -109,6 +109,43 @@ test("index wires manifest, install card, and install.js", () => {
   assert.match(html, /rel="manifest"/);
   assert.match(html, /id="installCard"/);
   assert.match(html, /id="installBtn"/);
-  assert.match(html, /src="install\.js"/);
+  assert.match(html, /src="install\.js\?v=/);
   assert.ok(!/password|token/i.test(html.split('id="installCard"')[1].split("</div>")[0]));
+});
+
+
+test("deploy updates out of the box: versioned shell, network-first HTML, one reload", () => {
+  const html = fs.readFileSync(path.join(root, "index.html"), "utf8");
+  const sw = fs.readFileSync(path.join(root, "sw.js"), "utf8");
+  const manifest = JSON.parse(fs.readFileSync(path.join(root, "manifest.webmanifest"), "utf8"));
+  const build = html.match(/name="kanalisto-build" content="([^"]+)"/)[1];
+
+  assert.ok(build);
+  assert.ok(html.includes(`Kanalisto build ${build}`), "visible build footer");
+  assert.ok(html.includes(`href="manifest.webmanifest?v=${build}"`), "cache-busted manifest link");
+  assert.ok(html.includes(`src="install.js?v=${build}"`), "cache-busted install.js");
+  assert.ok(manifest.start_url.includes(`v=${build}`), "cache-busted manifest start_url");
+  assert.ok(manifest.icons.every((icon) => icon.src.includes(`?v=${build}`)), "cache-busted manifest icons");
+  assert.ok(sw.includes(`BUILD_VERSION = "${build}"`), "SW build matches HTML");
+  assert.match(sw, /kanalisto-shell-v7-/);
+  assert.match(sw, /skipWaiting\(\)/);
+  assert.match(sw, /clients\.claim\(\)/);
+  assert.match(sw, /isNetworkFirstRequest[\s\S]*request\.mode === "navigate"[\s\S]*manifest\.webmanifest/);
+  assert.match(sw, /async function networkFirst[\s\S]*new Request\(request\.url, \{ cache: "no-store"[\s\S]*fetch\(networkRequest, \{ cache: "no-store" \}\)/);
+  assert.match(sw, /event\.respondWith\(isNetworkFirstRequest\(req, url\) \? networkFirst\(req\) : staleWhileRevalidate\(req\)\)/);
+  assert.match(html, /serviceWorker\.register\("sw\.js\?v=" \+ build, \{ updateViaCache: "none" \}\)/);
+  assert.match(html, /registration\.update\(\)/);
+  assert.match(html, /controllerchange/);
+  assert.match(html, /hadController/);
+  assert.match(html, /sessionStorage\.getItem\(reloadKey\)/);
+  assert.match(html, /sessionStorage\.setItem\(reloadKey, "1"\)/);
+  assert.equal((html.match(/location\.reload\(\)/g) || []).length, 1);
+});
+
+test("Add playlist uses backend fetch first and has no TV-fetch path", () => {
+  const html = fs.readFileSync(path.join(root, "index.html"), "utf8");
+  const handler = html.slice(html.indexOf('$("addToTvBtn").onclick'));
+  assert.ok(handler.indexOf('"/playlist/fetch"') > -1);
+  assert.ok(handler.indexOf('"/playlist/fetch"') < handler.indexOf("file.text()"), "URL fetch before file parsing");
+  assert.ok(!/tv-fetch|TV could not download|mode:\s*["']tv-fetch/.test(html));
 });

@@ -132,11 +132,8 @@
           status: global.document.getElementById("installStatus")
         }
       }).init();
-      if ("serviceWorker" in global.navigator) {
-        global.addEventListener("load", function () {
-          global.navigator.serviceWorker.register("sw.js").catch(function () {});
-        });
-      }
+      // Service-worker registration/update/reload is inline in index.html
+      // so a cached install.js can never pin an old worker build.
     };
     if (global.document.readyState === "loading") global.document.addEventListener("DOMContentLoaded", boot);
     else boot();

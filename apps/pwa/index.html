@@ -9,10 +9,11 @@
 <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
 <meta name="apple-mobile-web-app-title" content="Kanalisto">
 <meta name="description" content="Kanalisto — bring-your-own-playlist IPTV catalogue accelerator. No channels included.">
+<meta name="kanalisto-build" content="2026.12.25.3">
 <title>Kanalisto</title>
-<link rel="manifest" href="manifest.webmanifest">
-<link rel="icon" href="icon-192.png">
-<link rel="apple-touch-icon" href="icon-192.png">
+<link rel="manifest" href="manifest.webmanifest?v=2026.12.25.3">
+<link rel="icon" href="icon-192.png?v=2026.12.25.3">
+<link rel="apple-touch-icon" href="icon-192.png?v=2026.12.25.3">
 <style>
 :root{--bg:#070b14;--card:#141b24;--card2:#1a2431;--text:#f2f6fb;--muted:#9fb0c3;--accent:#e50914;--accent2:#ff4d4d;--line:#263244;--danger:#f87171}
 *{box-sizing:border-box}html,body{margin:0;background:var(--bg);color:var(--text);font-family:system-ui,-apple-system,Segoe UI,Roboto,Helvetica,Arial,sans-serif}
@@ -51,6 +52,7 @@ nav{position:fixed;left:0;right:0;bottom:0;z-index:10;display:grid;grid-template
 nav button{background:none;border:0;color:var(--muted);padding:10px 4px 9px;font-size:13px;cursor:pointer}
 nav button span{display:block;font-size:20px;line-height:1.1}
 nav button.on{color:var(--accent);font-weight:800}
+.buildFooter{color:var(--muted);font-size:12px;text-align:center;padding:18px 0 4px}
 .view{display:none}.view.on{display:block}
 video{width:100%;aspect-ratio:16/9;background:#000;border-radius:14px}
 .note{background:#172554;border:1px solid #1d4ed8;color:#bfdbfe;border-radius:12px;padding:12px;line-height:1.5;font-size:14px}
@@ -306,6 +308,7 @@ nav button.on{color:#ff4d4d}
       <details><summary>How do I install this app?</summary><p>Use <b>Install app</b> on the App tab. Android/desktop Chrome or Edge: install prompt or address-bar install icon. iPhone/iPad: Safari Share → <b>Add to Home Screen</b>. TV browsers generally cannot install web apps — bookmark the page, or use the native TV app (Developer Mode). Full guide: docs/INSTALL.md in the repo.</p></details>
     </div>
   </section>
+  <footer class="buildFooter">Kanalisto build 2026.12.25.3</footer>
 </main>
 
 <nav aria-label="Main">
@@ -315,11 +318,11 @@ nav button.on{color:#ff4d4d}
   <button data-tab="pricing"><span>€</span>Pricing</button>
 </nav>
 
-<script src="js/config.js"></script>
-<script src="js/crypto-relay.js"></script>
-<script src="js/poster.js"></script>
-<script src="js/qr.js"></script>
-<script src="js/pairing-state.js"></script>
+<script src="js/config.js?v=2026.12.25.3"></script>
+<script src="js/crypto-relay.js?v=2026.12.25.3"></script>
+<script src="js/poster.js?v=2026.12.25.3"></script>
+<script src="js/qr.js?v=2026.12.25.3"></script>
+<script src="js/pairing-state.js?v=2026.12.25.3"></script>
 <script>
 "use strict";
 const BASES = {
@@ -984,8 +987,7 @@ $("addToTvBtn").onclick = async () => {
     let text = $("tvM3uText").value.trim();
     const m3uUrl = $("tvM3uUrl").value.trim();
     const file = $("tvM3uFile").files && $("tvM3uFile").files[0];
-    if(file){ st.textContent = "Reading file…"; text = await file.text(); $("tvM3uText").value = text; }
-    if(!text && m3uUrl){
+    if(m3uUrl){
       // Browser-only add: backend downloads the playlist transiently
       // (providers CORS-block phone/TV browsers), stores metadata only,
       // encrypts the login to the TV, discards the link. One button.
@@ -1006,6 +1008,7 @@ $("addToTvBtn").onclick = async () => {
         throw fetchError;
       }
     }
+    if(file){ st.textContent = "Reading file…"; text = await file.text(); $("tvM3uText").value = text; }
     if(!text) throw new Error("Paste an M3U URL, upload a file, or paste M3U text.");
     const creds = extractProviderAndCredentials(m3uUrl, []);
     const parsed = parseM3U(text, creds.username, creds.password);
@@ -1054,6 +1057,28 @@ $("addToTvBtn").onclick = async () => {
 (function(){const t=new URLSearchParams(location.search).get("tab");
   if(t){const b=document.querySelector('nav button[data-tab="'+t+'"]'); if(b) b.click();}})();
 </script>
-<script src="install.js" defer></script>
+<script>
+(function registerKanalistoServiceWorker(){
+  if(!("serviceWorker" in navigator)) return;
+  var build = "2026.12.25.3";
+  var hadController = !!navigator.serviceWorker.controller;
+  var reloadKey = "kanalisto_sw_reloaded_" + build;
+  navigator.serviceWorker.addEventListener("controllerchange", function() {
+    if(!hadController || sessionStorage.getItem(reloadKey)) return;
+    sessionStorage.setItem(reloadKey, "1");
+    location.reload();
+  });
+  navigator.serviceWorker.register("sw.js?v=" + build, { updateViaCache: "none" })
+    .then(function(registration) {
+      registration.update();
+      setInterval(function() { registration.update(); }, 60000);
+      document.addEventListener("visibilitychange", function() {
+        if(document.visibilityState === "visible") registration.update();
+      });
+    })
+    .catch(function() {});
+})();
+</script>
+<script src="install.js?v=2026.12.25.3" defer></script>
 </body>
 </html>

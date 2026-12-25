@@ -1,21 +1,24 @@
 "use strict";
 /* Kanalisto app-shell service worker (scope: site root when served by the backend).
-   Caches ONLY the static shell allowlist below. Auth/API responses,
-   playlists, credentials, tokens, and video are never cached: anything
-   not on the allowlist goes straight to the network untouched. */
-const CACHE = "kanalisto-shell-v6";
+   HTML and the manifest are network-first so a deploy is visible on the
+   next load instead of stale-while-revalidate serving yesterday's app.
+   Only the static shell allowlist is cached. Auth/API responses,
+   playlists, credentials, tokens, and video are never cached. */
+const BUILD_VERSION = "2026.12.25.3";
+const CACHE = "kanalisto-shell-v7-" + BUILD_VERSION;
+const versioned = (path) => path + "?v=" + BUILD_VERSION;
 const SHELL = [
-  "./",
-  "./index.html",
-  "./install.js",
-  "./js/config.js",
-  "./js/crypto-relay.js",
-  "./js/poster.js",
-  "./js/qr.js",
-  "./js/pairing-state.js",
-  "./manifest.webmanifest",
-  "./icon-192.png",
-  "./icon-512.png"
+  versioned("./"),
+  versioned("./index.html"),
+  versioned("./install.js"),
+  versioned("./js/config.js"),
+  versioned("./js/crypto-relay.js"),
+  versioned("./js/poster.js"),
+  versioned("./js/qr.js"),
+  versioned("./js/pairing-state.js"),
+  versioned("./manifest.webmanifest"),
+  versioned("./icon-192.png"),
+  versioned("./icon-512.png")
 ];
 // Path suffixes that make up the shell; everything else bypasses the cache.
 const SHELL_PATHS = ["/", "/index.html", "/install.js", "/js/config.js", "/js/crypto-relay.js", "/js/poster.js", "/js/qr.js", "/js/pairing-state.js", "/manifest.webmanifest", "/icon-192.png", "/icon-512.png"];
@@ -27,9 +30,50 @@ function isShellRequest(url) {
   return SHELL_PATHS.some((p) => url.pathname === p || url.pathname.endsWith(p));
 }
 
+function isNetworkFirstRequest(request, url) {
+  return request.mode === "navigate" ||
+    url.pathname === "/" ||
+    url.pathname.endsWith("/index.html") ||
+    url.pathname.endsWith("/manifest.webmanifest");
+}
+
+async function cacheResponse(request, response) {
+  if (!response || !response.ok) return response;
+  const cache = await caches.open(CACHE);
+  await cache.put(request, response.clone());
+  return response;
+}
+
+async function networkFirst(request) {
+  try {
+    // Navigation requests cannot carry a non-default cache mode; fetch
+    // the URL directly with no-store, then cache under the original key.
+    const networkRequest = request.mode === "navigate"
+      ? new Request(request.url, { cache: "no-store", credentials: "same-origin" })
+      : request;
+    const response = await fetch(networkRequest, { cache: "no-store" });
+    return await cacheResponse(request, response);
+  } catch (error) {
+    const cached = await caches.match(request, { ignoreSearch: true }) ||
+      await caches.match(versioned("./index.html"), { ignoreSearch: true });
+    if (cached) return cached;
+    throw error;
+  }
+}
+
+async function staleWhileRevalidate(request) {
+  const cached = await caches.match(request, { ignoreSearch: true });
+  const network = fetch(request, { cache: "no-cache" })
+    .then((response) => cacheResponse(request, response))
+    .catch(() => cached);
+  return cached || network;
+}
+
 self.addEventListener("install", (event) => {
   event.waitUntil(
-    caches.open(CACHE).then((cache) => cache.addAll(SHELL)).then(() => self.skipWaiting())
+    caches.open(CACHE)
+      .then((cache) => cache.addAll(SHELL.map((url) => new Request(url, { cache: "reload" }))))
+      .then(() => self.skipWaiting())
   );
 });
 
@@ -48,17 +92,5 @@ self.addEventListener("fetch", (event) => {
   const url = new URL(req.url);
   if (url.origin !== self.location.origin) return; // backend/streams: network only
   if (!isShellRequest(url)) return; // same-origin API etc.: network only, never cached
-  event.respondWith(
-    caches.match(req, { ignoreSearch: true }).then((hit) => {
-      const network = fetch(req).then((res) => {
-        if (res.ok) {
-          const copy = res.clone();
-          caches.open(CACHE).then((cache) => cache.put(req, copy));
-        }
-        return res;
-      }).catch(() => hit || caches.match("./index.html"));
-      // Stale-while-revalidate for the shell, cache fallback offline.
-      return hit || network;
-    })
-  );
+  event.respondWith(isNetworkFirstRequest(req, url) ? networkFirst(req) : staleWhileRevalidate(req));
 });
