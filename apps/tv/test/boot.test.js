@@ -16,7 +16,7 @@ function fakeTimers() {
   };
 }
 
-test('0.6.9 boot withTimeout rejects hung stage, passes fast stage', async () => {
+test('0.6.10 boot withTimeout rejects hung stage, passes fast stage', async () => {
   const timers = fakeTimers();
   const hung = Boot.withTimeout(new Promise(() => {}), 4000, 'Ping', timers);
   assert.equal(timers.pending[0].ms, 4000);
@@ -28,7 +28,7 @@ test('0.6.9 boot withTimeout rejects hung stage, passes fast stage', async () =>
     /nope/);
 });
 
-test('0.6.9 boot percent maps pages into progress band', () => {
+test('0.6.10 boot percent maps pages into progress band', () => {
   assert.equal(Boot.percent(0, 37000, 25, 95), 25);
   assert.equal(Boot.percent(18500, 37000, 25, 95), 60);
   assert.equal(Boot.percent(37000, 37000, 25, 95), 95);
@@ -37,7 +37,7 @@ test('0.6.9 boot percent maps pages into progress band', () => {
   assert.ok(Boot.TIMEOUTS.servicePageMs < 30000);
 });
 
-test('0.6.9 splash full-screen staged, deadline, retry/home fallback', () => {
+test('0.6.10 splash full-screen staged, deadline, retry/home fallback', () => {
   const html = fs.readFileSync(path.join(root, 'apps/webos/index.html'), 'utf8');
   const js = fs.readFileSync(path.join(root, 'apps/webos/js/app.js'), 'utf8');
   const css = fs.readFileSync(path.join(root, 'apps/webos/css/style.css'), 'utf8');
@@ -66,10 +66,10 @@ test('0.6.9 splash full-screen staged, deadline, retry/home fallback', () => {
   assert.match(js, /opts\.boot\?KanalistoBoot\.withTimeout\(api\(path\)/);
   const appinfo = JSON.parse(fs.readFileSync(
     path.join(root, 'apps/webos/appinfo.json'), 'utf8'));
-  assert.equal(appinfo.version, '0.6.9');
+  assert.equal(appinfo.version, '0.6.10');
 });
 
-test('0.6.9 paging ends on short/empty page, actual total (35000/40000)', () => {
+test('0.6.10 paging ends on short/empty page, actual total (35000/40000)', () => {
   // Full pages continue.
   assert.deepEqual(Boot.paging(30000, 5000, 5000, 40000, 35000),
     { done: false, nextOffset: 35000, total: 40000 });

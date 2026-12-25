@@ -1,24 +1,23 @@
 'use strict';
-// Generate every Kanalisto icon from the embedded source
-// (icon-source.js, base64 PNG — text travels in the GitHub snapshot,
-// binaries do not). Zero-dependency PNG decode/resize/encode.
-// Outputs: webOS icon/largeIcon/splash, Tizen icon, PWA 192/512 +
-// maskable + favicon + apple-touch, Android mipmaps + adaptive
-// foreground, landing favicon. Run before packaging/deploy:
-//   node backend/scripts/generate-icons.js
+/* Kanalisto icon: clean vector shapes, rasterized analytically.
+   No source bitmap, no nearest-neighbour resize, no white fringe:
+   every PNG renders from the same geometry as icon.svg at 8x
+   supersampling, box-downsampled (antialiased edges).
+   Geometry (512 viewBox): navy rounded tile, red play triangle,
+   white triple-stripe K arms. Run before packaging/deploy:
+     node backend/scripts/generate-icons.js */
 const fs = require('node:fs');
 const path = require('node:path');
 const zlib = require('node:zlib');
-const SOURCE_B64 = require('./icon-source');
 
 const CRC_TABLE = (() => {
-  const table = new Int32Array(256);
+  const t = new Int32Array(256);
   for (let n = 0; n < 256; n++) {
     let c = n;
     for (let k = 0; k < 8; k++) c = c & 1 ? 0xedb88320 ^ (c >>> 1) : c >>> 1;
-    table[n] = c;
+    t[n] = c;
   }
-  return table;
+  return t;
 })();
 function crc32(buf) {
   let c = 0xffffffff;
@@ -47,138 +46,173 @@ function encodePng(width, height, rgba) {
     chunk('IEND', Buffer.alloc(0)),
   ]);
 }
-/* Minimal PNG decoder: 8-bit RGB/RGBA, no interlace (our source). */
-function decodePng(buf) {
-  let offset = 8, width = 0, height = 0, colorType = 6;
-  const idat = [];
-  while (offset < buf.length) {
-    const len = buf.readUInt32BE(offset);
-    const type = buf.toString('ascii', offset + 4, offset + 8);
-    const data = buf.subarray(offset + 8, offset + 8 + len);
-    if (type === 'IHDR') {
-      width = data.readUInt32BE(0); height = data.readUInt32BE(4);
-      colorType = data[9];
-      if (data[8] !== 8 || data[12] !== 0) throw new Error('unsupported PNG');
-    } else if (type === 'IDAT') idat.push(data);
-    offset += 12 + len;
+
+/* ---- vector geometry, 512x512 ---- */
+const NAVY = [7, 11, 20];
+const TILE_A = [27, 42, 92];
+const TILE_B = [10, 16, 38];
+const RED_A = [255, 77, 79];
+const RED_B = [229, 9, 20];
+const WHITE = [240, 246, 255];
+const TRI = [[150, 148], [150, 364], [332, 256]];
+const TRI_R = 26;
+function armStripes(sign) {
+  const dir = [0.72, sign * 0.694];
+  const perp = [-sign * 0.694, 0.72];
+  const out = [];
+  for (let i = 0; i < 3; i++) {
+    const off = (i - 1) * 34;
+    const sx = 348 + perp[0] * off, sy = 256 + perp[1] * off;
+    out.push([[sx, sy], [sx + dir[0] * 118, sy + dir[1] * 118]]);
   }
-  const channels = colorType === 6 ? 4 : 3;
-  const raw = zlib.inflateSync(Buffer.concat(idat));
-  const stride = width * channels;
-  const out = Buffer.alloc(width * height * 4);
-  let prev = Buffer.alloc(stride);
-  for (let y = 0; y < height; y++) {
-    const filter = raw[y * (stride + 1)];
-    const line = Buffer.from(raw.subarray(y * (stride + 1) + 1, (y + 1) * (stride + 1)));
-    for (let i = 0; i < stride; i++) {
-      const a = i >= channels ? line[i - channels] : 0;
-      const b = prev[i];
-      const c = i >= channels ? prev[i - channels] : 0;
-      let v = line[i];
-      if (filter === 1) v = (v + a) & 255;
-      else if (filter === 2) v = (v + b) & 255;
-      else if (filter === 3) v = (v + ((a + b) >> 1)) & 255;
-      else if (filter === 4) {
-        const p = a + b - c;
-        const pa = Math.abs(p - a), pb = Math.abs(p - b), pc = Math.abs(p - c);
-        v = (v + (pa <= pb && pa <= pc ? a : pb <= pc ? b : c)) & 255;
-      }
-      line[i] = v;
-    }
-    for (let x = 0; x < width; x++) {
-      const si = x * channels, di = (y * width + x) * 4;
-      out[di] = line[si]; out[di + 1] = line[si + 1]; out[di + 2] = line[si + 2];
-      out[di + 3] = channels === 4 ? line[si + 3] : 255;
-    }
-    prev = line;
-  }
-  return { width, height, rgba: out };
+  return out;
 }
-/* The generated source has white corners outside the rounded
-   square: flood-fill edge-connected near-white to the icon's dark
-   navy so every size is full-bleed (maskable-safe). */
-function fillCorners(img) {
-  const { width, height, rgba } = img;
-  const seen = new Uint8Array(width * height);
-  const stack = [];
-  const isWhite = (i) => rgba[i] > 238 && rgba[i + 1] > 238 && rgba[i + 2] > 238;
-  for (let x = 0; x < width; x++) { stack.push(x, (height - 1) * width + x); }
-  for (let y = 0; y < height; y++) { stack.push(y * width, y * width + width - 1); }
-  while (stack.length) {
-    const p = stack.pop();
-    if (seen[p]) continue;
-    seen[p] = 1;
-    const i = p * 4;
-    if (!isWhite(i)) continue;
-    rgba[i] = 7; rgba[i + 1] = 11; rgba[i + 2] = 20; rgba[i + 3] = 255;
-    const x = p % width, y = (p / width) | 0;
-    if (x > 0) stack.push(p - 1);
-    if (x < width - 1) stack.push(p + 1);
-    if (y > 0) stack.push(p - width);
-    if (y < height - 1) stack.push(p + width);
-  }
-  return img;
+const STRIPES = [...armStripes(-1), ...armStripes(1)];
+const STRIPE_R = 11;
+
+function segDist(px, py, a, b) {
+  const vx = b[0] - a[0], vy = b[1] - a[1];
+  const t = Math.max(0, Math.min(1,
+    ((px - a[0]) * vx + (py - a[1]) * vy) / (vx * vx + vy * vy)));
+  const dx = px - (a[0] + vx * t), dy = py - (a[1] + vy * t);
+  return Math.sqrt(dx * dx + dy * dy);
 }
-function resize(img, size, padFraction) {
-  const pad = Math.round(size * (padFraction || 0));
-  const inner = size - pad * 2;
+function inTriangle(px, py) {
+  const [a, b, c] = TRI;
+  const d = (b[1] - c[1]) * (a[0] - c[0]) + (c[0] - b[0]) * (a[1] - c[1]);
+  const l1 = ((b[1] - c[1]) * (px - c[0]) + (c[0] - b[0]) * (py - c[1])) / d;
+  const l2 = ((c[1] - a[1]) * (px - c[0]) + (a[0] - c[0]) * (py - c[1])) / d;
+  return l1 >= 0 && l2 >= 0 && 1 - l1 - l2 >= 0;
+}
+function roundedRectSdf(px, py, inset, radius) {
+  const h = 256 - inset - radius;
+  const qx = Math.abs(px - 256) - h, qy = Math.abs(py - 256) - h;
+  const ax = Math.max(qx, 0), ay = Math.max(qy, 0);
+  return Math.sqrt(ax * ax + ay * ay) + Math.min(Math.max(qx, qy), 0) - radius;
+}
+const lerp = (a, b, t) => a + (b - a) * t;
+const mix = (a, b, t) => [lerp(a[0], b[0], t), lerp(a[1], b[1], t), lerp(a[2], b[2], t)];
+
+/* Sample at viewBox coords -> [r,g,b,a]. Full-bleed navy behind the
+   tile (corners never white); transparent only for adaptive fg. */
+function sample(x, y, opts) {
+  const o = opts || {};
+  let col = o.transparent ? [0, 0, 0, 0] : [...NAVY, 255];
+  if (o.tile !== false && !o.transparent && roundedRectSdf(x, y, 24, 104) <= 0) {
+    col = [...mix(TILE_A, TILE_B, Math.max(0, Math.min(1, (x + y) / 1024))), 255];
+  }
+  const s = o.glyphScale || 1;
+  const gx = 256 + (x - 256) / s, gy = 256 + (y - 256) / s;
+  for (const [a, b] of STRIPES) {
+    if (segDist(gx, gy, a, b) <= STRIPE_R) col = [...WHITE, 255];
+  }
+  const triEdge = Math.min(segDist(gx, gy, TRI[0], TRI[1]),
+    segDist(gx, gy, TRI[1], TRI[2]), segDist(gx, gy, TRI[2], TRI[0]));
+  if (inTriangle(gx, gy) || triEdge <= TRI_R) {
+    col = [...mix(RED_A, RED_B, Math.max(0, Math.min(1, (gy - 148) / 216))), 255];
+  }
+  return col;
+}
+
+/* Render size x size supersampled, box-downsample, premultiplied. */
+function renderIcon(size, opts) {
+  const SS = size <= 64 ? 16 : 8;
   const out = Buffer.alloc(size * size * 4);
-  for (let i = 0; i < size * size; i++) {
-    out[i * 4] = 7; out[i * 4 + 1] = 11; out[i * 4 + 2] = 20; out[i * 4 + 3] = 255;
-  }
-  for (let y = 0; y < inner; y++) {
-    const sy = Math.min(img.height - 1, Math.floor(y * img.height / inner));
-    for (let x = 0; x < inner; x++) {
-      const sx = Math.min(img.width - 1, Math.floor(x * img.width / inner));
-      const si = (sy * img.width + sx) * 4;
-      const di = ((y + pad) * size + x + pad) * 4;
-      out[di] = img.rgba[si]; out[di + 1] = img.rgba[si + 1];
-      out[di + 2] = img.rgba[si + 2]; out[di + 3] = 255;
+  for (let y = 0; y < size; y++) {
+    for (let x = 0; x < size; x++) {
+      let r = 0, g = 0, b = 0, a = 0;
+      for (let sy = 0; sy < SS; sy++) {
+        for (let sx = 0; sx < SS; sx++) {
+          const c = sample((x + (sx + 0.5) / SS) / size * 512,
+            (y + (sy + 0.5) / SS) / size * 512, opts);
+          r += c[0] * c[3] / 255; g += c[1] * c[3] / 255;
+          b += c[2] * c[3] / 255; a += c[3];
+        }
+      }
+      const n = SS * SS, di = (y * size + x) * 4, alpha = a / n;
+      out[di + 3] = Math.round(alpha);
+      if (alpha > 0) {
+        out[di] = Math.round(r / n * 255 / alpha);
+        out[di + 1] = Math.round(g / n * 255 / alpha);
+        out[di + 2] = Math.round(b / n * 255 / alpha);
+      }
     }
   }
   return encodePng(size, size, out);
 }
-function splash(img) {
-  const W = 1920, H = 1080, size = 560;
+function splash() {
+  const W = 1920, H = 1080, size = 560, SS = 4;
   const out = Buffer.alloc(W * H * 4);
   for (let i = 0; i < W * H; i++) {
-    out[i * 4] = 7; out[i * 4 + 1] = 11; out[i * 4 + 2] = 20; out[i * 4 + 3] = 255;
+    out[i * 4] = NAVY[0]; out[i * 4 + 1] = NAVY[1];
+    out[i * 4 + 2] = NAVY[2]; out[i * 4 + 3] = 255;
   }
   const ox = (W - size) >> 1, oy = (H - size) >> 1;
   for (let y = 0; y < size; y++) {
-    const sy = Math.min(img.height - 1, Math.floor(y * img.height / size));
     for (let x = 0; x < size; x++) {
-      const sx = Math.min(img.width - 1, Math.floor(x * img.width / size));
-      const si = (sy * img.width + sx) * 4;
-      const di = ((y + oy) * W + x + ox) * 4;
-      out[di] = img.rgba[si]; out[di + 1] = img.rgba[si + 1];
-      out[di + 2] = img.rgba[si + 2]; out[di + 3] = 255;
+      let r = 0, g = 0, b = 0;
+      for (let sy = 0; sy < SS; sy++) {
+        for (let sx = 0; sx < SS; sx++) {
+          const c = sample((x + (sx + 0.5) / SS) / size * 512,
+            (y + (sy + 0.5) / SS) / size * 512);
+          r += c[0]; g += c[1]; b += c[2];
+        }
+      }
+      const di = ((y + oy) * W + x + ox) * 4, n = SS * SS;
+      out[di] = Math.round(r / n); out[di + 1] = Math.round(g / n);
+      out[di + 2] = Math.round(b / n); out[di + 3] = 255;
     }
   }
   return encodePng(W, H, out);
 }
+
+/* Same geometry as SVG for inline web/TV use (crisp at any size). */
+function iconSvg() {
+  const stripes = STRIPES.map(([a, b]) =>
+    `  <line x1="${a[0].toFixed(1)}" y1="${a[1].toFixed(1)}" x2="${b[0].toFixed(1)}" y2="${b[1].toFixed(1)}"/>`).join('\n');
+  return `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512" role="img" aria-label="Kanalisto">
+  <defs>
+    <linearGradient id="tile" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0" stop-color="#1b2a5c"/><stop offset="1" stop-color="#0a1026"/>
+    </linearGradient>
+    <linearGradient id="play" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#ff4d4f"/><stop offset="1" stop-color="#e50914"/>
+    </linearGradient>
+  </defs>
+  <rect width="512" height="512" fill="#070b14"/>
+  <rect x="24" y="24" width="464" height="464" rx="104" fill="url(#tile)"/>
+  <g stroke="#f0f6ff" stroke-width="22" stroke-linecap="round">
+${stripes}
+  </g>
+  <path d="M150 148 L332 256 L150 364 Z" fill="url(#play)" stroke="url(#play)" stroke-width="52" stroke-linejoin="round"/>
+</svg>
+`;
+}
+
 function writeAll(root) {
-  const img = fillCorners(decodePng(Buffer.from(SOURCE_B64, 'base64')));
   const targets = [
-    ['apps/webos/icon.png', resize(img, 80)],
-    ['apps/webos/largeIcon.png', resize(img, 130)],
-    ['apps/webos/assets/splash.png', splash(img)],
-    ['apps/tizen/images/icon.png', resize(img, 512)],
-    ['apps/pwa/icon-192.png', resize(img, 192)],
-    ['apps/pwa/icon-512.png', resize(img, 512)],
-    ['apps/pwa/icon-maskable-192.png', resize(img, 192, 0.1)],
-    ['apps/pwa/icon-maskable-512.png', resize(img, 512, 0.1)],
-    ['apps/pwa/apple-touch-icon.png', resize(img, 180)],
-    ['apps/pwa/favicon-32.png', resize(img, 32)],
-    ['apps/pwa/favicon-16.png', resize(img, 16)],
-    ['web/landing/favicon-32.png', resize(img, 32)],
-    ['apps/android/res/mipmap-mdpi/ic_launcher.png', resize(img, 48)],
-    ['apps/android/res/mipmap-hdpi/ic_launcher.png', resize(img, 72)],
-    ['apps/android/res/mipmap-xhdpi/ic_launcher.png', resize(img, 96)],
-    ['apps/android/res/mipmap-xxhdpi/ic_launcher.png', resize(img, 144)],
-    ['apps/android/res/mipmap-xxxhdpi/ic_launcher.png', resize(img, 192)],
-    ['apps/android/res/mipmap-xxxhdpi/ic_launcher_foreground.png', resize(img, 432, 0.18)],
-    ['apps/android/ic_launcher-playstore.png', resize(img, 512)],
+    ['apps/webos/icon.png', renderIcon(80)],
+    ['apps/webos/largeIcon.png', renderIcon(130)],
+    ['apps/webos/assets/splash.png', splash()],
+    ['apps/webos/icon.svg', Buffer.from(iconSvg())],
+    ['apps/tizen/images/icon.png', renderIcon(512)],
+    ['apps/pwa/icon-192.png', renderIcon(192)],
+    ['apps/pwa/icon-512.png', renderIcon(512)],
+    ['apps/pwa/icon-maskable-192.png', renderIcon(192, { glyphScale: 0.78 })],
+    ['apps/pwa/icon-maskable-512.png', renderIcon(512, { glyphScale: 0.78 })],
+    ['apps/pwa/apple-touch-icon.png', renderIcon(180)],
+    ['apps/pwa/favicon-32.png', renderIcon(32, { glyphScale: 1.12 })],
+    ['apps/pwa/favicon-16.png', renderIcon(16, { glyphScale: 1.12 })],
+    ['apps/pwa/icon.svg', Buffer.from(iconSvg())],
+    ['web/landing/favicon-32.png', renderIcon(32, { glyphScale: 1.12 })],
+    ['apps/android/res/mipmap-mdpi/ic_launcher.png', renderIcon(48)],
+    ['apps/android/res/mipmap-hdpi/ic_launcher.png', renderIcon(72)],
+    ['apps/android/res/mipmap-xhdpi/ic_launcher.png', renderIcon(96)],
+    ['apps/android/res/mipmap-xxhdpi/ic_launcher.png', renderIcon(144)],
+    ['apps/android/res/mipmap-xxxhdpi/ic_launcher.png', renderIcon(192)],
+    ['apps/android/res/mipmap-xxxhdpi/ic_launcher_foreground.png',
+      renderIcon(432, { transparent: true, tile: false, glyphScale: 0.62 })],
+    ['apps/android/ic_launcher-playstore.png', renderIcon(512)],
   ];
   const written = [];
   for (const [rel, data] of targets) {
@@ -193,4 +227,4 @@ if (require.main === module) {
   const root = path.resolve(__dirname, '..', '..');
   for (const rel of writeAll(root)) console.log(`wrote ${rel}`);
 }
-module.exports = { decodePng, encodePng, fillCorners, resize, writeAll };
+module.exports = { encodePng, renderIcon, sample, iconSvg, writeAll };

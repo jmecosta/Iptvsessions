@@ -13,20 +13,40 @@
  <div class="sideSpacer"></div>
  <button class="focusable sideBtn" data-nav-row="sidenav" data-nav-order="0" data-focus-id="side-pair" data-section="pair" title="Pair phone"><span class="sideIcon"><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M7 2h10v20H7zM10 19h4v2h-4z"/></svg></span><span class="sideLabel">Pair</span></button>
  <button class="focusable sideBtn" data-nav-row="sidenav" data-nav-order="0" data-focus-id="side-settings" data-section="settings" title="Settings"><span class="sideIcon"><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M10 2h4l.7 3.2a8 8 0 0 1 2.8 1.6L20.5 6l2 3.5-2.4 2.1a8 8 0 0 1 0 3.3l2.4 2.1-2 3.5-3-1.2a8 8 0 0 1-2.8 1.6L14 24h-4l-.7-3.1a8 8 0 0 1-2.8-1.6l-3 1.2-2-3.5L3.9 14.9a8 8 0 0 1 0-3.3L1.5 9.5l2-3.5 3 1.3a8 8 0 0 1 2.8-1.7zM12 9a3 3 0 1 0 0 6 3 3 0 0 0 0-6z" transform="scale(.92)"/></svg></span><span class="sideLabel">Settings</span></button>
- <div id="sideVersion" class="sideVersion">v0.6.9</div>
+ <div id="sideVersion" class="sideVersion">v0.6.10</div>
 </nav>
 <header>
  <div class="logo">Kana<span>listo</span></div>
  <div id="sectionTitle" class="sectionTitle">Home</div>
  <div id="stats" class="stats"></div>
- <div id="appVersion" class="appVersion">v0.6.9</div>
+ <div id="appVersion" class="appVersion">v0.6.10</div>
 </header>
 
 <!-- Boot splash: full-screen, staged progress, hard deadline in
      app.js — always ends at Home, Pair, or an error with Retry.
      Main UI (rail/header/views) stays hidden until boot settles. -->
 <section id="bootSplash" class="bootSplash" aria-live="polite">
- <img class="loadingIcon" src="icon.png" alt="">
+ <svg class="loadingIcon" aria-hidden="true" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512" role="img" aria-label="Kanalisto">
+  <defs>
+    <linearGradient id="tile" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0" stop-color="#1b2a5c"/><stop offset="1" stop-color="#0a1026"/>
+    </linearGradient>
+    <linearGradient id="play" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#ff4d4f"/><stop offset="1" stop-color="#e50914"/>
+    </linearGradient>
+  </defs>
+  <rect width="512" height="512" fill="#070b14"/>
+  <rect x="24" y="24" width="464" height="464" rx="104" fill="url(#tile)"/>
+  <g stroke="#f0f6ff" stroke-width="22" stroke-linecap="round">
+  <line x1="324.4" y1="231.5" x2="409.4" y2="149.6"/>
+  <line x1="348.0" y1="256.0" x2="433.0" y2="174.1"/>
+  <line x1="371.6" y1="280.5" x2="456.6" y2="198.6"/>
+  <line x1="371.6" y1="231.5" x2="456.6" y2="313.4"/>
+  <line x1="348.0" y1="256.0" x2="433.0" y2="337.9"/>
+  <line x1="324.4" y1="280.5" x2="409.4" y2="362.4"/>
+  </g>
+  <path d="M150 148 L332 256 L150 364 Z" fill="url(#play)" stroke="url(#play)" stroke-width="52" stroke-linejoin="round"/>
+</svg>
  <div class="loadingLogo">Kana<span>listo</span></div>
  <div id="bootStage" class="loadingText">Starting…</div>
  <div class="bootBar"><div id="bootProgress" class="bootProgress"></div></div>
@@ -49,7 +69,7 @@
   <button id="pairBtn" class="focusable primary" data-nav-row="pair-actions" data-nav-order="10" data-focus-id="pairBtn">New code</button>
   <button id="demoBtn" class="focusable" data-nav-row="pair-actions" data-nav-order="10" data-focus-id="demoBtn">Browse demo channels</button>
  </div>
- <p class="hint">Kanalisto <span id="pairVersion">v0.6.9</span> · No channels included. Bring your own playlist. Your playlist password is encrypted to this TV and never stored by Kanalisto.</p>
+ <p class="hint">Kanalisto <span id="pairVersion">v0.6.10</span> · No channels included. Bring your own playlist. Your playlist password is encrypted to this TV and never stored by Kanalisto.</p>
 </main>
 
 <main id="view-browse" class="view">
@@ -90,7 +110,7 @@
   <div id="apiStatus" class="status"></div>
  </details>
  <h2>About</h2>
- <p>Kanalisto is a bring-your-own-playlist accelerator. No channels included, no shared accounts, no video through our servers. Playlist credentials live only on this TV. Installed version: <span id="aboutVersion">v0.6.9</span>.</p>
+ <p>Kanalisto is a bring-your-own-playlist accelerator. No channels included, no shared accounts, no video through our servers. Playlist credentials live only on this TV. Installed version: <span id="aboutVersion">v0.6.10</span>.</p>
 </main>
 
 <section id="player" class="player hidden">

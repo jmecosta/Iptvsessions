@@ -24,9 +24,9 @@ test('customize card: countries/groups/favourites sync to TV preferences', () =>
   assert.ok(html.includes('/catalogue/summary'));
   assert.ok(html.includes('/catalogue/search?q='));
   assert.ok(html.includes('/preferences'));
-  assert.ok(html.includes('js/country.js?v=2026.12.25.20'));
+  assert.ok(html.includes('js/country.js?v=2026.12.25.21'));
   assert.ok(sw.includes('country.js'));
-  assert.ok(html.includes('Kanalisto build 2026.12.25.20'));
+  assert.ok(html.includes('Kanalisto build 2026.12.25.21'));
 });
 
 test('TV restore + country + overscan guards (webOS 0.6.5)', () => {
@@ -35,7 +35,7 @@ test('TV restore + country + overscan guards (webOS 0.6.5)', () => {
   const css = fs.readFileSync(path.join(tvRoot, 'css/style.css'), 'utf8');
   const index = fs.readFileSync(path.join(tvRoot, 'index.html'), 'utf8');
   const appinfo = JSON.parse(fs.readFileSync(path.join(tvRoot, 'appinfo.json'), 'utf8'));
-  assert.equal(appinfo.version, '0.6.9');
+  assert.equal(appinfo.version, '0.6.10');
   assert.ok(index.includes('id="countryBtn"'));
   assert.ok(index.includes('js/country.js'));
   // Restore from service store before pairing; backend restart keeps browse.
@@ -72,7 +72,8 @@ test('0.6.7 customize select all/none, search, sticky save, icon', () => {
   assert.ok(man.icons.some((i) => i.purpose === 'maskable' &&
     i.src.includes('icon-maskable-512')));
   const gen = fs.readFileSync(path.join(root, '..', '..', 'backend/scripts/generate-icons.js'), 'utf8');
-  assert.match(gen, /icon-source/);
+  assert.match(gen, /supersampl/);
+  assert.doesNotMatch(gen, /require\('\.\/icon-source'\)/);
   assert.match(gen, /largeIcon/);
   assert.match(gen, /mipmap-xxxhdpi/);
 });

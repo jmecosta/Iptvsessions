@@ -1185,7 +1185,7 @@ if(diagnosticsToggle)diagnosticsToggle.onclick=function(){
 renderDiagnosticsToggle();
 /* Settings > Account: paired account email, device, catalogue, versions,
    storage mode. No credentials are ever shown. */
-var APP_VERSION='0.6.9';
+var APP_VERSION='0.6.10';
 /* Installed version visible everywhere: header (home/browse), side rail,
    pairing screen, settings About. Service version appended when it answers. */
 function renderVersionBadges(serviceVersion){
@@ -1402,7 +1402,7 @@ function bootBrowse(rows){
  showView('browse','heroPlay');
  if(deviceId){pollCommands();pollOnboarding();pollPreferences();}
  else createPairing();}
-/* ---- Boot splash: staged, time-boxed, never infinite (0.6.9) ----
+/* ---- Boot splash: staged, time-boxed, never infinite (0.6.10) ----
    Full-screen splash first; main UI hidden until boot settles at
    Home (cached/service/backend catalogue), Pair (truly unpaired),
    or an error state with Retry / Open Home. Hard deadline +

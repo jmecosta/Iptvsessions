@@ -1,0 +1,21 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512" role="img" aria-label="Kanalisto">
+  <defs>
+    <linearGradient id="tile" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0" stop-color="#1b2a5c"/><stop offset="1" stop-color="#0a1026"/>
+    </linearGradient>
+    <linearGradient id="play" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#ff4d4f"/><stop offset="1" stop-color="#e50914"/>
+    </linearGradient>
+  </defs>
+  <rect width="512" height="512" fill="#070b14"/>
+  <rect x="24" y="24" width="464" height="464" rx="104" fill="url(#tile)"/>
+  <g stroke="#f0f6ff" stroke-width="22" stroke-linecap="round">
+  <line x1="324.4" y1="231.5" x2="409.4" y2="149.6"/>
+  <line x1="348.0" y1="256.0" x2="433.0" y2="174.1"/>
+  <line x1="371.6" y1="280.5" x2="456.6" y2="198.6"/>
+  <line x1="371.6" y1="231.5" x2="456.6" y2="313.4"/>
+  <line x1="348.0" y1="256.0" x2="433.0" y2="337.9"/>
+  <line x1="324.4" y1="280.5" x2="409.4" y2="362.4"/>
+  </g>
+  <path d="M150 148 L332 256 L150 364 Z" fill="url(#play)" stroke="url(#play)" stroke-width="52" stroke-linejoin="round"/>
+</svg>
