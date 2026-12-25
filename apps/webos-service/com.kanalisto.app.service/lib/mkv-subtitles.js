@@ -313,24 +313,89 @@ function cueFromBlock(buf, start, end, ctx, durationTicks) {
   return { startMs: Math.max(0, startMs),
     endMs: durMs ? startMs + durMs : 0, text: texts.join('\n') };
 }
-/* Scan a buffer of consecutive elements (a cluster, or a merged
-   cue range starting exactly at a block) for subtitle cues.
-   Cluster timestamps update the time base as they pass. */
+/* Scan a buffer for subtitle cues (0.6.48 rewrite).
+   0.6.47 resynced byte-by-byte through EVERY unknown element:
+   inside a real cluster that means scanning video payload, where
+   a random 0xA3 byte parses as a SimpleBlock with a huge size and
+   the walk jumps megabytes past the real subtitle blocks — tracks
+   found, cues 0. Now: aligned walking trusts element sizes and
+   skips unknown elements (Position/PrevSize/...) by size; resync
+   (range landed mid-element) only accepts candidates that
+   validate — block track is a real track, size sane, and a
+   subtitle candidate must decode to mostly-printable text.
+   ctx: {track, codec, timestampScale, clusterTime, anchorTime,
+   trackNumbers:[...], aligned:bool}. Sets ctx.incompleteAt to
+   the buffer offset of the first element truncated by the range
+   end, so a streaming caller can refetch from exactly there. */
+function printableRatio(text) {
+  if (!text) return 0;
+  var good = 0;
+  for (var i = 0; i < text.length; i++) {
+    var c = text.charCodeAt(i);
+    if (c === 10 || c === 13 || c === 9 || (c >= 32 && c !== 0xfffd))
+      good++;
+  }
+  return good / text.length;
+}
 function scanBlocks(buf, ctx) {
   var cues = [];
-  var KNOWN = {};
-  [ID.cluster, ID.timestamp, ID.simpleBlock, ID.blockGroup,
-   ID.block, ID.blockDuration].forEach(function (id) { KNOWN[id] = 1; });
+  var knownTracks = {};
+  (ctx.trackNumbers || [ctx.track.number]).forEach(function (n) {
+    knownTracks[n] = 1;
+  });
+  knownTracks[ctx.track.number] = 1;
+  ctx.incompleteAt = -1;
+  function markIncomplete(at) {
+    if (ctx.incompleteAt < 0 || at < ctx.incompleteAt)
+      ctx.incompleteAt = at;
+  }
+  function blockInfo(start, end) {
+    var block = blockFrames(buf, start, end);
+    if (!block || !knownTracks[block.track]) return null;
+    return block;
+  }
+  /* A resync candidate must prove itself: real track, sane size,
+     and subtitle payloads are small printable text. */
+  function validResync(el) {
+    if (el.id === ID.cluster)
+      return el.unknown || el.size > 16;
+    if (el.id === ID.timestamp)
+      return !el.unknown && el.size >= 1 && el.size <= 8 &&
+        el.dataEnd <= buf.length;
+    if (el.id === ID.simpleBlock) {
+      if (el.unknown || el.size < 4 || el.size > 16 * 1024 * 1024 ||
+          el.dataEnd > buf.length) return false;
+      var block = blockInfo(el.dataStart, el.dataEnd);
+      if (!block) return false;
+      if (block.track !== ctx.track.number) return true;
+      if (el.size > 16384) return false;
+      var cue = cueFromBlock(buf, el.dataStart, el.dataEnd, ctx, 0);
+      return !!cue && printableRatio(cue.text) > 0.9;
+    }
+    if (el.id === ID.blockGroup) {
+      if (el.unknown || el.size < 8 || el.size > 1024 * 1024 ||
+          el.dataEnd > buf.length) return false;
+      var ok = false;
+      eachChild(buf, el.dataStart, el.dataEnd, function (f) {
+        if (f.id === ID.block && blockInfo(f.dataStart,
+            Math.min(f.dataEnd, buf.length))) ok = true;
+      });
+      return ok;
+    }
+    return false;
+  }
   function handle(el) {
     if (el.id === ID.cluster) {
-      walk(el.dataStart, Math.min(el.dataEnd, buf.length));
+      walk(el.dataStart, Math.min(el.dataEnd, buf.length), true);
     } else if (el.id === ID.timestamp) {
-      ctx.clusterTime = uintOf(buf, el);
-      ctx.anchored = true;
+      if (el.size >= 1 && el.size <= 8) {
+        ctx.clusterTime = uintOf(buf, el);
+        ctx.anchored = true;
+      }
     } else if (el.id === ID.simpleBlock) {
       var cue = cueFromBlock(buf, el.dataStart,
         Math.min(el.dataEnd, buf.length), ctx, 0);
-      if (cue) cues.push(cue);
+      if (cue && printableRatio(cue.text) > 0.85) cues.push(cue);
     } else if (el.id === ID.blockGroup) {
       var blockEl = null, duration = 0;
       eachChild(buf, el.dataStart, el.dataEnd, function (f) {
@@ -340,36 +405,51 @@ function scanBlocks(buf, ctx) {
       if (blockEl) {
         var c2 = cueFromBlock(buf, blockEl.dataStart,
           Math.min(blockEl.dataEnd, buf.length), ctx, duration);
-        if (c2) cues.push(c2);
+        if (c2 && printableRatio(c2.text) > 0.85) cues.push(c2);
       }
     }
   }
-  function walk(start, end) {
+  function plausible(el, at) {
+    if (vintLength(buf[at]) > 4) return false;
+    if (el.unknown)
+      return el.id === ID.cluster || el.id === ID.segment;
+    return el.size >= 0 && el.size <= 512 * 1024 * 1024;
+  }
+  function walk(start, end, aligned) {
     var at = start;
     end = Math.min(end, buf.length);
     while (at < end) {
       var el = readElement(buf, at, end);
-      if (!el || el.dataStart > end) break;
-      /* Resync (0.6.47): CueRelativePosition is relative to the
-         cluster DATA start, not the element start, and muxers vary
-         by the cluster header length (~12 bytes). A range landing
-         mid-element used to read garbage and yield 0 cues with
-         tracks present. Unknown element: step 1 byte and retry;
-         a real block header validates via track number in
-         cueFromBlock, so false positives cannot invent cues. */
-      if (!KNOWN[el.id] || (!el.unknown && el.dataEnd > buf.length &&
-          el.id !== ID.simpleBlock && el.id !== ID.blockGroup &&
-          el.id !== ID.cluster)) {
-        at += 1;
-        continue;
+      if (!el || el.dataStart > end) {
+        if (aligned && at > start) { markIncomplete(at); return; }
+        aligned = false; at += 1; continue;
       }
-      handle(el);
-      if (el.unknown) break;
-      at = el.dataEnd;
-      if (at <= el.start) break;
+      if (aligned) {
+        if (!plausible(el, at)) { aligned = false; at += 1; continue; }
+        if (!el.unknown && el.dataEnd > buf.length) {
+          /* Truncated by the range end: a subtitle block cut in
+             half still parses, anything else is refetched whole
+             by the streaming caller from incompleteAt. */
+          if (el.id === ID.simpleBlock || el.id === ID.blockGroup)
+            handle(el);
+          markIncomplete(el.start);
+          return;
+        }
+        handle(el);
+        if (el.unknown) return;
+        at = el.dataEnd;
+        if (at <= el.start) return;
+      } else {
+        if (!validResync(el)) { at += 1; continue; }
+        handle(el);
+        if (el.unknown) return;
+        at = el.dataEnd;
+        aligned = true;
+        if (at <= el.start) return;
+      }
     }
   }
-  walk(0, buf.length);
+  walk(0, buf.length, ctx.aligned !== false);
   return cues;
 }
 function vttTime(ms) {

@@ -1608,6 +1608,7 @@ function isVodCurrent(){
    every track, PT first then EN; the stored preference (default
    PT, EN fallback) auto-applies when tracks appear. */
 var externalSubs=[],activeSubKey='',subBlobUrl='',externalVtt={},subsScanning=false;
+var activeSubTrack=null,subtitlePartial=false,subtitleLoading=false,subtitleReloadAt=0,lastLunaMediaId='';
 var subtitleDiag={source:'none',label:'',tracks:0,cues:0,first:null,
  last:null,scan:'idle',error:''},subtitleTestUntil=0,subtitleTestText='';
 /* Own cue renderer (0.6.46): detected English reported showing
@@ -1623,6 +1624,15 @@ function stopSubtitleRenderer(){
 function updateSubtitleCue(){
  var el=$('subtitleCue');if(!el||!activeSubKey)return;
  var v=$('video'),texts=[];
+ /* Partial demux (0.6.48): extraction is playhead-first and
+    sequential, so re-ask the service before coverage runs out;
+    it accumulates cues and never refetches scanned clusters. */
+ if(subtitlePartial&&activeSubTrack&&activeSubTrack.demux&&
+    !subtitleLoading&&Date.now()>subtitleReloadAt&&
+    subtitleCues.length&&
+    (v.currentTime||0)>subtitleCues[subtitleCues.length-1].end-45){
+  subtitleReloadAt=Date.now()+20000;
+  applySubtitle(activeSubTrack,false);}
  /* Visible test cue (0.6.46): proves renderer + z-index on the
     real TV and carries the cue count. If this shows but dialogue
     does not, it is demux/timing, not painting. */
@@ -1667,6 +1677,8 @@ function subtitleDiagLine(){
   (st&&st.count?' · active '+st.active+' · nearest '+
    Math.round(st.nearest||0)+'s':'')+
   ' · scan '+subtitleDiag.scan+
+  (subtitleDiag.luna?' · luna '+subtitleDiag.luna:'')+
+  (subtitlePartial?' · partial':'')+
   (subtitleDiag.error?' · '+subtitleDiag.error:'');}
 function showSubtitleTestCue(label){
  var st=window.KanalistoSubtitles?
@@ -1703,10 +1715,22 @@ function embeddedSubtitleTracks(){
 function subtitleTracks(){
  var all=embeddedSubtitleTracks().concat(externalSubs).map(function(t){
   return Object.assign({},t,{active:subKey(t)===activeSubKey});});
+ /* Luna pipeline tracks are primary (0.6.48): hide demux
+    duplicates of a language the pipeline already offers. */
+ var lunaLangs={};
+ all.forEach(function(t){
+  if(t.luna&&window.KanalistoSubtitles)
+   lunaLangs[KanalistoSubtitles.langOf(t.language||t.label)]=1;});
+ all=all.filter(function(t){
+  return !t.demux||!window.KanalistoSubtitles||
+   !lunaLangs[KanalistoSubtitles.langOf(t.language||t.label)];});
+ all.sort(function(a,b){
+  return (a.luna?0:a.external?1:2)-(b.luna?0:b.external?1:2);});
  return window.KanalistoSubtitles?
   KanalistoSubtitles.sortTracks(all):all;}
 function subKey(t){
- return t.demux?'demux:'+t.urlTemplate+':'+t.trackNumber
+ return t.luna?'luna:'+t.lunaIndex
+  :t.demux?'demux:'+t.urlTemplate+':'+t.trackNumber
   :t.external?'ext:'+(t.urlTemplate||t.label)
   :'emb:'+(t.language||'')+':'+t.label;}
 function clearExternalTrackEl(){
@@ -1743,6 +1767,8 @@ function applySubtitle(t,remember){
  if(!t){activeSubKey='';subtitleDiag={source:'off',label:'',
    tracks:subtitleTracks().length,cues:0,first:null,last:null,
    scan:subtitleDiag.scan,error:''};
+  activeSubTrack=null;subtitlePartial=false;
+  if(window.KanalistoMediaSubs)KanalistoMediaSubs.disable(v);
   stopSubtitleRenderer();clearExternalTrackEl();
   if(remember)try{localStorage.setItem(
    'kanalisto.subtitleLang','off');}catch(e){}
@@ -1752,10 +1778,34 @@ function applySubtitle(t,remember){
   'kanalisto.subtitleLang',t.language);}catch(e){}
  var subLabel=window.KanalistoSubtitles?
   KanalistoSubtitles.labelOf(t):t.label;
- subtitleDiag={source:t.demux?'demux':t.external?'external':'native',
+ subtitleDiag={source:t.luna?'luna':t.demux?'demux':
+  t.external?'external':'native',
   label:subLabel,tracks:subtitleTracks().length,cues:0,first:null,
   last:null,scan:subtitleDiag.scan,error:''};
  $('playNote').textContent='Subtitles: '+subLabel;
+ if(t.luna){
+  /* Primary: TV pipeline draws embedded subs itself. Failure
+     falls back to the demux track of the same language. */
+  activeSubTrack=t;clearExternalTrackEl();
+  stopSubtitleRenderer();
+  $('playNote').textContent='Subtitles: '+subLabel+' (TV)';
+  var lunaKey=activeSubKey;
+  KanalistoMediaSubs.select(v,t.lunaIndex).then(function(ok){
+   if(activeSubKey!==lunaKey||!playerOpen())return;
+   if(ok){subtitleDiag.error='';
+    startSubtitleRenderer([],subLabel);
+    $('playNote').textContent=subtitleDiagLine();}
+   else{
+    subtitleDiag.error='luna_failed';
+    var lang=window.KanalistoSubtitles?
+     KanalistoSubtitles.langOf(t.language||t.label):'';
+    var fb=externalSubs.filter(function(x){
+     return x.demux&&window.KanalistoSubtitles&&
+      KanalistoSubtitles.langOf(x.language||x.label)===lang;})[0];
+    if(fb)applySubtitle(fb,false);
+    else $('playNote').textContent=subtitleDiagLine();}
+   renderPlayerOverlay();});
+  renderPlayerOverlay();return;}
  if(!t.external&&!t.demux){clearExternalTrackEl();
   /* 'showing', not 'hidden': hidden unloads cues on webOS. Our
      overlay draws them; native painting already proved absent. */
@@ -1764,21 +1814,32 @@ function applySubtitle(t,remember){
   subtitleDiag.cues=t.track&&t.track.cues?t.track.cues.length:0;
   showSubtitleTestCue(subLabel);
   renderPlayerOverlay();return;}
+ activeSubTrack=t;
  var cacheKey=subKey(t);
  var cached=externalVtt[cacheKey];
- if(cached){showExternalTrack(t,cached,true);
+ /* Never serve a cached empty track (0.6.48): a 0-cue result
+    used to poison the cache, so picking English again could
+    never refetch. Empty means load again. */
+ if(cached&&cached.indexOf('-->')<0){delete externalVtt[cacheKey];
+  cached=null;}
+ if(cached&&!subtitlePartial){showExternalTrack(t,cached,true);
   $('playNote').textContent=subtitleDiagLine();
   renderPlayerOverlay();return;}
  if(!window.KanalistoTvService){
   $('playNote').textContent='Subtitles unavailable';return;}
- var key=activeSubKey;stopSubtitleRenderer();
+ var key=activeSubKey;subtitleLoading=true;
+ if(!subtitleCues.length)stopSubtitleRenderer();
  $('playNote').textContent='Loading subtitles\u2026';
  var load=t.demux&&KanalistoTvService.getEmbeddedSubtitleText
   ?KanalistoTvService.getEmbeddedSubtitleText(
-    t.urlTemplate,t.trackNumber)
+    t.urlTemplate,t.trackNumber,v.currentTime||0,
+    isFinite(v.duration)?v.duration:0)
   :KanalistoTvService.getSubtitleText(t.urlTemplate);
  load.then(function(r){
-  externalVtt[cacheKey]=r.vtt||'';
+  subtitleLoading=false;
+  subtitlePartial=!!(r&&r.diagnostics&&r.diagnostics.partial);
+  if(r&&r.vtt&&r.vtt.indexOf('-->')>=0)externalVtt[cacheKey]=r.vtt;
+  else delete externalVtt[cacheKey];
   if(activeSubKey===key&&playerOpen()){
    showExternalTrack(t,externalVtt[cacheKey],true);
    if(r&&r.diagnostics&&r.diagnostics.code)
@@ -1787,6 +1848,7 @@ function applySubtitle(t,remember){
     ?subtitleDiagLine():'Subtitle track is empty · 0 cues';
    renderPlayerOverlay();}
  }).catch(function(err){
+  subtitleLoading=false;
   if(activeSubKey===key){subtitleDiag.error=
     (err&&err.code)||'load_failed';subtitleDiag.cues=0;
    subtitleTestText='Subtitles: '+subLabel+
@@ -1806,7 +1868,12 @@ function autoApplySubtitles(){
      the new source exposes it again. */
   var cur=subtitleTracks().filter(function(t){
    return subKey(t)===activeSubKey;})[0];
-  if(cur&&(cur.external||cur.demux)&&externalVtt[subKey(cur)]&&
+  if(cur&&cur.luna&&window.KanalistoMediaSubs&&
+     KanalistoMediaSubs.mediaIdOf($('video'))&&
+     KanalistoMediaSubs.mediaIdOf($('video'))!==lastLunaMediaId){
+   lastLunaMediaId=KanalistoMediaSubs.mediaIdOf($('video'));
+   KanalistoMediaSubs.select($('video'),cur.lunaIndex);}
+  else if(cur&&(cur.external||cur.demux)&&externalVtt[subKey(cur)]&&
      !$('video').querySelector('track[data-kanalisto-external]'))
    showExternalTrack(cur,externalVtt[subKey(cur)]);
   else if(cur&&!cur.external&&!cur.demux&&cur.track){
@@ -1830,13 +1897,25 @@ function mergeSubtitleTracks(found,forChannel){
   openSubtitlePicker();}
 function resetSubtitles(c){
  externalSubs=(c&&c.subtitles)||[];activeSubKey='';subsScanning=false;
+ activeSubTrack=null;subtitlePartial=false;subtitleLoading=false;
  subtitleDiag={source:'none',label:'',tracks:externalSubs.length,
   cues:0,first:null,last:null,scan:'idle',error:''};
  stopSubtitleRenderer();
  if(externalSubs.length)markSubtitlesKnown(c);
  clearExternalTrackEl();
- if(!c||channelKind(c)==='live'||!window.KanalistoTvService)return;
+ if(!c||channelKind(c)==='live')return;
  var forChannel=c;
+ /* Luna discovery first (0.6.48): pipeline sourceInfo lists
+    embedded text tracks without any range fetching. */
+ if(window.KanalistoMediaSubs){
+  subtitleDiag.scan='luna';
+  KanalistoMediaSubs.discover($('video'),function(found,diag){
+   if(current!==forChannel||!playerOpen())return;
+   subtitleDiag.luna=diag;
+   if(found&&found.length)mergeSubtitleTracks(found,forChannel);
+   else renderPlayerOverlay();
+  });}
+ if(!window.KanalistoTvService)return;
  /* Embedded MKV tracks (0.6.42): webOS textTracks stays empty
     for them, so the TV service demuxes the Matroska index.
     MULTI SUB titles and .mkv sources are scanned on open. */
@@ -2644,7 +2723,7 @@ if(diagnosticsToggle)diagnosticsToggle.onclick=function(){
 renderDiagnosticsToggle();
 /* Settings > Account: paired account email, device, catalogue, versions,
    storage mode. No credentials are ever shown. */
-var APP_VERSION='0.6.47';
+var APP_VERSION='0.6.48';
 /* Installed version visible everywhere: header (home/browse), side rail,
    pairing screen, settings About. Service version appended when it answers. */
 function renderVersionBadges(serviceVersion){

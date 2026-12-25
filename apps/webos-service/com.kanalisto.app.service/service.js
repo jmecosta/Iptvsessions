@@ -13,7 +13,7 @@ var StreamProxy = require('./lib/stream-proxy').StreamProxy;
 var StreamProbe = require('./lib/stream-probe').StreamProbe;
 
 var SERVICE_ID = 'com.kanalisto.app.service';
-var VERSION = '0.6.47';
+var VERSION = '0.6.48';
 
 var store = new Store();
 var job = new PlaylistJob({ store: store });
@@ -228,7 +228,8 @@ function register(service) {
 
   service.register('getEmbeddedSubtitleText', function (message) {
     var p = message.payload || {};
-    job.getEmbeddedSubtitleText(p.urlTemplate, p.trackNumber)
+    job.getEmbeddedSubtitleText(p.urlTemplate, p.trackNumber,
+        p.atSeconds, p.durationSeconds)
       .then(function (result) {
         message.respond(Object.assign({ returnValue: true }, result));
       }).catch(function (err) {

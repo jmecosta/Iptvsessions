@@ -443,6 +443,8 @@ PlaylistJob.prototype.embeddedSession = function (template) {
       session.firstCluster = parsed.firstCluster;
       session.firstClusterTime = parsed.firstClusterTime;
       session.allTracks = (parsed.tracks || []).length;
+      session.trackNumbers = (parsed.tracks || []).map(function (t) {
+        return t.number; });
       session.opts = opts;
       return session;
     });
@@ -467,7 +469,16 @@ PlaylistJob.prototype.getEmbeddedSubtitles = function (template) {
       allTracks: 0, code: (err && err.code) || 'scan_failed' } };
   });
 };
-PlaylistJob.prototype.getEmbeddedSubtitleText = function (template, trackNumber) {
+/* Embedded subtitle text (0.6.48): sequential, playhead-first
+   extraction. 0.6.47 fetched thousands of overlapping 4MB ranges
+   4-at-a-time against a provider that may allow one connection
+   (already used by the player) and swallowed every failure into
+   cues=0. Now ranges are scanned one at a time, clusters nearest
+   the playhead first, inside a deadline, returning partial cues
+   fast; the app re-asks as playback advances and accumulated
+   cues/clusters are kept in the session so nothing refetches. */
+PlaylistJob.prototype.getEmbeddedSubtitleText = function (
+    template, trackNumber, atSeconds, durationSeconds) {
   var self = this;
   var fetchRange = this.fetchRange || fetcher.fetchRange;
   return this.embeddedSession(template).then(function (session) {
@@ -476,55 +487,120 @@ PlaylistJob.prototype.getEmbeddedSubtitleText = function (template, trackNumber)
     })[0];
     if (!track) throw Object.assign(
       new Error('Subtitle track not found.'), { code: 'bad_content' });
-    if (!session._vtt) session._vtt = {};
-    if (session._vtt[track.number])
-      return { vtt: session._vtt[track.number] };
-    var ctx = { track: track, codec: track.codec,
-      timestampScale: session.timestampScale, clusterTime: 0 };
-    function scanRange(start, end, anchorTime) {
-      var rangeCtx = Object.assign({}, ctx,
-        { clusterTime: 0, anchored: false,
-          anchorTime: anchorTime === undefined ? null : anchorTime });
-      return fetchRange(session.url, start, end, session.opts)
-        .then(function (r) {
-          return mkvSubs.scanBlocks(r.buffer, rangeCtx);
-        })
-        .catch(function () { return []; });
+    if (!session._demuxState) session._demuxState = {};
+    var state = session._demuxState[track.number] ||
+      (session._demuxState[track.number] =
+        { cues: [], scanned: {}, complete: false, nextOffset: -1 });
+    var at = Math.max(0, Number(atSeconds) || 0);
+    var scale = session.timestampScale || 1000000;
+    var atTicks = at * 1000000 / scale;
+    var offsetMs = session.firstClusterTime
+      ? Math.round(session.firstClusterTime * scale / 1000000) : 0;
+    var deadline = Date.now() + 45000;
+    var rangeErrors = 0, rangeErrorCode = '';
+    var scanOpts = Object.assign({}, session.opts,
+      { timeoutMs: 10000 });
+    function coverageEndSec() {
+      var last = 0;
+      state.cues.forEach(function (c) {
+        var endSec = ((c.endMs || c.startMs) - offsetMs) / 1000;
+        if (endSec > last) last = endSec;
+      });
+      return last;
     }
-    function finish(cues) {
-      /* Timeline origin: first cluster timestamp maps to
-         currentTime 0 in the player (1h broadcast offsets). */
-      var offsetMs = session.firstClusterTime
-        ? Math.round(session.firstClusterTime *
-            session.timestampScale / 1000000) : 0;
-      var vtt = mkvSubs.cuesToVtt(cues, offsetMs);
-      session._vtt[track.number] = vtt;
+    function finish() {
+      var vtt = mkvSubs.cuesToVtt(state.cues, offsetMs);
       var count = (vtt.match(/-->/g) || []).length;
       return { vtt: vtt, diagnostics: Object.assign({ cues: count,
-        offsetMs: offsetMs,
+        offsetMs: offsetMs, partial: !state.complete,
+        coverageEnd: Math.round(coverageEndSec()),
+        rangeErrors: rangeErrors, rangeErrorCode: rangeErrorCode,
         code: count ? '' : 'demux_no_cues' },
         session._demuxDiag || {}) };
     }
+    if (state.complete) return finish();
+    /* Already covered well past the playhead: no fetch at all. */
+    if (state.cues.length && coverageEndSec() > at + 600)
+      return finish();
+    function scanRange(start, end, anchorTime, aligned) {
+      var ctx = { track: track, codec: track.codec,
+        timestampScale: scale, clusterTime: 0, anchored: false,
+        anchorTime: anchorTime === undefined ? null : anchorTime,
+        trackNumbers: session.trackNumbers || [],
+        aligned: aligned !== false };
+      return fetchRange(session.url, start, end, scanOpts)
+        .then(function (r) {
+          var found = mkvSubs.scanBlocks(r.buffer, ctx);
+          return { cues: found, incompleteAt: ctx.incompleteAt,
+            bytes: r.buffer.length };
+        })
+        .catch(function (err) {
+          rangeErrors++;
+          rangeErrorCode = (err && err.code) || 'network';
+          return { cues: [], incompleteAt: -1, bytes: 0,
+            failed: true };
+        });
+    }
+    /* Sequential worker over prioritised ranges; stops at the
+       deadline or once coverage passes playhead + 10 minutes. */
+    function scanRanges(ranges) {
+      var index = 0;
+      function next() {
+        if (index >= ranges.length) {
+          if (!rangeErrors) state.complete = true;
+          return Promise.resolve();
+        }
+        if (Date.now() > deadline ||
+            (state.cues.length && coverageEndSec() > at + 600 &&
+             index > 0))
+          return Promise.resolve();
+        var range = ranges[index++];
+        if (state.scanned[range.key]) return next();
+        state.scanned[range.key] = 1;
+        return scanRange(range.start, range.end - 1, range.time,
+          range.aligned).then(function (r) {
+          if (r.failed) delete state.scanned[range.key];
+          state.cues = state.cues.concat(r.cues);
+          return next();
+        });
+      }
+      return next();
+    }
+    function streamingScan(from, limit) {
+      /* No cue index: walk clusters sequentially in 4MB chunks,
+         advancing to the first truncated element so no chunk
+         ever starts mid-video-block (the 0.6.47 cues=0 trap). */
+      var atOffset = state.nextOffset >= 0 ? state.nextOffset : from;
+      function next() {
+        if (atOffset >= limit) {
+          state.complete = true;
+          return Promise.resolve();
+        }
+        if (Date.now() > deadline ||
+            (state.cues.length && coverageEndSec() > at + 600))
+          return Promise.resolve();
+        var end = Math.min(atOffset + 4 * 1024 * 1024, limit);
+        return scanRange(atOffset, end - 1, null, true)
+          .then(function (r) {
+            state.cues = state.cues.concat(r.cues);
+            if (r.failed) return;
+            var advance = r.incompleteAt > 0
+              ? atOffset + r.incompleteAt : end;
+            if (advance <= atOffset) advance = end;
+            atOffset = advance;
+            state.nextOffset = atOffset;
+            return next();
+          });
+      }
+      return next();
+    }
+    var total = session.total || Infinity;
     if (session.cuesAt === undefined) {
-      /* No cue index: scan clusters from the first one, capped so
-         a huge file cannot saturate the connection. */
       var startAt = session.firstCluster >= 0
         ? session.firstCluster : session.segmentStart;
-      var limit = Math.min(session.total || startAt + 64 * 1024 * 1024,
-        startAt + 64 * 1024 * 1024);
-      var chain = Promise.resolve([]), at = startAt;
-      while (at < limit) {
-        (function (from) {
-          chain = chain.then(function (all) {
-            return scanRange(from, Math.min(from + 4 * 1024 * 1024 - 1,
-              limit - 1)).then(function (cues) {
-              return all.concat(cues);
-            });
-          });
-        })(at);
-        at += 4 * 1024 * 1024;
-      }
-      return chain.then(finish);
+      session._demuxDiag = { cuesInIndex: 0, trackCues: 0,
+        clusterFallback: true };
+      return streamingScan(startAt, total).then(finish);
     }
     return session.fetchElement(mkvSubs.ID.cues, 8 * 1024 * 1024)
       .then(function (parsedCues) {
@@ -532,66 +608,72 @@ PlaylistJob.prototype.getEmbeddedSubtitleText = function (template, trackNumber)
         if (!cues.length && session.firstCluster >= 0) {
           session._demuxDiag = { cuesInIndex: 0, trackCues: 0,
             clusterFallback: true };
-          return scanRange(session.firstCluster,
-            Math.min(session.firstCluster + 64 * 1024 * 1024 - 1,
-              (session.total || Infinity) - 1)).then(finish);
+          return streamingScan(session.firstCluster, total)
+            .then(finish);
         }
         var mine = cues.filter(function (c) {
-          return c.track === track.number && c.clusterPos >= 0;
+          return c.track === track.number && c.clusterPos >= 0 &&
+            c.relativePos >= 0;
         });
-        /* Fetch only the subtitle blocks: cue relative positions
-           point at each block; merge nearby blocks into ranges. */
-        /* Video-only cue index (0.6.47): mkvmerge usually indexes
-           only video keyframes, so no cue points at a subtitle
-           track — extraction returned 0 cues with 40 tracks found.
-           Fall back to scanning the clusters the cues name. */
-        var clusterFallback = !mine.length && cues.length > 0;
-        var source = mine.length ? mine : cues;
-        var points = source.map(function (c) {
-          return { at: session.segmentStart + c.clusterPos +
-              (!clusterFallback && c.relativePos >= 0
-                ? Math.max(0, c.relativePos - 16) : 0),
-            time: c.time,
-            exact: !clusterFallback && c.relativePos >= 0 };
-        }).sort(function (a, b) { return a.at - b.at; });
         session._demuxDiag = { cuesInIndex: cues.length,
-          trackCues: mine.length, clusterFallback: clusterFallback };
+          trackCues: mine.length,
+          clusterFallback: !mine.length };
         var ranges = [];
-        points.forEach(function (pt) {
-          var last = ranges[ranges.length - 1];
-          var wantEnd = pt.at + (pt.exact ? 256 * 1024 : 4 * 1024 * 1024);
-          if (last && pt.at - last.end < 256 * 1024 &&
-              wantEnd - last.start <= 4 * 1024 * 1024) {
-            last.end = Math.max(last.end, wantEnd);
-          } else ranges.push({ start: pt.at, end: wantEnd,
-            time: pt.time });
-        });
-        var all = [], index = 0;
-        function worker() {
-          if (index >= ranges.length) return Promise.resolve();
-          var range = ranges[index++];
-          return scanRange(range.start, range.end - 1, range.time)
-            .then(function (cuesFound) {
-              /* Blocks before the first cue in a merged range can
-                 carry an earlier cluster time; cue times from the
-                 index anchor the range, block timecodes refine. */
-              all = all.concat(cuesFound);
-              return worker();
-            });
-        }
-        if (session._demuxDiag)
-          session._demuxDiag.ranges = ranges.length;
-        return Promise.all([worker(), worker(), worker(), worker()])
-          .then(function () {
-            /* Still nothing: cluster scan from the first cluster
-               as last resort instead of returning empty. */
-            if (!all.length && session.firstCluster >= 0)
-              return scanRange(session.firstCluster,
-                Math.min(session.firstCluster + 16 * 1024 * 1024 - 1,
-                  (session.total || Infinity) - 1))
-                .then(function (found) { return finish(found); });
-            return finish(all);
+        if (mine.length) {
+          /* Exact subtitle blocks: merge nearby into <=1MB
+             ranges, nearest the playhead first. Range starts
+             16 bytes early (relative-pos origin variance), so
+             resync-validated scanning. */
+          var points = mine.map(function (c) {
+            return { at: session.segmentStart + c.clusterPos +
+                Math.max(0, c.relativePos - 16), time: c.time };
+          }).sort(function (a, b) { return a.at - b.at; });
+          points.forEach(function (pt) {
+            var last = ranges[ranges.length - 1];
+            var wantEnd = Math.min(pt.at + 128 * 1024, total);
+            if (last && pt.at - last.end < 128 * 1024 &&
+                wantEnd - last.start <= 1024 * 1024) {
+              last.end = Math.max(last.end, wantEnd);
+            } else ranges.push({ start: pt.at, end: wantEnd,
+              time: pt.time, aligned: false,
+              key: 'x' + pt.at });
           });
+        } else {
+          /* Video-only cue index: scan each named cluster once,
+             range to the next cluster, playhead-nearest first. */
+          var byPos = {};
+          cues.forEach(function (c) {
+            if (c.clusterPos < 0) return;
+            var pos = session.segmentStart + c.clusterPos;
+            if (!byPos[pos] || c.time < byPos[pos].time)
+              byPos[pos] = { start: pos, time: c.time };
+          });
+          var clusters = Object.keys(byPos).map(function (k) {
+            return byPos[k];
+          }).sort(function (a, b) { return a.start - b.start; });
+          clusters.forEach(function (cl, i) {
+            var nextPos = i + 1 < clusters.length
+              ? clusters[i + 1].start : total;
+            ranges.push({ start: cl.start,
+              end: Math.min(nextPos, cl.start + 8 * 1024 * 1024,
+                total),
+              time: cl.time, aligned: true, key: 'c' + cl.start });
+          });
+        }
+        ranges.sort(function (a, b) {
+          return Math.abs(a.time - atTicks) -
+            Math.abs(b.time - atTicks);
+        });
+        session._demuxDiag.ranges = ranges.length;
+        return scanRanges(ranges).then(function () {
+          /* Still nothing and ranges failed/were empty: streaming
+             cluster scan from the first cluster as last resort. */
+          if (!state.cues.length && session.firstCluster >= 0 &&
+              state.nextOffset < 0)
+            return streamingScan(session.firstCluster, total)
+              .then(finish);
+          return finish();
+        });
       });
   });
 };

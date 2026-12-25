@@ -171,9 +171,9 @@ test('0.6.42 app wiring: MULTI SUB scan, picker, CC badge', () => {
   assert.match(tv, /getEmbeddedSubtitles: getEmbeddedSubtitles/);
 });
 
-test('version 0.6.47', () => {
+test('version 0.6.48', () => {
   assert.equal(JSON.parse(read('apps/webos/appinfo.json')).version,
-    '0.6.47');
+    '0.6.48');
 });
 
 test('0.6.46 demux: offset origin, cue order, truncated block', () => {
@@ -216,4 +216,82 @@ test('0.6.47 demux cues=0: spec relative pos + video-only cue index',
       assert.match(pt.vtt, /Ola, mundo/);
       assert.match(pt.vtt, /Adeus/);
     }
+  });
+
+test('0.6.48 luna primary: sourceInfo parse, select, demux fallback',
+  async () => {
+    global.PalmServiceBridge = class {
+      call(uri, params) {
+        this.uri = uri; this.params = JSON.parse(params);
+        global.__lunaCalls.push([uri, this.params]);
+        const reply = uri.endsWith('/subscribe')
+          ? { returnValue: true, sourceInfo: { container: 'MKV',
+              text: [{ index: 0, language: 'por', codec: 'S_TEXT/ASS' },
+                     { index: 1, language: 'eng', label: 'English' }] } }
+          : { returnValue: true };
+        setTimeout(() => this.onservicecallback(
+          JSON.stringify(reply)), 0);
+      }
+      cancel() {}
+    };
+    global.__lunaCalls = [];
+    delete require.cache[require.resolve(
+      '../../webos/js/media-subtitles.js')];
+    const Media = require('../../webos/js/media-subtitles.js');
+    assert.deepEqual(Media.parseSourceInfo(
+      { sourceInfo: { subtitles: [{ id: 5, lang: 'eng' }] } })
+      .map((t) => [t.lunaIndex, t.language]), [[5, 'eng']]);
+    const video = { mediaId: 'media-1' };
+    let found = null;
+    const tracks = await Media.discover(video, (t) => { found = t; });
+    assert.equal(tracks.length, 2);
+    assert.equal(found[1].language, 'eng');
+    assert.equal(await Media.select(video, 1), true);
+    const calls = global.__lunaCalls.map((c) => c[0]);
+    assert.ok(calls.some((u) => u.endsWith('/subscribe')));
+    assert.ok(calls.some((u) => u.endsWith('/selectTrack')));
+    assert.ok(calls.some((u) => u.endsWith('/setSubtitleEnable')));
+    const select = global.__lunaCalls.find(
+      (c) => c[0].endsWith('/selectTrack'))[1];
+    assert.deepEqual(select,
+      { mediaId: 'media-1', type: 'text', index: 1 });
+    delete global.PalmServiceBridge;
+    const app = read('apps/webos/js/app.js');
+    assert.match(app, /KanalistoMediaSubs\.discover/);
+    assert.match(app, /KanalistoMediaSubs\.select/);
+    assert.match(app, /luna_failed/);
+    assert.match(app, /cached\.indexOf\('-->'\)<0/);
+    assert.match(read('apps/webos/index.html'),
+      /media-subtitles\.js/);
+  });
+
+test('0.6.48 demux: video payload 0xA3 bytes cannot skip subtitles',
+  async () => {
+    /* Real clusters: Position/PrevSize elements + a video block
+       whose payload is full of 0xA3 bytes that 0.6.47 resync
+       mistook for SimpleBlocks, jumping past the subtitle. */
+    const buf0 = buildMkv(true);
+    const job = new PlaylistJob({});
+    job.credentials = { providerBase: 'http://provider.example',
+      username: 'demo-user', password: 'demo-pass' };
+    job.fetchRange = async (url, start, end) => ({
+      buffer: buf0.slice(start, end + 1), total: buf0.length });
+    const en = await job.getEmbeddedSubtitleText(
+      '/movie/{username}/{password}/7.mkv', 3, 1, 120);
+    assert.match(en.vtt, /Hello world/);
+    assert.equal(en.diagnostics.clusterFallback, true);
+    /* Direct scan: aligned cluster with junk-filled video block. */
+    const junk = Buffer.alloc(4096, 0xa3);
+    const cluster = el('1F43B675', Buffer.concat([
+      uintEl('E7', 0), uintEl('A7', 12345), uintEl('AB', 999),
+      block(1, 0, junk),
+      block(3, 1500, zlib.deflateSync(Buffer.from('Hello world'))),
+    ]));
+    const ctx = { track: { number: 3, compressed: true },
+      codec: 'srt', timestampScale: 1000000, clusterTime: 0,
+      trackNumbers: [1, 2, 3], aligned: true };
+    const cues = mkv.scanBlocks(cluster, ctx);
+    assert.equal(cues.length, 1);
+    assert.equal(cues[0].text, 'Hello world');
+    assert.equal(cues[0].startMs, 1500);
   });
