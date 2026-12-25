@@ -40,7 +40,7 @@ The form currently sends nothing. For real signups add a form backend:
 ## What to measure in validation
 
 - **Conversion:** visitors → tester signups (target: enough for 10–20 testers).
-- **Willingness to pay:** replies/survey on €2.99/mo vs €19.99/yr; ask
+- **Willingness to pay:** replies/survey on €1/mo vs €10/yr; ask
   testers directly after they feel the speed difference.
 - **Problem intensity:** playlist size, TV model, current load/search time
   (ask in the invite email or a 3-question form).

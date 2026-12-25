@@ -9,7 +9,7 @@ card-shaped fields (`assertNoCardData` in `backend/src/validation.js`).
 
 - Every account gets a **7-day free trial** from signup (no card).
   Legacy accounts start their 7 days at first billing check.
-- After trial: **€2.99/month or €19.99/year** via **Paddle** as
+- After trial: **€1/month or €10/year** via **Paddle** as
   merchant of record (Paddle is legal seller, handles VAT/filing).
 - Gated when trial ends without subscription (`402 trial_expired`):
   pairing claim, playlist add/fetch, credential relay, preferences
@@ -46,15 +46,15 @@ card-shaped fields (`assertNoCardData` in `backend/src/validation.js`).
 | `PADDLE_API_KEY` | server API key (`pdl_sdbx_apikey_…` / `pdl_live_apikey_…`) |
 | `PADDLE_CLIENT_TOKEN` | client-side token (`test_…` / `live_…`), sent to PWA |
 | `PADDLE_WEBHOOK_SECRET` | notification destination secret (`pdl_ntfset_…`) |
-| `PADDLE_PRICE_MONTHLY` | price id `pri_…` for €2.99/mo |
-| `PADDLE_PRICE_YEARLY` | price id `pri_…` for €19.99/yr |
+| `PADDLE_PRICE_MONTHLY` | price id `pri_…` for €1/mo |
+| `PADDLE_PRICE_YEARLY` | price id `pri_…` for €10/yr |
 | `BILLING_ENFORCED` | optional `1` to force gating before keys exist |
 
 ## Paddle sandbox setup (Jorge, one-time)
 
 1. Create Paddle **sandbox** account (separate from live).
 2. Catalog → Products: "Kanalisto" (playlist player software, no
-   channels/content) → prices €2.99/month + €19.99/year → copy `pri_…`.
+   channels/content) → prices €1/month + €10/year → copy `pri_…`.
 3. Developer tools → Authentication: API key + client-side token.
 4. Checkout settings: set default payment link
    `https://kanalisto.onrender.com/` (required before checkout opens).

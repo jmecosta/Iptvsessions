@@ -26,7 +26,7 @@ Bottom tabs **App | TV | Pricing**, app-first, no marketing scroll.
   username/password fields injected only at play/generate time,
   generate + share/copy a small filtered `.m3u` for Smart IPTV / IBO / SS IPTV,
   advanced API override for development only (server baked in).
-- **Pricing:** planned €2.99/mo, €19.99/yr, free for testers.
+- **Pricing:** planned €1/mo, €10/yr, free for testers.
 
 ## Rebuild the APK (free)
 

@@ -438,8 +438,8 @@ public class MainActivity extends Activity {
         l.setPadding(dp(16), dp(8), dp(16), dp(16));
         l.addView(label("Pricing (planned)", 20, TEXT, true));
         l.addView(label("Free tester period, then:", 14, MUTED, false));
-        l.addView(label("€2.99 / month", 26, ACCENT, true));
-        l.addView(label("€19.99 / year — best value", 18, TEXT, true));
+        l.addView(label("€1 / month", 26, ACCENT, true));
+        l.addView(label("€10 / year — best value", 18, TEXT, true));
         l.addView(label("\nWhat you pay for: speed. Shared cloud catalogue cache, instant search, tiny filtered playlists for Samsung/LG TVs.\n\nWhat you don't: channels. Kanalisto includes no channels and never proxies video — bring your own playlist/subscription, streams go provider → your TV directly.\n\nYour credentials stay yours: stripped from the shared catalogue, injected only when you play or generate a playlist.", 14, MUTED, false));
         sv.addView(l);
         LinearLayout wrap = new LinearLayout(this);

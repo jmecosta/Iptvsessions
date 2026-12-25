@@ -9,7 +9,7 @@ Testers are not employees and not customers yet. They are the first 20 real peop
 - own a Samsung (Tizen) or LG (webOS) TV,
 - use a player app like Smart IPTV, SS IPTV, IBO Player or IPTV Smarters,
 - have a huge playlist (10,000–50,000 entries) that loads and searches painfully slowly on the TV,
-- try Kanalisto free, import their own M3U, and answer honestly: *is this faster, and would I pay €19.99/year for it?*
+- try Kanalisto free, import their own M3U, and answer honestly: *is this faster, and would I pay €10/year for it?*
 
 That is the whole point. Twenty strangers saying "yes, I'd pay" is proof. Twenty friends being polite is not. If testers won't pay, Jorge learns it in a week for €0 instead of after building payments, a company, and a domain.
 
@@ -67,7 +67,7 @@ Title: I built a free tool to make huge playlists search fast on supported smart
 > If you try it, I'd love 3 answers:
 > 1. TV model (and player app you use now)?
 > 2. Playlist size, and how long does load/search take on your TV today?
-> 3. If this made search instant and playlists tiny, would you pay €19.99/year? Honest no is useful too.
+> 3. If this made search instant and playlists tiny, would you pay €10/year? Honest no is useful too.
 >
 > I built this, so I'm biased — brutal feedback welcome.
 
@@ -77,7 +77,7 @@ Title: I built a free tool to make huge playlists search fast on supported smart
 >
 > Looking for ~20 free testers: https://kanalisto.onrender.com/
 >
-> Please tell me: 1) TV model + app, 2) playlist size / current load time, 3) would you pay €19.99/year if it works? Thanks!
+> Please tell me: 1) TV model + app, 2) playlist size / current load time, 3) would you pay €10/year if it works? Thanks!
 
 ## Draft 3 — Finnish version (TechBBS / Finnish groups, admin permission first)
 
@@ -105,14 +105,14 @@ Otsikko: Rakensin ilmaisen työkalun, joka nopeuttaa isojen soittolistojen hakua
 - **Day 3:** Indie Hackers product page + build-in-public post with Day 1–2 numbers. Follow up Day 1 testers who signed up but didn't import — ask what blocked them. Target: 11 signups, 5 imports.
 - **Day 4:** If permission granted, Finnish draft on TechBBS. If not, participate helpfully in the IPTV thread without promoting. One Facebook group post (admin-approved only). Target: 14 signups.
 - **Day 5:** Ask mods of r/LGOLED; if yes, tailored LG-only post. Share a before/after timing result from a real tester (with permission) in existing threads where relevant. Target: 17 signups, 8 imports.
-- **Day 6:** Reminder/follow-up post only where rules allow (e.g. Indie Hackers update with results so far). Directly ask every importer the €19.99 question if unanswered. Target: 20 signups, 10 imports.
+- **Day 6:** Reminder/follow-up post only where rules allow (e.g. Indie Hackers update with results so far). Directly ask every importer the €10 question if unanswered. Target: 20 signups, 10 imports.
 - **Day 7:** Count honestly. Publish a short results post (numbers, what broke, what's next) in the friendliest venue. Decide proceed / pivot / kill using criteria below. Thank every tester.
 
 Daily rules: max 1 new community post per day, answer comments same day, log every number, no DM spam, no second post in the same community.
 
 ## Success / kill criteria (decide on Day 7, no moving goalposts)
 
-- **Proceed to payments/company/domain:** ≥20 testers, ≥10 real M3U imports, ≥5 clear "yes, I'd pay €19.99/year" (not "maybe"), and at least 3 testers reporting search/load clearly faster than their TV app today.
+- **Proceed to payments/company/domain:** ≥20 testers, ≥10 real M3U imports, ≥5 clear "yes, I'd pay €10/year" (not "maybe"), and at least 3 testers reporting search/load clearly faster than their TV app today.
 - **Pivot:** 10–19 testers or imports happen but would-pay is 2–4, or feedback says the pain is real but price/feature is wrong (e.g. want EPG/favourites sync, or €9.99 lifetime instead). One more 7-day round with the fix, then re-judge.
 - **Kill/park:** <10 testers despite posting in Tier 1 venues, <5 imports, or 0–1 would-pay. The pain isn't strong enough or the channel is wrong; spent €0, keep code, move on.
 
@@ -128,7 +128,7 @@ Ask after import (in-app, DM reply, or form — keep to 2 minutes):
 4. In Kanalisto: did import work first try? Search feel instant? Anything broken or confusing?
 5. Did the generated filtered playlist load in your TV app? How long did it take?
 6. What's missing that would stop you using this weekly? (EPG, favourites, categories, catch-up, subtitles…)
-7. Would you pay €19.99/year? €2.99/month? €9.99 lifetime? None — why?
+7. Would you pay €10/year? €1/month? €9.99 lifetime? None — why?
 8. What would make this a must-have instead of a nice-to-have?
 9. Can I quote your before/after times (anonymously) in a results post?
 10. Email for tester updates / launch discount? (optional, GDPR consent, no spam)

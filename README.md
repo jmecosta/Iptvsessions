@@ -74,7 +74,7 @@ See each app's README for free developer-mode install:
 - Sample/demo catalogue is 200 fake channels (`example.com` URLs) — they do not play, by design. Add a real playlist from the phone companion to test with real channels.
 - Backend is in-memory: restart clears accounts/sessions/devices/private catalogues except the public sample. No persistence yet (Render free deploy: `docs/DEPLOY-RENDER.md`, `render.yaml`).
 - Account auth implemented (register/login/logout/delete, rate limits, own-device/own-catalogue authorization); email verification/password reset are stubs, no billing/EPG/Xtream yet. Remote control is long-poll (production: WebSockets/SSE + DB persistence).
-- Planned pricing hypothesis: free tester trial, €2.99/month or €19.99/year — validation pricing, not live.
+- Planned pricing hypothesis: free tester trial, €1/month or €10/year — validation pricing, not live.
 - Validation target: 20 testers, 10 playlist imports, 5 clear "would pay" before building payments/store submissions. See `docs/tester-recruitment.md`.
 
 ## Ownership
