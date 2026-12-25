@@ -10,6 +10,7 @@
 // - Scoped device token (PairingService): TV polls commands, acks, reports
 //   state. Device tokens never grant account access.
 const { generatePlaylist } = require('../playlist');
+const { isSafeDiagnosticCode } = require('../services/safe-playlist-fetcher');
 
 const ENDPOINTS = [
   'GET / (phone PWA: sign in, pair TV, add playlist, remote) + /landing',
@@ -455,7 +456,11 @@ function createRouter({ authService, oauthService, pairingService, remoteService
       // and must never reach a response body or log via an error path.
       const message = String((err && err.message) || 'Internal error')
         .replace(/https?:\/\/\S+/gi, '[url]');
-      return sendJson(req, res, err.status || 500, { error: message });
+      // Safe diagnostic code only (dns/tls/http_status_403/…): whitelisted
+      // shape, never a URL/host/credential, so the phone can show it.
+      const errorCode = err && isSafeDiagnosticCode(err.code) ? err.code : undefined;
+      return sendJson(req, res, err.status || 500,
+        errorCode ? { error: message, errorCode } : { error: message });
     }
   };
 }

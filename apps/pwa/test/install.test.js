@@ -148,4 +148,7 @@ test("Add playlist uses backend fetch first and has no TV-fetch path", () => {
   assert.ok(handler.indexOf('"/playlist/fetch"') > -1);
   assert.ok(handler.indexOf('"/playlist/fetch"') < handler.indexOf("file.text()"), "URL fetch before file parsing");
   assert.ok(!/tv-fetch|TV could not download|mode:\s*["']tv-fetch/.test(html));
+  // Safe diagnostic code from the backend is shown to the user.
+  assert.match(html, /err\.errorCode = data\.errorCode/);
+  assert.match(handler, /\(code: " \+ e\.errorCode \+ "\)/);
 });

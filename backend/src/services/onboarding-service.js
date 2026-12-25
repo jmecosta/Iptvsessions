@@ -188,7 +188,7 @@ class OnboardingService {
       if (!parsed.length) {
         throw Object.assign(
           new Error('No channels found in that playlist. Check the link, or upload/paste the .m3u file instead.'),
-          { status: 422 });
+          { status: 422, code: 'bad_content' });
       }
       credentials = extractCredentials([
         parsed.find((c) => c.streamUrl)?.streamUrl,
@@ -199,7 +199,7 @@ class OnboardingService {
       if (!credentials.providerBase) {
         throw Object.assign(
           new Error('Could not find a provider address in that playlist. Upload/paste the .m3u file instead.'),
-          { status: 422 });
+          { status: 422, code: 'bad_content' });
       }
       const channels = parsed.map((c) => ({
         name: c.name,
@@ -211,7 +211,7 @@ class OnboardingService {
       if (!channels.length) {
         throw Object.assign(
           new Error('No usable channel URLs in that playlist. Upload/paste the .m3u file instead.'),
-          { status: 422 });
+          { status: 422, code: 'bad_content' });
       }
       const encryptedCredentials = this.credentialEncryptor.encrypt(device.publicKeyJwk, credentials);
       const catalogue = this.catalogues.addFromMetadata(
@@ -243,7 +243,7 @@ class OnboardingService {
       if (err && err.status) throw err;
       throw Object.assign(
         new Error('Could not download the playlist from that link. Check the link, or upload/paste the .m3u file instead.'),
-        { status: 502 });
+        { status: 502, code: 'network' });
     } finally {
       fetched = null;
       credentials = null;
