@@ -41,7 +41,7 @@
     return String.fromCodePoint(0x1F1E6 + code.charCodeAt(0) - 65,
       0x1F1E6 + code.charCodeAt(1) - 65);
   }
-  /* Flag emoji support (0.6.23): LG webOS / Windows fonts render
+  /* Flag emoji support (0.6.24): LG webOS / Windows fonts render
      regional-indicator pairs as tofu boxes or bare letters. Canvas
      measure: a real flag is ONE glyph wide; unsupported pairs
      measure ~2x a single regional indicator. Cached; no DOM

@@ -213,7 +213,7 @@
      must reconnect by itself instead of sitting on a frozen/black
      frame. Pure decision logic; app.js owns timers/DOM. */
   var STALL_MS = 6000, MAX_RECOVERIES = 2;
-  /* VOD (0.6.23): a movie file buffers in bursts (moov seek, Range
+  /* VOD (0.6.24): a movie file buffers in bursts (moov seek, Range
      refill, provider throttling) — 6s is a false stall, and every
      false recovery reloads the file and re-buffers: the constant
      Reconnecting loop. Movies get 30s before the watchdog acts,

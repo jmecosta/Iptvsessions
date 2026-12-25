@@ -9,6 +9,11 @@
   'use strict';
   var PAGE = 60;
   var COLUMNS = 6;
+  /* Virtual window (0.6.24): at most WINDOW cards exist in the DOM
+     however deep the user pages; the window slides by PAGE and
+     spacers keep the scroll height honest. Rendering cumulative
+     pages made every expand re-create hundreds of cards. */
+  var WINDOW = 120;
 
   function windowOf(total, limit) {
     total = Math.max(0, total | 0);
@@ -32,7 +37,23 @@
     return Math.min(target, Math.max(0, total - 1));
   }
 
-  var api = { PAGE: PAGE, COLUMNS: COLUMNS, window: windowOf,
+  function virtualWindow(total, start) {
+    total = Math.max(0, total | 0);
+    var maxStart = Math.max(0, total - PAGE);
+    start = Math.max(0, Math.min(start | 0, maxStart));
+    var end = Math.min(total, start + WINDOW);
+    return { total: total, start: start, rendered: end, end: end,
+      hasMore: end < total, hasPrev: start > 0 };
+  }
+  function shiftStart(start, total, dir) {
+    var w = virtualWindow(total, start);
+    if (dir > 0) return w.hasMore
+      ? Math.min(w.start + PAGE, Math.max(0, total - PAGE)) : w.start;
+    return Math.max(0, w.start - PAGE);
+  }
+  var api = { PAGE: PAGE, COLUMNS: COLUMNS, WINDOW: WINDOW,
+    window: windowOf, virtualWindow: virtualWindow,
+    shiftStart: shiftStart,
     nextLimit: nextLimit, shouldExpand: shouldExpand,
     targetIndex: targetIndex };
   global.KanalistoGridPaging = api;

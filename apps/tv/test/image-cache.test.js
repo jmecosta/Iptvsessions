@@ -14,7 +14,7 @@ const PNG = Buffer.concat([
   Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]),
   Buffer.alloc(64, 1)]);
 
-test('0.6.23 service disk image cache persists + evicts + rejects non-image', () => {
+test('0.6.24 service disk image cache persists + evicts + rejects non-image', () => {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'kanalisto-img-'));
   const store = { dir };
   const cache = new ImageCache(store, { maxBytes: PNG.length * 2 });
@@ -34,7 +34,7 @@ test('0.6.23 service disk image cache persists + evicts + rejects non-image', ()
   fs.rmSync(dir, { recursive: true, force: true });
 });
 
-test('0.6.23 broken img: initials fallback, no outline, persistent broken set', () => {
+test('0.6.24 broken img: initials fallback, no outline, persistent broken set', () => {
   const broken = { 'https://cdn.example.org/dead.png': 1 };
   const html = poster.cardHtml(
     { name: 'Dead Logo TV', logo: 'https://cdn.example.org/dead.png' },
@@ -54,7 +54,7 @@ test('0.6.23 broken img: initials fallback, no outline, persistent broken set', 
   assert.match(app, /markLogoBroken\(original\);logoFallback\(img\)/);
 });
 
-test('0.6.23 preload hero/trending/continue into service cache', () => {
+test('0.6.24 preload hero/trending/continue into service cache', () => {
   const app = read('apps/webos/js/app.js');
   assert.match(app, /function preloadArtwork\(channels\)/);
   assert.match(app, /preloadArtwork\(\[hero\]\.concat\(/);
@@ -70,5 +70,5 @@ test('0.6.23 preload hero/trending/continue into service cache', () => {
   assert.match(service, /new StreamProxy\(\{ store: store \}\)/);
   assert.match(service, /imageCache\.stats\(\)/);
   const appinfo = JSON.parse(read('apps/webos/appinfo.json'));
-  assert.equal(appinfo.version, '0.6.23');
+  assert.equal(appinfo.version, '0.6.24');
 });

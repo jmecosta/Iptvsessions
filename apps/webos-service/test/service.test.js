@@ -138,7 +138,7 @@ test('packaging files: service id begins with app id, commands match', () => {
   assert.equal(pkg.main, 'service.js');
   assert.equal(services.id, pkg.name);
   assert.ok(pkg.name.startsWith(appinfo.id + '.'));
-  assert.equal(appinfo.version, '0.6.23');
+  assert.equal(appinfo.version, '0.6.24');
   const names = services.services[0].commands.map((c) => c.name);
   for (const n of ['ping', 'loadPlaylist', 'getStatus', 'search', 'getChannels', 'clear'])
     assert.ok(names.includes(n), n);
@@ -584,7 +584,7 @@ test('0.6.7 proxy file: Range passthrough, proxy-file kind, HEAD', async () => {
   } finally { proxy.stop(); server.close(); }
 });
 
-test('0.6.23 proxy movie file: Range 206 passthrough, identity, HEAD', async () => {
+test('0.6.24 proxy movie file: Range 206 passthrough, identity, HEAD', async () => {
   const { StreamProxy } = require(path.join(svcRoot, 'lib', 'stream-proxy'));
   const body = Buffer.alloc(100000, 7);
   const seen = [];

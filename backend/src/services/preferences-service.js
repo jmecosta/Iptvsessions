@@ -80,29 +80,44 @@ class PreferencesService {
     this.now = now;
   }
 
-  /* Preferences are account-level in effect: duplicate device records
-     (TV reinstall/re-pair) must not strand the saved Portugal config
-     on a stale device while the real TV polls its own record and
-     falls back to defaults. GET returns the newest record among the
-     owner's devices; PUT writes every owner's device. */
-  get(deviceId, siblingDeviceIds = []) {
-    let saved = null;
+  /* Preferences are ACCOUNT-level, definitively: the canonical
+     record lives under `account:<ownerId>` so duplicate device
+     records (TV reinstall/re-pair), a phone saving via a stale
+     device, or a brand-new TV pairing can never strand the saved
+     Portugal config away from the real TV. Device records are kept
+     as mirrors; GET self-heals by backfilling the account record
+     from the newest device record it finds. */
+  accountKey(ownerId) { return ownerId ? `account:${ownerId}` : null; }
+
+  get(deviceId, siblingDeviceIds = [], ownerId = null) {
+    const accountKey = this.accountKey(ownerId);
+    let saved = accountKey ? this.repo.get(accountKey) : null;
+    let source = saved ? 'account' : null;
     for (const id of [deviceId, ...siblingDeviceIds]) {
       const row = this.repo.get(id);
       if (row && (!saved || String(row.updatedAt || '') >
-          String(saved.updatedAt || ''))) saved = row;
+          String(saved.updatedAt || ''))) {
+        saved = row; source = 'device';
+      }
+    }
+    if (saved && accountKey && source !== 'account') {
+      this.repo.save(accountKey, saved); // self-heal backfill
+      source = 'account-backfilled';
     }
     return { deviceId, preferences: saved ? saved.preferences : { ...DEFAULTS },
-      updatedAt: saved ? saved.updatedAt : null };
+      updatedAt: saved ? saved.updatedAt : null,
+      version: saved ? saved.updatedAt : null, source };
   }
 
-  update(deviceId, input, siblingDeviceIds = []) {
+  update(deviceId, input, siblingDeviceIds = [], ownerId = null) {
     const preferences = sanitize(input || {});
     const record = { preferences, updatedAt: new Date(this.now()).toISOString() };
-    for (const id of new Set([deviceId, ...siblingDeviceIds])) {
-      this.repo.save(id, record);
-    }
-    return { deviceId, preferences, updatedAt: record.updatedAt };
+    const keys = new Set([deviceId, ...siblingDeviceIds]);
+    const accountKey = this.accountKey(ownerId);
+    if (accountKey) keys.add(accountKey);
+    for (const id of keys) this.repo.save(id, record);
+    return { deviceId, preferences, updatedAt: record.updatedAt,
+      version: record.updatedAt, source: accountKey ? 'account' : 'device' };
   }
 
   deleteForDevice(deviceId) { this.repo.delete(deviceId); }

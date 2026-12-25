@@ -1,0 +1,283 @@
+/* Kanalisto channel display (shared verbatim webOS/Tizen/PWA):
+   clean messy provider names, hide separator rows, collapse quality
+   variants (HD/FHD/HEVC/4K) of the same channel into one card. */
+(function (global) {
+  'use strict';
+  var QUALITY = [
+    { re: /\b(4k|uhd|2160p?)\b/i, label: '4K', rank: 50 },
+    { re: /\b(fhd|1080p?|full ?hd)\b/i, label: 'FHD', rank: 42 },
+    { re: /\b(hevc|h\.?265)\b/i, label: 'HEVC', rank: 38 },
+    { re: /\b(hd|720p?)\b/i, label: 'HD', rank: 30 },
+    { re: /\b(sd|576p?|480p?)\b/i, label: 'SD', rank: 12 }
+  ];
+  function qualityOf(name) {
+    var s = String(name || ''), best = null;
+    QUALITY.forEach(function (q) {
+      if (q.re.test(s) && (!best || q.rank > best.rank)) best = q;
+    });
+    var hevc = /\b(hevc|h\.?265)\b/i.test(s);
+    var label = best ? best.label : '';
+    if (hevc && label && label !== 'HEVC') label += ' HEVC';
+    /* Playback order is deliberately not marketing quality order:
+       FHD/HD/SD H.264 first, 4K later, HEVC last. Many providers'
+       HEVC variants fail or stall in TV web players even when the
+       same channel's HD/SD variant plays immediately. */
+    var playbackRank = hevc ? 5
+      : label === 'FHD' ? 50 : label === 'HD' ? 45
+      : label === '' ? 40 : label === 'SD' ? 35
+      : label === '4K' ? 25 : 20;
+    return { label: label, rank: best ? best.rank : 20,
+      playbackRank: playbackRank, hevc: hevc,
+      codec: hevc ? 'HEVC/H.265' : 'H.264 (assumed)' };
+  }
+  function cleanName(name) {
+    var s = String(name || '').trim();
+    s = s.replace(/#{2,}/g, ' ').replace(/\s+/g, ' ').trim();
+    /* Country prefixes: FI| FIN| FI: [FI] |UK| UK - PT: etc. */
+    for (var i = 0; i < 3; i++) {
+      var next = s
+        .replace(/^\|?\s*[A-Z]{2,3}\s*\|\s*/i, '')
+        .replace(/^\[\s*[A-Z]{2,3}\s*\]\s*/i, '')
+        .replace(/^[A-Z]{2,3}\s*[:\-–]\s+/i, '')
+        .replace(/^(FI|FIN|UK|US|USA|PT|SE|NO|DK|DE|ES|FR|IT|NL|PL)\s+/i, '');
+      if (next === s) break; s = next.trim();
+    }
+    /* Quality/codec suffixes belong in the badge, not the title.
+       Strip repeatedly: "RTP 1 HD HEVC" / "RTP 1 (HD)" -> "RTP 1",
+       so every quality variant shares one clean key. */
+    for (var q = 0; q < 4; q++) {
+      var stripped = s.replace(/[\s\-–|:()\[\]]*\b(4k|uhd|2160p?|fhd|1080p?|full ?hd|hevc|h\.?265|hd|720p?|sd|576p?|480p?)\b[\s\-–|:()\[\]]*$/i, '')
+        .replace(/[\s\-–|:]+$/, '').trim();
+      if (stripped === s) break;
+      s = stripped;
+    }
+    return s || String(name || '').trim();
+  }
+  function isSeparator(channel) {
+    var raw = String((channel && channel.name) || '').trim();
+    if (!raw) return true;
+    if (/#{2,}/.test(raw)) return true; /* ##### FINLAND ##### rows */
+    if (/^[-=_*.\s]+$/.test(raw)) return true;
+    var clean = cleanName(raw);
+    if (!clean || clean.length < 2) return true;
+    if (/^(ppv|event|placeholder|no event|coming soon)$/i.test(clean)) return true;
+    return false;
+  }
+  function fold(s) {
+    return String(s || '').toLowerCase()
+      .normalize ? String(s || '').toLowerCase().normalize('NFD')
+        .replace(/[\u0300-\u036f]/g, '') : String(s || '').toLowerCase();
+  }
+  function kindOf(channel) {
+    if (channel && ['live', 'movie', 'series'].indexOf(channel.kind) >= 0) return channel.kind;
+    var t = String((channel && (channel.streamUrlTemplate || channel.url)) || '');
+    if (t.indexOf('/movie/') >= 0) return 'movie';
+    if (t.indexOf('/series/') >= 0) return 'series';
+    return 'live';
+  }
+  /* Global combine: same clean channel + country is ONE card even when
+     the provider repeats it in many groups (YLE TV1 in Finland, HD &
+     HEVC, Play+ Raw...). Kind stays in the key so a live channel and
+     a movie with the same title never merge. Variants keep their own
+     group so group filtering / quality picker can show provenance. */
+  function vodTitle(name) {
+    var s = cleanName(String(name || '')
+      .replace(/\[[^\]]*\]/g, ' ')
+      .replace(/\|[^|]*$/, ' ')
+      .replace(/\b(19|20)\d{2}\b/g, ' '));
+    return s.replace(/\s+/g, ' ').trim();
+  }
+  function cleanGenre(group) {
+    var s = String(group || '').trim()
+      .replace(/^\|?\s*[A-Z]{2,3}\s*\|\s*/i, '')
+      .replace(/^\[\s*[A-Z]{2,3}\s*\]\s*/i, '')
+      .replace(/^[A-Z]{2,3}\s*[:\-–]\s+/i, '')
+      .replace(/\b(movies?|series|vod|4k|uhd|fhd|hd|hevc)\b/gi, ' ')
+      .replace(/[_|]+/g, ' ').replace(/\s+/g, ' ').trim();
+    if (!s || /^(en|pt|uk|us|other|general)$/i.test(s)) return 'Other';
+    if (/top.*(imdb|oscar)|imdb|oscar/i.test(s)) return 'Top rated';
+    if (/science fiction|fantasty|fantasy|sci[ -]?fi/i.test(s))
+      return 'Sci-Fi & Fantasy';
+    if (/broadway|musical/i.test(s)) return 'Musical';
+    return s.toLowerCase().replace(/\b[a-z]/g, function (c) {
+      return c.toUpperCase(); }).replace(/\s*\/\s*/g, ' / ');
+  }
+  function baseKey(channel) {
+    var kind = kindOf(channel);
+    if (kind !== 'live') {
+      /* One entry per movie/series across every provider/language/
+         genre list: country and provider tags never split a title.
+         Year stays in the key so remakes stay separate. */
+      var year = (String(channel.name || '')
+        .match(/\b(19|20)\d{2}\b/) || [''])[0];
+      return '|' + kind + '|' +
+        fold(vodTitle(channel.name)).replace(/[^a-z0-9]+/g, '') +
+        (year ? '|' + year : '');
+    }
+    return fold(channel.country || '') + '|live|' +
+      fold(cleanName(channel.name));
+  }
+  /* Collapse variants; keep best-quality channel fields for playback,
+     retain every variant for quality switching. Order preserved.
+     Incremental combiner (0.6.24): add() only processes the new rows,
+     so merging page 2..N behind Home never re-dedupes page 1. The
+     old full dedupe on every merge blocked the TV main thread and
+     made lists feel struck/slow while loading. */
+  function createCombiner() {
+    var byKey = {}, byCompat = {}, out = [], changedCountries = {};
+    function compatKey(parts) {
+      return parts[1] + '|' + parts[2] + '|' + (parts[3] || '');
+    }
+    function register(display) {
+      var ck = compatKey(display.displayKey.split('|'));
+      (byCompat[ck] || (byCompat[ck] = [])).push(display);
+    }
+    function addOne(c, added, changed) {
+      if (!c || isSeparator(c)) return;
+      var key = baseKey(c), q = qualityOf(c.name);
+      /* Country-compatible merge: RTP 1 in a PT group + RTP 1 HD in
+         an unprefixed group (OTHER) are one channel. Different known
+         countries stay separate. */
+      if (!byKey[key]) {
+        var parts = key.split('|');
+        var alt = (byCompat[compatKey(parts)] || []).filter(function (x) {
+          var xp = x.displayKey.split('|');
+          return xp[0] === parts[0] || !xp[0] || xp[0] === 'other' ||
+            !parts[0] || parts[0] === 'other';
+        })[0];
+        if (alt) {
+          if ((!alt.country || alt.country === 'OTHER') &&
+              c.country && c.country !== 'OTHER') {
+            changedCountries[alt.displayKey] = alt.country || 'OTHER';
+            alt.country = c.country;
+          }
+          key = alt.displayKey;
+        }
+      }
+      /* Pre-combined row from the TV service cache: adopt as-is. */
+      if (c.displayKey === key && c.variants && c.variants.length) {
+        if (!byKey[key]) {
+          byKey[key] = c; out.push(c); register(c); added.push(c);
+        } else {
+          var host = byKey[key], seen = {};
+          host.variants.forEach(function (v) {
+            seen[(v.name || '') + '|' + (v.group || '') + '|' +
+              (v.streamUrlTemplate || v.url || '')] = 1; });
+          c.variants.forEach(function (v) {
+            var id = (v.name || '') + '|' + (v.group || '') + '|' +
+              (v.streamUrlTemplate || v.url || '');
+            if (!seen[id]) { host.variants.push(v); seen[id] = 1; } });
+          changed.push(host);
+        }
+        return;
+      }
+      var prevCountry = existing ? (existing.country || 'OTHER') : null;
+      var variant = Object.assign({}, c,
+        { qualityLabel: q.label || 'SD', qualityRank: q.rank,
+          playbackRank: q.playbackRank, codec: q.codec, hevc: q.hevc });
+      var existing = byKey[key];
+      if (!existing) {
+        var yr = kindOf(c) !== 'live'
+          ? (String(c.name || '').match(/\b(19|20)\d{2}\b/) || [''])[0] : '';
+        var display = Object.assign({}, c, {
+          displayName: kindOf(c) !== 'live'
+            ? vodTitle(c.name) + (yr ? ' (' + yr + ')' : '')
+            : cleanName(c.name),
+          displayKey: key,
+          qualityLabel: q.label, qualityRank: q.rank,
+          playbackRank: q.playbackRank, codec: q.codec, hevc: q.hevc,
+          variants: [variant], variantIndex: 0
+        });
+        byKey[key] = display; out.push(display); register(display);
+        added.push(display); return;
+      }
+      /* Insert at playback-rank position instead of re-sorting every
+         variant list on every row. */
+      var at = existing.variants.length;
+      while (at > 0 &&
+          ((existing.variants[at - 1].playbackRank || 0) <
+            (variant.playbackRank || 0) ||
+           ((existing.variants[at - 1].playbackRank || 0) ===
+             (variant.playbackRank || 0) &&
+            existing.variants[at - 1].qualityRank < variant.qualityRank)))
+        at--;
+      existing.variants.splice(at, 0, variant);
+      var best = existing.variants[0];
+      var keepLogo = existing.logo || c.logo || best.logo;
+      var keepTpl = existing.logoPathTemplate || c.logoPathTemplate ||
+        best.logoPathTemplate;
+      if (at === 0 || keepLogo !== existing.logo ||
+          keepTpl !== existing.logoPathTemplate) {
+        var keep = { displayName: existing.displayName, displayKey: key,
+          variants: existing.variants,
+          variantIndex: (existing.variantIndex || 0) +
+            (at <= (existing.variantIndex || 0) && at > 0 ? 1 : 0),
+          qualityLabel: best.qualityLabel,
+          qualityRank: best.qualityRank, playbackRank: best.playbackRank,
+          codec: best.codec, hevc: best.hevc };
+        Object.assign(existing, best, keep);
+        if (keepLogo) existing.logo = keepLogo;
+        if (keepTpl) existing.logoPathTemplate = keepTpl;
+      }
+      if (prevCountry && prevCountry !== (existing.country || 'OTHER'))
+        changedCountries[key] = prevCountry;
+      if (existing.variants.length > 1 && !existing.qualityLabel)
+        existing.qualityLabel = best.qualityLabel || 'SD';
+      changed.push(existing);
+    }
+    return {
+      add: function (rows) {
+        var added = [], changed = [], seenChanged = {};
+        changedCountries = {};
+        (rows || []).forEach(function (c) { addOne(c, added, changed); });
+        changed = changed.filter(function (c) {
+          if (seenChanged[c.displayKey]) return false;
+          seenChanged[c.displayKey] = 1; return true; });
+        return { added: added, changed: changed, list: out,
+          changedCountries: changedCountries };
+      },
+      list: function () { return out; },
+      byKey: function (key) { return byKey[key] || null; },
+      size: function () { return out.length; }
+    };
+  }
+  function dedupe(list) {
+    var combiner = createCombiner();
+    combiner.add(list || []);
+    var out = combiner.list();
+    out.forEach(function (c) {
+      if (c.variants.length === 1 && !qualityOf(c.name).label)
+        c.qualityLabel = '';
+    });
+    return out;
+  }
+  function selectVariant(channel, index) {
+    if (!channel || !channel.variants || !channel.variants.length)
+      return channel;
+    var i = Math.max(0, Math.min(index || 0, channel.variants.length - 1));
+    var v = channel.variants[i];
+    var keep = { displayName: channel.displayName,
+      displayKey: channel.displayKey, variants: channel.variants,
+      variantIndex: i, qualityLabel: v.qualityLabel,
+      qualityRank: v.qualityRank, playbackRank: v.playbackRank,
+      codec: v.codec, hevc: v.hevc };
+    var keepLogo = channel.logo || v.logo;
+    var keepTpl = channel.logoPathTemplate || v.logoPathTemplate;
+    var out = Object.assign(channel, v, keep);
+    if (keepLogo) out.logo = keepLogo;
+    if (keepTpl) out.logoPathTemplate = keepTpl;
+    return out;
+  }
+  function cycleVariant(channel) {
+    if (!channel || !channel.variants || channel.variants.length < 2)
+      return channel;
+    return selectVariant(channel,
+      ((channel.variantIndex || 0) + 1) % channel.variants.length);
+  }
+  var api = { cleanName: cleanName, vodTitle: vodTitle, cleanGenre: cleanGenre,
+    qualityOf: qualityOf,
+    isSeparator: isSeparator, baseKey: baseKey, kindOf: kindOf, dedupe: dedupe, createCombiner: createCombiner,
+    cycleVariant: cycleVariant, selectVariant: selectVariant };
+  global.KanalistoDisplay = api;
+  if (typeof module !== 'undefined' && module.exports) module.exports = api;
+})(typeof window !== 'undefined' ? window : globalThis);

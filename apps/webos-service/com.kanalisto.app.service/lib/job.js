@@ -8,6 +8,7 @@ var playlist = require('./playlist');
 var fetcher = require('./fetcher');
 var sync = require('./sync');
 var xtream = require('./xtream');
+var Display = require('./channel-display');
 
 function PlaylistJob(deps) {
   deps = deps || {};
@@ -17,6 +18,8 @@ function PlaylistJob(deps) {
   this.store = deps.store || null;
   this.state = { status: 'idle', stage: 'idle', channels: 0, bytes: 0, error: null, code: null, counts: null, errors: null };
   this.index = null;
+  this.combined = null;      /* combined displays, persisted TV-only */
+  this.catalogueVersion = null;
   this.localLogos = {};
   this.credentials = null;
   this.listeners = [];
@@ -38,6 +41,8 @@ PlaylistJob.prototype.snapshot = function () {
     error: this.state.error,
     code: this.state.code,
     counts: this.state.counts || null,
+    combined: this.combined ? this.combined.length : 0,
+    catalogueVersion: this.catalogueVersion,
     logos: Object.keys(this.localLogos || {}).length,
     errors: this.state.errors || null
   };
@@ -58,6 +63,26 @@ function kindCounts(channels) {
   });
   return counts;
 }
+
+/* Combined catalogue built once in the service (not on the TV UI
+   thread on every boot/merge) and persisted TV-only. The app pages
+   combined displays with variants; backend sync stays raw metadata. */
+PlaylistJob.prototype.buildCombined = function (channels, savedAt) {
+  var combiner = Display.createCombiner();
+  combiner.add(channels || []);
+  this.combined = combiner.list();
+  this.catalogueVersion = String(savedAt || Date.now()) + ':' +
+    (channels || []).length + ':' + this.combined.length;
+  if (this.store) {
+    this.store.writeJson('combined.json', {
+      version: 1, rawCount: (channels || []).length,
+      savedAt: savedAt || Date.now(),
+      catalogueVersion: this.catalogueVersion,
+      channels: this.combined
+    });
+  }
+  return this.combined;
+};
 
 PlaylistJob.prototype.load = function (payload) {
   var self = this;
@@ -81,6 +106,7 @@ PlaylistJob.prototype.load = function (payload) {
       throw e;
     }
     self.index = playlist.buildIndex(parsed.channels);
+    self.buildCombined(parsed.channels, Date.now());
     self.localLogos = parsed.localLogos || {};
     self.credentials = finalCreds;
     var providerHash = playlist.providerHashHex(finalCreds.providerBase);
@@ -168,6 +194,17 @@ PlaylistJob.prototype.restore = function () {
   var credentials = this.store.readJson('credentials.json');
   if (!saved || !saved.channels || !saved.channels.length) return false;
   this.index = playlist.buildIndex(saved.channels);
+  var cached = this.store.readJson('combined.json');
+  if (cached && cached.version === 1 &&
+      cached.rawCount === saved.channels.length &&
+      Array.isArray(cached.channels) && cached.channels.length) {
+    this.combined = cached.channels;
+    this.catalogueVersion = cached.catalogueVersion ||
+      String(saved.savedAt || '') + ':' + saved.channels.length + ':' +
+      cached.channels.length;
+  } else {
+    this.buildCombined(saved.channels, saved.savedAt);
+  }
   this.localLogos = this.store.readJson('local-logos.json') || {};
   this.credentials = credentials;
   this.emit({ status: 'done', stage: 'done', channels: saved.channels.length,
@@ -180,11 +217,15 @@ PlaylistJob.prototype.search = function (query, group, limit) {
   return playlist.searchIndex(this.index, query, group, limit);
 };
 PlaylistJob.prototype.channelsPage = function (offset, limit) {
-  var all = this.index ? this.index.channels : [];
+  var all = this.combined && this.combined.length ? this.combined
+    : (this.index ? this.index.channels : []);
   offset = Math.max(0, offset || 0);
   limit = Math.max(1, Math.min(limit || 1000, 5000));
   var channels = all.slice(offset, offset + limit);
-  return { total: all.length, offset: offset, limit: limit,
+  return { total: all.length, combined: !!(this.combined && this.combined.length),
+    rawTotal: this.index ? this.index.channels.length : all.length,
+    catalogueVersion: this.catalogueVersion,
+    offset: offset, limit: limit,
     nextOffset: offset + channels.length,
     hasMore: channels.length === limit && offset + channels.length < all.length,
     channels: channels };
@@ -240,10 +281,13 @@ PlaylistJob.prototype.getSeriesInfo = function (seriesId) {
 
 PlaylistJob.prototype.clear = function () {
   this.index = null;
+  this.combined = null;
+  this.catalogueVersion = null;
   this.localLogos = {};
   this.credentials = null;
   if (this.store) {
     this.store.remove('catalogue.json');
+    this.store.remove('combined.json');
     this.store.remove('credentials.json');
     this.store.remove('local-logos.json');
     this.store.remove('stream-profile.json');

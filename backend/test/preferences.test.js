@@ -109,3 +109,28 @@ test('preferences are account-level across duplicate devices', () => {
   assert.equal(sanitize({}).defaultCountry, null);
   assert.equal(sanitize({ hideOtherCountries: true }).hideOtherCountries, false);
 });
+
+test('preferences canonical account record: new TV inherits PT, self-heals', () => {
+  const repo = new InMemoryPreferencesRepository();
+  const svc = new PreferencesService({ preferencesRepository: repo });
+  // Phone saves PT-only via any device: canonical account record written.
+  const saved = svc.update('stale-tv',
+    { visibleCountries: ['PT'], hideOtherCountries: true, defaultCountry: 'PT' },
+    ['stale-tv'], 'user-1');
+  assert.equal(saved.source, 'account');
+  assert.ok(repo.get('account:user-1'));
+  // Brand-new TV device (no device record, no siblings known) inherits.
+  const got = svc.get('brand-new-tv', [], 'user-1');
+  assert.equal(got.preferences.defaultCountry, 'PT');
+  assert.deepEqual(got.preferences.visibleCountries, ['PT']);
+  assert.equal(got.source, 'account');
+  assert.ok(got.version);
+  // Legacy device-only record backfills the account record on GET.
+  const repo2 = new InMemoryPreferencesRepository();
+  const svc2 = new PreferencesService({ preferencesRepository: repo2 });
+  svc2.update('old-tv', { visibleCountries: ['PT'], defaultCountry: 'PT' });
+  const healed = svc2.get('new-tv', ['old-tv'], 'user-2');
+  assert.equal(healed.preferences.defaultCountry, 'PT');
+  assert.equal(healed.source, 'account-backfilled');
+  assert.ok(repo2.get('account:user-2'));
+});

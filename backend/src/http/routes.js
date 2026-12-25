@@ -542,7 +542,7 @@ function createRouter({ authService, oauthService, pairingService, remoteService
           const siblings = ownerId
             ? pairingService.listDevicesForUser(ownerId).map((d) => d.deviceId)
             : [];
-          return sendJson(req, res, 200, preferencesService.get(deviceId, siblings));
+          return sendJson(req, res, 200, preferencesService.get(deviceId, siblings, ownerId));
         }
         if (preferencesService && req.method === 'PUT' && parts[2] === 'preferences' && parts.length === 3) {
           const user = requireDeviceOwner(req, res, deviceId);
@@ -551,7 +551,7 @@ function createRouter({ authService, oauthService, pairingService, remoteService
           const siblings = pairingService.listDevicesForUser(user.id)
             .map((d) => d.deviceId);
           return sendJson(req, res, 200,
-            preferencesService.update(deviceId, data.preferences || data, siblings));
+            preferencesService.update(deviceId, data.preferences || data, siblings, user.id));
         }
         if (trendingService && req.method === 'POST' && parts[2] === 'trending' && parts[3] === 'play') {
           if (!pairingService.deviceExists(deviceId)) return sendJson(req, res, 404, { error: 'Device not found' });

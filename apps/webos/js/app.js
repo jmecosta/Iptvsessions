@@ -1,18 +1,24 @@
 (function(){
 'use strict';
 var $=function(id){return document.getElementById(id);};
-var catalogue=(window.KANALISTO_SAMPLE||[]).slice();
+var pendingInitialRows=(window.KANALISTO_SAMPLE||[]).slice();
+/* Combined catalogue + indexes, built incrementally (0.6.24):
+   merging pages behind Home never re-dedupes/rescans earlier pages. */
+var catalogueIndex=window.KanalistoCatalogueIndex.create({});
+var catalogue=catalogueIndex.list();
+var prefsVersion=0;
 var group='All', country='All', filtered=[], source='Sample catalogue', section='home';
 /* Flat-grid paging: render one page, expand on D-pad edge / Load
    more / scroll so "All" really reaches every filtered channel. */
 var gridLimit=window.KanalistoGridPaging?KanalistoGridPaging.PAGE:60,
- gridKey='';
+ gridKey='', gridStart=0;
 /* Perf caches (0.6.5): 38k catalogue must not be rescanned/re-sorted on
    every left-nav pick. Invalidated on catalogue/prefs change only. */
 var cache={kindCounts:null,countryList:null,groups:{},filtered:{},
  byKey:null,sectionToken:0};
 function invalidateCaches(){cache={kindCounts:null,countryList:null,
- groups:{},filtered:{},byKey:null,sectionToken:cache.sectionToken};}
+ groups:{},filtered:{},byKey:null,sectionToken:cache.sectionToken};
+ if(catalogueIndex)catalogueIndex.invalidateFiltered();}
 /* Phone customization (synced via backend preferences): visible
    countries/groups, order, hide-other, default country, favourites. */
 var prefs={visibleCountries:null,countryOrder:[],hiddenGroups:[],groupOrder:[],
@@ -21,7 +27,7 @@ try{var savedPrefs=JSON.parse(localStorage.getItem('kanalisto.prefs')||'null');
  if(savedPrefs)prefs=savedPrefs;}catch(e){}
 var prefsUpdatedAt=localStorage.getItem('kanalisto.prefsUpdatedAt')||'';
 try{var saved=JSON.parse(localStorage.getItem('kanalisto.catalogue')||'null');
- if(saved&&saved.length){catalogue=saved;source='Your catalogue';}}catch(e){}
+ if(saved&&saved.length){pendingInitialRows=saved;source='Your catalogue';}}catch(e){}
 $('apiBase').value=localStorage.getItem('kanalisto.apiBase')||'';
 var DEFAULT_API=(window.KANALISTO_CONFIG&&window.KANALISTO_CONFIG.apiBaseDefault)||'https://kanalisto.onrender.com';
 var providerBase=localStorage.getItem('kanalisto.providerBase')||'',
@@ -55,7 +61,12 @@ function refreshNav(preferred){if(searchEditing)return;nav.refresh(preferred||na
 
 function fold(s){return (s||'').toLowerCase().normalize? (s||'').toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g,''):(s||'').toLowerCase();}
 function recentKey(c){return c.displayKey||fold(c.displayName||c.name)+'|'+channelKind(c);}
+var recentMigratedVersion=-1;
 function migrateRecent(){
+ /* Cached per catalogue version: renderHome used to re-migrate (and
+    re-scan the catalogue via findChannel) on every render. */
+ if(recentMigratedVersion===catalogueIndex.version())return recent;
+ recentMigratedVersion=catalogueIndex.version();
  /* Existing duplicates (RTP 1 HD + RTP 1 SD) collapse to one combined
     entry; stored rows gain the combined displayKey. */
  var seen={},out=[];
@@ -68,17 +79,15 @@ function migrateRecent(){
  recent=out.slice(0,20);
  try{localStorage.setItem('kanalisto.recent',JSON.stringify(recent));}catch(e){}
  return recent;}
-var annotatedFor=null;
+function indexRows(rows){
+ var result=catalogueIndex.addRaw(rows);
+ catalogue=catalogueIndex.list();
+ result.added.forEach(function(c){applyRememberedQuality(c);});
+ return result;}
 function annotateAll(){
- if(annotatedFor===catalogue)return;
- catalogue.forEach(function(c){
- if(window.KanalistoCountry)KanalistoCountry.annotate(c);});
- if(window.KanalistoDisplay)catalogue=KanalistoDisplay.dedupe(catalogue);
- migrateRecent();
- catalogue.forEach(function(c){applyRememberedQuality(c);});
- catalogue.forEach(function(c){
-  c._fold=fold((c.displayName||c.name)+' '+c.name);c._gfold=fold(c.group);});
- annotatedFor=catalogue;}
+ if(pendingInitialRows){var rows=pendingInitialRows;
+  pendingInitialRows=null;indexRows(rows);}
+ migrateRecent();}
 function variantId(v){return (v.name||'')+'|'+(v.group||'')+'|'+
  (v.streamUrlTemplate||v.url||'');}
 function applyRememberedQuality(c){
@@ -95,7 +104,7 @@ function rememberQuality(c){
   JSON.stringify(qualityChoices));}catch(e){}}
 function countryBadge(code){
  /* Flag in dropdown/chips when the TV font renders it; code badge
-    fallback when flag emoji would be tofu boxes (0.6.23). */
+    fallback when flag emoji would be tofu boxes (0.6.24). */
  if(code&&code.length===2&&window.KanalistoCountry&&
     KanalistoCountry.supportsFlagEmoji())
   return '<span class="countryFlag" aria-hidden="true">'+
@@ -103,7 +112,7 @@ function countryBadge(code){
  return '<span class="countryBadge">'+escHtml(code==='All'?'ALL':code)+'</span>';}
 function countryList(){
  if(cache.countryList)return cache.countryList;
- var list=window.KanalistoCountry?KanalistoCountry.summarize(catalogue):[];
+ var list=catalogueIndex.countryList().slice();
  if(prefs.visibleCountries)list=list.filter(function(c){
   return prefs.visibleCountries.indexOf(c.code)>=0;});
  if(prefs.hideOtherCountries)list=list.filter(function(c){
@@ -112,7 +121,7 @@ function countryList(){
   var order={};prefs.countryOrder.forEach(function(c,i){order[c]=i;});
   list.sort(function(a,b){return (order[a.code]==null?999:order[a.code])-
    (order[b.code]==null?999:order[b.code])||b.count-a.count;});}
- return list;}
+ cache.countryList=list;return list;}
 function channelGroups(c){
  var seen={},out=[];
  (c.variants&&c.variants.length?c.variants:[c]).forEach(function(v){
@@ -170,10 +179,7 @@ function enforceCountrySelection(forceDefault){
  if(def&&(hidden||(country==='All'&&(forceDefault||countryRestricted()))))country=def;
  else if(hidden)country='All';
  return country;}
-function kindCounts(){if(cache.kindCounts)return cache.kindCounts;
- var n={live:0,movies:0,series:0};
- catalogue.forEach(function(c){n[channelKind(c)]++;});
- cache.kindCounts=n;return n;}
+function kindCounts(){return catalogueIndex.kindCounts();}
 function channelKind(c){
  if(c.kind==='movie')return 'movies';
  if(c.kind==='series')return 'series';
@@ -184,11 +190,11 @@ function channelKind(c){
 function countryApplies(){return section==='home'||section==='live';}
 function inSection(c){return section==='home'||channelKind(c)===section;}
 function groups(){
- var gkey=section+'|'+country;
- if(cache.groups[gkey])return cache.groups[gkey];
+ var gkey=section+'|'+country+'|'+prefsVersion;
+ return catalogueIndex.groups(gkey,function(list){
  var seen={},out=['All'];
  var topicMode=section==='home'||section==='live';
- catalogue.forEach(function(c){if(!visibleChannel(c)||!inSection(c))return;
+ list.forEach(function(c){if(!visibleChannel(c)||!inSection(c))return;
   if(countryApplies()&&country!=='All'&&(c.country||'OTHER')!==country)return;
   (topicMode?[topicOf(c)]:channelGenres(c)).forEach(function(g){
    if(!seen[g]){seen[g]=1;out.push(g);}});});
@@ -197,7 +203,7 @@ function groups(){
   var order={};orderList.forEach(function(g,i){order[g]=i;});
   out.sort(function(a,b){if(a==='All')return -1;if(b==='All')return 1;
    return (order[a]==null?999:order[a])-(order[b]==null?999:order[b]);});}
- out=out.slice(0,25);cache.groups[gkey]=out;return out;}
+ return out.slice(0,25);});}
 function renderCountries(){var box=$('countryRow');if(!box)return;box.innerHTML='';
  var list=countryList(),current=null;
  enforceCountrySelection();
@@ -228,29 +234,23 @@ function score(c,q){var n=c._fold||fold(c.name),g=c._gfold||fold(c.group);if(!q)
  if(n===q)return 100;if(n.indexOf(q)===0)return 80;
  var toks=n.split(/[^a-z0-9]+/);for(var i=0;i<toks.length;i++)if(toks[i].indexOf(q)===0)return 60;
  if(n.indexOf(q)>-1)return 40;if(g.indexOf(q)>-1)return 20;return 0;}
-function search(){var t0=performance.now(),q=fold($('search').value.trim());
+function search(){var q=fold($('search').value.trim());
  var fkey=section+'|'+country+'|'+group+'|'+q;
- if(fkey!==gridKey){gridKey=fkey;
+ if(fkey!==gridKey){gridKey=fkey;gridStart=0;
   gridLimit=window.KanalistoGridPaging?KanalistoGridPaging.PAGE:60;}
- if(cache.filtered[fkey]){filtered=cache.filtered[fkey];}
- else{filtered=[];
- for(var i=0;i<catalogue.length;i++){var c=catalogue[i];
-  if(!visibleChannel(c)||!inSection(c))continue;
+ filtered=catalogueIndex.query(fkey+'|'+prefsVersion,q,function(c){
+  if(!visibleChannel(c)||!inSection(c))return false;
   if(countryApplies()&&country!=='All'&&channelKind(c)==='live'&&
-   (c.country||'OTHER')!==country)continue;
+   (c.country||'OTHER')!==country)return false;
   if(group!=='All'&&topicOf(c)!==group&&
    channelGroups(c).indexOf(group)<0&&
-   channelGenres(c).indexOf(group)<0)continue;
-  var sc=score(c,q);if(sc>0)filtered.push({c:c,s:sc});}
- if(q)filtered.sort(function(a,b){return b.s-a.s;});
- filtered=filtered.map(function(x){return x.c;});
- cache.filtered[fkey]=filtered;}
- var ms=(performance.now()-t0).toFixed(1);
+   channelGenres(c).indexOf(group)<0)return false;
+  return true;});
  $('timing').textContent=filtered.length.toLocaleString()+' channels';
  $('searchLabel').textContent=$('search').value.trim()||'Search\u2026';
  var kc=kindCounts();
- $('stats').textContent=catalogue.length+' channels · '+kc.live+' live · '+
-  kc.movies+' movies · '+kc.series+' series';
+ $('stats').textContent=catalogue.length+' channels \u00b7 '+kc.live+' live \u00b7 '+
+  kc.movies+' movies \u00b7 '+kc.series+' series';
  if(!q&&group==='All'){renderHome();}
  else{$('home').classList.add('hidden');$('results').classList.remove('hidden');renderResults();}
  refreshNav();}
@@ -339,15 +339,8 @@ function posterOpts(extra){var o={providerBase:providerBase,username:tvUsername,
  password:tvPassword,localLogos:localLogos,
  localLogosByName:localLogosByName,brokenLogos:brokenLogos};for(var k in extra)o[k]=extra[k];return o;}
 function channelKey(c){return c.id||fold(c.name)+'|'+fold(c.group);}
-function findChannel(name,grp,key){var found=null;
- if(key){if(!cache.byKey){cache.byKey={};
-   catalogue.forEach(function(c){if(c.displayKey)cache.byKey[c.displayKey]=c;});}
-  found=cache.byKey[key]||null;}
- if(found)return found;
- var clean=window.KanalistoDisplay?KanalistoDisplay.cleanName(name):name;
- catalogue.forEach(function(c){if(fold(c.displayName||c.name)===fold(clean)&&(!grp||fold(c.group)===fold(grp)))found=c;});
- if(!found)catalogue.forEach(function(c){if(fold(c.displayName||c.name)===fold(clean))found=c;});
- return found;}
+function findChannel(name,grp,key){
+ return catalogueIndex.find(name,grp,key);}
 function railHtml(title,items,row,compact){ /* items: [{channel,meta,badge}] */
  if(!items.length)return '';
  return '<section class="rail'+(compact?' railCompact':'')+'"><h2 class="railTitle">'+KanalistoPoster.esc(title)+'</h2><div class="railRow">'+
@@ -367,28 +360,36 @@ function bindPosters(root){root.querySelectorAll('.poster').forEach(function(b){
   var c=channel();
   if(c)play(c);else $('stats').textContent='Not in your playlist';};});}
 function gridWindow(){return window.KanalistoGridPaging
- ?KanalistoGridPaging.window(filtered.length,gridLimit)
- :{total:filtered.length,rendered:Math.min(filtered.length,gridLimit),
-   hasMore:gridLimit<filtered.length};}
+ ?KanalistoGridPaging.virtualWindow(filtered.length,gridStart)
+ :{total:filtered.length,start:0,rendered:Math.min(filtered.length,120),
+   end:Math.min(filtered.length,120),hasMore:filtered.length>120,
+   hasPrev:false};}
 function loadMoreHtml(prefix,order){var w=gridWindow();if(!w.hasMore)return '';
  return '<button class="focusable loadMoreBtn" data-nav-row="'+prefix+
   '-more" data-nav-order="'+order+'" data-focus-id="'+prefix+
-  'LoadMore">Load more · showing '+w.rendered.toLocaleString()+' of '+
-  w.total.toLocaleString()+'</button>';}
-function expandGrid(focusId){var w=gridWindow();if(!w.hasMore)return false;
- gridLimit=window.KanalistoGridPaging
-  ?KanalistoGridPaging.nextLimit(gridLimit,filtered.length)
-  :gridLimit+60;
+  'LoadMore">Load more \u00b7 showing '+(w.start+1).toLocaleString()+'\u2013'+
+  w.rendered.toLocaleString()+' of '+w.total.toLocaleString()+'</button>';}
+function shiftGrid(dir,focusId){var w=gridWindow();
+ var next=window.KanalistoGridPaging
+  ?KanalistoGridPaging.shiftStart(gridStart,filtered.length,dir)
+  :Math.max(0,gridStart+dir*60);
+ if(next===gridStart)return false;
+ gridStart=next;
  var resultsMode=!!($('search').value.trim()||group!=='All');
  var scroller=resultsMode?$('results'):$('home');
  var top=scroller?scroller.scrollTop:0;
  if(resultsMode)renderResults();else renderHome();
  if(scroller)scroller.scrollTop=top;
  refreshNav(focusId||nav.currentId());return true;}
+function expandGrid(focusId){return shiftGrid(1,focusId);}
 function bindLoadMore(root,prefix){
  var btn=root.querySelector('[data-focus-id="'+prefix+'LoadMore"]');
  if(btn)btn.onclick=function(){
   expandGrid(prefix+'-'+gridWindow().rendered);};}
+function gridSpacer(rows,rowHeight){
+ if(rows<=0)return '';
+ return '<div aria-hidden="true" style="grid-column:1/-1;height:'+
+  (rows*rowHeight)+'px"></div>';}
 function renderHome(){
  $('results').classList.add('hidden');$('home').classList.remove('hidden');
  var seenTrend={},trendItems=[];
@@ -448,19 +449,23 @@ function renderHome(){
     merged every provider list), filtered by the country dropdown +
     topic chips + Customize prefs. No group/provider rails
     (Vodafone/Generalistas/... are gone from the UI). */
- var win=gridWindow(),grid=filtered.slice(0,win.rendered);
+ var win=gridWindow(),grid=filtered.slice(win.start,win.rendered);
  if(grid.length){
   rails+='<section class="rail"><h2 class="railTitle">'+
    KanalistoPoster.esc(section==='home'?'Channels':
     section==='live'?'Live TV':section==='movies'?'Movies':'Series')+
-   (win.hasMore?' · '+win.rendered.toLocaleString()+' of '+
-    win.total.toLocaleString():'')+
+   (win.total>grid.length?' \u00b7 '+(win.start+1).toLocaleString()+'\u2013'+
+    win.rendered.toLocaleString()+' of '+win.total.toLocaleString():'')+
    '</h2><div class="results flatGrid">'+
-   grid.map(function(c,i){return KanalistoPoster.cardHtml(c,
+   gridSpacer(Math.floor(win.start/6),isVodSection()?440:196)+
+   grid.map(function(c,i){var gi=win.start+i;
+    return KanalistoPoster.cardHtml(c,
     posterOpts({meta:cardMeta(c),portrait:isVodSection(),
      variantLabel:isVodSection()?'sources':'qualities',
-     navRow:'grid-'+Math.floor(i/6),
-     navOrder:40+Math.floor(i/6),focusId:'grid-'+i}));}).join('')+
+     navRow:'grid-'+Math.floor(gi/6),
+     navOrder:40+Math.floor(gi/6),focusId:'grid-'+gi}));}).join('')+
+   gridSpacer(Math.ceil((win.total-win.rendered)/6),
+    isVodSection()?440:196)+
    '</div>'+loadMoreHtml('grid',40+Math.ceil(win.rendered/6))+
    '</section>';}
  if((section==='movies'||section==='series')&&kindCounts()[section]===0){
@@ -481,14 +486,19 @@ function toggleFavourite(c){var key=channelKey(c),at=favourites.indexOf(key);
  localStorage.setItem('kanalisto.favourites',JSON.stringify(favourites));
  reportState(current?'playing':'idle');}
 function renderResults(){var box=$('results'),win=gridWindow();
- box.innerHTML=(filtered.slice(0,win.rendered).map(function(c,i){
+ var rowH=section==='movies'||section==='series'?440:196;
+ box.innerHTML=(gridSpacer(Math.floor(win.start/6),rowH)+
+  filtered.slice(win.start,win.rendered).map(function(c,i){
+  var gi=win.start+i;
   return KanalistoPoster.cardHtml(c,posterOpts({meta:cardMeta(c),
    portrait:channelKind(c)!=='live',
    variantLabel:channelKind(c)!=='live'?'sources':'qualities',
-   navRow:'results-'+Math.floor(i/6),navOrder:30+Math.floor(i/6),
-   focusId:'result-'+i}));}).join('')+
+   navRow:'results-'+Math.floor(gi/6),navOrder:30+Math.floor(gi/6),
+   focusId:'result-'+gi}));}).join('')+
+  gridSpacer(Math.ceil((win.total-win.rendered)/6),rowH)+
   loadMoreHtml('result',30+Math.ceil(win.rendered/6)))||
   '<p>No channels match.</p>';
+ if(!filtered.length)box.innerHTML='<p>No channels match.</p>';
  bindPosters(box);bindLoadMore(box,'result');}
 function inject(url,u,p){return (url||'').split('{username}').join(encodeURIComponent(u||''))
  .split('{password}').join(encodeURIComponent(p||''));}
@@ -802,7 +812,7 @@ function startPlayback(channel,explicitQuality){
   function recover(reason){
    if(userPaused||recovering||token!==playAttempt)return;
    /* VOD recovery must resume where it stopped: reloading a movie
-      from 0 re-buffers and loops Reconnecting (0.6.23). */
+      from 0 re-buffers and loops Reconnecting (0.6.24). */
    if(vodPlay&&isFinite(v.currentTime)&&v.currentTime>5)
     resumeAt=v.currentTime;
    freezeFrame();
@@ -971,7 +981,7 @@ function startPlayback(channel,explicitQuality){
     type:isPlaylist?KanalistoPlayer.sourceType('x.m3u8')
      :KanalistoPlayer.sourceType(url),label:lab});}
    if(!isPlaylist){
-    /* Movies/series (0.6.23): direct native FIRST. Starfish Range-
+    /* Movies/series (0.6.24): direct native FIRST. Starfish Range-
        seeks the provider file itself; routing a multi-GB file
        through the TV-local proxy adds a hop that stalls/reconnects,
        and a probe-winner ext swap can break a title whose real
@@ -1004,7 +1014,7 @@ function startPlayback(channel,explicitQuality){
    })).then(function(pairs){
     var out=[],m=meta(variant);
     pairs.forEach(function(pair){
-     /* Direct native first, proxy file fallback (0.6.23). */
+     /* Direct native first, proxy file fallback (0.6.24). */
      out.push(Object.assign({},m,{url:pair.fv.url,upstream:pair.fv.url,
       engine:'native',type:KanalistoPlayer.sourceType(pair.fv.url),
       label:'direct file native ('+pair.fv.scheme+' '+pair.fv.ext+')'}));
@@ -1249,14 +1259,15 @@ if(testStreamBtn)testStreamBtn.onclick=function(){
 /* No playlist import on the TV: the phone adds it (see onboarding below).
    Sample/demo catalogue is secondary only. */
 function setCatalogue(list,label){if(!list.length)throw new Error('No channels found.');
- invalidateCaches();catalogue=list;source=label;group='All';
-annotateAll();
+ pendingInitialRows=null;
+ if(list!==catalogue||!catalogueIndex.size()){
+  catalogueIndex=window.KanalistoCatalogueIndex.create({});
+  catalogue=catalogueIndex.list();
+  indexRows(list);}
+ invalidateCaches();source=label;group='All';gridStart=0;
+ migrateRecent();
  country='All';enforceCountrySelection(true);
- /* 38k channels overflow localStorage: persist only small catalogues.
-    The TV service store + backend cache are the restore sources. */
- try{/* Never JSON.stringify 35-40k rows on the TV main thread: that
-    alone froze boot (timers/paint included). Service/backend restore. */
-  if(list.length<=2000)localStorage.setItem('kanalisto.catalogue',
+ try{if(list.length<=2000)localStorage.setItem('kanalisto.catalogue',
    JSON.stringify(list));
   else localStorage.removeItem('kanalisto.catalogue');
   localStorage.setItem('kanalisto.catalogueCount',String(list.length));
@@ -1350,7 +1361,7 @@ function createPairing(){
    KanalistoQr.pairUrl(data.pairingCode,DEFAULT_API),{size:340,label:'Scan to pair phone'});}
   catch(e){$('pairQr').innerHTML='';}
   setPairStatus('Waiting for your phone… Scan the QR or enter the code. Code expires in 5 minutes.');
-  pollCommands();pollOnboarding();
+  pollCommands();pollOnboarding();pollPreferences();
  }).catch(function(e){setPairStatus(e.message);})
  .then(function(){creatingPairing=false;});
 }
@@ -1495,7 +1506,9 @@ function processPlaylist(){
   }
   return fetchCataloguePages(0,[]);})
  .then(function(rows){
-  setCatalogue(rows,'Your catalogue');
+  if(catalogue.length>250&&rows.length>=catalogueIndex.rawCount())
+   mergeCatalogueBehind(rows);
+  else setCatalogue(rows,'Your catalogue');
   localStorage.setItem('kanalisto.ready','1');
   setPairStatus('Ready — '+rows.length+' channels.');
   return apiRetry('/devices/'+deviceId+'/onboarding/ready',{method:'POST',body:'{}'}).catch(function(){});
@@ -1516,9 +1529,21 @@ function fetchServiceCataloguePages(offset,acc,onProgress){
   if(!pg.done)return yieldPage(function(){
    return fetchServiceCataloguePages(pg.nextOffset,rows,onProgress);});
   return rows;});}
-function applyPreferences(next,updatedAt){
+var prefsDiag={updatedAt:prefsUpdatedAt||null,source:'local',
+ lastPollAt:null,lastError:null,applied:0};
+function prefsDiagLine(){
+ return 'Prefs: v '+(prefsDiag.updatedAt||'none')+' \u00b7 '+
+  prefsDiag.source+' \u00b7 default '+(preferredCountry()||'All')+
+  ' \u00b7 visible '+((prefs.visibleCountries||[]).join(',')||'all')+
+  ' \u00b7 hideOther '+(prefs.hideOtherCountries?'yes':'no')+
+  ' \u00b7 showing '+country+' \u00b7 applied '+prefsDiag.applied+
+  ' \u00b7 last poll '+(prefsDiag.lastPollAt||'never')+
+  (prefsDiag.lastError?' \u00b7 error '+prefsDiag.lastError:'');}
+function applyPreferences(next,updatedAt,source){
+ prefsDiag.updatedAt=updatedAt||prefsDiag.updatedAt;
+ prefsDiag.source=source||'server';prefsDiag.applied++;
  var prevDefault=prefs.defaultCountry||null;
- invalidateCaches();prefs=next;prefsUpdatedAt=updatedAt||prefsUpdatedAt;
+ prefsVersion++;invalidateCaches();prefs=next;prefsUpdatedAt=updatedAt||prefsUpdatedAt;
  try{localStorage.setItem('kanalisto.prefs',JSON.stringify(prefs));
   localStorage.setItem('kanalisto.prefsUpdatedAt',prefsUpdatedAt);}catch(e){}
  if(prefs.favourites&&prefs.favourites.length){
@@ -1538,11 +1563,18 @@ function pollPreferences(){
  if(!deviceId||prefsPolling)return;prefsPolling=true;
  (function tick(){
   api('/devices/'+deviceId+'/preferences').then(function(data){
+   prefsDiag.lastPollAt=new Date().toISOString();
+   prefsDiag.lastError=null;
    if(!data.preferences)return;
    var changed=data.updatedAt?data.updatedAt!==prefsUpdatedAt:
     JSON.stringify(data.preferences)!==JSON.stringify(prefs);
-   if(changed)applyPreferences(data.preferences,data.updatedAt);
-  }).catch(function(){})
+   if(changed)applyPreferences(data.preferences,data.updatedAt,data.source);
+   else{prefsDiag.updatedAt=data.updatedAt||prefsDiag.updatedAt;
+    prefsDiag.source=data.source||prefsDiag.source;}
+  }).catch(function(e){
+   prefsDiag.lastPollAt=new Date().toISOString();
+   prefsDiag.lastError=(e&&e.status?e.status+' ':'')+
+    String(e&&e.message||e).slice(0,80);})
   .then(function(){setTimeout(tick,5000);});})();}
 function pollOnboarding(){
  if(!deviceId)return;
@@ -1583,7 +1615,7 @@ if(diagnosticsToggle)diagnosticsToggle.onclick=function(){
 renderDiagnosticsToggle();
 /* Settings > Account: paired account email, device, catalogue, versions,
    storage mode. No credentials are ever shown. */
-var APP_VERSION='0.6.23';
+var APP_VERSION='0.6.24';
 /* Installed version visible everywhere: header (home/browse), side rail,
    pairing screen, settings About. Service version appended when it answers. */
 function renderVersionBadges(serviceVersion){
@@ -1602,6 +1634,7 @@ function loadAccountInfo(){
   'Country config: '+(countryRestricted()?
    preferredCountry()+' only':'default '+(preferredCountry()||'All'))+
    ' · showing '+country,
+  prefsDiagLine(),
   'Last boot: '+(lastBootReason||localStorage.getItem('kanalisto.lastBootReason')||'ok'),
   'Channels on this TV: '+catalogue.length+' ('+kindCounts().live+' live · '+
    kindCounts().movies+' movies · '+kindCounts().series+' series)',
@@ -1618,6 +1651,7 @@ function loadAccountInfo(){
   lines.push(info.catalogue
    ?'Catalogue: '+info.catalogue.channelCount.toLocaleString()+' channels · last sync '+fmtDate(info.catalogue.lastSyncAt)
    :'Catalogue: none synced yet');
+  lines.push(prefsDiagLine());
   lines.push(logoDiagnostics());
   lines.push('App version: '+APP_VERSION+
    (pong&&pong.version?' · TV service: '+pong.version:''));
@@ -1642,7 +1676,10 @@ $('resetPairBtn').onclick=function(){
   .forEach(function(k){localStorage.removeItem(k);});
  deviceId='';deviceToken='';providerBase='';tvUsername='';tvPassword='';hasPairCode=false;$('pairQr').innerHTML='';
  if(window.KanalistoTvService)KanalistoTvService.clear();
- catalogue=(window.KANALISTO_SAMPLE||[]).slice();source='Demo catalogue (fake channels)';
+ catalogueIndex=window.KanalistoCatalogueIndex.create({});
+ catalogue=catalogueIndex.list();
+ indexRows((window.KANALISTO_SAMPLE||[]).slice());
+ invalidateCaches();source='Demo catalogue (fake channels)';
  renderGroups();search();showView('pair');createPairing();};
 
 function showView(name,preferred){if(name==='settings'){try{loadAccountInfo();}catch(e){}}
@@ -1792,6 +1829,11 @@ document.addEventListener('keydown',function(e){
        gw.rendered,gw.total)&&
       expandGrid(gm[1]+'-'+KanalistoGridPaging.targetIndex(
        map[e.keyCode],gIdx,gw.total))){
+    e.preventDefault();return;}
+   if(gw.hasPrev&&gIdx<=gw.start+5&&
+      (map[e.keyCode]==='up'||map[e.keyCode]==='left')&&
+      shiftGrid(-1,gm[1]+'-'+Math.max(0,gIdx-
+       (map[e.keyCode]==='up'?6:1)))){
     e.preventDefault();return;}}
   nav.move(map[e.keyCode]);e.preventDefault();}
  else if(e.keyCode===13){var el=nav.currentElement();
@@ -1859,14 +1901,18 @@ function bootBrowse(rows){
    boot / cached refresh): preserve section/country/group/focus, never
    switch views, never steal focus from the player. */
 function mergeCatalogueBehind(rows){
- if(!rows||rows.length<=catalogue.length)return;
+ /* Incremental merge: rows is the full list in stable provider
+    order, so only the tail past rawCount is new. Annotate/combine/
+    index just that tail; earlier pages are never recomputed.
+    Same-length refresh is a no-op (already indexed). */
+ if(!rows||rows.length<=catalogueIndex.rawCount())return;
  var keepSection=section,keepCountry=country,keepGroup=group,
   keepFocus=nav.currentId(),browseActive=
    !!document.querySelector('#view-browse.active');
- invalidateCaches();catalogue=rows;source='Your catalogue';annotateAll();
+ indexRows(rows.slice(catalogueIndex.rawCount()));
+ cache.countryList=null;
+ source='Your catalogue';
  section=keepSection;country=keepCountry;group=keepGroup;
- /* Full catalogue merged behind first-page Home: PT rows may only
-    exist now, so re-enforce default/restricted country here. */
  enforceCountrySelection();
  try{localStorage.setItem('kanalisto.catalogueCount',String(rows.length));}
  catch(e){}

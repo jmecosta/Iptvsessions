@@ -7,7 +7,7 @@ const P = require('../../webos/js/player.js');
 const root = path.join(__dirname, '..', '..', '..');
 const read = (f) => fs.readFileSync(path.join(root, f), 'utf8');
 
-test('0.6.23 VOD watchdog tolerant: 30s, ended is not a stall', () => {
+test('0.6.24 VOD watchdog tolerant: 30s, ended is not a stall', () => {
   const now = 1000000;
   assert.equal(P.VOD_STALL_MS, 30000);
   assert.equal(P.MAX_RECOVERIES_VOD, 4);
@@ -32,7 +32,7 @@ test('0.6.23 VOD watchdog tolerant: 30s, ended is not a stall', () => {
     'buffering >6s');
 });
 
-test('0.6.23 VOD direct native first, proxy fallback, resume position', () => {
+test('0.6.24 VOD direct native first, proxy fallback, resume position', () => {
   const js = read('apps/webos/js/app.js');
   const profile = js.slice(js.indexOf('function profileCandidates'),
     js.indexOf('function fallbackCandidates'));
@@ -62,7 +62,7 @@ test('0.6.23 VOD direct native first, proxy fallback, resume position', () => {
   assert.match(html, /<video id="video"[^>]*preload="auto"/);
 });
 
-test('0.6.23 proxy file: identity encoding, long inactivity, abort EOF', () => {
+test('0.6.24 proxy file: identity encoding, long inactivity, abort EOF', () => {
   const proxy = read(
     'apps/webos-service/com.kanalisto.app.service/lib/stream-proxy.js');
   assert.match(proxy, /Accept-Encoding'\] = 'identity'/);
@@ -72,10 +72,10 @@ test('0.6.23 proxy file: identity encoding, long inactivity, abort EOF', () => {
   assert.match(proxy, /status === 206 && upstreamHeaders\['content-range'\]/);
   assert.match(proxy, /req\.method === 'HEAD' && isFileTarget\(target\)/);
   const appinfo = JSON.parse(read('apps/webos/appinfo.json'));
-  assert.equal(appinfo.version, '0.6.23');
+  assert.equal(appinfo.version, '0.6.24');
 });
 
-test('0.6.23 country flags dropdown/chips, code badge fallback', () => {
+test('0.6.24 country flags dropdown/chips, code badge fallback', () => {
   const C = require('../../webos/js/country.js');
   assert.equal(C.flag('PT'), '\u{1F1F5}\u{1F1F9}');
   assert.equal(typeof C.supportsFlagEmoji(), 'boolean');

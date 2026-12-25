@@ -60,7 +60,7 @@ test('topic inference: variant groups classify combined channel', () => {
 test('app wiring: paged grid/results, load more, D-pad + scroll expand', () => {
   assert.doesNotMatch(app, /filtered\.slice\(0,60\)/);
   assert.doesNotMatch(app, /filtered\.slice\(0,36\)/);
-  assert.match(app, /filtered\.slice\(0,win\.rendered\)/);
+  assert.match(app, /filtered\.slice\(win\.start,win\.rendered\)/);
   assert.match(app, /loadMoreHtml\('grid'/);
   assert.match(app, /loadMoreHtml\('result'/);
   assert.match(app, /KanalistoGridPaging\.shouldExpand/);
@@ -69,5 +69,5 @@ test('app wiring: paged grid/results, load more, D-pad + scroll expand', () => {
   assert.match(index, /js\/grid-paging\.js/);
   const appinfo = JSON.parse(fs.readFileSync(
     path.join(root, 'apps/webos/appinfo.json'), 'utf8'));
-  assert.equal(appinfo.version, '0.6.23');
+  assert.equal(appinfo.version, '0.6.24');
 });

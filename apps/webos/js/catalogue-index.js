@@ -1,0 +1,218 @@
+/* Kanalisto catalogue index (single responsibility, pure-ish).
+ *
+ * Owns the combined catalogue + every derived index the TV UI needs,
+ * built INCREMENTALLY as pages merge behind Home:
+ *  - combined displays (channel-display combiner, new rows only)
+ *  - byKey / byName lookups (trending, recent, poster clicks)
+ *  - kind + country counts (header, country dropdown)
+ *  - token index for search (sorted vocabulary, prefix ranges)
+ *  - filtered-result cache keyed by section/country/group/query/prefs
+ * Merging page N never re-dedupes, re-annotates or rescans pages
+ * 1..N-1; a filter/search after a merge scans only the combined list
+ * once, then serves from cache until the version changes.
+ * Dependencies injected (display/topics/country modules) for tests. */
+(function (global) {
+  'use strict';
+
+  function fold(s) {
+    s = String(s || '').toLowerCase();
+    if (s.normalize) s = s.normalize('NFD').replace(/[\u0300-\u036f]/g, '');
+    return s;
+  }
+  function kindOf(c) {
+    if (c.kind === 'movie') return 'movies';
+    if (c.kind === 'series') return 'series';
+    if (c.kind === 'live') return 'live';
+    var t = c.streamUrlTemplate || c.url || '';
+    if (t.indexOf('/movie/') >= 0) return 'movies';
+    if (t.indexOf('/series/') >= 0) return 'series';
+    return 'live';
+  }
+  function score(c, q) {
+    var n = c._fold || fold(c.displayName || c.name);
+    var g = c._gfold || fold(c.group);
+    if (!q) return 1;
+    if (n === q) return 100;
+    if (n.indexOf(q) === 0) return 80;
+    var toks = n.split(/[^a-z0-9]+/);
+    for (var i = 0; i < toks.length; i++)
+      if (toks[i].indexOf(q) === 0) return 60;
+    if (n.indexOf(q) > -1) return 40;
+    if (g.indexOf(q) > -1) return 20;
+    return 0;
+  }
+
+  function create(deps) {
+    deps = deps || {};
+    var display = deps.display || global.KanalistoDisplay;
+    var countryMod = deps.country || global.KanalistoCountry;
+    var combiner = display.createCombiner();
+    var rawCount = 0;
+    var version = 0;
+    var byName = {};       /* fold(displayName) -> [displays] */
+    var kindCounts = { live: 0, movies: 0, series: 0 };
+    var countryCounts = {}; /* code -> {code,name,count} live only */
+    var tokens = {};        /* token -> [displays] */
+    var vocab = [];         /* token list, sorted lazily for prefix ranges */
+    var vocabDirty = false;
+    var filteredCache = {};
+    var groupsCache = {};
+
+    function indexDisplay(c) {
+      c._kind = kindOf(c);
+      c._fold = fold((c.displayName || c.name) + ' ' + c.name);
+      c._gfold = fold(c.group);
+      kindCounts[c._kind]++;
+      if (c._kind === 'live') {
+        var code = c.country || 'OTHER';
+        var entry = countryCounts[code] || (countryCounts[code] = {
+          code: code,
+          name: (countryMod && countryMod.NAMES[code]) || code,
+          count: 0 });
+        entry.count++;
+      }
+      var nameKey = fold(c.displayName || c.name);
+      (byName[nameKey] || (byName[nameKey] = [])).push(c);
+      indexTokens(c);
+    }
+    function indexTokens(c) {
+      var seen = {};
+      (c._fold + ' ' + c._gfold).split(/[^a-z0-9]+/).forEach(function (t) {
+        if (!t || seen[t]) return;
+        seen[t] = 1;
+        if (!tokens[t]) { tokens[t] = []; vocab.push(t); vocabDirty = true; }
+        tokens[t].push(c);
+      });
+    }
+    function reindexChanged(c, prevCountry) {
+      /* A merged variant can upgrade OTHER -> PT and add group/name
+         tokens; counts and token postings follow incrementally. */
+      if (c._kind === 'live' && prevCountry &&
+          prevCountry !== (c.country || 'OTHER')) {
+        var from = countryCounts[prevCountry || 'OTHER'];
+        if (from && from.count > 0) from.count--;
+        var code = c.country || 'OTHER';
+        var entry = countryCounts[code] || (countryCounts[code] = {
+          code: code,
+          name: (countryMod && countryMod.NAMES[code]) || code,
+          count: 0 });
+        entry.count++;
+      }
+      c._gfold = fold(c.group);
+      indexTokens(c);
+    }
+
+    /* Add raw (or pre-combined service) rows. Only these rows are
+       annotated/combined/indexed; everything before stays untouched. */
+    function addRaw(rows) {
+      rows = rows || [];
+      if (!rows.length) return { added: [], changed: [] };
+      rows.forEach(function (c) {
+        if (countryMod && !c.country) countryMod.annotate(c);
+      });
+      var result = combiner.add(rows);
+      rawCount += rows.length;
+      result.added.forEach(indexDisplay);
+      result.changed.forEach(function (c) {
+        reindexChanged(c, (result.changedCountries || {})[c.displayKey]); });
+      if (result.added.length || result.changed.length) {
+        version++;
+        filteredCache = {};
+        groupsCache = {};
+      }
+      return result;
+    }
+
+    function candidatesFor(q) {
+      if (!q) return null;
+      var first = q.split(/[^a-z0-9]+/)[0];
+      if (!first) return null;
+      if (vocabDirty) { vocab.sort(); vocabDirty = false; }
+      var lo = 0, hi = vocab.length;
+      while (lo < hi) {
+        var mid = (lo + hi) >> 1;
+        if (vocab[mid] < first) lo = mid + 1; else hi = mid;
+      }
+      var seen = {}, out = [], found = false;
+      for (var i = lo; i < vocab.length; i++) {
+        if (vocab[i].indexOf(first) !== 0) break;
+        found = true;
+        tokens[vocab[i]].forEach(function (c) {
+          if (!seen[c.displayKey]) { seen[c.displayKey] = 1; out.push(c); }
+        });
+      }
+      /* Substring-only matches (query inside a token) are invisible
+         to the prefix index: fall back to a full scan then. */
+      return found ? out : null;
+    }
+
+    /* predicate(c) applies section/country/group/prefs exactly as
+       the UI defines them; this module owns caching + search. */
+    function query(key, q, predicate) {
+      var cacheKey = version + '|' + key;
+      if (filteredCache[cacheKey]) return filteredCache[cacheKey];
+      var pool = candidatesFor(q) || combiner.list();
+      var scored = [];
+      for (var i = 0; i < pool.length; i++) {
+        var c = pool[i];
+        if (!predicate(c)) continue;
+        var s = score(c, q);
+        if (s > 0) scored.push({ c: c, s: s });
+      }
+      if (q) scored.sort(function (a, b) { return b.s - a.s; });
+      var out = scored.map(function (x) { return x.c; });
+      /* Bounded cache: a handful of section/country/group/query
+         combos, never an unbounded map of 28k-row arrays. */
+      if (Object.keys(filteredCache).length > 24) filteredCache = {};
+      filteredCache[cacheKey] = out;
+      return out;
+    }
+
+    function groups(key, collect) {
+      var cacheKey = version + '|' + key;
+      if (groupsCache[cacheKey]) return groupsCache[cacheKey];
+      var out = collect(combiner.list());
+      groupsCache[cacheKey] = out;
+      return out;
+    }
+
+    function find(name, grp, key) {
+      if (key) {
+        var hit = combiner.byKey(key);
+        if (hit) return hit;
+      }
+      var clean = display ? display.cleanName(name) : name;
+      var list = byName[fold(clean)] || byName[fold(name)] || [];
+      if (grp) {
+        for (var i = 0; i < list.length; i++)
+          if (fold(list[i].group) === fold(grp)) return list[i];
+      }
+      return list[0] || null;
+    }
+
+    return {
+      addRaw: addRaw,
+      query: query,
+      groups: groups,
+      find: find,
+      list: function () { return combiner.list(); },
+      size: function () { return combiner.size(); },
+      rawCount: function () { return rawCount; },
+      version: function () { return version; },
+      kindCounts: function () { return kindCounts; },
+      countryList: function () {
+        return Object.keys(countryCounts)
+          .map(function (code) { return countryCounts[code]; })
+          .filter(function (c) { return c.count > 0; })
+          .sort(function (a, b) { return b.count - a.count; });
+      },
+      invalidateFiltered: function () {
+        filteredCache = {}; groupsCache = {};
+      }
+    };
+  }
+
+  var api = { create: create, fold: fold, kindOf: kindOf, score: score };
+  global.KanalistoCatalogueIndex = api;
+  if (typeof module !== 'undefined' && module.exports) module.exports = api;
+})(typeof window !== 'undefined' ? window : globalThis);

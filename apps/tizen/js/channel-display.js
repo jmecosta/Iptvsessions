@@ -118,9 +118,13 @@
       fold(cleanName(channel.name));
   }
   /* Collapse variants; keep best-quality channel fields for playback,
-     retain every variant for quality switching. Order preserved. */
-  function dedupe(list) {
-    var byKey = {}, byCompat = {}, out = [];
+     retain every variant for quality switching. Order preserved.
+     Incremental combiner (0.6.24): add() only processes the new rows,
+     so merging page 2..N behind Home never re-dedupes page 1. The
+     old full dedupe on every merge blocked the TV main thread and
+     made lists feel struck/slow while loading. */
+  function createCombiner() {
+    var byKey = {}, byCompat = {}, out = [], changedCountries = {};
     function compatKey(parts) {
       return parts[1] + '|' + parts[2] + '|' + (parts[3] || '');
     }
@@ -128,16 +132,13 @@
       var ck = compatKey(display.displayKey.split('|'));
       (byCompat[ck] || (byCompat[ck] = [])).push(display);
     }
-    (list || []).forEach(function (c) {
+    function addOne(c, added, changed) {
       if (!c || isSeparator(c)) return;
       var key = baseKey(c), q = qualityOf(c.name);
       /* Country-compatible merge: RTP 1 in a PT group + RTP 1 HD in
          an unprefixed group (OTHER) are one channel. Different known
          countries stay separate. */
       if (!byKey[key]) {
-        /* Indexed country-compatible lookup. The old out.filter scan
-           was O(n^2): at 35-40k rows it blocked the TV main thread for
-           minutes, so boot deadline timers could not even fire. */
         var parts = key.split('|');
         var alt = (byCompat[compatKey(parts)] || []).filter(function (x) {
           var xp = x.displayKey.split('|');
@@ -146,12 +147,31 @@
         })[0];
         if (alt) {
           if ((!alt.country || alt.country === 'OTHER') &&
-              c.country && c.country !== 'OTHER') alt.country = c.country;
+              c.country && c.country !== 'OTHER') {
+            changedCountries[alt.displayKey] = alt.country || 'OTHER';
+            alt.country = c.country;
+          }
           key = alt.displayKey;
         }
       }
+      /* Pre-combined row from the TV service cache: adopt as-is. */
       if (c.displayKey === key && c.variants && c.variants.length) {
-        if (!byKey[key]) { byKey[key] = c; out.push(c); register(c); } return; }
+        if (!byKey[key]) {
+          byKey[key] = c; out.push(c); register(c); added.push(c);
+        } else {
+          var host = byKey[key], seen = {};
+          host.variants.forEach(function (v) {
+            seen[(v.name || '') + '|' + (v.group || '') + '|' +
+              (v.streamUrlTemplate || v.url || '')] = 1; });
+          c.variants.forEach(function (v) {
+            var id = (v.name || '') + '|' + (v.group || '') + '|' +
+              (v.streamUrlTemplate || v.url || '');
+            if (!seen[id]) { host.variants.push(v); seen[id] = 1; } });
+          changed.push(host);
+        }
+        return;
+      }
+      var prevCountry = existing ? (existing.country || 'OTHER') : null;
       var variant = Object.assign({}, c,
         { qualityLabel: q.label || 'SD', qualityRank: q.rank,
           playbackRank: q.playbackRank, codec: q.codec, hevc: q.hevc });
@@ -168,25 +188,63 @@
           playbackRank: q.playbackRank, codec: q.codec, hevc: q.hevc,
           variants: [variant], variantIndex: 0
         });
-        byKey[key] = display; out.push(display); register(display); return;
+        byKey[key] = display; out.push(display); register(display);
+        added.push(display); return;
       }
-      existing.variants.push(variant);
-      existing.variants.sort(function (a, b) {
-        return (b.playbackRank || 0) - (a.playbackRank || 0) ||
-          b.qualityRank - a.qualityRank; });
+      /* Insert at playback-rank position instead of re-sorting every
+         variant list on every row. */
+      var at = existing.variants.length;
+      while (at > 0 &&
+          ((existing.variants[at - 1].playbackRank || 0) <
+            (variant.playbackRank || 0) ||
+           ((existing.variants[at - 1].playbackRank || 0) ===
+             (variant.playbackRank || 0) &&
+            existing.variants[at - 1].qualityRank < variant.qualityRank)))
+        at--;
+      existing.variants.splice(at, 0, variant);
       var best = existing.variants[0];
-      var keep = { displayName: existing.displayName, displayKey: key,
-        variants: existing.variants, variantIndex: 0,
-        qualityLabel: best.qualityLabel,
-        qualityRank: best.qualityRank, playbackRank: best.playbackRank,
-        codec: best.codec, hevc: best.hevc };
       var keepLogo = existing.logo || c.logo || best.logo;
       var keepTpl = existing.logoPathTemplate || c.logoPathTemplate ||
         best.logoPathTemplate;
-      Object.assign(existing, best, keep);
-      if (keepLogo) existing.logo = keepLogo;
-      if (keepTpl) existing.logoPathTemplate = keepTpl;
-    });
+      if (at === 0 || keepLogo !== existing.logo ||
+          keepTpl !== existing.logoPathTemplate) {
+        var keep = { displayName: existing.displayName, displayKey: key,
+          variants: existing.variants,
+          variantIndex: (existing.variantIndex || 0) +
+            (at <= (existing.variantIndex || 0) && at > 0 ? 1 : 0),
+          qualityLabel: best.qualityLabel,
+          qualityRank: best.qualityRank, playbackRank: best.playbackRank,
+          codec: best.codec, hevc: best.hevc };
+        Object.assign(existing, best, keep);
+        if (keepLogo) existing.logo = keepLogo;
+        if (keepTpl) existing.logoPathTemplate = keepTpl;
+      }
+      if (prevCountry && prevCountry !== (existing.country || 'OTHER'))
+        changedCountries[key] = prevCountry;
+      if (existing.variants.length > 1 && !existing.qualityLabel)
+        existing.qualityLabel = best.qualityLabel || 'SD';
+      changed.push(existing);
+    }
+    return {
+      add: function (rows) {
+        var added = [], changed = [], seenChanged = {};
+        changedCountries = {};
+        (rows || []).forEach(function (c) { addOne(c, added, changed); });
+        changed = changed.filter(function (c) {
+          if (seenChanged[c.displayKey]) return false;
+          seenChanged[c.displayKey] = 1; return true; });
+        return { added: added, changed: changed, list: out,
+          changedCountries: changedCountries };
+      },
+      list: function () { return out; },
+      byKey: function (key) { return byKey[key] || null; },
+      size: function () { return out.length; }
+    };
+  }
+  function dedupe(list) {
+    var combiner = createCombiner();
+    combiner.add(list || []);
+    var out = combiner.list();
     out.forEach(function (c) {
       if (c.variants.length === 1 && !qualityOf(c.name).label)
         c.qualityLabel = '';
@@ -218,7 +276,7 @@
   }
   var api = { cleanName: cleanName, vodTitle: vodTitle, cleanGenre: cleanGenre,
     qualityOf: qualityOf,
-    isSeparator: isSeparator, baseKey: baseKey, kindOf: kindOf, dedupe: dedupe,
+    isSeparator: isSeparator, baseKey: baseKey, kindOf: kindOf, dedupe: dedupe, createCombiner: createCombiner,
     cycleVariant: cycleVariant, selectVariant: selectVariant };
   global.KanalistoDisplay = api;
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
