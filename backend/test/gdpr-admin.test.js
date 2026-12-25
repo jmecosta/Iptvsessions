@@ -208,6 +208,7 @@ test('facebook hidden, google only; retention prunes expired', async () => {
   try {
     const providers = await call(app.base, '/auth/providers');
     assert.deepEqual(providers.json.providers, [{ name: 'google', enabled: true }]);
+    assert.equal(providers.json.mailerEnabled, false); // no mailer in test env
     const fb = await call(app.base, '/auth/oauth/facebook/start');
     assert.equal(fb.status, 404);
     // Retention: expired session/relay/code pruned.

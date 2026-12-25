@@ -61,6 +61,17 @@ test('search ranks exact/prefix above substring and filters by group', () => {
   assert.equal(cat.search({ q: 'finland', group: 'Sports' }).length, 0);
 });
 
+test('searchPage pages with total/offset for phone browse', () => {
+  const cat = Catalogue.fromM3U('t', 'Test', SAMPLE);
+  const page1 = cat.searchPage({ limit: 2, offset: 0 });
+  const page2 = cat.searchPage({ limit: 2, offset: 2 });
+  assert.equal(page1.total, cat.channels.length);
+  assert.equal(page1.results.length, 2);
+  assert.equal(page2.offset, 2);
+  assert.notEqual(page1.results[0].name, page2.results[0].name);
+  assert.deepEqual(cat.search({ limit: 2 }), page1.results);
+});
+
 test('filtered playlist is small and injects per-user credentials', () => {
   const cat = Catalogue.fromM3U('t', 'Test', SAMPLE);
   const channels = cat.select({ group: 'Sports' });

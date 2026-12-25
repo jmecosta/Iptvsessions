@@ -30,7 +30,7 @@ const ENDPOINTS = [
   'GET /admin/users (admin session + 2FA) — pseudonymous accounts, no plaintext emails',
   'POST /admin/users/:id/disable|enable, DELETE /admin/users/:id (admin + 2FA, audited)',
   'POST /auth/password-reset/request {email} (generic response; email TODO)',
-  'GET /auth/providers -> {providers:[{name, enabled}]}',
+  'GET /auth/providers -> {providers:[{name, enabled}], mailerEnabled} — email UI hidden until mailer configured',
   'GET /auth/oauth/:provider/start (optional session = link mode) -> {authorizationUrl}',
   'GET /auth/oauth/:provider/callback?code&state -> redirect to frontend with one-time oauth_code',
   'POST /auth/oauth/exchange {code} -> {user, token, expiresAt}',
@@ -55,7 +55,7 @@ const ENDPOINTS = [
   'POST /devices/:id/credential-relay/ack (device token) {relayId} — deletes relay',
   'GET /devices/:id/catalogue?offset=&limit= (device token) — assigned catalogue metadata page',
   'GET /devices/:id/catalogue/summary (session owner) — group+country counts for customization',
-  'GET /devices/:id/catalogue/search?q=&country= (session owner) — favourites picker search',
+  'GET /devices/:id/catalogue/search?q=&group=&country=&limit=&offset= (session owner) — paged phone browse/search, returns total',
   'GET /devices/:id/preferences (session owner or device token) — display customization',
   'PUT /devices/:id/preferences (session owner) {visibleCountries,countryOrder,hiddenGroups,groupOrder,hideOtherCountries,defaultCountry,favourites}',
   'POST /devices/:id/onboarding/ready (device token)',
@@ -330,7 +330,8 @@ function createRouter({ authService, oauthService, pairingService, remoteService
       // config is missing). Session tokens never travel in URLs: callback
       // redirects with a one-time exchange code only.
       if (oauthService && req.method === 'GET' && url.pathname === '/auth/providers') {
-        return sendJson(req, res, 200, { providers: oauthService.listProviders() });
+        return sendJson(req, res, 200, { providers: oauthService.listProviders(),
+          mailerEnabled: !!(authService.mailerConfigured && authService.mailerConfigured()) });
       }
       if (oauthService && req.method === 'POST' && url.pathname === '/auth/oauth/exchange') {
         const data = await readJson(req);
@@ -515,6 +516,7 @@ function createRouter({ authService, oauthService, pairingService, remoteService
           const found = onboardingService.catalogueSearch(deviceId, user.id, {
             q: url.searchParams.get('q') || '', group: url.searchParams.get('group') || '',
             country: url.searchParams.get('country') || '', limit: url.searchParams.get('limit') || 50,
+            offset: url.searchParams.get('offset') || 0,
           });
           return found ? sendJson(req, res, 200, found)
             : sendJson(req, res, 404, { error: 'No catalogue assigned to this TV yet' });

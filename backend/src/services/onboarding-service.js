@@ -322,11 +322,12 @@ class OnboardingService {
   }
 
   // Phone (session owner): search assigned catalogue (favourites picker).
-  catalogueSearch(deviceId, userId, { q = '', group = '', country = '', limit = 50 } = {}) {
+  catalogueSearch(deviceId, userId, { q = '', group = '', country = '', limit = 50, offset = 0 } = {}) {
     const device = this._ownedDevice(deviceId, userId);
     const catalogue = device.catalogueId ? this.catalogues.get(device.catalogueId) : null;
     if (!catalogue) return null;
-    return { results: catalogue.search({ q, group, country, limit }) };
+    return { ...catalogue.searchPage({ q, group, country, limit, offset }),
+      catalogue: catalogue.summary() };
   }
 
   // TV confirms credentials decrypted + catalogue loaded locally.

@@ -132,8 +132,13 @@ class Catalogue {
 
   listCountries() { return Country.summarize(this.channels); }
 
-  search({ q = '', group = '', country = '', limit = 50 } = {}) {
+  search(args = {}) { return this.searchPage(args).results; }
+
+  // Paged search for the phone: 38k catalogues are browsed/searched
+  // server-side in pages, never dumped to the phone in one response.
+  searchPage({ q = '', group = '', country = '', limit = 50, offset = 0 } = {}) {
     const max = Math.min(Math.max(parseInt(limit, 10) || 50, 1), 500);
+    const start = Math.max(parseInt(offset, 10) || 0, 0);
     const query = fold(q);
     const queryTokens = tokenize(q);
     const wantedGroup = fold(group);
@@ -173,13 +178,15 @@ class Catalogue {
       scored.push({ channel: ch, score });
     }
     scored.sort((a, b) => b.score - a.score || a.channel.name.localeCompare(b.channel.name));
-    return scored.slice(0, max).map(({ channel, score }) => ({
+    const total = scored.length;
+    const results = scored.slice(start, start + max).map(({ channel, score }) => ({
       id: channel.id, name: channel.name, group: channel.group,
       country: channel.country, countryName: channel.countryName, flag: channel.flag,
       tvgId: channel.tvgId, logoPathTemplate: channel.logoPathTemplate, score,
       // Path template only: TV adds its local provider base + credentials.
       streamUrlTemplate: channel.streamUrlTemplate,
     }));
+    return { results, total, offset: start, limit: max };
   }
 
   // Paged channel metadata for a paired TV loading its assigned catalogue.

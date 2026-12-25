@@ -9,11 +9,11 @@
 <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
 <meta name="apple-mobile-web-app-title" content="Kanalisto">
 <meta name="description" content="Kanalisto — bring-your-own-playlist IPTV catalogue accelerator. No channels included.">
-<meta name="kanalisto-build" content="2026.12.25.15">
+<meta name="kanalisto-build" content="2026.12.25.16">
 <title>Kanalisto</title>
-<link rel="manifest" href="manifest.webmanifest?v=2026.12.25.15">
-<link rel="icon" href="icon-192.png?v=2026.12.25.15">
-<link rel="apple-touch-icon" href="icon-192.png?v=2026.12.25.15">
+<link rel="manifest" href="manifest.webmanifest?v=2026.12.25.16">
+<link rel="icon" href="icon-192.png?v=2026.12.25.16">
+<link rel="apple-touch-icon" href="icon-192.png?v=2026.12.25.16">
 <style>
 :root{--bg:#070b14;--card:#141b24;--card2:#1a2431;--text:#f2f6fb;--muted:#9fb0c3;--accent:#e50914;--accent2:#ff4d4d;--line:#263244;--danger:#f87171}
 *{box-sizing:border-box}html,body{margin:0;background:var(--bg);color:var(--text);font-family:system-ui,-apple-system,Segoe UI,Roboto,Helvetica,Arial,sans-serif}
@@ -168,9 +168,11 @@ nav button.on{color:#ff4d4d}
       </div>
       <div id="countryChips" class="chips" role="tablist" aria-label="Countries"></div>
       <div id="chips" class="chips" role="tablist" aria-label="Groups"></div>
+      <div id="sourceBanner" class="meta" role="status"></div>
       <div id="meta" class="meta"></div>
       <div id="home"><div id="hero" class="hero"></div><div id="rails"></div></div>
       <div id="list" class="posterGrid hidden"></div>
+      <button class="btn secondary hidden" id="loadMoreBtn">Load more channels</button>
     </div>
     <div id="player" class="hidden">
       <button class="btn secondary" id="backBtn" style="margin:0 0 12px">← Back</button>
@@ -248,7 +250,7 @@ nav button.on{color:#ff4d4d}
         <div id="myDevices" class="meta"></div>
         <div id="accountInfo" class="meta"></div>
         <button class="btn secondary" id="exportBtn">Export my data</button>
-        <button class="btn secondary" id="resendVerifyBtn">Resend email confirmation</button>
+        <button class="btn secondary hidden" id="resendVerifyBtn">Resend email confirmation</button>
         <button class="btn secondary" id="totpBtn">Two-factor (2FA)</button>
         <button class="btn secondary hidden" id="totpResetBtn">Reset 2FA</button>
         <div id="totpResetPanel" class="hidden">
@@ -260,7 +262,7 @@ nav button.on{color:#ff4d4d}
           <input id="totpResetRecovery" autocomplete="off" placeholder="XXXX-XXXX-XXXX">
           <button class="btn secondary" id="totpResetRecoveryBtn">Reset with recovery code</button>
           <button class="btn secondary" id="totpResetGoogleBtn">Reset with Google reauthentication</button>
-          <button class="btn secondary" id="totpResetEmailBtn">Send reset email</button>
+          <button class="btn secondary hidden" id="totpResetEmailBtn">Send reset email</button>
           <p class="meta">We email a single-use link (30 minutes) to your account email. Open it and confirm to reset, then set up a new authenticator entry.</p>
         </div>
         <button class="btn secondary hidden" id="adminBtn">Admin</button>
@@ -385,7 +387,7 @@ nav button.on{color:#ff4d4d}
       <details><summary>How do I install this app?</summary><p>Use <b>Install app</b> on the App tab. Android/desktop Chrome or Edge: install prompt or address-bar install icon. iPhone/iPad: Safari Share → <b>Add to Home Screen</b>. TV browsers generally cannot install web apps — bookmark the page, or use the native TV app (Developer Mode). Full guide: docs/INSTALL.md in the repo.</p></details>
     </div>
   </section>
-  <footer class="buildFooter">Kanalisto build 2026.12.25.15</footer>
+  <footer class="buildFooter">Kanalisto build 2026.12.25.16</footer>
 </main>
 
 <div id="totpEmailResetLanding" class="totpGate hidden" role="dialog" aria-modal="true" aria-labelledby="totpEmailResetTitle">
@@ -436,14 +438,14 @@ nav button.on{color:#ff4d4d}
   <button data-tab="pricing"><span>€</span>Pricing</button>
 </nav>
 
-<script src="js/config.js?v=2026.12.25.15"></script>
-<script src="js/crypto-relay.js?v=2026.12.25.15"></script>
-<script src="js/country.js?v=2026.12.25.15"></script>
-<script src="js/channel-display.js?v=2026.12.25.15"></script>
-<script src="js/poster.js?v=2026.12.25.15"></script>
-<script src="js/qr.js?v=2026.12.25.15"></script>
-<script src="js/pairing-state.js?v=2026.12.25.15"></script>
-<script src="js/playlist-progress.js?v=2026.12.25.15"></script>
+<script src="js/config.js?v=2026.12.25.16"></script>
+<script src="js/crypto-relay.js?v=2026.12.25.16"></script>
+<script src="js/country.js?v=2026.12.25.16"></script>
+<script src="js/channel-display.js?v=2026.12.25.16"></script>
+<script src="js/poster.js?v=2026.12.25.16"></script>
+<script src="js/qr.js?v=2026.12.25.16"></script>
+<script src="js/pairing-state.js?v=2026.12.25.16"></script>
+<script src="js/playlist-progress.js?v=2026.12.25.16"></script>
 <script>
 "use strict";
 const BASES = {
@@ -468,7 +470,14 @@ function sampleChannels(){
 function setChannels(list){list.forEach(c=>KanalistoCountry.annotate(c));
   return KanalistoDisplay.dedupe(list);}
 let channels = setChannels(sampleChannels());
-let activeGroup = "All", activeCountry = "FI", query = "", sourceLabel = "200 fake sample channels (example.com)";
+/* Catalogue source: 'demo' sample only until a paired TV catalogue is
+   known; then 'paired' = server-paged browse/search of the real 38k
+   catalogue. 'local' = explicit phone import/sample override. */
+let catalogueMode = "demo", localOverride = false;
+let pairedTotal = 0, pairedGroups = [], pairedCountries = [];
+let serverRaw = [], serverOffset = 0, serverTotal = 0, browseSeq = 0, browseLoading = false;
+let remoteChannels = [], remoteSeq = 0;
+let activeGroup = "All", activeCountry = "FI", query = "", sourceLabel = "DEMO catalogue — 200 fake sample channels (example.com). Pair your TV + add a playlist for your real channels.";
 let recent = JSON.parse(localStorage.getItem("kanalisto_recent") || "[]");
 let favourites = JSON.parse(localStorage.getItem("kanalisto_favourites") || "[]");
 let trending = [];
@@ -476,8 +485,12 @@ let shareTrending = localStorage.getItem("kanalisto_share_trending") === "1"; //
 const $ = id => document.getElementById(id);
 const esc = s => String(s).replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
 
-function groups(){ return ["All", ...new Set(channels.map(c=>c.group||"Other"))]; }
+function groups(){
+  if(catalogueMode==="paired") return ["All", ...pairedGroups.slice(0,40).map(g=>g.name)];
+  return ["All", ...new Set(channels.map(c=>c.group||"Other"))];
+}
 function filtered(){
+  if(catalogueMode==="paired") return channels; // already server-filtered page(s)
   const q=query.trim().toLowerCase();
   return channels.filter(c=>{
     KanalistoCountry.annotate(c);
@@ -487,17 +500,20 @@ function filtered(){
   });
 }
 function renderCountryChips(){
-  const list=KanalistoCountry.summarize(channels);
+  const list=catalogueMode==="paired" ? pairedCountries
+    : KanalistoCountry.summarize(channels);
   if(activeCountry!=="All"&&!list.some(c=>c.code===activeCountry))activeCountry="All";
-  $("countryChips").innerHTML=[{code:"All",name:"All",flag:"🌐",count:channels.length}].concat(list)
+  $("countryChips").innerHTML=[{code:"All",name:"All",flag:"🌐",count:catalogueMode==="paired"?pairedTotal:channels.length}].concat(list)
     .map(c=>'<button class="chip'+(c.code===activeCountry?" on":"")+'" data-country="'+esc(c.code)+'">'+
       esc(c.flag+" "+c.name+" "+c.count)+'</button>').join("");
   document.querySelectorAll("#countryChips .chip").forEach(b=>b.onclick=()=>{
-    activeCountry=b.dataset.country;activeGroup="All";render();});
+    activeCountry=b.dataset.country;activeGroup="All";
+    if(catalogueMode==="paired") fetchBrowse(true); else render();});
 }
 function renderChips(){
   $("chips").innerHTML = groups().map(g=>'<button class="chip'+(g===activeGroup?" on":"")+'" data-group="'+esc(g)+'">'+esc(g)+'</button>').join("");
-  document.querySelectorAll(".chip").forEach(b=>b.onclick=()=>{activeGroup=b.dataset.group;render();});
+  document.querySelectorAll("#chips .chip").forEach(b=>b.onclick=()=>{activeGroup=b.dataset.group;
+    if(catalogueMode==="paired") fetchBrowse(true); else render();});
 }
 function findChannel(name, group, key){
   if(key){const byKey=channels.find(c=>c.displayKey===key);if(byKey)return byKey;}
@@ -576,13 +592,20 @@ function render(){
   if(!query.trim() && activeGroup==="All"){ renderHome(); }
   else{
     $("home").classList.add("hidden"); $("list").classList.remove("hidden");
-    $("list").innerHTML = rows.slice(0,120).map(c=>KanalistoPoster.cardHtml(c,{meta:c.group||"Other"})).join("")
+    $("list").innerHTML = rows.slice(0,catalogueMode==="paired"?600:120).map(c=>KanalistoPoster.cardHtml(c,{meta:(c.group||"Other")+(c.variants&&c.variants.length>1?" · "+c.variants.length+" qualities":"")})).join("")
       || '<p class="meta">No channels match.</p>';
     bindPosters($("list"));
   }
   const ms=performance.now()-t0;
   $("timing").textContent=ms.toFixed(1)+" ms";
-  $("meta").textContent=rows.length+" of "+channels.length+" · "+sourceLabel;
+  $("sourceBanner").textContent = catalogueMode==="paired"
+    ? "Your TV catalogue — "+pairedTotal.toLocaleString()+" channels"
+    : sourceLabel;
+  $("meta").textContent = catalogueMode==="paired"
+    ? channels.length+" shown (combined) · "+serverTotal.toLocaleString()+" matching · tap = play on TV"
+    : rows.length+" of "+channels.length+" · "+sourceLabel;
+  $("loadMoreBtn").classList.toggle("hidden",
+    !(catalogueMode==="paired" && serverOffset<serverTotal));
   renderCountryChips(); renderChips();
 }
 function fillCreds(url){
@@ -608,12 +631,20 @@ function openPlayer(c){
     ? "Sample streams point to example.com and won't play — they're fake placeholders to show search speed and layout. Import your own playlist in the Playlist tab to try real streams."
     : "Playing directly from your provider (no Kanalisto proxying). If it doesn't start, your browser may not support this stream format/HLS, or the provider blocks browser playback — use the filtered M3U in your TV app instead.";
   const v=$("video"); v.pause(); v.removeAttribute("src"); v.load();
-  if(!c.sample && !url.includes("{username}") && !url.includes("{password}")){ v.src=url; v.play().catch(()=>{}); }
+  if(catalogueMode==="paired" && typeof paired!=="undefined" && paired){
+    $("playerNote").textContent="Playing on your TV — credentials stay on the TV.";
+    sendCommand("play",{id:c.id||"",name:c.name,group:c.group||"",
+      streamUrlTemplate:channelTemplate(c),logoPathTemplate:logoTemplate(c)});
+  } else if(!c.sample && !url.includes("{username}") && !url.includes("{password}")){ v.src=url; v.play().catch(()=>{}); }
   window.scrollTo(0,0);
 }
 $("backBtn").onclick=()=>{const v=$("video");v.pause();v.removeAttribute("src");v.load();
   $("player").classList.add("hidden");$("browse").classList.remove("hidden");};
-$("search").addEventListener("input",e=>{query=e.target.value;render();});
+let searchTimer=null;
+$("search").addEventListener("input",e=>{query=e.target.value;
+  if(catalogueMode!=="paired"){render();return;}
+  clearTimeout(searchTimer); searchTimer=setTimeout(()=>fetchBrowse(true),300);});
+$("loadMoreBtn").onclick=()=>fetchBrowse(false);
 
 // Tabs
 document.querySelectorAll("nav button").forEach(b=>b.onclick=()=>{
@@ -666,8 +697,9 @@ $("importBtn").onclick=async()=>{
     const text=await res.text();
     const parsed=parseM3U(text,$("username").value.trim(),$("password").value);
     if(!parsed.length) throw new Error("No channels found — is that an M3U playlist?");
+    catalogueMode="local"; localOverride=true;
     channels=setChannels(parsed); activeGroup="All"; query=""; $("search").value="";
-    sourceLabel="imported playlist (credentials templatized)";
+    sourceLabel="Imported playlist on this phone (credentials templatized)";
     render();
     st.textContent="Imported "+parsed.length+" channels. Credentials stripped to placeholders. Open the App tab to search.";
   }catch(err){
@@ -675,8 +707,8 @@ $("importBtn").onclick=async()=>{
     st.textContent="Import failed: "+err.message+". Many providers block browser CORS — use the Kanalisto backend catalogue instead, or check the URL.";
   }finally{$("importBtn").disabled=false;}
 };
-$("sampleBtn").onclick=()=>{channels=setChannels(sampleChannels());activeGroup="All";query="";$("search").value="";
-  sourceLabel="200 fake sample channels (example.com)";render();
+$("sampleBtn").onclick=()=>{catalogueMode="demo";localOverride=true;channels=setChannels(sampleChannels());activeGroup="All";query="";$("search").value="";
+  sourceLabel="DEMO catalogue — 200 fake sample channels (example.com). Pair your TV + add a playlist for your real channels.";render();
   $("importStatus").className="status";$("importStatus").textContent="Back to sample channels.";};
 
 function generateM3U(){
@@ -875,6 +907,12 @@ async function refreshMyDevices(){
       : "No TVs paired yet.";
     if(paired && !data.devices.some(d => d.deviceId === paired.deviceId))
       resetPaired("That TV pairing expired (server restarted). Enter the new code from your TV.");
+    if(!paired && data.devices.length){
+      const d=data.devices[0];
+      paired={deviceId:d.deviceId,deviceName:d.deviceName,platform:d.platform};
+      localStorage.setItem("kanalisto_paired",JSON.stringify(paired));
+      showRemote();
+    }
     refreshAccountInfo(data.devices);
     document.querySelectorAll("[data-revoke]").forEach(b => b.onclick = async () => {
       try {
@@ -940,11 +978,18 @@ async function authSubmit(path){
 }
 // ---- Social login (Google OAuth via backend; Facebook hidden for now) ----
 let socialProviders = [];
+let mailerEnabled = false;
 async function refreshSocialProviders(){
   try {
     const data = await apiCall("/auth/providers", {}, null);
     socialProviders = data.providers || [];
-  } catch(e){ socialProviders = []; }
+    mailerEnabled = !!data.mailerEnabled;
+  } catch(e){ socialProviders = []; mailerEnabled = false; }
+  /* Email confirmation / 2FA-reset-by-email UI stays hidden until a
+     mailer (Resend/SMTP) is configured server-side; backend flow and
+     endpoints remain, they just cannot send yet. */
+  $("resendVerifyBtn").classList.toggle("hidden", !mailerEnabled);
+  $("totpResetEmailBtn").classList.toggle("hidden", !mailerEnabled);
   const enabled = (name) => socialProviders.some(p => p.name === name && p.enabled);
   $("googleLoginBtn").disabled = !enabled("google");
   $("linkGoogleBtn").classList.toggle("hidden", !enabled("google"));
@@ -1185,25 +1230,138 @@ async function sendCommand(type, channel){
     else { $("remoteStatus").textContent = e.message; $("remoteStatus").className = "status err"; }
   }
 }
-function renderRemote(){
-  const q = $("remoteSearch").value.trim().toLowerCase();
-  const rows = channels.filter(c => !q || c.name.toLowerCase().includes(q) || (c.group||"").toLowerCase().includes(q)).slice(0, 100);
-  $("remoteMeta").textContent = rows.length + " channels · tap = play on TV";
-  $("remoteList").innerHTML = rows.map(c =>
-    '<div class="chan" data-name="'+esc(c.name)+'">'+KanalistoPoster.artHtml(c,{})+
-    '<span><b>'+esc(c.name)+'</b><small>'+esc(c.group||"Other")+'</small></span>'+
-    '<button class="favBtn" data-fav="'+esc(c.name)+'" aria-label="Favourite">☆</button><span class="play">▶</span></div>').join("");
+
+/* ---- Paired TV catalogue (real channels) ----
+   After login + pairing the phone must show the TV's catalogue, not
+   the demo. Summary gives total/groups/countries; browse/search is
+   server-paged (limit/offset) and combined client-side into one card
+   per channel with quality variants. Demo only when no paired
+   catalogue exists, and always labelled DEMO. */
+function toPhoneChannel(c){
+  return { id:c.id, name:c.name, group:c.group||"Other", tvgId:c.tvgId||"",
+    country:c.country, countryName:c.countryName, flag:c.flag,
+    logo:"", logoPathTemplate:c.logoPathTemplate||"",
+    url:c.streamUrlTemplate||"", streamUrlTemplate:c.streamUrlTemplate||"",
+    sample:false };
+}
+function useDemoCatalogue(label){
+  if(catalogueMode==="paired"){ catalogueMode="demo"; serverRaw=[]; }
+  if(label) sourceLabel=label;
+  if(catalogueMode==="demo" && !localOverride){
+    channels=setChannels(sampleChannels());
+    $("search").placeholder="Search 200 demo channels…";
+  }
+  render(); renderRemote();
+}
+async function fetchBrowse(reset){
+  if(catalogueMode!=="paired" || !paired || browseLoading && !reset) return;
+  const seq=++browseSeq; browseLoading=true;
+  if(reset){ serverRaw=[]; serverOffset=0; serverTotal=0; }
+  $("meta").textContent="Loading your channels…";
+  try{
+    const params=new URLSearchParams({ q:query.trim(), limit:"300",
+      offset:String(serverOffset) });
+    if(activeCountry!=="All") params.set("country",activeCountry);
+    if(activeGroup!=="All") params.set("group",activeGroup);
+    const data=await apiCall("/devices/"+paired.deviceId+
+      "/catalogue/search?"+params.toString());
+    if(seq!==browseSeq) return;
+    serverTotal=data.total||0;
+    serverRaw=serverRaw.concat((data.results||[]).map(toPhoneChannel));
+    serverOffset+= (data.results||[]).length;
+    channels=setChannels(serverRaw); // combined: one card, quality variants
+    sourceLabel="Your TV catalogue";
+    $("search").placeholder="Search "+pairedTotal.toLocaleString()+" channels…";
+    render();
+  }catch(e){
+    if(seq===browseSeq) $("meta").textContent="Could not load your catalogue: "+e.message;
+  }finally{ if(seq===browseSeq) browseLoading=false; }
+}
+let pairedCatalogueFor="", pairedCatalogueLoading=false;
+async function loadPairedCatalogue(force){
+  if(!session || !paired) return;
+  if(pairedCatalogueLoading) return;
+  if(!force && pairedCatalogueFor===paired.deviceId && catalogueMode==="paired") return;
+  if(localOverride && !force) return;
+  pairedCatalogueLoading=true;
+  try{
+    const summary=await apiCall("/devices/"+paired.deviceId+"/catalogue/summary");
+    pairedTotal=summary.catalogue.channelCount;
+    pairedGroups=summary.groups||[]; pairedCountries=summary.countries||[];
+    catalogueMode="paired"; localOverride=false;
+    pairedCatalogueFor=paired.deviceId;
+    playlistReady=true; localStorage.setItem("kanalisto_playlist_ready","1");
+    renderSetup();
+    await fetchBrowse(true);
+    renderRemote();
+  }catch(e){
+    if(e.status===404)
+      useDemoCatalogue("DEMO catalogue — your TV is paired but has no playlist yet. Add your playlist in Remote; demo channels below are fake.");
+    /* other errors (incl. 2FA gate): keep current view, retry on next show */
+  }finally{ pairedCatalogueLoading=false; }
+}
+async function renderRemote(keepRows){
+  const q = $("remoteSearch").value.trim();
+  let rows, total=keepRows?keepRows.total:null;
+  if(keepRows){ rows=remoteChannels; } else
+  if(catalogueMode==="paired" && paired){
+    const seq=++remoteSeq;
+    $("remoteMeta").textContent="Loading your channels…";
+    try{
+      const params=new URLSearchParams({ q, limit:"200", offset:"0" });
+      if(!q && activeCountry!=="All") params.set("country",activeCountry);
+      const data=await apiCall("/devices/"+paired.deviceId+
+        "/catalogue/search?"+params.toString());
+      if(seq!==remoteSeq) return;
+      total=data.total||0;
+      remoteChannels=setChannels((data.results||[]).map(toPhoneChannel));
+    }catch(e){
+      if(seq!==remoteSeq) return;
+      $("remoteMeta").textContent="Could not load your catalogue: "+e.message;
+      return;
+    }
+    rows=remoteChannels;
+  } else {
+    const ql=q.toLowerCase();
+    rows = channels.filter(c => !ql || c.name.toLowerCase().includes(ql) || (c.group||"").toLowerCase().includes(ql)).slice(0, 100);
+    remoteChannels=rows;
+  }
+  $("remoteMeta").textContent = catalogueMode==="paired"
+    ? rows.length+" shown (combined) · "+(total||0).toLocaleString()+" matching of "+
+      pairedTotal.toLocaleString()+" on your TV · tap = play on TV"
+    : "DEMO channels (fake) — pair your TV + add a playlist for your real channels · "+
+      rows.length+" shown";
+  $("remoteList").innerHTML = rows.map((c,i) =>
+    '<div class="chan" data-idx="'+i+'">'+KanalistoPoster.artHtml(c,{})+
+    '<span><b>'+esc(c.displayName||c.name)+'</b><small>'+esc(c.group||"Other")+
+    (c.qualityLabel?" · "+esc(c.qualityLabel):"")+
+    (c.variants&&c.variants.length>1?" · "+c.variants.length+" qualities":"")+
+    '</small></span>'+
+    (c.variants&&c.variants.length>1
+      ? '<button class="favBtn" data-quality="'+i+'" aria-label="Choose quality">HD</button>' : "")+
+    '<button class="favBtn" data-fav="'+i+'" aria-label="Favourite">☆</button><span class="play">▶</span></div>').join("");
   document.querySelectorAll("#remoteList .chan").forEach(el => el.onclick = () => {
-    const c = channels.find(x => x.name === el.dataset.name);
+    const c = remoteChannels[+el.dataset.idx];
     if(c){ sendCommand("play", { id: c.id || "", name: c.name, group: c.group || "", streamUrlTemplate: channelTemplate(c), logoPathTemplate: logoTemplate(c) });
       if(shareTrending && !c.sample) apiCall("/trending/play",{method:"POST",body:JSON.stringify({title:c.name,group:c.group||"Other"})}).catch(()=>{}); }
   });
-  document.querySelectorAll("#remoteList .favBtn").forEach(b => b.onclick = e => {
+  document.querySelectorAll("#remoteList [data-quality]").forEach(b => b.onclick = e => {
     e.stopPropagation();
-    const c = channels.find(x => x.name === b.dataset.fav);
+    const c = remoteChannels[+b.dataset.quality];
+    if(!c || !c.variants) return;
+    const labels=c.variants.map((v,i)=>(i+1)+": "+v.qualityLabel+" ("+(v.group||"")+ ")").join(", ");
+    const pick=prompt((c.displayName||c.name)+" quality\n"+labels,(c.variantIndex||0)+1);
+    const idx=parseInt(pick,10)-1;
+    if(idx>=0&&idx<c.variants.length){
+      KanalistoDisplay.selectVariant(c,idx); renderRemoteKeep(); }
+  });
+  document.querySelectorAll("#remoteList .favBtn[data-fav]").forEach(b => b.onclick = e => {
+    e.stopPropagation();
+    const c = remoteChannels[+b.dataset.fav];
     if(c) sendCommand("favourite", { id: c.id || "", name: c.name, group: c.group || "" });
   });
 }
+function renderRemoteKeep(total){ renderRemote({total:total||0}); }
 async function refreshTvState(){
   if(!paired) return;
   try {
@@ -1219,7 +1377,7 @@ async function refreshTvState(){
 let playlistReady = localStorage.getItem("kanalisto_playlist_ready") === "1";
 let pendingPairCode = null, verifyingPaired = false, lastVerifiedAt = 0;
 function resetPaired(message){
-  paired = null; playlistReady = false;
+  paired = null; playlistReady = false; pairedCatalogueFor = "";
   localStorage.removeItem("kanalisto_paired");
   localStorage.removeItem("kanalisto_playlist_ready");
   if(message){ $("pairStatus").textContent = message; $("pairStatus").className = "status err"; }
@@ -1247,7 +1405,8 @@ function renderSetup(){
 function showRemote(forceVerify){
   renderSetup();
   $("remoteCard").classList.toggle("hidden", !session || !paired);
-  if(session && paired){ renderRemote(); refreshTvState(); verifyPaired(forceVerify); loadCustomize(); }
+  if(session && paired){ loadPairedCatalogue(); refreshTvState(); verifyPaired(forceVerify); loadCustomize(); }
+  else if(catalogueMode==="paired") useDemoCatalogue();
 }
 async function verifyPaired(force){
   if(!session || !paired || verifyingPaired) return;
@@ -1256,8 +1415,10 @@ async function verifyPaired(force){
   try {
     const st = await apiCall("/devices/" + paired.deviceId + "/onboarding");
     lastVerifiedAt = Date.now();
-    if(st.onboardingStatus === "ready" && !playlistReady){
-      playlistReady = true; localStorage.setItem("kanalisto_playlist_ready", "1"); renderSetup();
+    if(st.onboardingStatus === "ready"){
+      if(!playlistReady){ playlistReady = true;
+        localStorage.setItem("kanalisto_playlist_ready", "1"); renderSetup(); }
+      loadPairedCatalogue();
     }
   } catch(e) {
     if(KanalistoPairing.isStaleDeviceError(e, !!session))
@@ -1383,7 +1544,10 @@ if("BarcodeDetector" in window && navigator.mediaDevices && navigator.mediaDevic
   pairWithCode(code);
 })();
 document.querySelectorAll("[data-cmd]").forEach(b => b.onclick = () => sendCommand(b.dataset.cmd));
-$("remoteSearch").addEventListener("input", renderRemote);
+let remoteSearchTimer=null;
+$("remoteSearch").addEventListener("input",()=>{
+  clearTimeout(remoteSearchTimer);
+  remoteSearchTimer=setTimeout(renderRemote,300);});
 refreshSocialProviders(); handleOAuthCallback(); handleVerifyCallback(); handleTotpResetEmailCallback();
 setInterval(() => { if(session && paired && $("view-remote").classList.contains("on")) refreshTvState(); }, 3000);
 showAuth();
@@ -1542,6 +1706,7 @@ $("addToTvBtn").onclick = async () => {
           const st2 = await apiCall("/devices/" + paired.deviceId + "/onboarding", { signal });
           if(st2.onboardingStatus === "ready"){
             playlistReady = true; localStorage.setItem("kanalisto_playlist_ready", "1"); renderSetup();
+            loadPairedCatalogue(true);
             st.textContent = finishAddProgress(st2.channelCount || "your");
             return;
           }
@@ -1589,10 +1754,9 @@ $("addToTvBtn").onclick = async () => {
         encryptedCredentials
       })
     });
-    // Local copy for phone remote search; templates only, no credentials.
-    channels = setChannels(parsed); activeGroup = "All"; query = ""; $("search").value = "";
-    sourceLabel = "your playlist (on TV)";
-    render(); renderRemote();
+    // Phone now browses the paired catalogue server-side (paged).
+    activeGroup = "All"; query = ""; $("search").value = "";
+    loadPairedCatalogue(true);
     $("tvM3uUrl").value = ""; $("tvM3uText").value = ""; $("tvM3uFile").value = "";
     playlistReady = true; localStorage.setItem("kanalisto_playlist_ready", "1"); renderSetup();
     st.textContent = finishAddProgress(added.catalogue.channelCount);
@@ -1736,7 +1900,7 @@ $("saveCustomizeBtn").onclick=async()=>{
 <script>
 (function registerKanalistoServiceWorker(){
   if(!("serviceWorker" in navigator)) return;
-  var build = "2026.12.25.15";
+  var build = "2026.12.25.16";
   var hadController = !!navigator.serviceWorker.controller;
   var reloadKey = "kanalisto_sw_reloaded_" + build;
   navigator.serviceWorker.addEventListener("controllerchange", function() {
@@ -1755,6 +1919,6 @@ $("saveCustomizeBtn").onclick=async()=>{
     .catch(function() {});
 })();
 </script>
-<script src="install.js?v=2026.12.25.15" defer></script>
+<script src="install.js?v=2026.12.25.16" defer></script>
 </body>
 </html>
