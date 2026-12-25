@@ -122,6 +122,27 @@ uploaded. If the TV has no WebCrypto, onboarding stops with a clear error —
 there is deliberately **no plaintext fallback** (documented fallback:
 newer TV/firmware, or demo channels only).
 
+### TV-fetch fallback (provider blocks phone-browser CORS)
+
+Many providers serve the M3U without CORS headers, so the phone PWA's
+`fetch(playlistUrl)` fails even though the URL is valid. The phone then
+automatically falls back: it encrypts
+`{playlistUrl, providerBase, username, password}` to the TV public key and
+posts `POST /devices/:id/playlist {mode:"tv-fetch", encryptedCredentials}`
+(relay `purpose:"tv-fetch"`). The TV decrypts, downloads the M3U directly
+from the provider (`js/playlist-fetch.js`), parses locally, uploads only
+metadata + path templates + `providerHash` via
+`POST /devices/:id/catalogue` (device token), then loads channels and
+reports ready. The phone polls onboarding status and shows progress.
+On TV fetch/parse failure the TV posts `POST /devices/:id/onboarding/error`
+(sanitized message, URLs stripped server-side), status returns to
+`paired_waiting_playlist`, and the phone offers upload/paste instead.
+Backend invariants unchanged: plaintext `playlistUrl`/hostname/credential
+fields are rejected 400; stored relay/device/catalogue JSON contains none
+of them (asserted in tests). Whether `fetch()` from a packaged webOS/Tizen
+app bypasses provider CORS is platform/version dependent and **unverified
+on real hardware** — upload/paste remains the guaranteed path.
+
 ## Remote protocol
 
 | Endpoint | Role | Purpose |
@@ -135,7 +156,9 @@ newer TV/firmware, or demo channels only).
 | `GET /devices/:id` | session (owner) | device + `publicKeyJwk` + onboarding status |
 | `PUT /devices/:id/public-key` | device | register/rotate TV public key |
 | `GET /devices/:id/onboarding` | device or session (owner) | onboarding status poll |
-| `POST /devices/:id/playlist` | session (owner) | phone adds playlist: metadata + encrypted credentials |
+| `POST /devices/:id/playlist` | session (owner) | phone adds playlist: metadata + encrypted credentials, or `{mode:"tv-fetch"}` ciphertext-only TV download |
+| `POST /devices/:id/catalogue` | device | TV uploads metadata/templates it parsed locally (tv-fetch) |
+| `POST /devices/:id/onboarding/error` | device | TV reports tv-fetch failure (sanitized) for the phone |
 | `POST /devices/:id/credential-relay` | session (owner) | upload ciphertext relay |
 | `GET /devices/:id/credential-relay` | device | single-delivery ciphertext fetch |
 | `POST /devices/:id/credential-relay/ack` | device | ack deletes relay |
@@ -167,7 +190,7 @@ backend/src/catalogue.js          domain: indexing/ranking, template storage
 backend/src/parser.js             M3U parsing, templating, provider hashing
 backend/src/validation.js         credential-free payload validation
 backend/src/tokens.js             token generation/hashing
-apps/tizen, apps/webos            pair screen first, onboarding poll, decrypt relay, local injection (js/config.js baked API, js/crypto-relay.js)
+apps/tizen, apps/webos            pair screen first, onboarding poll, decrypt relay, TV-fetch M3U + local parse, local injection (js/config.js, js/crypto-relay.js, js/playlist-fetch.js)
 apps/pwa                          phone companion: sign in, pair, add playlist, search, tap-to-play, controls
 apps/android                      CredentialTemplates extracted; UI in MainActivity
 ```
@@ -181,6 +204,11 @@ apps/android                      CredentialTemplates extracted; UI in MainActiv
 - **TV credential storage:** `localStorage` is plaintext on the TV (playlist
   credentials and the TV private-key JWK). Production should use platform
   secure storage / non-extractable IndexedDB keys where available.
+- **TV-fetch CORS:** whether a packaged webOS/Tizen app's `fetch()` can
+  download a provider M3U that blocks phone-browser CORS is unverified on
+  Jorge's LG model; failure is reported to the phone with upload/paste
+  guidance. Large playlists (tens of MB / 60k-channel cap) are parsed in
+  TV memory — slow TVs may take a while.
 - **WebCrypto on TVs:** RSA-OAEP/ECDH availability varies by webOS/Tizen
   version and is unverified on Jorge's LG model yet; the app errors clearly
   and never falls back to plaintext. Android companion encrypts RSA only

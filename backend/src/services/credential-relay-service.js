@@ -1,7 +1,9 @@
 'use strict';
 // Single responsibility: one-time encrypted credential relay phone -> TV.
 //
-// The phone encrypts {providerBase, username, password} to the TV's public
+// The phone encrypts {providerBase, username, password} — plus playlistUrl
+// when the provider blocks browser fetch and the TV must download the M3U
+// itself (purpose 'tv-fetch') — to the TV's public
 // key (hybrid RSA-OAEP-256+A256GCM or ECDH-ES+A256GCM, see
 // docs/ARCHITECTURE.md). This service only ever sees/stores ciphertext:
 // plaintext credential fields are rejected, nothing is logged, relays expire
@@ -12,6 +14,7 @@ const { assertNoCredentials, badRequest } = require('../validation');
 
 const RELAY_TTL_MS = 10 * 60 * 1000;
 const ALGORITHMS = ['RSA-OAEP-256+A256GCM', 'ECDH-ES+A256GCM'];
+const PURPOSES = ['credentials', 'tv-fetch'];
 const MAX_FIELD_CHARS = 8192;
 
 function assertBase64Url(value, field, { required = true } = {}) {
@@ -77,8 +80,13 @@ class CredentialRelayService {
         { status: 409 });
     }
     assertNoCredentials(input); // plaintext credential fields never accepted
-    if ('providerBase' in input || 'provider' in input || 'host' in input) {
-      throw badRequest('Provider details must be inside the encrypted payload, never plaintext');
+    if ('providerBase' in input || 'provider' in input || 'host' in input
+        || 'playlistUrl' in input || 'm3uUrl' in input) {
+      throw badRequest('Provider details and playlist URL must be inside the encrypted payload, never plaintext');
+    }
+    const purpose = input.purpose == null ? 'credentials' : String(input.purpose);
+    if (!PURPOSES.includes(purpose)) {
+      throw badRequest(`purpose must be one of: ${PURPOSES.join(', ')}`);
     }
     const algorithm = String(input.algorithm || '');
     if (!ALGORITHMS.includes(algorithm)) {
@@ -89,6 +97,7 @@ class CredentialRelayService {
       deviceId,
       ownerUserId: userId,
       catalogueId: input.catalogueId ? String(input.catalogueId).slice(0, 128) : null,
+      purpose,
       algorithm,
       // RSA: AES key wrapped with TV public key. ECDH: ephemeral public JWK.
       wrappedKey: assertBase64Url(input.wrappedKey, 'wrappedKey', { required: algorithm.startsWith('RSA') }),
@@ -114,6 +123,12 @@ class CredentialRelayService {
     return !relay.deliveredAt;
   }
 
+  // Non-sensitive relay kind for status UIs ('credentials' | 'tv-fetch').
+  pendingPurpose(deviceId) {
+    return this.hasPending(deviceId)
+      ? (this.relays.getByDevice(deviceId).purpose || 'credentials') : null;
+  }
+
   // TV side (device token, enforced by caller): deliver at most once.
   // The record stays until ack/TTL so ack can be verified, but the
   // ciphertext is never handed out a second time.
@@ -129,6 +144,7 @@ class CredentialRelayService {
     return {
       relayId: relay.id,
       catalogueId: relay.catalogueId,
+      purpose: relay.purpose || 'credentials',
       algorithm: relay.algorithm,
       wrappedKey: relay.wrappedKey || undefined,
       ephemeralPublicKeyJwk: relay.ephemeralPublicKeyJwk || undefined,
@@ -149,4 +165,4 @@ class CredentialRelayService {
   deleteForDevices(deviceIds) { return this.relays.deleteForDevices(deviceIds); }
 }
 
-module.exports = { CredentialRelayService, validatePublicKeyJwk, RELAY_TTL_MS, ALGORITHMS };
+module.exports = { CredentialRelayService, validatePublicKeyJwk, RELAY_TTL_MS, ALGORITHMS, PURPOSES };

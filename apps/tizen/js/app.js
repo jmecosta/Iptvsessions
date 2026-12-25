@@ -246,21 +246,39 @@ function fetchCataloguePages(offset, acc){
     return rows;
   });
 }
+function storeCredentials(base, user, pass){
+  state.providerBase = base || ''; state.username = user || ''; state.password = pass || '';
+  localStorage.setItem('kanalisto.providerBase', state.providerBase);
+  localStorage.setItem('kanalisto.username', state.username);
+  localStorage.setItem('kanalisto.password', state.password);
+}
 function processPlaylist(){
   if(state.onboardingBusy) return; state.onboardingBusy = true;
   setPairStatus('Playlist received — loading catalogue…');
+  var tvFetch = false;
   apiRetry('/devices/' + state.deviceId + '/credential-relay').then(function(relay){
+    tvFetch = relay.purpose === 'tv-fetch';
     return KanalistoCrypto.decryptRelay(relay).then(function(payload){
-      state.providerBase = payload.providerBase || '';
-      state.username = payload.username || ''; state.password = payload.password || '';
-      localStorage.setItem('kanalisto.providerBase', state.providerBase);
-      localStorage.setItem('kanalisto.username', state.username);
-      localStorage.setItem('kanalisto.password', state.password);
+      storeCredentials(payload.providerBase, payload.username, payload.password);
       return apiRetry('/devices/' + state.deviceId + '/credential-relay/ack',
-        { method: 'POST', body: JSON.stringify({ relayId: relay.relayId }) }).catch(function(){});
+        { method: 'POST', body: JSON.stringify({ relayId: relay.relayId }) }).catch(function(){})
+      .then(function(){
+        if(!payload.playlistUrl) return null;
+        /* Provider blocked the phone browser (CORS): fetch the M3U here on
+           the TV, parse locally, upload metadata/templates only. */
+        tvFetch = true;
+        setPairStatus('Downloading playlist on this TV…');
+        return KanalistoPlaylistFetch.fetchAndParse(payload).then(function(result){
+          storeCredentials(result.providerBase, result.username, result.password);
+          setPairStatus('Sending ' + result.channels.length + ' channels to catalogue…');
+          return apiRetry('/devices/' + state.deviceId + '/catalogue', { method: 'POST',
+            body: JSON.stringify({ name: 'My playlist', providerHash: result.providerHash,
+              channels: result.channels }) });
+        });
+      });
     });
   }).catch(function(e){
-    if(/No credential relay/.test(e.message)) return null;
+    if(/No credential relay|already delivered/.test(e.message)) return null;
     throw e;
   }).then(function(){ return fetchCataloguePages(0, []); })
   .then(function(rows){
@@ -271,8 +289,13 @@ function processPlaylist(){
     renderGroups(); search(); show('main');
     return apiRetry('/devices/' + state.deviceId + '/onboarding/ready',
       { method: 'POST', body: '{}' }).catch(function(){});
-  }).catch(function(e){ setPairStatus('Loading failed: ' + e.message + ' Retrying…'); })
-  .then(function(){ state.onboardingBusy = false; });
+  }).catch(function(e){
+    setPairStatus('Loading failed: ' + e.message);
+    if(tvFetch){ /* tell the phone; it offers upload/paste instead */
+      api('/devices/' + state.deviceId + '/onboarding/error', { method: 'POST',
+        body: JSON.stringify({ message: e.message }) }).catch(function(){});
+    }
+  }).then(function(){ state.onboardingBusy = false; });
 }
 function pollOnboarding(){
   if(!state.deviceId) return;
@@ -282,7 +305,8 @@ function pollOnboarding(){
       setPairStatus('Waiting for your phone…');
     } else if(st.onboardingStatus === 'paired_waiting_playlist'){
       $('pairCode').textContent = '✓';
-      setPairStatus('Phone paired. Add your playlist on the phone: Remote → Add playlist.');
+      setPairStatus(st.onboardingError ? ('Playlist failed: ' + st.onboardingError)
+      : 'Phone paired. Add your playlist on the phone: Remote → Add playlist.');
     } else if(st.onboardingStatus === 'loading_catalogue'){
       processPlaylist();
     } else if(st.onboardingStatus === 'ready'){

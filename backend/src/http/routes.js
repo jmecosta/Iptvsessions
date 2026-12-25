@@ -35,7 +35,9 @@ const ENDPOINTS = [
   'GET /devices/:id (session owner) -> device + publicKeyJwk + onboardingStatus',
   'PUT /devices/:id/public-key (device token) {publicKeyJwk}',
   'GET /devices/:id/onboarding (device token or session owner) -> onboarding status',
-  'POST /devices/:id/playlist (session owner) {name, providerHash, channels, encryptedCredentials} — phone adds playlist, ciphertext only',
+  'POST /devices/:id/playlist (session owner) {name, providerHash, channels, encryptedCredentials} — phone adds playlist, ciphertext only; or {mode:"tv-fetch", encryptedCredentials} — TV downloads M3U itself (playlistUrl inside ciphertext only)',
+  'POST /devices/:id/catalogue (device token) {name, providerHash, channels} — TV uploads metadata/templates it parsed locally (tv-fetch)',
+  'POST /devices/:id/onboarding/error (device token) {message} — TV reports tv-fetch failure for the phone',
   'POST /devices/:id/credential-relay (session owner) {algorithm, wrappedKey|ephemeralPublicKeyJwk, iv, ciphertext}',
   'GET /devices/:id/credential-relay (device token) — single delivery, ciphertext only',
   'POST /devices/:id/credential-relay/ack (device token) {relayId} — deletes relay',
@@ -288,6 +290,17 @@ function createRouter({ authService, oauthService, pairingService, remoteService
             return sendJson(req, res, user ? 404 : 401, { error: user ? 'Device not found' : 'Sign in required' });
           }
           return sendJson(req, res, 200, onboardingService.status(deviceId));
+        }
+        if (req.method === 'POST' && parts[2] === 'onboarding' && parts[3] === 'error') {
+          if (!pairingService.deviceExists(deviceId)) return sendJson(req, res, 404, { error: 'Device not found' });
+          if (!requireDeviceRole(req, res, deviceId, ['device'])) return;
+          const data = await readJson(req);
+          return sendJson(req, res, 200, onboardingService.reportError(deviceId, data.message));
+        }
+        if (req.method === 'POST' && parts[2] === 'catalogue' && parts.length === 3) {
+          if (!pairingService.deviceExists(deviceId)) return sendJson(req, res, 404, { error: 'Device not found' });
+          if (!requireDeviceRole(req, res, deviceId, ['device'])) return;
+          return sendJson(req, res, 201, onboardingService.submitDeviceCatalogue(deviceId, await readJson(req)));
         }
         if (req.method === 'POST' && parts[2] === 'onboarding' && parts[3] === 'ready') {
           if (!pairingService.deviceExists(deviceId)) return sendJson(req, res, 404, { error: 'Device not found' });

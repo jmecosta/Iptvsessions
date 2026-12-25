@@ -174,7 +174,9 @@ video{width:100%;aspect-ratio:16/9;background:#000;border-radius:14px}
       <h2>Add playlist to TV</h2>
       <p>Paste your M3U URL, upload the file, or paste its text — here on the phone, never on the TV.
       Kanalisto parses it on this phone, sends only channel names + templates to the backend, and encrypts
-      your provider login to your TV. The backend never sees it in plaintext.</p>
+      your provider login to your TV. The backend never sees it in plaintext. If your provider blocks
+      this phone's browser, Kanalisto automatically sends the playlist URL encrypted to your TV and the
+      TV downloads it itself.</p>
       <label for="tvM3uUrl">M3U URL</label>
       <input id="tvM3uUrl" type="url" placeholder="https://provider.example/get.php?username=…&amp;password=…&amp;type=m3u_plus" autocomplete="off">
       <label for="tvM3uFile">…or upload .m3u file</label>
@@ -641,6 +643,46 @@ async function sha256Hex(text){
   const digest = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(":" + text.toLowerCase()));
   return [...new Uint8Array(digest)].map(b => b.toString(16).padStart(2, "0")).join("");
 }
+
+async function tvPublicKey(){
+  let publicKeyJwk = paired.publicKeyJwk;
+  if(!publicKeyJwk){
+    const device = await apiCall("/devices/" + paired.deviceId);
+    publicKeyJwk = device.publicKeyJwk;
+    paired.publicKeyJwk = publicKeyJwk;
+    localStorage.setItem("kanalisto_paired", JSON.stringify(paired));
+  }
+  return publicKeyJwk;
+}
+// Provider blocks browser CORS: encrypt {playlistUrl + login} to the TV;
+// the TV downloads/parses the M3U itself and uploads metadata only.
+// Backend sees ciphertext only — never the URL, hostname, or credentials.
+async function sendPlaylistViaTvFetch(m3uUrl, st){
+  const creds = extractProviderAndCredentials(m3uUrl, []);
+  st.textContent = "Provider blocked this phone's browser — sending playlist securely to your TV instead…";
+  const encryptedCredentials = await KanalistoCrypto.encryptForTv(
+    await tvPublicKey(), { ...creds, playlistUrl: m3uUrl });
+  await apiCall("/devices/" + paired.deviceId + "/playlist", {
+    method: "POST",
+    body: JSON.stringify({ mode: "tv-fetch", encryptedCredentials })
+  });
+  st.textContent = "Sent to TV. Your TV is downloading the playlist now…";
+  for(let i = 0; i < 40; i++){
+    await new Promise(r => setTimeout(r, 3000));
+    let status;
+    try { status = await apiCall("/devices/" + paired.deviceId + "/onboarding"); }
+    catch(e){ continue; }
+    if(status.onboardingStatus === "ready"){
+      $("tvM3uUrl").value = ""; $("tvM3uText").value = ""; $("tvM3uFile").value = "";
+      st.textContent = "TV downloaded your playlist — channels are loaded on the TV.";
+      refreshTvState();
+      return;
+    }
+    if(status.onboardingError) throw new Error(status.onboardingError);
+    st.textContent = "TV is downloading/parsing your playlist… (" + ((i + 1) * 3) + "s)";
+  }
+  st.textContent = "Still working on the TV — check the TV screen. If it failed, download the .m3u and upload/paste it here.";
+}
 $("addToTvBtn").onclick = async () => {
   const st = $("addToTvStatus");
   if(!session || !paired){ st.textContent = "Sign in and pair your TV first."; st.className = "status err"; return; }
@@ -652,9 +694,15 @@ $("addToTvBtn").onclick = async () => {
     if(file){ st.textContent = "Reading file…"; text = await file.text(); $("tvM3uText").value = text; }
     if(!text && m3uUrl){
       st.textContent = "Fetching playlist on this phone…";
-      const res = await fetch(m3uUrl);
-      if(!res.ok) throw new Error("Playlist fetch failed: HTTP " + res.status);
-      text = await res.text(); $("tvM3uText").value = text;
+      try {
+        const res = await fetch(m3uUrl);
+        if(!res.ok) throw new Error("Playlist fetch failed: HTTP " + res.status);
+        text = await res.text(); $("tvM3uText").value = text;
+      } catch(fetchError) {
+        // CORS/network block on the phone: automatic TV-side fetch.
+        await sendPlaylistViaTvFetch(m3uUrl, st);
+        return;
+      }
     }
     if(!text) throw new Error("Paste an M3U URL, upload a file, or paste M3U text.");
     const creds = extractProviderAndCredentials(m3uUrl, []);
@@ -670,14 +718,7 @@ $("addToTvBtn").onclick = async () => {
     }).filter(c => c.streamUrlTemplate.startsWith("/"));
     if(!channelsMeta.length) throw new Error("No usable channel URLs in that playlist.");
     st.textContent = "Encrypting login to your TV…";
-    let publicKeyJwk = paired.publicKeyJwk;
-    if(!publicKeyJwk){
-      const device = await apiCall("/devices/" + paired.deviceId);
-      publicKeyJwk = device.publicKeyJwk;
-      paired.publicKeyJwk = publicKeyJwk;
-      localStorage.setItem("kanalisto_paired", JSON.stringify(paired));
-    }
-    const encryptedCredentials = await KanalistoCrypto.encryptForTv(publicKeyJwk, full);
+    const encryptedCredentials = await KanalistoCrypto.encryptForTv(await tvPublicKey(), full);
     const host = new URL(full.providerBase).host;
     st.textContent = "Sending " + channelsMeta.length + " channels…";
     const added = await apiCall("/devices/" + paired.deviceId + "/playlist", {
@@ -698,7 +739,7 @@ $("addToTvBtn").onclick = async () => {
   } catch(e) {
     st.className = "status err";
     st.textContent = "Failed: " + e.message +
-      (/fetch|CORS|Failed/i.test(e.message) ? " If the provider blocks browser fetch, download the .m3u and upload/paste it here instead." : "");
+      (/fetch|CORS|Failed|download/i.test(e.message) ? " Download the .m3u file and upload/paste it here instead." : "");
   } finally { $("addToTvBtn").disabled = false; }
 };
 

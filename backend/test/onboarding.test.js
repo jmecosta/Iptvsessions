@@ -147,7 +147,7 @@ test('relay TTL expiry, plaintext rejection, private-key rejection', async () =>
   assert.throws(() => app.credentialRelayService.upload(tv.deviceId, user.id, {
     algorithm: 'RSA-OAEP-256+A256GCM', wrappedKey: 'AAAA', iv: 'AAAA', ciphertext: 'AAAA',
     providerBase: FAKE.providerBase,
-  }), /encrypted payload/);
+  }), /Credential field/);
   assert.throws(() => app.pairingService.createPairing({
     publicKeyJwk: { kty: 'RSA', n: 'AAAA', e: 'AQAB', d: 'secret' },
   }), /private key/);
@@ -228,6 +228,164 @@ test('HTTP flow: pairing, claim, playlist, relay fetch/ack, catalogue, ready', a
     assert.equal(catalogue.json.total, 2);
     const ready = await call(`/devices/${deviceId}/onboarding/ready`, { method: 'POST', token: deviceToken, body: {} });
     assert.equal(ready.json.onboardingStatus, 'ready');
+  } finally {
+    await new Promise((r) => app.server.close(r));
+  }
+});
+
+// TV-fetch fallback: provider blocks browser CORS, so the phone encrypts
+// {playlistUrl, providerBase, username, password} to the TV; the TV fetches
+// + parses the M3U itself and uploads only metadata/templates.
+const FAKE_FETCH = {
+  ...FAKE,
+  playlistUrl: 'https://provider.invalid:8080/get.php?username=fake-user-1&password=fake-pass-1&type=m3u_plus',
+};
+
+test('tv-fetch: phone sends ciphertext only, TV submits parsed catalogue, ready', async () => {
+  const app = makeApp();
+  const { pair, publicJwk } = await rsaKeypair();
+  const { tv, user, claim } = await pairedTv(app, publicJwk);
+
+  const encryptedCredentials = await encryptForTv(claim.publicKeyJwk, FAKE_FETCH);
+  const added = app.onboardingService.addPlaylist(tv.deviceId, user.id, {
+    mode: 'tv-fetch', encryptedCredentials,
+  });
+  assert.equal(added.mode, 'tv-fetch');
+  const st = app.onboardingService.status(tv.deviceId);
+  assert.equal(st.onboardingStatus, 'loading_catalogue');
+  assert.equal(st.credentialRelayPurpose, 'tv-fetch');
+  assert.equal(st.catalogueId, null); // nothing assigned until the TV parses
+
+  // Backend storage contains no playlist URL, hostname, or credentials.
+  const stored = JSON.stringify({
+    relays: app.relayRepository.snapshot(),
+    device: app.deviceRepository.getDevice(tv.deviceId),
+  });
+  for (const secret of [FAKE_FETCH.playlistUrl, FAKE.username, FAKE.password, 'provider.invalid', 'get.php']) {
+    assert.ok(!stored.includes(secret), `backend storage leaked ${secret}`);
+  }
+
+  // TV decrypts locally: playlistUrl is inside the ciphertext only.
+  const relay = app.credentialRelayService.fetch(tv.deviceId);
+  assert.equal(relay.purpose, 'tv-fetch');
+  assert.deepEqual(await decryptOnTv(pair.privateKey, relay), FAKE_FETCH);
+  assert.equal(app.credentialRelayService.ack(tv.deviceId, relay.relayId), true);
+
+  // TV parsed the M3U locally; uploads metadata/templates only.
+  const submitted = app.onboardingService.submitDeviceCatalogue(tv.deviceId, {
+    name: 'My playlist', providerHash: 'a'.repeat(64), channels: CHANNELS,
+  });
+  assert.equal(submitted.catalogue.channelCount, 2);
+  const catalogue = app.catalogueService.get(submitted.catalogue.id);
+  assert.equal(catalogue.ownerUserId, user.id);
+  const storedCat = JSON.stringify(catalogue.channels);
+  for (const secret of [FAKE.username, FAKE.password, 'provider.invalid']) {
+    assert.ok(!storedCat.includes(secret), `catalogue storage leaked ${secret}`);
+  }
+  assert.equal(app.onboardingService.deviceCatalogue(tv.deviceId, {}).total, 2);
+  assert.equal(app.onboardingService.markReady(tv.deviceId).onboardingStatus, 'ready');
+});
+
+test('tv-fetch: plaintext playlistUrl rejected; channels in tv-fetch mode rejected', async () => {
+  const app = makeApp();
+  const { publicJwk } = await rsaKeypair();
+  const { tv, user, claim } = await pairedTv(app, publicJwk);
+  assert.throws(() => app.credentialRelayService.upload(tv.deviceId, user.id, {
+    algorithm: 'RSA-OAEP-256+A256GCM', wrappedKey: 'AAAA', iv: 'AAAA', ciphertext: 'AAAA',
+    purpose: 'tv-fetch', playlistUrl: FAKE_FETCH.playlistUrl,
+  }), /Credential field/);
+  const encryptedCredentials = await encryptForTv(claim.publicKeyJwk, FAKE_FETCH);
+  assert.throws(() => app.onboardingService.addPlaylist(tv.deviceId, user.id, {
+    mode: 'tv-fetch', channels: CHANNELS, encryptedCredentials,
+  }), /tv-fetch mode takes no channels/);
+  assert.throws(() => app.credentialRelayService.upload(tv.deviceId, user.id, {
+    ...encryptedCredentials, purpose: 'bogus',
+  }), /purpose must be one of/);
+});
+
+test('tv-fetch failure: TV error report returns to waiting, message sanitized', async () => {
+  const app = makeApp();
+  const { publicJwk } = await rsaKeypair();
+  const { tv, user, claim } = await pairedTv(app, publicJwk);
+  const encryptedCredentials = await encryptForTv(claim.publicKeyJwk, FAKE_FETCH);
+  app.onboardingService.addPlaylist(tv.deviceId, user.id, { mode: 'tv-fetch', encryptedCredentials });
+  const st = app.onboardingService.reportError(tv.deviceId,
+    'Fetch failed for https://provider.invalid/get.php?password=fake-pass-1 (CORS)');
+  assert.equal(st.onboardingStatus, 'paired_waiting_playlist');
+  assert.ok(!st.onboardingError.includes('provider.invalid'));
+  assert.ok(!st.onboardingError.includes('fake-pass-1'));
+  // A fresh attempt clears the error.
+  app.onboardingService.addPlaylist(tv.deviceId, user.id, { mode: 'tv-fetch', encryptedCredentials });
+  assert.equal(app.onboardingService.status(tv.deviceId).onboardingError, null);
+});
+
+test('HTTP tv-fetch flow: playlist mode, relay, catalogue submit auth, error, ready', async () => {
+  const app = makeApp();
+  await new Promise((r) => app.server.listen(0, '127.0.0.1', r));
+  const base = `http://127.0.0.1:${app.server.address().port}`;
+  const call = async (path, { method = 'GET', token, body } = {}) => {
+    const res = await fetch(base + path, {
+      method,
+      headers: { 'Content-Type': 'application/json', ...(token ? { Authorization: `Bearer ${token}` } : {}) },
+      body: body ? JSON.stringify(body) : undefined,
+    });
+    return { status: res.status, json: await res.json().catch(() => ({})) };
+  };
+  try {
+    const { pair, publicJwk } = await rsaKeypair();
+    const pairing = await call('/pairing', {
+      method: 'POST', body: { deviceName: 'LG TV', platform: 'webos', publicKeyJwk: publicJwk },
+    });
+    const { deviceId, deviceToken, pairingCode } = pairing.json;
+    const reg = await call('/auth/register', {
+      method: 'POST', body: { email: 'tvfetch@example.fi', password: 'correct horse battery' },
+    });
+    const claim = await call('/pairing/claim', {
+      method: 'POST', token: reg.json.token, body: { code: pairingCode },
+    });
+
+    const encryptedCredentials = await encryptForTv(claim.json.publicKeyJwk, FAKE_FETCH);
+    const added = await call(`/devices/${deviceId}/playlist`, {
+      method: 'POST', token: reg.json.token, body: { mode: 'tv-fetch', encryptedCredentials },
+    });
+    assert.equal(added.status, 201);
+    assert.equal(added.json.mode, 'tv-fetch');
+
+    const relay = await call(`/devices/${deviceId}/credential-relay`, { token: deviceToken });
+    assert.equal(relay.json.purpose, 'tv-fetch');
+    assert.deepEqual(await decryptOnTv(pair.privateKey, relay.json), FAKE_FETCH);
+    await call(`/devices/${deviceId}/credential-relay/ack`, {
+      method: 'POST', token: deviceToken, body: { relayId: relay.json.relayId },
+    });
+
+    // Phone session cannot submit a catalogue as the TV; device token can.
+    assert.equal((await call(`/devices/${deviceId}/catalogue`, {
+      method: 'POST', token: reg.json.token,
+      body: { name: 'P', providerHash: 'a'.repeat(64), channels: CHANNELS },
+    })).status, 401);
+    // Credential-bearing templates are rejected before storage.
+    assert.equal((await call(`/devices/${deviceId}/catalogue`, {
+      method: 'POST', token: deviceToken,
+      body: { name: 'P', providerHash: 'a'.repeat(64), channels: [
+        { name: 'X', group: 'G', streamUrlTemplate: '/live/fake-user-1/fake-pass-1/1.m3u8' }] },
+    })).status, 400);
+    const submitted = await call(`/devices/${deviceId}/catalogue`, {
+      method: 'POST', token: deviceToken,
+      body: { name: 'P', providerHash: 'a'.repeat(64), channels: CHANNELS },
+    });
+    assert.equal(submitted.status, 201);
+    assert.equal(submitted.json.catalogue.channelCount, 2);
+
+    const ready = await call(`/devices/${deviceId}/onboarding/ready`, {
+      method: 'POST', token: deviceToken, body: {},
+    });
+    assert.equal(ready.json.onboardingStatus, 'ready');
+
+    const err = await call(`/devices/${deviceId}/onboarding/error`, {
+      method: 'POST', token: deviceToken, body: { message: 'Provider fetch failed (HTTP 403)' },
+    });
+    assert.equal(err.json.onboardingStatus, 'paired_waiting_playlist');
+    assert.match(err.json.onboardingError, /403/);
   } finally {
     await new Promise((r) => app.server.close(r));
   }

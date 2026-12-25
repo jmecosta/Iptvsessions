@@ -11,7 +11,7 @@ function badRequest(message) {
 function assertNoCredentials(value, path = '') {
   if (!value || typeof value !== 'object') return;
   for (const [key, v] of Object.entries(value)) {
-    if (/^(username|password|passwd|pass|user|credentials?|token|api[-_]?key)$/i.test(key)) {
+    if (/^(username|password|passwd|pass|user|credentials?|token|api[-_]?key|playlistUrl|m3uUrl|providerBase|providerHost|hostname)$/i.test(key)) {
       throw badRequest(`Credential field not accepted by backend: ${path}${key}`);
     }
     assertNoCredentials(v, `${path}${key}.`);
