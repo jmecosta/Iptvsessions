@@ -1,0 +1,72 @@
+'use strict';
+const { test } = require('node:test');
+const assert = require('node:assert/strict');
+const { parseM3U, templatizeStreamUrl, injectCredentials } = require('../src/parser');
+const { Catalogue } = require('../src/catalogue');
+const { generatePlaylist } = require('../src/playlist');
+
+const SAMPLE = `#EXTM3U
+#EXTINF:-1 tvg-id="yle1.fake" tvg-logo="https://example.com/yle1.png" group-title="Finland",Yle TV1
+https://example.com/live/alice/secret1/yle-tv1.m3u8
+#EXTINF:-1 tvg-id="euro.fake" group-title="Sports",Eurosport HD
+https://example.com/live/alice/secret1/eurosport.m3u8
+#EXTINF:-1 tvg-id="euro.fake" group-title="Sports",Eurosport HD duplicate
+https://example.com/live/alice/secret1/eurosport2.m3u8
+#EXTINF:-1 group-title="Sports",Premier Sports
+https://example.com/get.php?username=alice&password=secret1&stream=42
+`;
+
+test('parser extracts name, group, tvg-id, logo, URL', () => {
+  const channels = parseM3U(SAMPLE);
+  assert.equal(channels.length, 4);
+  assert.equal(channels[0].name, 'Yle TV1');
+  assert.equal(channels[0].group, 'Finland');
+  assert.equal(channels[0].tvgId, 'yle1.fake');
+  assert.equal(channels[0].logo, 'https://example.com/yle1.png');
+  assert.match(channels[0].streamUrl, /yle-tv1\.m3u8$/);
+});
+
+test('catalogue deduplicates by tvg-id', () => {
+  const cat = Catalogue.fromM3U('t', 'Test', SAMPLE);
+  assert.equal(cat.channels.length, 3);
+  assert.equal(cat.stats.duplicatesRemoved, 1);
+  assert.deepEqual(cat.listGroups().map((g) => g.name).sort(), ['Finland', 'Sports']);
+});
+
+test('shared catalogue never stores real credentials', () => {
+  const cat = Catalogue.fromM3U('t', 'Test', SAMPLE);
+  const stored = JSON.stringify(cat.channels);
+  assert.ok(!stored.includes('alice'), 'username must not be stored');
+  assert.ok(!stored.includes('secret1'), 'password must not be stored');
+  assert.ok(stored.includes('{username}'));
+});
+
+test('templatize + inject round-trip', () => {
+  const tpl = templatizeStreamUrl('https://example.com/live/bob/hunter2/ch1.m3u8');
+  assert.equal(tpl, 'https://example.com/live/{username}/{password}/ch1.m3u8');
+  assert.equal(
+    injectCredentials(tpl, { username: 'carol', password: 'p@ss word' }),
+    'https://example.com/live/carol/p%40ss%20word/ch1.m3u8'
+  );
+});
+
+test('search ranks exact/prefix above substring and filters by group', () => {
+  const cat = Catalogue.fromM3U('t', 'Test', SAMPLE);
+  assert.equal(cat.search({ q: 'yle' })[0].name, 'Yle TV1');
+  assert.equal(cat.search({ q: 'sport' })[0].name, 'Premier Sports'); // token prefix beats substring in Eurosport
+  assert.equal(cat.search({ q: 'port' }).length, 2); // substring search still finds both
+  assert.equal(cat.search({ group: 'Finland' }).length, 1);
+  assert.equal(cat.search({ q: 'yle', group: 'Sports' }).length, 0);
+});
+
+test('filtered playlist is small and injects per-user credentials', () => {
+  const cat = Catalogue.fromM3U('t', 'Test', SAMPLE);
+  const channels = cat.select({ group: 'Sports' });
+  const m3u = generatePlaylist(channels, { username: 'dave', password: 'pw123' });
+  assert.ok(m3u.startsWith('#EXTM3U'));
+  assert.equal((m3u.match(/#EXTINF/g) || []).length, 2);
+  assert.ok(m3u.includes('/live/dave/pw123/eurosport.m3u8'));
+  assert.ok(m3u.includes('username=dave&password=pw123'));
+  assert.ok(!m3u.includes('alice'));
+  assert.ok(!m3u.includes('Yle TV1'));
+});

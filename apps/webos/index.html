@@ -1,0 +1,72 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8">
+<meta name="viewport" content="width=1920,height=1080,initial-scale=1">
+<title>Kanalisto</title><link rel="stylesheet" href="css/style.css"></head>
+<body>
+<header>
+ <div class="logo">Kana<span>listo</span></div>
+ <div id="stats" class="stats">Loading catalogue…</div>
+ <nav>
+  <button class="focusable navbtn" data-view="browse">Browse</button>
+  <button class="focusable navbtn" data-view="import">Import M3U</button>
+  <button class="focusable navbtn" data-view="playlist">Filtered playlist</button>
+  <button class="focusable navbtn" data-view="settings">Settings</button>
+ </nav>
+</header>
+
+<main id="view-browse" class="view active">
+ <section class="toolbar">
+  <input id="search" class="focusable" type="text" placeholder="Search channels…  (OK opens TV keyboard)" autocomplete="off">
+  <div id="groups" class="groups"></div>
+  <div id="timing" class="timing"></div>
+ </section>
+ <section id="results" class="results" aria-label="Channels"></section>
+ <p class="hint">Magic Remote pointer or D-pad · OK = play · Back = return · Sample streams are fake example.com and will not play. Import your own playlist to play real streams.</p>
+</main>
+
+<main id="view-import" class="view">
+ <h1>Import your playlist</h1>
+ <p>Bring your own M3U. Kanalisto parses it on the TV, strips username/password from stream URLs to placeholders, and never stores your password. Video goes provider → TV directly; nothing is proxied.</p>
+ <label>M3U URL</label>
+ <input id="m3uUrl" class="focusable wide" type="text" placeholder="https://provider.example/get.php?username=…&amp;password=…&amp;type=m3u">
+ <div class="row"><button id="importBtn" class="focusable primary">Fetch &amp; import</button>
+ <button id="sampleBtn" class="focusable">Restore sample catalogue</button></div>
+ <div id="importStatus" class="status"></div>
+ <label>…or paste M3U text</label>
+ <textarea id="m3uText" class="focusable" rows="7" placeholder="#EXTM3U&#10;#EXTINF:-1 group-title=&quot;Finland&quot;,Channel&#10;https://…"></textarea>
+ <button id="pasteBtn" class="focusable primary">Import pasted M3U</button>
+</main>
+
+<main id="view-playlist" class="view">
+ <h1>Filtered playlist</h1>
+ <p>Generates a small .m3u from the current search/group — the list a slow TV app can actually load. Credentials below are injected only into the generated text and are not stored.</p>
+ <div class="row">
+  <input id="plUser" class="focusable" type="text" placeholder="Username (optional)">
+  <input id="plPass" class="focusable" type="password" placeholder="Password (never stored)">
+  <input id="plLimit" class="focusable small" type="number" value="100" min="1" max="5000">
+  <button id="genBtn" class="focusable primary">Generate</button>
+ </div>
+ <div id="plMeta" class="status"></div>
+ <textarea id="plOut" class="focusable" rows="16" readonly placeholder="Generated playlist appears here"></textarea>
+</main>
+
+<main id="view-settings" class="view">
+ <h1>Settings</h1>
+ <label>Kanalisto backend API base URL (optional)</label>
+ <input id="apiBase" class="focusable wide" type="text" placeholder="https://kanalisto.onrender.com">
+ <div class="row"><button id="saveApi" class="focusable primary">Save</button>
+ <button id="syncApi" class="focusable">Sync sample catalogue from backend</button></div>
+ <div id="apiStatus" class="status">Empty = fully local sample/imported catalogue. Backend search endpoint expected: GET /catalogues/sample/search?q=&amp;group=&amp;limit=</div>
+ <h2>About</h2>
+ <p>Kanalisto is a bring-your-own-playlist accelerator. No channels included, no shared accounts, no video proxying. Version 0.1.0.</p>
+</main>
+
+<section id="player" class="player hidden">
+ <video id="video" controls autoplay playsinline></video>
+ <div class="playerbar"><strong id="nowPlaying"></strong><span id="playNote"></span>
+ <button id="closePlayer" class="focusable primary">Back to channels</button></div>
+</section>
+
+<script src="js/sample-data.js"></script>
+<script src="js/app.js"></script>
+</body></html>

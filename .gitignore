@@ -1,0 +1,37 @@
+# Dependencies
+node_modules/
+
+# Secrets and credentials — never commit
+.env
+.env.*
+!.env.example
+*.keystore
+*.jks
+*.pem
+*.key
+credentials*.json
+*secret*
+
+# Build outputs and binaries
+*.apk
+*.aab
+*.wgt
+*.ipk
+*.zip
+*.idsig
+dist/
+build/
+out/
+.gradle/
+local.properties
+
+# Logs and runtime
+*.log
+npm-debug.log*
+
+# OS / editor
+.DS_Store
+Thumbs.db
+.idea/
+.vscode/
+*.swp

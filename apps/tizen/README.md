@@ -1,0 +1,58 @@
+# Kanalisto — Samsung Tizen TV app
+
+Thin TV client for Kanalisto, the cloud-cached IPTV playlist accelerator.
+**Bring your own playlist. No channels included, no shared accounts, no video proxying** — streams go provider → TV directly.
+
+First screen is the tool: search box, group chips, channel grid, remote (D-pad) navigation.
+Sample catalogue = 200 clearly fake channels (`example.com` URLs) that will not play; import your own M3U URL to use real channels. Credentials in imported playlists are stripped to `{username}`/`{password}` placeholders and never stored.
+
+## Project layout
+
+```
+config.xml          Tizen TV widget config (app id KanalistoApp.Kanalisto, internet + tv.inputdevice privileges)
+index.html          UI shell
+css/style.css       1920×1080 dark theme, big text, focus states
+js/app.js           D-pad navigation, search w/ timing, M3U import/parse, filtered playlist, player, settings
+js/sample-data.js   200 fake sample channels (Finland/Sports/Movies/News/Kids)
+images/icon.png     512×512 icon
+```
+
+Settings contains the Kanalisto cloud API base URL (default placeholder `https://kanalisto.example/api`) for later wiring to the shared catalogue search / dynamic playlist endpoints.
+
+## Install free on your Samsung TV (developer mode sideload)
+
+1. Install **Tizen Studio** (free) on your computer: https://developer.tizen.org/development/tizen-studio/download — include the **TV Extensions** / Samsung Certificate Extension during install.
+2. On the TV: open **Apps**, press **1 2 3 4 5** on the remote to open Developer Mode, turn it **On**, enter your computer's IP address, restart the TV.
+3. In Tizen Studio: **Tools → Device Manager**, connect to the TV's IP. Create a **Samsung certificate** (Tools → Certificate Manager) — required to install on a real TV; the author certificate is free with a Samsung account.
+4. Import this folder as a Tizen project (File → Import → Tizen → Tizen Project), right-click → **Run As → Tizen Web Application** with the TV selected. The app installs and launches on the TV.
+5. Developer Mode installs expire (historically ~30 days / after restart cycles) — re-run from Tizen Studio to reinstall. This is normal for sideloading, not a bug.
+
+## Package a .wgt
+
+A `.wgt` is a zip with `config.xml` at the root:
+
+```bash
+cd tizen
+zip -r ../kanalisto-tizen.wgt config.xml index.html css js images
+```
+
+A prebuilt unsigned package is at `../kanalisto-tizen.wgt`. Note: a real TV requires a **signed** package (author + distributor certificate from Tizen Studio) — the unsigned .wgt is for structure/inspection and emulator use; sign it in Tizen Studio (Project → Build Signed Package) before installing on hardware.
+
+## Samsung TV store submission (outline)
+
+1. Register as a seller at **Samsung TV Seller Office** (seller.samsungapps.com) — free to register (estimate; verify current terms).
+2. Create the app, upload the signed `.wgt`, screenshots (1920×1080), description, privacy policy URL, content rating questionnaire.
+3. Samsung QA tests on real TV models (several model years); IPTV player apps face extra scrutiny — positioning must stay "bring-your-own-playlist player, no content provided", with a demo playlist for reviewers that contains no pirated content.
+4. Fees: seller registration has historically been free; Samsung takes a revenue share on paid apps/in-app purchases (commonly cited ~30%, **estimate — verify in Seller Office**). Budget mainly time: QA cycles can take weeks.
+
+## Playback / AVPlay note
+
+This build uses the HTML5 `<video>` element. Tizen's browser engine supports HLS on most models, but production should switch to **Samsung AVPlay** (`webapis.avplay`, via the `webapis.js` provided on-device at `$WEBAPIS/webapis/webapis.js`) for wider codec/container support, buffering control and error handling. AVPlay is not available in desktop browsers, so it is documented here rather than bundled.
+
+## Limitations
+
+- Sample channels are fake and cannot play.
+- Direct M3U fetch from the TV can be blocked by provider CORS/TLS; production ingestion happens server-side in the Kanalisto cloud catalogue.
+- No auth/billing in the TV app yet; account + tester signup live in the web service.
+- Search currently runs on the locally cached catalogue; cloud search via the API base URL is the next wiring step.
+- Unsigned .wgt will not install on retail TVs without Tizen Studio signing + Developer Mode.

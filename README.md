@@ -1,0 +1,76 @@
+# Kanalisto
+
+Fast bring-your-own-playlist IPTV player accelerator for Samsung (Tizen) and LG (webOS) TVs, plus Android and web.
+
+**Positioning: sell speed, not content.** Kanalisto includes no channels, proxies no video, and shares no accounts. Users bring their own playlist/subscription. The catalogue metadata (channel names, groups, logos) is cached and indexed centrally so loading is shared between users; each user only receives the channels they request, with their own credentials injected at play/playlist-generation time and never stored in the shared cache.
+
+## Architecture
+
+```
+Provider playlist (M3U / Xtream)        User's own credentials
+            |                                     |
+            v                                     v (injected only at generation)
+  +-------------------+   search/filter   +----------------------+
+  |  Backend catalogue | ----------------> | Tiny filtered .m3u   |
+  |  cache + index     |                   | or search results    |
+  +-------------------+                   +----------------------+
+            ^                                     |
+            | shared metadata                     v
+  All users on same provider            TV app (Tizen/webOS/Android/web)
+                                                  |
+                                                  v
+                                        Stream: provider -> TV directly
+                                        (Kanalisto never proxies video)
+```
+
+- Ingest rewrites credential-bearing stream URLs (`/live/<user>/<pass>/`, `?username=&password=`, userinfo) to `{username}`/`{password}` templates before caching. A test asserts stored catalogue JSON contains neither username nor password.
+- Search is tokenized (diacritic folding, prefix + substring, ranked) and runs in ~1 ms on the sample catalogue.
+- Dynamic filtered playlists let existing Samsung/LG apps (Smart IPTV, SS IPTV, IBO Player) download a small list instead of 20,000–50,000 entries.
+
+## Repo map
+
+| Path | What |
+|---|---|
+| `backend/` | Zero-dependency Node.js prototype: M3U parser, shared catalogue cache, search index, dynamic filtered playlist API, sample data, tests, Azure Bicep skeleton (`backend/infra/`) |
+| `web/landing/` | Static validation landing page (single HTML file, no dependencies) |
+| `apps/tizen/` | Samsung Tizen TV app (remote/D-pad navigation) |
+| `apps/webos/` | LG webOS TV app (Magic Remote + D-pad) |
+| `apps/android/` | Native Android app (framework-only Java, single Activity) + build script |
+| `apps/pwa/` | Installable PWA fallback |
+| `docs/` | MVP plan/architecture PDF, free deployment guide, tester recruitment plan, name/domain check |
+
+Prebuilt binaries are intentionally **not** in this repo: `kanalisto-debug.apk`, `kanalisto-tizen.wgt`, and `kanalisto-webos.zip` live outside the repo (build artifacts). Rebuild from source per app README.
+
+## Run it
+
+### Backend
+```bash
+cd backend
+node server.js            # http://localhost:3000, sample catalogue auto-loaded
+npm test                  # 6 tests
+curl "localhost:3000/catalogues/sample/search?q=euro"
+curl "localhost:3000/catalogues/sample/playlist.m3u?group=Sports&limit=50"
+```
+Requires Node.js >= 18. No dependencies to install.
+
+### Landing page
+Open `web/landing/index.html` in a browser, or deploy free per `docs/DEPLOY-FREE.md` (Cloudflare Pages / GitHub Pages / Netlify).
+
+### TV / phone apps
+See each app's README for free developer-mode install:
+- Samsung: `apps/tizen/README.md` (Tizen Studio + Developer Mode)
+- LG: `apps/webos/README.md` (Developer Mode app + `ares-package`)
+- Android: `apps/android/README.md` (`build-apk.sh`, sideload debug APK)
+- PWA: serve `apps/pwa/` over HTTPS, Add to Home Screen
+
+## Status and limitations (v0.1 prototype)
+
+- Sample catalogue is 200 fake channels (`example.com` URLs) — they do not play, by design. Import a real M3U to test with real channels.
+- Backend is in-memory: restart clears catalogues except the sample. No persistence yet.
+- No auth, billing, EPG, favourites sync, or Xtream ingestion yet.
+- Planned pricing hypothesis: free tester trial, €2.99/month or €19.99/year — validation pricing, not live.
+- Validation target: 20 testers, 10 playlist imports, 5 clear "would pay" before building payments/store submissions. See `docs/tester-recruitment.md`.
+
+## Ownership
+
+Private/proprietary project owned by Jorge. All rights reserved — see `LICENSE`. Keep this repository private until a deliberate open-source decision is made.

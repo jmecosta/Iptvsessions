@@ -1,0 +1,14 @@
+{
+  "description": "Kanalisto prototype: cloud-cached IPTV catalogue \u2014 huge playlist in, fast search, tiny filtered playlist out. Bring-your-own-playlist; no channels included.",
+  "engines": {
+    "node": ">=18"
+  },
+  "name": "kanalisto-prototype",
+  "private": true,
+  "scripts": {
+    "sample": "node generate-sample.js",
+    "start": "node server.js",
+    "test": "node --test"
+  },
+  "version": "0.1.0"
+}

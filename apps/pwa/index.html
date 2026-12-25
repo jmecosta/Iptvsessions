@@ -1,0 +1,325 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="theme-color" content="#0b0f14">
+<meta name="description" content="Kanalisto — bring-your-own-playlist IPTV catalogue accelerator. No channels included.">
+<title>Kanalisto</title>
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" href="icon-192.png">
+<link rel="apple-touch-icon" href="icon-192.png">
+<style>
+:root{--bg:#0b0f14;--card:#141b24;--card2:#1a2431;--text:#f2f6fb;--muted:#9fb0c3;--accent:#22c55e;--accent2:#38bdf8;--line:#263244;--danger:#f87171}
+*{box-sizing:border-box}html,body{margin:0;background:var(--bg);color:var(--text);font-family:system-ui,-apple-system,Segoe UI,Roboto,Helvetica,Arial,sans-serif}
+body{padding-bottom:calc(72px + env(safe-area-inset-bottom))}
+header{position:sticky;top:0;z-index:5;background:rgba(11,15,20,.96);backdrop-filter:blur(8px);border-bottom:1px solid var(--line);padding:14px 16px 10px}
+h1{margin:0;font-size:28px;letter-spacing:-.5px}h1 span{color:var(--accent)}
+.sub{color:var(--muted);font-size:13px;margin-top:2px}
+main{max-width:760px;margin:0 auto;padding:14px 14px 24px}
+.searchrow{display:flex;gap:8px;align-items:center}
+input,textarea,select{width:100%;background:var(--card);color:var(--text);border:1px solid var(--line);border-radius:12px;padding:13px 14px;font-size:16px;outline:none}
+input:focus,textarea:focus{border-color:var(--accent)}
+#timing{white-space:nowrap;color:var(--accent2);font-variant-numeric:tabular-nums;font-size:13px;min-width:74px;text-align:right}
+.chips{display:flex;gap:8px;overflow-x:auto;padding:12px 0 4px;scrollbar-width:none}.chips::-webkit-scrollbar{display:none}
+.chip{flex:0 0 auto;border:1px solid var(--line);background:var(--card);color:var(--text);padding:8px 14px;border-radius:999px;font-size:14px;cursor:pointer}
+.chip.on{background:var(--accent);color:#04150a;border-color:var(--accent);font-weight:700}
+.meta{color:var(--muted);font-size:13px;margin:10px 2px}
+.list{display:grid;gap:8px}
+.chan{display:flex;align-items:center;gap:12px;width:100%;text-align:left;background:var(--card);border:1px solid var(--line);color:var(--text);border-radius:14px;padding:12px;cursor:pointer}
+.chan:active{background:var(--card2)}
+.avatar{flex:0 0 44px;width:44px;height:44px;border-radius:12px;background:linear-gradient(135deg,#14532d,#0c4a6e);display:grid;place-items:center;font-weight:800}
+.chan b{display:block;font-size:16px}.chan small{color:var(--muted)}
+.play{margin-left:auto;color:var(--accent);font-size:20px}
+.card{background:var(--card);border:1px solid var(--line);border-radius:16px;padding:16px;margin:0 0 14px}
+.card h2{margin:0 0 8px;font-size:20px}.card h3{margin:18px 0 8px}
+p,li{color:var(--muted);line-height:1.5}label{display:block;font-size:13px;color:var(--muted);margin:12px 0 6px}
+.btn{display:inline-block;background:var(--accent);color:#04150a;border:0;border-radius:12px;padding:12px 16px;font-weight:800;font-size:15px;cursor:pointer;margin:10px 8px 0 0}
+.btn.secondary{background:var(--card2);color:var(--text);border:1px solid var(--line)}
+.btn:disabled{opacity:.5}
+.status{font-size:14px;margin-top:10px;color:var(--accent2);word-break:break-word}.status.err{color:var(--danger)}
+textarea{min-height:150px;font-family:ui-monospace,Menlo,Consolas,monospace;font-size:12px}
+.price{font-size:36px;font-weight:850}.price small{font-size:15px;color:var(--muted)}
+.grid{display:grid;gap:12px}@media(min-width:620px){.grid{grid-template-columns:1fr 1fr}}
+.badge{display:inline-block;background:#14532d;color:#bbf7d0;padding:3px 9px;border-radius:999px;font-size:12px;font-weight:700}
+details{border-top:1px solid var(--line);padding:12px 0}summary{cursor:pointer;font-weight:700}
+nav{position:fixed;left:0;right:0;bottom:0;z-index:10;display:grid;grid-template-columns:1fr 1fr 1fr;background:rgba(11,15,20,.98);border-top:1px solid var(--line);padding-bottom:env(safe-area-inset-bottom)}
+nav button{background:none;border:0;color:var(--muted);padding:10px 4px 9px;font-size:13px;cursor:pointer}
+nav button span{display:block;font-size:20px;line-height:1.1}
+nav button.on{color:var(--accent);font-weight:800}
+.view{display:none}.view.on{display:block}
+video{width:100%;aspect-ratio:16/9;background:#000;border-radius:14px}
+.note{background:#172554;border:1px solid #1d4ed8;color:#bfdbfe;border-radius:12px;padding:12px;line-height:1.5;font-size:14px}
+.hidden{display:none!important}.mono{font-family:ui-monospace,Menlo,Consolas,monospace;font-size:12px;word-break:break-all;color:var(--muted)}
+</style>
+</head>
+<body>
+<header><h1>Kanali<span>sto</span></h1><div class="sub">Bring your own playlist · No channels included · No video proxying</div></header>
+<main>
+  <!-- APP -->
+  <section id="view-app" class="view on">
+    <div id="browse">
+      <div class="searchrow">
+        <input id="search" type="search" placeholder="Search 200 sample channels…" autocomplete="off" aria-label="Search channels">
+        <div id="timing">— ms</div>
+      </div>
+      <div id="chips" class="chips" role="tablist" aria-label="Groups"></div>
+      <div id="meta" class="meta"></div>
+      <div id="list" class="list"></div>
+    </div>
+    <div id="player" class="hidden">
+      <button class="btn secondary" id="backBtn" style="margin:0 0 12px">← Back</button>
+      <h2 id="playerTitle" style="margin:0 0 4px"></h2>
+      <div id="playerGroup" class="meta"></div>
+      <video id="video" controls playsinline></video>
+      <p class="note" id="playerNote">Sample streams point to example.com and won't play — they're fake placeholders to show search speed and layout. Import your own playlist in the Playlist tab to try real streams (playback depends on your provider and browser HLS support).</p>
+      <p class="mono" id="playerUrl"></p>
+    </div>
+  </section>
+
+  <!-- PLAYLIST -->
+  <section id="view-playlist" class="view">
+    <div class="card">
+      <h2>Your playlist</h2>
+      <p>Kanalisto indexes the catalogue, not the video. Credentials in stream URLs are stripped to <span class="mono">{username}/{password}</span> placeholders in this app, and the fields below are <b>never stored</b>.</p>
+      <label for="m3uUrl">M3U URL</label>
+      <input id="m3uUrl" type="url" placeholder="https://provider.example/get.php?username=…&amp;password=…&amp;type=m3u_plus" autocomplete="off">
+      <div class="grid">
+        <div><label for="username">Username (never stored)</label><input id="username" autocomplete="off" placeholder="Optional"></div>
+        <div><label for="password">Password (never stored)</label><input id="password" type="password" autocomplete="off" placeholder="Optional"></div>
+      </div>
+      <button class="btn" id="importBtn">Import playlist</button>
+      <button class="btn secondary" id="sampleBtn">Reset to sample</button>
+      <div id="importStatus" class="status" role="status"></div>
+      <p style="font-size:13px">Direct import can fail if your provider blocks browser CORS — that's exactly what the Kanalisto backend catalogue cache is for. Set its address below when you have one.</p>
+    </div>
+
+    <div class="card">
+      <h2>Filtered playlist</h2>
+      <p>Generated from your current search + group in the App tab. If you entered a username/password above they're filled in only in this generated text; otherwise placeholders are kept.</p>
+      <button class="btn" id="genBtn">Generate filtered M3U</button>
+      <button class="btn secondary" id="copyBtn">Copy</button>
+      <button class="btn secondary" id="downloadBtn">Download .m3u</button>
+      <div id="genStatus" class="status" role="status"></div>
+      <label for="output">Output</label>
+      <textarea id="output" readonly placeholder="Tap Generate…"></textarea>
+    </div>
+
+    <div class="card">
+      <h2>Backend</h2>
+      <label for="apiBase">Backend API base URL (saved on this device)</label>
+      <input id="apiBase" type="url" placeholder="https://your-kanalisto-backend.example" autocomplete="off">
+      <button class="btn" id="saveApiBtn">Save</button>
+      <button class="btn secondary" id="pingBtn">Ping /health</button>
+      <div id="apiStatus" class="status" role="status"></div>
+    </div>
+  </section>
+
+  <!-- PRICING -->
+  <section id="view-pricing" class="view">
+    <div class="card"><span class="badge">Free for testers</span>
+      <h2 style="margin-top:10px">Simple pricing, planned</h2>
+      <p>Early testers use Kanalisto free while we validate speed on real playlists. No card, no channels sold — ever. You bring a playlist you already have rights to use.</p>
+    </div>
+    <div class="grid">
+      <div class="card"><div class="price">€2.99<small>/mo</small></div><p>Planned monthly. Fast cached catalogue, instant search, filtered playlists for TV apps.</p></div>
+      <div class="card"><div class="price">€19.99<small>/yr</small></div><p>Planned yearly — about €1.67/mo. Same features, one payment.</p></div>
+    </div>
+    <div class="card"><h2>FAQ</h2>
+      <details><summary>Does Kanalisto include channels?</summary><p>No. It's a bring-your-own-playlist accelerator. Sample channels here are fake example.com placeholders.</p></details>
+      <details><summary>Do you proxy or host video?</summary><p>No. Video goes directly from your provider to your device. We cache/index catalogue metadata so search is instant.</p></details>
+      <details><summary>Are my credentials stored?</summary><p>Username/password fields in this PWA are never stored. Stream URLs are templatized to {username}/{password} placeholders.</p></details>
+      <details><summary>Why is my TV app search slow?</summary><p>Huge playlists are downloaded and searched locally on weak TV hardware. Kanalisto loads once, shares the catalogue cache, and sends only the channels you ask for.</p></details>
+      <details><summary>How do I install this app?</summary><p>Chrome on Android: open this page over HTTPS (or localhost) → menu → <b>Add to Home screen / Install app</b>.</p></details>
+    </div>
+  </section>
+</main>
+
+<nav aria-label="Main">
+  <button data-tab="app" class="on"><span>▶</span>App</button>
+  <button data-tab="playlist"><span>☰</span>Playlist</button>
+  <button data-tab="pricing"><span>€</span>Pricing</button>
+</nav>
+
+<script>
+"use strict";
+const BASES = {
+  "Finland": ["Yle TV1","Yle TV2","MTV3","Nelonen","Yle Teema","Sub","Jim","Liv","AVA","Hero"],
+  "Sports": ["Eurosport","Viaplay Sports","C More Sport","Premier Sports","Arena Sport","Golf Channel","Motorvision","Fight Network","Extreme Sports","Olympic Channel"],
+  "Movies": ["Film Channel","Cinema World","Action Movies","Comedy Central Films","Drama Channel","Sci-Fi Movies","Horror Channel","Classic Cinema","Family Movies","Thriller Channel"],
+  "News": ["World News","Euro News","Business News","Weather Channel","Documentary News","Politics Today","Science News","Travel News","Tech News","Local News"],
+  "Kids": ["Kids Channel","Cartoon World","Junior TV","Story Time","Animal Kids","Learning TV","Music Kids","Adventure Kids","Puppet Channel","Space Kids"]
+};
+const VARIANTS = ["", " HD", " 2", " Plus"];
+function slug(s){return s.toLowerCase().replace(/[^a-z0-9]+/g,"-").replace(/^-|-$/g,"");}
+function sampleChannels(){
+  const out=[];
+  for(const [group,bases] of Object.entries(BASES))
+    for(const base of bases) for(const v of VARIANTS){
+      const name=base+v, id=slug(name);
+      out.push({name,group,tvgId:id+".fake",logo:"https://example.com/logos/"+id+".png",
+        url:"https://example.com/live/{username}/{password}/"+id+".m3u8",sample:true});
+    }
+  return out; // 5 groups x 10 bases x 4 variants = 200
+}
+let channels = sampleChannels();
+let activeGroup = "All", query = "", sourceLabel = "200 fake sample channels (example.com)";
+const $ = id => document.getElementById(id);
+const esc = s => String(s).replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
+
+function groups(){ return ["All", ...new Set(channels.map(c=>c.group||"Other"))]; }
+function filtered(){
+  const q=query.trim().toLowerCase();
+  return channels.filter(c=>(activeGroup==="All"||c.group===activeGroup)&&(!q||c.name.toLowerCase().includes(q)||(c.group||"").toLowerCase().includes(q)));
+}
+function renderChips(){
+  $("chips").innerHTML = groups().map(g=>'<button class="chip'+(g===activeGroup?" on":"")+'" data-group="'+esc(g)+'">'+esc(g)+'</button>').join("");
+  document.querySelectorAll(".chip").forEach(b=>b.onclick=()=>{activeGroup=b.dataset.group;render();});
+}
+function render(){
+  const t0=performance.now();
+  const rows=filtered();
+  $("list").innerHTML = rows.slice(0,300).map((c,i)=>
+    '<button class="chan" data-i="'+channels.indexOf(c)+'"><span class="avatar">'+esc(c.name.slice(0,1))+'</span>'+
+    '<span><b>'+esc(c.name)+'</b><small>'+esc(c.group||"Other")+(c.sample?" · sample":"")+'</small></span><span class="play">▶</span></button>').join("")
+    || '<p class="meta">No channels match. Try another search or group.</p>';
+  document.querySelectorAll(".chan").forEach(b=>b.onclick=()=>openPlayer(channels[+b.dataset.i]));
+  const ms=performance.now()-t0;
+  $("timing").textContent=ms.toFixed(1)+" ms";
+  $("meta").textContent=rows.length+" of "+channels.length+" channels · "+sourceLabel+(rows.length>300?" · showing first 300":"");
+  renderChips();
+}
+function fillCreds(url){
+  const u=$("username").value.trim(), p=$("password").value;
+  let out=url;
+  if(u) out=out.split("{username}").join(encodeURIComponent(u));
+  if(p) out=out.split("{password}").join(encodeURIComponent(p));
+  return out;
+}
+function openPlayer(c){
+  if(!c) return;
+  $("browse").classList.add("hidden"); $("player").classList.remove("hidden");
+  $("playerTitle").textContent=c.name;
+  $("playerGroup").textContent=(c.group||"Other")+(c.sample?" · fake sample":"");
+  const url=fillCreds(c.url);
+  $("playerUrl").textContent=c.url; // show templatized, never filled credentials
+  $("playerNote").textContent = c.sample
+    ? "Sample streams point to example.com and won't play — they're fake placeholders to show search speed and layout. Import your own playlist in the Playlist tab to try real streams."
+    : "Playing directly from your provider (no Kanalisto proxying). If it doesn't start, your browser may not support this stream format/HLS, or the provider blocks browser playback — use the filtered M3U in your TV app instead.";
+  const v=$("video"); v.pause(); v.removeAttribute("src"); v.load();
+  if(!c.sample && !url.includes("{username}") && !url.includes("{password}")){ v.src=url; v.play().catch(()=>{}); }
+  window.scrollTo(0,0);
+}
+$("backBtn").onclick=()=>{const v=$("video");v.pause();v.removeAttribute("src");v.load();
+  $("player").classList.add("hidden");$("browse").classList.remove("hidden");};
+$("search").addEventListener("input",e=>{query=e.target.value;render();});
+
+// Tabs
+document.querySelectorAll("nav button").forEach(b=>b.onclick=()=>{
+  document.querySelectorAll("nav button").forEach(x=>x.classList.toggle("on",x===b));
+  document.querySelectorAll(".view").forEach(v=>v.classList.toggle("on",v.id==="view-"+b.dataset.tab));
+  window.scrollTo(0,0);
+});
+
+// Credential stripping -> {username}/{password}
+function stripCredentials(rawUrl, knownUser, knownPass){
+  let url=String(rawUrl).trim();
+  // Exact known credentials anywhere (encoded or plain)
+  for(const [val,ph] of [[knownUser,"{username}"],[knownPass,"{password}"]]){
+    if(val){ url=url.split(val).join(ph); try{url=url.split(encodeURIComponent(val)).join(ph);}catch(e){} }
+  }
+  // Query params ?username=&password= (also user/pass)
+  url=url.replace(/([?&](?:username|user)=)[^&#]*/gi,"$1{username}")
+         .replace(/([?&](?:password|pass)=)[^&#]*/gi,"$1{password}");
+  // URL userinfo https://user:pass@host/
+  url=url.replace(/^([a-z][a-z0-9+.-]*:\/\/)[^/@:]+(?::[^/@]*)?@/i,"$1{username}:{password}@");
+  // Xtream-style path /live/user/pass/... /movie/... /series/...
+  url=url.replace(/\/(live|movie|series)\/[^/]+\/[^/]+\//i,"/$1/{username}/{password}/");
+  return url;
+}
+function parseM3U(text, knownUser, knownPass){
+  const lines=text.split(/\r?\n/), out=[]; let pending=null;
+  for(const raw of lines){
+    const line=raw.trim(); if(!line) continue;
+    if(line.startsWith("#EXTINF")){
+      const comma=line.lastIndexOf(",");
+      const name=comma>=0?line.slice(comma+1).trim():"Unknown";
+      const attr=n=>{const m=line.match(new RegExp(n+'="([^"]*)"'));return m?m[1]:"";};
+      pending={name:name||"Unknown",group:attr("group-title")||"Other",tvgId:attr("tvg-id"),logo:attr("tvg-logo"),sample:false};
+    } else if(line.startsWith("#")){
+      continue;
+    } else if(pending){
+      pending.url=stripCredentials(line,knownUser,knownPass);
+      out.push(pending); pending=null;
+    }
+  }
+  return out;
+}
+$("importBtn").onclick=async()=>{
+  const url=$("m3uUrl").value.trim(), st=$("importStatus");
+  if(!url){st.textContent="Paste an M3U URL first.";st.className="status err";return;}
+  st.className="status"; st.textContent="Fetching playlist…"; $("importBtn").disabled=true;
+  try{
+    const res=await fetch(url);
+    if(!res.ok) throw new Error("HTTP "+res.status);
+    const text=await res.text();
+    const parsed=parseM3U(text,$("username").value.trim(),$("password").value);
+    if(!parsed.length) throw new Error("No channels found — is that an M3U playlist?");
+    channels=parsed; activeGroup="All"; query=""; $("search").value="";
+    sourceLabel="imported playlist (credentials templatized)";
+    render();
+    st.textContent="Imported "+parsed.length+" channels. Credentials stripped to placeholders. Open the App tab to search.";
+  }catch(err){
+    st.className="status err";
+    st.textContent="Import failed: "+err.message+". Many providers block browser CORS — use the Kanalisto backend catalogue instead, or check the URL.";
+  }finally{$("importBtn").disabled=false;}
+};
+$("sampleBtn").onclick=()=>{channels=sampleChannels();activeGroup="All";query="";$("search").value="";
+  sourceLabel="200 fake sample channels (example.com)";render();
+  $("importStatus").className="status";$("importStatus").textContent="Back to sample channels.";};
+
+function generateM3U(){
+  const rows=filtered();
+  const lines=["#EXTM3U"];
+  for(const c of rows){
+    const attrs=[c.tvgId?'tvg-id="'+c.tvgId+'"':"",c.logo?'tvg-logo="'+c.logo+'"':"",'group-title="'+(c.group||"Other")+'"'].filter(Boolean).join(" ");
+    lines.push("#EXTINF:-1 "+attrs+","+c.name);
+    lines.push(fillCreds(c.url));
+  }
+  return {text:lines.join("\n")+"\n",count:rows.length};
+}
+$("genBtn").onclick=()=>{const g=generateM3U();$("output").value=g.text;
+  $("genStatus").textContent=g.count+" channels · search “"+(query||"—")+"” · group "+activeGroup+
+    (($("username").value.trim()||$("password").value)?" · credentials filled in output only":" · placeholders kept");};
+$("copyBtn").onclick=async()=>{
+  if(!$("output").value) $("genBtn").click();
+  try{await navigator.clipboard.writeText($("output").value);$("genStatus").textContent="Copied to clipboard.";}
+  catch(e){$("output").select();document.execCommand("copy");$("genStatus").textContent="Copied (fallback).";}
+};
+$("downloadBtn").onclick=()=>{
+  if(!$("output").value) $("genBtn").click();
+  const a=document.createElement("a");
+  a.href=URL.createObjectURL(new Blob([$("output").value],{type:"audio/x-mpegurl"}));
+  a.download="kanalisto-filtered.m3u"; a.click(); setTimeout(()=>URL.revokeObjectURL(a.href),2000);
+};
+
+// Backend setting (only thing persisted; credentials never are)
+$("apiBase").value=localStorage.getItem("kanalisto_api_base")||"";
+$("saveApiBtn").onclick=()=>{const v=$("apiBase").value.trim().replace(/\/+$/,"");
+  if(v) localStorage.setItem("kanalisto_api_base",v); else localStorage.removeItem("kanalisto_api_base");
+  $("apiStatus").textContent=v?("Saved: "+v):"Cleared.";};
+$("pingBtn").onclick=async()=>{
+  const base=($("apiBase").value.trim()||localStorage.getItem("kanalisto_api_base")||"").replace(/\/+$/,"");
+  if(!base){$("apiStatus").textContent="Set a backend URL first.";return;}
+  $("apiStatus").textContent="Pinging "+base+"/health …";
+  try{const r=await fetch(base+"/health");$("apiStatus").textContent="Backend responded HTTP "+r.status+".";}
+  catch(e){$("apiStatus").textContent="No response ("+e.message+"). Backend may be offline or blocking CORS.";}
+};
+
+render();
+if("serviceWorker" in navigator){
+  window.addEventListener("load",()=>navigator.serviceWorker.register("sw.js").catch(()=>{}));
+}
+</script>
+</body>
+</html>

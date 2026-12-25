@@ -1,0 +1,35 @@
+*{box-sizing:border-box;margin:0;padding:0}
+html,body{width:1920px;height:1080px;overflow:hidden;background:#0a0e18;color:#eef2f7;font-family:Arial,Helvetica,sans-serif}
+header{display:flex;align-items:center;gap:36px;padding:28px 48px 10px}
+.logo{font-size:52px;font-weight:800;letter-spacing:-1px}.logo span{color:#2dd4bf}
+.tagline{font-size:24px;color:#9fb0c3;flex:1}
+.stats{font-size:22px;color:#2dd4bf;text-align:right}
+main{padding:10px 48px}
+.toolbar{display:flex;flex-direction:column;gap:16px}
+.searchWrap{display:flex;align-items:center;gap:16px;background:#141b2c;border:3px solid #24304a;border-radius:16px;padding:18px 24px}
+.searchIcon{font-size:40px;color:#2dd4bf}
+#searchInput{flex:1;background:transparent;border:0;outline:0;color:#fff;font-size:34px}
+.ms{font-size:22px;color:#2dd4bf;min-width:130px;text-align:right}
+.groups,.actions{display:flex;gap:14px;flex-wrap:wrap}
+.chip,.btn{background:#141b2c;color:#dbe6f2;border:3px solid #24304a;border-radius:999px;padding:14px 28px;font-size:26px;cursor:pointer}
+.chip.active{background:#0f766e;border-color:#2dd4bf;color:#fff}
+.results{display:grid;grid-template-columns:repeat(4,1fr);gap:16px;margin-top:20px;max-height:560px;overflow:hidden}
+.card{background:#111827;border:3px solid #1f2a3f;border-radius:16px;padding:22px;min-height:118px;cursor:pointer}
+.card .name{font-size:30px;font-weight:700;line-height:1.15}
+.card .group{font-size:22px;color:#2dd4bf;margin-top:8px}
+.card .play{font-size:20px;color:#8fa3ba;margin-top:6px}
+.focused{border-color:#2dd4bf!important;box-shadow:0 0 0 4px rgba(45,212,191,.35);transform:scale(1.02);outline:none}
+.hint{margin-top:18px;font-size:22px;color:#7d90a8}
+.hidden{display:none!important}
+.overlay{position:fixed;inset:0;background:#05080f;z-index:10}
+#video{width:1920px;height:900px;background:#000}
+.playerBar{display:flex;justify-content:space-between;align-items:center;padding:24px 48px}
+.playerBar h2{font-size:44px}.playerBar p{font-size:24px;color:#9fb0c3;margin-top:6px}
+.error{color:#fca5a5!important}
+.panel{max-width:1300px;margin:70px auto;background:#111827;border:2px solid #24304a;border-radius:20px;padding:44px}
+.panel h2{font-size:42px;margin-bottom:24px}
+.panel p,.panel li{font-size:26px;line-height:1.5;color:#cbd8e6}
+.panel ul{margin-left:30px}
+.field{width:100%;background:#0a0e18;border:3px solid #24304a;border-radius:12px;color:#fff;font-size:28px;padding:18px;margin:14px 0}
+textarea.field{height:380px;font-size:20px;font-family:monospace}
+.panel .btn{margin-top:22px;margin-right:14px}
