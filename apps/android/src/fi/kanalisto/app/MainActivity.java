@@ -83,10 +83,10 @@ public class MainActivity extends Activity {
     // ---------- sample data (fake) ----------
     void seedSample() {
         String[][] bases = {
-            {"Finland", "Yle TV1|Yle TV2|MTV3|Nelonen|Sub|TV5|Kutonen|Jim|Liv|Hero"},
-            {"Sports", "Arena Sport|Euro Sport|Viaplay Sport|CMore Sport|Ruutu Urheilu|Stadium|Matchday|Grand Prix TV|Ice Hockey Live|Football Central"},
+            {"Finland", "Finland One|Finland Two|Finland Three|Finland Four|Finland Five|Finland Six|Finland Seven|Finland Eight|Finland Nine|Finland Ten"},
+            {"Sports", "Stadium Sports|Sports One|Sports Two|Sports Three|Nordic Sports|Stadium|Matchday|Grand Prix TV|Ice Hockey Live|Football Central"},
             {"Movies", "Cinema One|Action Films|Drama House|Comedy Club|Thriller Night|Sci-Fi Zone|Classic Movies|Family Films|Nordic Noir|Blockbuster"},
-            {"News", "Euro News|World Today|Nordic News|Business Wire|Weather Now|City Report|Global Desk|Morning Brief|Evening Journal|Live Wire"},
+            {"News", "Continental News|World Today|Nordic News|Business Wire|Weather Now|City Report|Global Desk|Morning Brief|Evening Journal|Live Wire"},
             {"Kids", "Kids World|Cartoon Corner|Junior TV|Story Time|Play Zone|Animal Friends|Space Kids|Music Junior|Adventure Club|Bedtime Tales"},
         };
         String[] suffix = {"", " HD", " 2", " Plus"};

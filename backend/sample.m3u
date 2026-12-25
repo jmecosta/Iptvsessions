@@ -1,148 +1,148 @@
 #EXTM3U
-#EXTINF:-1 tvg-id="yle-tv1.fake" tvg-logo="https://example.com/logos/yle-tv1.png" group-title="Finland",Yle TV1
-https://example.com/live/{username}/{password}/yle-tv1.m3u8
-#EXTINF:-1 tvg-id="yle-tv1-hd.fake" tvg-logo="https://example.com/logos/yle-tv1-hd.png" group-title="Finland",Yle TV1 HD
-https://example.com/live/{username}/{password}/yle-tv1-hd.m3u8
-#EXTINF:-1 tvg-id="yle-tv1-2.fake" tvg-logo="https://example.com/logos/yle-tv1-2.png" group-title="Finland",Yle TV1 2
-https://example.com/live/{username}/{password}/yle-tv1-2.m3u8
-#EXTINF:-1 tvg-id="yle-tv1-plus.fake" tvg-logo="https://example.com/logos/yle-tv1-plus.png" group-title="Finland",Yle TV1 Plus
-https://example.com/live/{username}/{password}/yle-tv1-plus.m3u8
-#EXTINF:-1 tvg-id="yle-tv2.fake" tvg-logo="https://example.com/logos/yle-tv2.png" group-title="Finland",Yle TV2
-https://example.com/live/{username}/{password}/yle-tv2.m3u8
-#EXTINF:-1 tvg-id="yle-tv2-hd.fake" tvg-logo="https://example.com/logos/yle-tv2-hd.png" group-title="Finland",Yle TV2 HD
-https://example.com/live/{username}/{password}/yle-tv2-hd.m3u8
-#EXTINF:-1 tvg-id="yle-tv2-2.fake" tvg-logo="https://example.com/logos/yle-tv2-2.png" group-title="Finland",Yle TV2 2
-https://example.com/live/{username}/{password}/yle-tv2-2.m3u8
-#EXTINF:-1 tvg-id="yle-tv2-plus.fake" tvg-logo="https://example.com/logos/yle-tv2-plus.png" group-title="Finland",Yle TV2 Plus
-https://example.com/live/{username}/{password}/yle-tv2-plus.m3u8
-#EXTINF:-1 tvg-id="mtv3.fake" tvg-logo="https://example.com/logos/mtv3.png" group-title="Finland",MTV3
-https://example.com/live/{username}/{password}/mtv3.m3u8
-#EXTINF:-1 tvg-id="mtv3-hd.fake" tvg-logo="https://example.com/logos/mtv3-hd.png" group-title="Finland",MTV3 HD
-https://example.com/live/{username}/{password}/mtv3-hd.m3u8
-#EXTINF:-1 tvg-id="mtv3-2.fake" tvg-logo="https://example.com/logos/mtv3-2.png" group-title="Finland",MTV3 2
-https://example.com/live/{username}/{password}/mtv3-2.m3u8
-#EXTINF:-1 tvg-id="mtv3-plus.fake" tvg-logo="https://example.com/logos/mtv3-plus.png" group-title="Finland",MTV3 Plus
-https://example.com/live/{username}/{password}/mtv3-plus.m3u8
-#EXTINF:-1 tvg-id="nelonen.fake" tvg-logo="https://example.com/logos/nelonen.png" group-title="Finland",Nelonen
-https://example.com/live/{username}/{password}/nelonen.m3u8
-#EXTINF:-1 tvg-id="nelonen-hd.fake" tvg-logo="https://example.com/logos/nelonen-hd.png" group-title="Finland",Nelonen HD
-https://example.com/live/{username}/{password}/nelonen-hd.m3u8
-#EXTINF:-1 tvg-id="nelonen-2.fake" tvg-logo="https://example.com/logos/nelonen-2.png" group-title="Finland",Nelonen 2
-https://example.com/live/{username}/{password}/nelonen-2.m3u8
-#EXTINF:-1 tvg-id="nelonen-plus.fake" tvg-logo="https://example.com/logos/nelonen-plus.png" group-title="Finland",Nelonen Plus
-https://example.com/live/{username}/{password}/nelonen-plus.m3u8
-#EXTINF:-1 tvg-id="yle-teema.fake" tvg-logo="https://example.com/logos/yle-teema.png" group-title="Finland",Yle Teema
-https://example.com/live/{username}/{password}/yle-teema.m3u8
-#EXTINF:-1 tvg-id="yle-teema-hd.fake" tvg-logo="https://example.com/logos/yle-teema-hd.png" group-title="Finland",Yle Teema HD
-https://example.com/live/{username}/{password}/yle-teema-hd.m3u8
-#EXTINF:-1 tvg-id="yle-teema-2.fake" tvg-logo="https://example.com/logos/yle-teema-2.png" group-title="Finland",Yle Teema 2
-https://example.com/live/{username}/{password}/yle-teema-2.m3u8
-#EXTINF:-1 tvg-id="yle-teema-plus.fake" tvg-logo="https://example.com/logos/yle-teema-plus.png" group-title="Finland",Yle Teema Plus
-https://example.com/live/{username}/{password}/yle-teema-plus.m3u8
-#EXTINF:-1 tvg-id="sub.fake" tvg-logo="https://example.com/logos/sub.png" group-title="Finland",Sub
-https://example.com/live/{username}/{password}/sub.m3u8
-#EXTINF:-1 tvg-id="sub-hd.fake" tvg-logo="https://example.com/logos/sub-hd.png" group-title="Finland",Sub HD
-https://example.com/live/{username}/{password}/sub-hd.m3u8
-#EXTINF:-1 tvg-id="sub-2.fake" tvg-logo="https://example.com/logos/sub-2.png" group-title="Finland",Sub 2
-https://example.com/live/{username}/{password}/sub-2.m3u8
-#EXTINF:-1 tvg-id="sub-plus.fake" tvg-logo="https://example.com/logos/sub-plus.png" group-title="Finland",Sub Plus
-https://example.com/live/{username}/{password}/sub-plus.m3u8
-#EXTINF:-1 tvg-id="jim.fake" tvg-logo="https://example.com/logos/jim.png" group-title="Finland",Jim
-https://example.com/live/{username}/{password}/jim.m3u8
-#EXTINF:-1 tvg-id="jim-hd.fake" tvg-logo="https://example.com/logos/jim-hd.png" group-title="Finland",Jim HD
-https://example.com/live/{username}/{password}/jim-hd.m3u8
-#EXTINF:-1 tvg-id="jim-2.fake" tvg-logo="https://example.com/logos/jim-2.png" group-title="Finland",Jim 2
-https://example.com/live/{username}/{password}/jim-2.m3u8
-#EXTINF:-1 tvg-id="jim-plus.fake" tvg-logo="https://example.com/logos/jim-plus.png" group-title="Finland",Jim Plus
-https://example.com/live/{username}/{password}/jim-plus.m3u8
-#EXTINF:-1 tvg-id="liv.fake" tvg-logo="https://example.com/logos/liv.png" group-title="Finland",Liv
-https://example.com/live/{username}/{password}/liv.m3u8
-#EXTINF:-1 tvg-id="liv-hd.fake" tvg-logo="https://example.com/logos/liv-hd.png" group-title="Finland",Liv HD
-https://example.com/live/{username}/{password}/liv-hd.m3u8
-#EXTINF:-1 tvg-id="liv-2.fake" tvg-logo="https://example.com/logos/liv-2.png" group-title="Finland",Liv 2
-https://example.com/live/{username}/{password}/liv-2.m3u8
-#EXTINF:-1 tvg-id="liv-plus.fake" tvg-logo="https://example.com/logos/liv-plus.png" group-title="Finland",Liv Plus
-https://example.com/live/{username}/{password}/liv-plus.m3u8
-#EXTINF:-1 tvg-id="ava.fake" tvg-logo="https://example.com/logos/ava.png" group-title="Finland",AVA
-https://example.com/live/{username}/{password}/ava.m3u8
-#EXTINF:-1 tvg-id="ava-hd.fake" tvg-logo="https://example.com/logos/ava-hd.png" group-title="Finland",AVA HD
-https://example.com/live/{username}/{password}/ava-hd.m3u8
-#EXTINF:-1 tvg-id="ava-2.fake" tvg-logo="https://example.com/logos/ava-2.png" group-title="Finland",AVA 2
-https://example.com/live/{username}/{password}/ava-2.m3u8
-#EXTINF:-1 tvg-id="ava-plus.fake" tvg-logo="https://example.com/logos/ava-plus.png" group-title="Finland",AVA Plus
-https://example.com/live/{username}/{password}/ava-plus.m3u8
-#EXTINF:-1 tvg-id="hero.fake" tvg-logo="https://example.com/logos/hero.png" group-title="Finland",Hero
-https://example.com/live/{username}/{password}/hero.m3u8
-#EXTINF:-1 tvg-id="hero-hd.fake" tvg-logo="https://example.com/logos/hero-hd.png" group-title="Finland",Hero HD
-https://example.com/live/{username}/{password}/hero-hd.m3u8
-#EXTINF:-1 tvg-id="hero-2.fake" tvg-logo="https://example.com/logos/hero-2.png" group-title="Finland",Hero 2
-https://example.com/live/{username}/{password}/hero-2.m3u8
-#EXTINF:-1 tvg-id="hero-plus.fake" tvg-logo="https://example.com/logos/hero-plus.png" group-title="Finland",Hero Plus
-https://example.com/live/{username}/{password}/hero-plus.m3u8
-#EXTINF:-1 tvg-id="eurosport.fake" tvg-logo="https://example.com/logos/eurosport.png" group-title="Sports",Eurosport
-https://example.com/live/{username}/{password}/eurosport.m3u8
-#EXTINF:-1 tvg-id="eurosport-hd.fake" tvg-logo="https://example.com/logos/eurosport-hd.png" group-title="Sports",Eurosport HD
-https://example.com/live/{username}/{password}/eurosport-hd.m3u8
-#EXTINF:-1 tvg-id="eurosport-2.fake" tvg-logo="https://example.com/logos/eurosport-2.png" group-title="Sports",Eurosport 2
-https://example.com/live/{username}/{password}/eurosport-2.m3u8
-#EXTINF:-1 tvg-id="eurosport-plus.fake" tvg-logo="https://example.com/logos/eurosport-plus.png" group-title="Sports",Eurosport Plus
-https://example.com/live/{username}/{password}/eurosport-plus.m3u8
-#EXTINF:-1 tvg-id="viaplay-sports.fake" tvg-logo="https://example.com/logos/viaplay-sports.png" group-title="Sports",Viaplay Sports
-https://example.com/live/{username}/{password}/viaplay-sports.m3u8
-#EXTINF:-1 tvg-id="viaplay-sports-hd.fake" tvg-logo="https://example.com/logos/viaplay-sports-hd.png" group-title="Sports",Viaplay Sports HD
-https://example.com/live/{username}/{password}/viaplay-sports-hd.m3u8
-#EXTINF:-1 tvg-id="viaplay-sports-2.fake" tvg-logo="https://example.com/logos/viaplay-sports-2.png" group-title="Sports",Viaplay Sports 2
-https://example.com/live/{username}/{password}/viaplay-sports-2.m3u8
-#EXTINF:-1 tvg-id="viaplay-sports-plus.fake" tvg-logo="https://example.com/logos/viaplay-sports-plus.png" group-title="Sports",Viaplay Sports Plus
-https://example.com/live/{username}/{password}/viaplay-sports-plus.m3u8
-#EXTINF:-1 tvg-id="c-more-sport.fake" tvg-logo="https://example.com/logos/c-more-sport.png" group-title="Sports",C More Sport
-https://example.com/live/{username}/{password}/c-more-sport.m3u8
-#EXTINF:-1 tvg-id="c-more-sport-hd.fake" tvg-logo="https://example.com/logos/c-more-sport-hd.png" group-title="Sports",C More Sport HD
-https://example.com/live/{username}/{password}/c-more-sport-hd.m3u8
-#EXTINF:-1 tvg-id="c-more-sport-2.fake" tvg-logo="https://example.com/logos/c-more-sport-2.png" group-title="Sports",C More Sport 2
-https://example.com/live/{username}/{password}/c-more-sport-2.m3u8
-#EXTINF:-1 tvg-id="c-more-sport-plus.fake" tvg-logo="https://example.com/logos/c-more-sport-plus.png" group-title="Sports",C More Sport Plus
-https://example.com/live/{username}/{password}/c-more-sport-plus.m3u8
-#EXTINF:-1 tvg-id="premier-sports.fake" tvg-logo="https://example.com/logos/premier-sports.png" group-title="Sports",Premier Sports
-https://example.com/live/{username}/{password}/premier-sports.m3u8
-#EXTINF:-1 tvg-id="premier-sports-hd.fake" tvg-logo="https://example.com/logos/premier-sports-hd.png" group-title="Sports",Premier Sports HD
-https://example.com/live/{username}/{password}/premier-sports-hd.m3u8
-#EXTINF:-1 tvg-id="premier-sports-2.fake" tvg-logo="https://example.com/logos/premier-sports-2.png" group-title="Sports",Premier Sports 2
-https://example.com/live/{username}/{password}/premier-sports-2.m3u8
-#EXTINF:-1 tvg-id="premier-sports-plus.fake" tvg-logo="https://example.com/logos/premier-sports-plus.png" group-title="Sports",Premier Sports Plus
-https://example.com/live/{username}/{password}/premier-sports-plus.m3u8
-#EXTINF:-1 tvg-id="arena-sport.fake" tvg-logo="https://example.com/logos/arena-sport.png" group-title="Sports",Arena Sport
-https://example.com/live/{username}/{password}/arena-sport.m3u8
-#EXTINF:-1 tvg-id="arena-sport-hd.fake" tvg-logo="https://example.com/logos/arena-sport-hd.png" group-title="Sports",Arena Sport HD
-https://example.com/live/{username}/{password}/arena-sport-hd.m3u8
-#EXTINF:-1 tvg-id="arena-sport-2.fake" tvg-logo="https://example.com/logos/arena-sport-2.png" group-title="Sports",Arena Sport 2
-https://example.com/live/{username}/{password}/arena-sport-2.m3u8
-#EXTINF:-1 tvg-id="arena-sport-plus.fake" tvg-logo="https://example.com/logos/arena-sport-plus.png" group-title="Sports",Arena Sport Plus
-https://example.com/live/{username}/{password}/arena-sport-plus.m3u8
-#EXTINF:-1 tvg-id="golf-channel.fake" tvg-logo="https://example.com/logos/golf-channel.png" group-title="Sports",Golf Channel
-https://example.com/live/{username}/{password}/golf-channel.m3u8
-#EXTINF:-1 tvg-id="golf-channel-hd.fake" tvg-logo="https://example.com/logos/golf-channel-hd.png" group-title="Sports",Golf Channel HD
-https://example.com/live/{username}/{password}/golf-channel-hd.m3u8
-#EXTINF:-1 tvg-id="golf-channel-2.fake" tvg-logo="https://example.com/logos/golf-channel-2.png" group-title="Sports",Golf Channel 2
-https://example.com/live/{username}/{password}/golf-channel-2.m3u8
-#EXTINF:-1 tvg-id="golf-channel-plus.fake" tvg-logo="https://example.com/logos/golf-channel-plus.png" group-title="Sports",Golf Channel Plus
-https://example.com/live/{username}/{password}/golf-channel-plus.m3u8
-#EXTINF:-1 tvg-id="motorvision.fake" tvg-logo="https://example.com/logos/motorvision.png" group-title="Sports",Motorvision
-https://example.com/live/{username}/{password}/motorvision.m3u8
-#EXTINF:-1 tvg-id="motorvision-hd.fake" tvg-logo="https://example.com/logos/motorvision-hd.png" group-title="Sports",Motorvision HD
-https://example.com/live/{username}/{password}/motorvision-hd.m3u8
-#EXTINF:-1 tvg-id="motorvision-2.fake" tvg-logo="https://example.com/logos/motorvision-2.png" group-title="Sports",Motorvision 2
-https://example.com/live/{username}/{password}/motorvision-2.m3u8
-#EXTINF:-1 tvg-id="motorvision-plus.fake" tvg-logo="https://example.com/logos/motorvision-plus.png" group-title="Sports",Motorvision Plus
-https://example.com/live/{username}/{password}/motorvision-plus.m3u8
-#EXTINF:-1 tvg-id="fight-network.fake" tvg-logo="https://example.com/logos/fight-network.png" group-title="Sports",Fight Network
-https://example.com/live/{username}/{password}/fight-network.m3u8
-#EXTINF:-1 tvg-id="fight-network-hd.fake" tvg-logo="https://example.com/logos/fight-network-hd.png" group-title="Sports",Fight Network HD
-https://example.com/live/{username}/{password}/fight-network-hd.m3u8
-#EXTINF:-1 tvg-id="fight-network-2.fake" tvg-logo="https://example.com/logos/fight-network-2.png" group-title="Sports",Fight Network 2
-https://example.com/live/{username}/{password}/fight-network-2.m3u8
-#EXTINF:-1 tvg-id="fight-network-plus.fake" tvg-logo="https://example.com/logos/fight-network-plus.png" group-title="Sports",Fight Network Plus
-https://example.com/live/{username}/{password}/fight-network-plus.m3u8
+#EXTINF:-1 tvg-id="finland-one.fake" tvg-logo="https://example.com/logos/finland-one.png" group-title="Finland",Finland One
+https://example.com/live/{username}/{password}/finland-one.m3u8
+#EXTINF:-1 tvg-id="finland-one-hd.fake" tvg-logo="https://example.com/logos/finland-one-hd.png" group-title="Finland",Finland One HD
+https://example.com/live/{username}/{password}/finland-one-hd.m3u8
+#EXTINF:-1 tvg-id="finland-one-2.fake" tvg-logo="https://example.com/logos/finland-one-2.png" group-title="Finland",Finland One 2
+https://example.com/live/{username}/{password}/finland-one-2.m3u8
+#EXTINF:-1 tvg-id="finland-one-plus.fake" tvg-logo="https://example.com/logos/finland-one-plus.png" group-title="Finland",Finland One Plus
+https://example.com/live/{username}/{password}/finland-one-plus.m3u8
+#EXTINF:-1 tvg-id="finland-two.fake" tvg-logo="https://example.com/logos/finland-two.png" group-title="Finland",Finland Two
+https://example.com/live/{username}/{password}/finland-two.m3u8
+#EXTINF:-1 tvg-id="finland-two-hd.fake" tvg-logo="https://example.com/logos/finland-two-hd.png" group-title="Finland",Finland Two HD
+https://example.com/live/{username}/{password}/finland-two-hd.m3u8
+#EXTINF:-1 tvg-id="finland-two-2.fake" tvg-logo="https://example.com/logos/finland-two-2.png" group-title="Finland",Finland Two 2
+https://example.com/live/{username}/{password}/finland-two-2.m3u8
+#EXTINF:-1 tvg-id="finland-two-plus.fake" tvg-logo="https://example.com/logos/finland-two-plus.png" group-title="Finland",Finland Two Plus
+https://example.com/live/{username}/{password}/finland-two-plus.m3u8
+#EXTINF:-1 tvg-id="finland-three.fake" tvg-logo="https://example.com/logos/finland-three.png" group-title="Finland",Finland Three
+https://example.com/live/{username}/{password}/finland-three.m3u8
+#EXTINF:-1 tvg-id="finland-three-hd.fake" tvg-logo="https://example.com/logos/finland-three-hd.png" group-title="Finland",Finland Three HD
+https://example.com/live/{username}/{password}/finland-three-hd.m3u8
+#EXTINF:-1 tvg-id="finland-three-2.fake" tvg-logo="https://example.com/logos/finland-three-2.png" group-title="Finland",Finland Three 2
+https://example.com/live/{username}/{password}/finland-three-2.m3u8
+#EXTINF:-1 tvg-id="finland-three-plus.fake" tvg-logo="https://example.com/logos/finland-three-plus.png" group-title="Finland",Finland Three Plus
+https://example.com/live/{username}/{password}/finland-three-plus.m3u8
+#EXTINF:-1 tvg-id="finland-four.fake" tvg-logo="https://example.com/logos/finland-four.png" group-title="Finland",Finland Four
+https://example.com/live/{username}/{password}/finland-four.m3u8
+#EXTINF:-1 tvg-id="finland-four-hd.fake" tvg-logo="https://example.com/logos/finland-four-hd.png" group-title="Finland",Finland Four HD
+https://example.com/live/{username}/{password}/finland-four-hd.m3u8
+#EXTINF:-1 tvg-id="finland-four-2.fake" tvg-logo="https://example.com/logos/finland-four-2.png" group-title="Finland",Finland Four 2
+https://example.com/live/{username}/{password}/finland-four-2.m3u8
+#EXTINF:-1 tvg-id="finland-four-plus.fake" tvg-logo="https://example.com/logos/finland-four-plus.png" group-title="Finland",Finland Four Plus
+https://example.com/live/{username}/{password}/finland-four-plus.m3u8
+#EXTINF:-1 tvg-id="finland-culture.fake" tvg-logo="https://example.com/logos/finland-culture.png" group-title="Finland",Finland Culture
+https://example.com/live/{username}/{password}/finland-culture.m3u8
+#EXTINF:-1 tvg-id="finland-culture-hd.fake" tvg-logo="https://example.com/logos/finland-culture-hd.png" group-title="Finland",Finland Culture HD
+https://example.com/live/{username}/{password}/finland-culture-hd.m3u8
+#EXTINF:-1 tvg-id="finland-culture-2.fake" tvg-logo="https://example.com/logos/finland-culture-2.png" group-title="Finland",Finland Culture 2
+https://example.com/live/{username}/{password}/finland-culture-2.m3u8
+#EXTINF:-1 tvg-id="finland-culture-plus.fake" tvg-logo="https://example.com/logos/finland-culture-plus.png" group-title="Finland",Finland Culture Plus
+https://example.com/live/{username}/{password}/finland-culture-plus.m3u8
+#EXTINF:-1 tvg-id="finland-five.fake" tvg-logo="https://example.com/logos/finland-five.png" group-title="Finland",Finland Five
+https://example.com/live/{username}/{password}/finland-five.m3u8
+#EXTINF:-1 tvg-id="finland-five-hd.fake" tvg-logo="https://example.com/logos/finland-five-hd.png" group-title="Finland",Finland Five HD
+https://example.com/live/{username}/{password}/finland-five-hd.m3u8
+#EXTINF:-1 tvg-id="finland-five-2.fake" tvg-logo="https://example.com/logos/finland-five-2.png" group-title="Finland",Finland Five 2
+https://example.com/live/{username}/{password}/finland-five-2.m3u8
+#EXTINF:-1 tvg-id="finland-five-plus.fake" tvg-logo="https://example.com/logos/finland-five-plus.png" group-title="Finland",Finland Five Plus
+https://example.com/live/{username}/{password}/finland-five-plus.m3u8
+#EXTINF:-1 tvg-id="finland-six.fake" tvg-logo="https://example.com/logos/finland-six.png" group-title="Finland",Finland Six
+https://example.com/live/{username}/{password}/finland-six.m3u8
+#EXTINF:-1 tvg-id="finland-six-hd.fake" tvg-logo="https://example.com/logos/finland-six-hd.png" group-title="Finland",Finland Six HD
+https://example.com/live/{username}/{password}/finland-six-hd.m3u8
+#EXTINF:-1 tvg-id="finland-six-2.fake" tvg-logo="https://example.com/logos/finland-six-2.png" group-title="Finland",Finland Six 2
+https://example.com/live/{username}/{password}/finland-six-2.m3u8
+#EXTINF:-1 tvg-id="finland-six-plus.fake" tvg-logo="https://example.com/logos/finland-six-plus.png" group-title="Finland",Finland Six Plus
+https://example.com/live/{username}/{password}/finland-six-plus.m3u8
+#EXTINF:-1 tvg-id="finland-seven.fake" tvg-logo="https://example.com/logos/finland-seven.png" group-title="Finland",Finland Seven
+https://example.com/live/{username}/{password}/finland-seven.m3u8
+#EXTINF:-1 tvg-id="finland-seven-hd.fake" tvg-logo="https://example.com/logos/finland-seven-hd.png" group-title="Finland",Finland Seven HD
+https://example.com/live/{username}/{password}/finland-seven-hd.m3u8
+#EXTINF:-1 tvg-id="finland-seven-2.fake" tvg-logo="https://example.com/logos/finland-seven-2.png" group-title="Finland",Finland Seven 2
+https://example.com/live/{username}/{password}/finland-seven-2.m3u8
+#EXTINF:-1 tvg-id="finland-seven-plus.fake" tvg-logo="https://example.com/logos/finland-seven-plus.png" group-title="Finland",Finland Seven Plus
+https://example.com/live/{username}/{password}/finland-seven-plus.m3u8
+#EXTINF:-1 tvg-id="finland-eight.fake" tvg-logo="https://example.com/logos/finland-eight.png" group-title="Finland",Finland Eight
+https://example.com/live/{username}/{password}/finland-eight.m3u8
+#EXTINF:-1 tvg-id="finland-eight-hd.fake" tvg-logo="https://example.com/logos/finland-eight-hd.png" group-title="Finland",Finland Eight HD
+https://example.com/live/{username}/{password}/finland-eight-hd.m3u8
+#EXTINF:-1 tvg-id="finland-eight-2.fake" tvg-logo="https://example.com/logos/finland-eight-2.png" group-title="Finland",Finland Eight 2
+https://example.com/live/{username}/{password}/finland-eight-2.m3u8
+#EXTINF:-1 tvg-id="finland-eight-plus.fake" tvg-logo="https://example.com/logos/finland-eight-plus.png" group-title="Finland",Finland Eight Plus
+https://example.com/live/{username}/{password}/finland-eight-plus.m3u8
+#EXTINF:-1 tvg-id="finland-nine.fake" tvg-logo="https://example.com/logos/finland-nine.png" group-title="Finland",Finland Nine
+https://example.com/live/{username}/{password}/finland-nine.m3u8
+#EXTINF:-1 tvg-id="finland-nine-hd.fake" tvg-logo="https://example.com/logos/finland-nine-hd.png" group-title="Finland",Finland Nine HD
+https://example.com/live/{username}/{password}/finland-nine-hd.m3u8
+#EXTINF:-1 tvg-id="finland-nine-2.fake" tvg-logo="https://example.com/logos/finland-nine-2.png" group-title="Finland",Finland Nine 2
+https://example.com/live/{username}/{password}/finland-nine-2.m3u8
+#EXTINF:-1 tvg-id="finland-nine-plus.fake" tvg-logo="https://example.com/logos/finland-nine-plus.png" group-title="Finland",Finland Nine Plus
+https://example.com/live/{username}/{password}/finland-nine-plus.m3u8
+#EXTINF:-1 tvg-id="sports-one.fake" tvg-logo="https://example.com/logos/sports-one.png" group-title="Sports",Sports One
+https://example.com/live/{username}/{password}/sports-one.m3u8
+#EXTINF:-1 tvg-id="sports-one-hd.fake" tvg-logo="https://example.com/logos/sports-one-hd.png" group-title="Sports",Sports One HD
+https://example.com/live/{username}/{password}/sports-one-hd.m3u8
+#EXTINF:-1 tvg-id="sports-one-2.fake" tvg-logo="https://example.com/logos/sports-one-2.png" group-title="Sports",Sports One 2
+https://example.com/live/{username}/{password}/sports-one-2.m3u8
+#EXTINF:-1 tvg-id="sports-one-plus.fake" tvg-logo="https://example.com/logos/sports-one-plus.png" group-title="Sports",Sports One Plus
+https://example.com/live/{username}/{password}/sports-one-plus.m3u8
+#EXTINF:-1 tvg-id="sports-two.fake" tvg-logo="https://example.com/logos/sports-two.png" group-title="Sports",Sports Two
+https://example.com/live/{username}/{password}/sports-two.m3u8
+#EXTINF:-1 tvg-id="sports-two-hd.fake" tvg-logo="https://example.com/logos/sports-two-hd.png" group-title="Sports",Sports Two HD
+https://example.com/live/{username}/{password}/sports-two-hd.m3u8
+#EXTINF:-1 tvg-id="sports-two-2.fake" tvg-logo="https://example.com/logos/sports-two-2.png" group-title="Sports",Sports Two 2
+https://example.com/live/{username}/{password}/sports-two-2.m3u8
+#EXTINF:-1 tvg-id="sports-two-plus.fake" tvg-logo="https://example.com/logos/sports-two-plus.png" group-title="Sports",Sports Two Plus
+https://example.com/live/{username}/{password}/sports-two-plus.m3u8
+#EXTINF:-1 tvg-id="sports-three.fake" tvg-logo="https://example.com/logos/sports-three.png" group-title="Sports",Sports Three
+https://example.com/live/{username}/{password}/sports-three.m3u8
+#EXTINF:-1 tvg-id="sports-three-hd.fake" tvg-logo="https://example.com/logos/sports-three-hd.png" group-title="Sports",Sports Three HD
+https://example.com/live/{username}/{password}/sports-three-hd.m3u8
+#EXTINF:-1 tvg-id="sports-three-2.fake" tvg-logo="https://example.com/logos/sports-three-2.png" group-title="Sports",Sports Three 2
+https://example.com/live/{username}/{password}/sports-three-2.m3u8
+#EXTINF:-1 tvg-id="sports-three-plus.fake" tvg-logo="https://example.com/logos/sports-three-plus.png" group-title="Sports",Sports Three Plus
+https://example.com/live/{username}/{password}/sports-three-plus.m3u8
+#EXTINF:-1 tvg-id="top-sports.fake" tvg-logo="https://example.com/logos/top-sports.png" group-title="Sports",Top Sports
+https://example.com/live/{username}/{password}/top-sports.m3u8
+#EXTINF:-1 tvg-id="top-sports-hd.fake" tvg-logo="https://example.com/logos/top-sports-hd.png" group-title="Sports",Top Sports HD
+https://example.com/live/{username}/{password}/top-sports-hd.m3u8
+#EXTINF:-1 tvg-id="top-sports-2.fake" tvg-logo="https://example.com/logos/top-sports-2.png" group-title="Sports",Top Sports 2
+https://example.com/live/{username}/{password}/top-sports-2.m3u8
+#EXTINF:-1 tvg-id="top-sports-plus.fake" tvg-logo="https://example.com/logos/top-sports-plus.png" group-title="Sports",Top Sports Plus
+https://example.com/live/{username}/{password}/top-sports-plus.m3u8
+#EXTINF:-1 tvg-id="stadium-sports.fake" tvg-logo="https://example.com/logos/stadium-sports.png" group-title="Sports",Stadium Sports
+https://example.com/live/{username}/{password}/stadium-sports.m3u8
+#EXTINF:-1 tvg-id="stadium-sports-hd.fake" tvg-logo="https://example.com/logos/stadium-sports-hd.png" group-title="Sports",Stadium Sports HD
+https://example.com/live/{username}/{password}/stadium-sports-hd.m3u8
+#EXTINF:-1 tvg-id="stadium-sports-2.fake" tvg-logo="https://example.com/logos/stadium-sports-2.png" group-title="Sports",Stadium Sports 2
+https://example.com/live/{username}/{password}/stadium-sports-2.m3u8
+#EXTINF:-1 tvg-id="stadium-sports-plus.fake" tvg-logo="https://example.com/logos/stadium-sports-plus.png" group-title="Sports",Stadium Sports Plus
+https://example.com/live/{username}/{password}/stadium-sports-plus.m3u8
+#EXTINF:-1 tvg-id="golf-tv.fake" tvg-logo="https://example.com/logos/golf-tv.png" group-title="Sports",Golf TV
+https://example.com/live/{username}/{password}/golf-tv.m3u8
+#EXTINF:-1 tvg-id="golf-tv-hd.fake" tvg-logo="https://example.com/logos/golf-tv-hd.png" group-title="Sports",Golf TV HD
+https://example.com/live/{username}/{password}/golf-tv-hd.m3u8
+#EXTINF:-1 tvg-id="golf-tv-2.fake" tvg-logo="https://example.com/logos/golf-tv-2.png" group-title="Sports",Golf TV 2
+https://example.com/live/{username}/{password}/golf-tv-2.m3u8
+#EXTINF:-1 tvg-id="golf-tv-plus.fake" tvg-logo="https://example.com/logos/golf-tv-plus.png" group-title="Sports",Golf TV Plus
+https://example.com/live/{username}/{password}/golf-tv-plus.m3u8
+#EXTINF:-1 tvg-id="motor-sports.fake" tvg-logo="https://example.com/logos/motor-sports.png" group-title="Sports",Motor Sports
+https://example.com/live/{username}/{password}/motor-sports.m3u8
+#EXTINF:-1 tvg-id="motor-sports-hd.fake" tvg-logo="https://example.com/logos/motor-sports-hd.png" group-title="Sports",Motor Sports HD
+https://example.com/live/{username}/{password}/motor-sports-hd.m3u8
+#EXTINF:-1 tvg-id="motor-sports-2.fake" tvg-logo="https://example.com/logos/motor-sports-2.png" group-title="Sports",Motor Sports 2
+https://example.com/live/{username}/{password}/motor-sports-2.m3u8
+#EXTINF:-1 tvg-id="motor-sports-plus.fake" tvg-logo="https://example.com/logos/motor-sports-plus.png" group-title="Sports",Motor Sports Plus
+https://example.com/live/{username}/{password}/motor-sports-plus.m3u8
+#EXTINF:-1 tvg-id="fight-sports.fake" tvg-logo="https://example.com/logos/fight-sports.png" group-title="Sports",Fight Sports
+https://example.com/live/{username}/{password}/fight-sports.m3u8
+#EXTINF:-1 tvg-id="fight-sports-hd.fake" tvg-logo="https://example.com/logos/fight-sports-hd.png" group-title="Sports",Fight Sports HD
+https://example.com/live/{username}/{password}/fight-sports-hd.m3u8
+#EXTINF:-1 tvg-id="fight-sports-2.fake" tvg-logo="https://example.com/logos/fight-sports-2.png" group-title="Sports",Fight Sports 2
+https://example.com/live/{username}/{password}/fight-sports-2.m3u8
+#EXTINF:-1 tvg-id="fight-sports-plus.fake" tvg-logo="https://example.com/logos/fight-sports-plus.png" group-title="Sports",Fight Sports Plus
+https://example.com/live/{username}/{password}/fight-sports-plus.m3u8
 #EXTINF:-1 tvg-id="extreme-sports.fake" tvg-logo="https://example.com/logos/extreme-sports.png" group-title="Sports",Extreme Sports
 https://example.com/live/{username}/{password}/extreme-sports.m3u8
 #EXTINF:-1 tvg-id="extreme-sports-hd.fake" tvg-logo="https://example.com/logos/extreme-sports-hd.png" group-title="Sports",Extreme Sports HD
@@ -151,14 +151,14 @@ https://example.com/live/{username}/{password}/extreme-sports-hd.m3u8
 https://example.com/live/{username}/{password}/extreme-sports-2.m3u8
 #EXTINF:-1 tvg-id="extreme-sports-plus.fake" tvg-logo="https://example.com/logos/extreme-sports-plus.png" group-title="Sports",Extreme Sports Plus
 https://example.com/live/{username}/{password}/extreme-sports-plus.m3u8
-#EXTINF:-1 tvg-id="olympic-channel.fake" tvg-logo="https://example.com/logos/olympic-channel.png" group-title="Sports",Olympic Channel
-https://example.com/live/{username}/{password}/olympic-channel.m3u8
-#EXTINF:-1 tvg-id="olympic-channel-hd.fake" tvg-logo="https://example.com/logos/olympic-channel-hd.png" group-title="Sports",Olympic Channel HD
-https://example.com/live/{username}/{password}/olympic-channel-hd.m3u8
-#EXTINF:-1 tvg-id="olympic-channel-2.fake" tvg-logo="https://example.com/logos/olympic-channel-2.png" group-title="Sports",Olympic Channel 2
-https://example.com/live/{username}/{password}/olympic-channel-2.m3u8
-#EXTINF:-1 tvg-id="olympic-channel-plus.fake" tvg-logo="https://example.com/logos/olympic-channel-plus.png" group-title="Sports",Olympic Channel Plus
-https://example.com/live/{username}/{password}/olympic-channel-plus.m3u8
+#EXTINF:-1 tvg-id="world-games.fake" tvg-logo="https://example.com/logos/world-games.png" group-title="Sports",World Games
+https://example.com/live/{username}/{password}/world-games.m3u8
+#EXTINF:-1 tvg-id="world-games-hd.fake" tvg-logo="https://example.com/logos/world-games-hd.png" group-title="Sports",World Games HD
+https://example.com/live/{username}/{password}/world-games-hd.m3u8
+#EXTINF:-1 tvg-id="world-games-2.fake" tvg-logo="https://example.com/logos/world-games-2.png" group-title="Sports",World Games 2
+https://example.com/live/{username}/{password}/world-games-2.m3u8
+#EXTINF:-1 tvg-id="world-games-plus.fake" tvg-logo="https://example.com/logos/world-games-plus.png" group-title="Sports",World Games Plus
+https://example.com/live/{username}/{password}/world-games-plus.m3u8
 #EXTINF:-1 tvg-id="film-channel.fake" tvg-logo="https://example.com/logos/film-channel.png" group-title="Movies",Film Channel
 https://example.com/live/{username}/{password}/film-channel.m3u8
 #EXTINF:-1 tvg-id="film-channel-hd.fake" tvg-logo="https://example.com/logos/film-channel-hd.png" group-title="Movies",Film Channel HD
@@ -183,14 +183,14 @@ https://example.com/live/{username}/{password}/action-movies-hd.m3u8
 https://example.com/live/{username}/{password}/action-movies-2.m3u8
 #EXTINF:-1 tvg-id="action-movies-plus.fake" tvg-logo="https://example.com/logos/action-movies-plus.png" group-title="Movies",Action Movies Plus
 https://example.com/live/{username}/{password}/action-movies-plus.m3u8
-#EXTINF:-1 tvg-id="comedy-central-films.fake" tvg-logo="https://example.com/logos/comedy-central-films.png" group-title="Movies",Comedy Central Films
-https://example.com/live/{username}/{password}/comedy-central-films.m3u8
-#EXTINF:-1 tvg-id="comedy-central-films-hd.fake" tvg-logo="https://example.com/logos/comedy-central-films-hd.png" group-title="Movies",Comedy Central Films HD
-https://example.com/live/{username}/{password}/comedy-central-films-hd.m3u8
-#EXTINF:-1 tvg-id="comedy-central-films-2.fake" tvg-logo="https://example.com/logos/comedy-central-films-2.png" group-title="Movies",Comedy Central Films 2
-https://example.com/live/{username}/{password}/comedy-central-films-2.m3u8
-#EXTINF:-1 tvg-id="comedy-central-films-plus.fake" tvg-logo="https://example.com/logos/comedy-central-films-plus.png" group-title="Movies",Comedy Central Films Plus
-https://example.com/live/{username}/{password}/comedy-central-films-plus.m3u8
+#EXTINF:-1 tvg-id="comedy-films.fake" tvg-logo="https://example.com/logos/comedy-films.png" group-title="Movies",Comedy Films
+https://example.com/live/{username}/{password}/comedy-films.m3u8
+#EXTINF:-1 tvg-id="comedy-films-hd.fake" tvg-logo="https://example.com/logos/comedy-films-hd.png" group-title="Movies",Comedy Films HD
+https://example.com/live/{username}/{password}/comedy-films-hd.m3u8
+#EXTINF:-1 tvg-id="comedy-films-2.fake" tvg-logo="https://example.com/logos/comedy-films-2.png" group-title="Movies",Comedy Films 2
+https://example.com/live/{username}/{password}/comedy-films-2.m3u8
+#EXTINF:-1 tvg-id="comedy-films-plus.fake" tvg-logo="https://example.com/logos/comedy-films-plus.png" group-title="Movies",Comedy Films Plus
+https://example.com/live/{username}/{password}/comedy-films-plus.m3u8
 #EXTINF:-1 tvg-id="drama-channel.fake" tvg-logo="https://example.com/logos/drama-channel.png" group-title="Movies",Drama Channel
 https://example.com/live/{username}/{password}/drama-channel.m3u8
 #EXTINF:-1 tvg-id="drama-channel-hd.fake" tvg-logo="https://example.com/logos/drama-channel-hd.png" group-title="Movies",Drama Channel HD
@@ -247,14 +247,14 @@ https://example.com/live/{username}/{password}/world-news-hd.m3u8
 https://example.com/live/{username}/{password}/world-news-2.m3u8
 #EXTINF:-1 tvg-id="world-news-plus.fake" tvg-logo="https://example.com/logos/world-news-plus.png" group-title="News",World News Plus
 https://example.com/live/{username}/{password}/world-news-plus.m3u8
-#EXTINF:-1 tvg-id="euro-news.fake" tvg-logo="https://example.com/logos/euro-news.png" group-title="News",Euro News
-https://example.com/live/{username}/{password}/euro-news.m3u8
-#EXTINF:-1 tvg-id="euro-news-hd.fake" tvg-logo="https://example.com/logos/euro-news-hd.png" group-title="News",Euro News HD
-https://example.com/live/{username}/{password}/euro-news-hd.m3u8
-#EXTINF:-1 tvg-id="euro-news-2.fake" tvg-logo="https://example.com/logos/euro-news-2.png" group-title="News",Euro News 2
-https://example.com/live/{username}/{password}/euro-news-2.m3u8
-#EXTINF:-1 tvg-id="euro-news-plus.fake" tvg-logo="https://example.com/logos/euro-news-plus.png" group-title="News",Euro News Plus
-https://example.com/live/{username}/{password}/euro-news-plus.m3u8
+#EXTINF:-1 tvg-id="continental-news.fake" tvg-logo="https://example.com/logos/continental-news.png" group-title="News",Continental News
+https://example.com/live/{username}/{password}/continental-news.m3u8
+#EXTINF:-1 tvg-id="continental-news-hd.fake" tvg-logo="https://example.com/logos/continental-news-hd.png" group-title="News",Continental News HD
+https://example.com/live/{username}/{password}/continental-news-hd.m3u8
+#EXTINF:-1 tvg-id="continental-news-2.fake" tvg-logo="https://example.com/logos/continental-news-2.png" group-title="News",Continental News 2
+https://example.com/live/{username}/{password}/continental-news-2.m3u8
+#EXTINF:-1 tvg-id="continental-news-plus.fake" tvg-logo="https://example.com/logos/continental-news-plus.png" group-title="News",Continental News Plus
+https://example.com/live/{username}/{password}/continental-news-plus.m3u8
 #EXTINF:-1 tvg-id="business-news.fake" tvg-logo="https://example.com/logos/business-news.png" group-title="News",Business News
 https://example.com/live/{username}/{password}/business-news.m3u8
 #EXTINF:-1 tvg-id="business-news-hd.fake" tvg-logo="https://example.com/logos/business-news-hd.png" group-title="News",Business News HD
@@ -263,14 +263,14 @@ https://example.com/live/{username}/{password}/business-news-hd.m3u8
 https://example.com/live/{username}/{password}/business-news-2.m3u8
 #EXTINF:-1 tvg-id="business-news-plus.fake" tvg-logo="https://example.com/logos/business-news-plus.png" group-title="News",Business News Plus
 https://example.com/live/{username}/{password}/business-news-plus.m3u8
-#EXTINF:-1 tvg-id="weather-channel.fake" tvg-logo="https://example.com/logos/weather-channel.png" group-title="News",Weather Channel
-https://example.com/live/{username}/{password}/weather-channel.m3u8
-#EXTINF:-1 tvg-id="weather-channel-hd.fake" tvg-logo="https://example.com/logos/weather-channel-hd.png" group-title="News",Weather Channel HD
-https://example.com/live/{username}/{password}/weather-channel-hd.m3u8
-#EXTINF:-1 tvg-id="weather-channel-2.fake" tvg-logo="https://example.com/logos/weather-channel-2.png" group-title="News",Weather Channel 2
-https://example.com/live/{username}/{password}/weather-channel-2.m3u8
-#EXTINF:-1 tvg-id="weather-channel-plus.fake" tvg-logo="https://example.com/logos/weather-channel-plus.png" group-title="News",Weather Channel Plus
-https://example.com/live/{username}/{password}/weather-channel-plus.m3u8
+#EXTINF:-1 tvg-id="weather-tv.fake" tvg-logo="https://example.com/logos/weather-tv.png" group-title="News",Weather TV
+https://example.com/live/{username}/{password}/weather-tv.m3u8
+#EXTINF:-1 tvg-id="weather-tv-hd.fake" tvg-logo="https://example.com/logos/weather-tv-hd.png" group-title="News",Weather TV HD
+https://example.com/live/{username}/{password}/weather-tv-hd.m3u8
+#EXTINF:-1 tvg-id="weather-tv-2.fake" tvg-logo="https://example.com/logos/weather-tv-2.png" group-title="News",Weather TV 2
+https://example.com/live/{username}/{password}/weather-tv-2.m3u8
+#EXTINF:-1 tvg-id="weather-tv-plus.fake" tvg-logo="https://example.com/logos/weather-tv-plus.png" group-title="News",Weather TV Plus
+https://example.com/live/{username}/{password}/weather-tv-plus.m3u8
 #EXTINF:-1 tvg-id="documentary-news.fake" tvg-logo="https://example.com/logos/documentary-news.png" group-title="News",Documentary News
 https://example.com/live/{username}/{password}/documentary-news.m3u8
 #EXTINF:-1 tvg-id="documentary-news-hd.fake" tvg-logo="https://example.com/logos/documentary-news-hd.png" group-title="News",Documentary News HD

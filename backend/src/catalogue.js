@@ -6,7 +6,7 @@ function normalizeText(s) {
   return String(s || '').trim().replace(/\s+/g, ' ');
 }
 function fold(s) {
-  // Lowercase + strip diacritics so "yle" matches "Yle", "paa" matches "Pää".
+  // Lowercase + strip diacritics so "finland" matches "Finland", "paa" matches "Pää".
   return normalizeText(s).toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '');
 }
 function tokenize(s) {
@@ -83,7 +83,7 @@ class Catalogue {
           for (const i of idxs) candidates.add(i);
         }
       }
-      // Substring matches the index can't see (e.g. "port" in "Eurosport").
+      // Substring matches the index can't see (e.g. "port" in "Transsport").
       this.channels.forEach((ch, i) => {
         if (fold(ch.name).includes(query)) candidates.add(i);
       });

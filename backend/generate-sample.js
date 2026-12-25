@@ -5,10 +5,10 @@ const fs = require('node:fs');
 const path = require('node:path');
 
 const groups = {
-  Finland: ['Yle TV1', 'Yle TV2', 'MTV3', 'Nelonen', 'Yle Teema', 'Sub', 'Jim', 'Liv', 'AVA', 'Hero'],
-  Sports: ['Eurosport', 'Viaplay Sports', 'C More Sport', 'Premier Sports', 'Arena Sport', 'Golf Channel', 'Motorvision', 'Fight Network', 'Extreme Sports', 'Olympic Channel'],
-  Movies: ['Film Channel', 'Cinema World', 'Action Movies', 'Comedy Central Films', 'Drama Channel', 'Sci-Fi Movies', 'Horror Channel', 'Classic Cinema', 'Family Movies', 'Thriller Channel'],
-  News: ['World News', 'Euro News', 'Business News', 'Weather Channel', 'Documentary News', 'Politics Today', 'Science News', 'Travel News', 'Tech News', 'Local News'],
+  Finland: ['Finland One', 'Finland Two', 'Finland Three', 'Finland Four', 'Finland Culture', 'Finland Five', 'Finland Six', 'Finland Seven', 'Finland Eight', 'Finland Nine'],
+  Sports: ['Sports One', 'Sports Two', 'Sports Three', 'Top Sports', 'Stadium Sports', 'Golf TV', 'Motor Sports', 'Fight Sports', 'Extreme Sports', 'World Games'],
+  Movies: ['Film Channel', 'Cinema World', 'Action Movies', 'Comedy Films', 'Drama Channel', 'Sci-Fi Movies', 'Horror Channel', 'Classic Cinema', 'Family Movies', 'Thriller Channel'],
+  News: ['World News', 'Continental News', 'Business News', 'Weather TV', 'Documentary News', 'Politics Today', 'Science News', 'Travel News', 'Tech News', 'Local News'],
   Kids: ['Kids Channel', 'Cartoon World', 'Junior TV', 'Story Time', 'Animal Kids', 'Learning TV', 'Music Kids', 'Adventure Kids', 'Puppet Channel', 'Space Kids'],
 };
 const suffixes = ['', ' HD', ' 2', ' Plus'];
