@@ -27,7 +27,7 @@ test('0.6.13 splash uses inline SVG, not scaled 80px bitmap', () => {
   assert.doesNotMatch(html, /<img class="loadingIcon"/);
   const appinfo = JSON.parse(fs.readFileSync(
     path.join(root, 'apps/webos/appinfo.json'), 'utf8'));
-  assert.equal(appinfo.version, '0.6.31');
+  assert.equal(appinfo.version, '0.6.32');
 });
 
 test('0.6.13 rendered PNG antialiased (intermediate edge values)', () => {

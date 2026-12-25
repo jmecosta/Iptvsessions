@@ -275,7 +275,12 @@ function search(){enforceCountrySelection();
  var q=fold($('search').value.trim());
  var fkey=section+'|'+country+'|'+group+'|'+q;
  if(fkey!==gridKey){gridKey=fkey;gridStart=0;
-  gridLimit=window.KanalistoGridPaging?KanalistoGridPaging.PAGE:60;}
+  gridLimit=window.KanalistoGridPaging?KanalistoGridPaging.PAGE:60;
+  /* New section/country/topic/search starts at the top: a stale
+     deep scrollTop from the previous list must not strand the
+     fresh grid below the fold (0.6.32). */
+  if($('home'))$('home').scrollTop=0;
+  if($('results'))$('results').scrollTop=0;}
  /* Home "All" is the flat live-channel list for the chosen country
     (Portugal: ~450, not 27,949 with every movie/series mixed in);
     movies/series live in their sections, typed search spans kinds. */
@@ -521,10 +526,16 @@ function shiftGrid(dir,focusId){var w=gridWindow();
   ?KanalistoGridPaging.shiftStart(gridStart,filtered.length,dir)
   :Math.max(0,gridStart+dir*60);
  if(next===gridStart)return false;
- gridStart=next;
  var resultsMode=!!($('search').value.trim()||group!=='All');
  var scroller=resultsMode?$('results'):$('home');
  var top=scroller?scroller.scrollTop:0;
+ /* Compensate the top-spacer delta (0.6.32): preserving scrollTop
+    verbatim after a window shift left the viewport inside the
+    spacer — blank "All" grid with a correct channel count. */
+ if(window.KanalistoGridPaging)
+  top=Math.max(0,top+KanalistoGridPaging.scrollDelta(gridStart,next,
+   isVodSection()?440:196));
+ gridStart=next;window._gridShiftAt=Date.now();
  if(resultsMode)renderResults();else renderHome();
  if(scroller)scroller.scrollTop=top;
  refreshNav(focusId||nav.currentId());return true;}
@@ -1892,7 +1903,7 @@ if(diagnosticsToggle)diagnosticsToggle.onclick=function(){
 renderDiagnosticsToggle();
 /* Settings > Account: paired account email, device, catalogue, versions,
    storage mode. No credentials are ever shown. */
-var APP_VERSION='0.6.31';
+var APP_VERSION='0.6.32';
 /* Installed version visible everywhere: header (home/browse), side rail,
    pairing screen, settings About. Service version appended when it answers. */
 function renderVersionBadges(serviceVersion){
@@ -2124,6 +2135,9 @@ document.addEventListener('keydown',function(e){
 /* Magic Remote wheel / scroll near the bottom pages the grid too. */
 ['home','results'].forEach(function(id){var el=$(id);if(!el)return;
  el.addEventListener('scroll',function(){
+  /* Ignore the scroll event our own window-shift compensation
+     causes, or expands cascade to the end of the list. */
+  if(Date.now()-(window._gridShiftAt||0)<350)return;
   if(el.scrollTop+el.clientHeight>=el.scrollHeight-400)
    expandGrid(nav.currentId());});});
 document.addEventListener('mousemove',function(){

@@ -51,9 +51,21 @@
       ? Math.min(w.start + PAGE, Math.max(0, total - PAGE)) : w.start;
     return Math.max(0, w.start - PAGE);
   }
+  /* Scroll compensation for a window shift (0.6.32): sliding the
+     window by PAGE grows/shrinks the top spacer by PAGE/COLUMNS
+     rows. Keeping the old scrollTop then points the viewport into
+     the spacer — Live "All" showed 365 channels and a blank grid
+     after wheel-scrolling, while a topic chip (fresh scroller)
+     worked. Move scrollTop by the spacer delta so the same cards
+     stay under the viewport. */
+  function scrollDelta(oldStart, newStart, rowHeight) {
+    var rows = (Math.floor(newStart / COLUMNS) -
+      Math.floor(oldStart / COLUMNS));
+    return rows * (rowHeight | 0);
+  }
   var api = { PAGE: PAGE, COLUMNS: COLUMNS, WINDOW: WINDOW,
     window: windowOf, virtualWindow: virtualWindow,
-    shiftStart: shiftStart,
+    shiftStart: shiftStart, scrollDelta: scrollDelta,
     nextLimit: nextLimit, shouldExpand: shouldExpand,
     targetIndex: targetIndex };
   global.KanalistoGridPaging = api;

@@ -43,6 +43,28 @@ test('grid paging: edge rules', () => {
     { total: 0, rendered: 0, hasMore: false });
 });
 
+test('virtual window: shift scroll compensation (All blank regression)', () => {
+  /* Live PT "All": 365 channels, count correct, grid blank after
+     wheel-scrolling; Sports worked. Shifting the window grows the
+     top spacer by PAGE/COLUMNS rows, so scrollTop must move by the
+     same delta or the viewport sits inside the spacer. */
+  assert.equal(paging.scrollDelta(0, 60, 196), 10 * 196);
+  assert.equal(paging.scrollDelta(60, 120, 196), 10 * 196);
+  assert.equal(paging.scrollDelta(120, 60, 196), -10 * 196);
+  assert.equal(paging.scrollDelta(0, 60, 440), 10 * 440);
+  /* Final partial shift (365 total: maxStart 305) compensates by
+     the actual spacer rows, not a full page. */
+  assert.equal(paging.shiftStart(240, 365, 1), 300);
+  assert.equal(paging.scrollDelta(300, 305, 196),
+    (Math.floor(305 / 6) - Math.floor(300 / 6)) * 196);
+  /* Wiring: shiftGrid compensates, topic/section change resets
+     scroll, scroll handler ignores self-caused scroll events. */
+  assert.match(app, /scrollDelta\(gridStart,next/);
+  assert.match(app, /\$\('home'\)\.scrollTop=0/);
+  assert.match(app, /\$\('results'\)\.scrollTop=0/);
+  assert.match(app, /_gridShiftAt/);
+});
+
 test('topic inference: variant groups classify combined channel', () => {
   const combined = { name: 'Example Sport 4', group: 'PT| GENERALISTAS',
     kind: 'live', variants: [
@@ -69,5 +91,5 @@ test('app wiring: paged grid/results, load more, D-pad + scroll expand', () => {
   assert.match(index, /js\/grid-paging\.js/);
   const appinfo = JSON.parse(fs.readFileSync(
     path.join(root, 'apps/webos/appinfo.json'), 'utf8'));
-  assert.equal(appinfo.version, '0.6.31');
+  assert.equal(appinfo.version, '0.6.32');
 });
