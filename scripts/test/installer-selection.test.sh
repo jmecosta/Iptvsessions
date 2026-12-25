@@ -12,12 +12,39 @@ TMP=$(mktemp -d)
 trap 'rm -rf "$TMP"' EXIT
 mkdir -p "$TMP/home/.ssh" "$TMP/bin" "$TMP/downloads"
 touch "$TMP/home/.ssh/lgtvdev_rsa"
-printf '#!/bin/sh\ncat >/dev/null 2>&1 || true\nexit 0\n' > "$TMP/bin/ssh"
+# ssh stub: records args, simulates luna responses. Install must be
+# awaited (-n 10): first response is only {"subscribed":true}, then
+# progress, then {"status":"installed"}. STUB_INSTALL_FAIL=1 makes the
+# TV report returnValue:false + errorText instead.
+cat > "$TMP/bin/ssh" <<'STUB'
+#!/bin/sh
+echo "$@" >> "$SSH_LOG"
+case "$*" in
+  *dev/install*)
+    if [ "${STUB_INSTALL_FAIL:-}" = "1" ]; then
+      echo '{"subscribed": true, "returnValue": true}'
+      echo '{"errorCode": -102, "returnValue": false, "errorText": "app is locked"}'
+    else
+      echo '{"subscribed": true, "returnValue": true}'
+      echo '{"status": "installing", "returnValue": true}'
+      echo '{"status": "installed", "returnValue": true}'
+    fi
+    ;;
+  *applicationManager/launch*)
+    echo '{"returnValue": true}'
+    ;;
+  *)
+    cat >/dev/null 2>&1 || true
+    ;;
+esac
+exit 0
+STUB
 for stub in curl sleep; do
   printf '#!/bin/sh\nexit 0\n' > "$TMP/bin/$stub"
 done
 chmod +x "$TMP/bin/ssh" "$TMP/bin/curl" "$TMP/bin/sleep"
 
+export SSH_LOG="$TMP/ssh.log"
 run() {
   HOME="$TMP/home" DOWNLOADS_DIR="$TMP/downloads" PATH="$TMP/bin:$PATH" \
     bash "$SCRIPT" 2>&1
@@ -58,6 +85,33 @@ assert_installing "$(run)" "Kanalisto LG v0.10.0.ipk"
 # Canonical name wins a version tie.
 mk_ipk "com.kanalisto.app_0.10.0_all.ipk"
 assert_installing "$(run)" "com.kanalisto.app_0.10.0_all.ipk"
+
+# Install is awaited to completion (-n 10, not -n 1 which exits after
+# the subscribed response and cancels the install), ssh warnings are
+# suppressed, and launch follows a confirmed install.
+: > "$SSH_LOG"
+out=$(run)
+case "$out" in
+  *"Installed. Launching..."*"Done. Kanalisto launched"*) echo "ok: install awaited + launched" ;;
+  *) echo "FAIL: install/launch flow:"; echo "$out"; exit 1 ;;
+esac
+grep -q "luna-send-pub -n 10 .*dev/install" "$SSH_LOG" \
+  || { echo "FAIL: install not awaited with -n 10"; cat "$SSH_LOG"; exit 1; }
+grep -q "LogLevel=ERROR" "$SSH_LOG" \
+  || { echo "FAIL: ssh LogLevel=ERROR missing"; cat "$SSH_LOG"; exit 1; }
+echo "ok: -n 10 install + LogLevel=ERROR"
+
+# TV-reported install failure fails loudly, non-zero, no launch attempt.
+: > "$SSH_LOG"
+if out=$(STUB_INSTALL_FAIL=1 run); then echo "FAIL: expected install failure, got: $out"; exit 1; fi
+case "$out" in
+  *"app is locked"*"INSTALL FAILED"*) echo "ok: install failure is loud" ;;
+  *) echo "FAIL: unclear install failure:"; echo "$out"; exit 1 ;;
+esac
+if grep -q "applicationManager/launch" "$SSH_LOG"; then
+  echo "FAIL: launched despite failed install"; exit 1
+fi
+echo "ok: no launch after failed install"
 
 # No usable candidate: clear error listing skipped files, non-zero exit.
 rm "$TMP"/downloads/*0.*

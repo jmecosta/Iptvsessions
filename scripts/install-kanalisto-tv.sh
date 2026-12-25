@@ -18,7 +18,10 @@ set -euo pipefail
 TV_IP="${TV_IP:-192.168.0.33}"
 DOWNLOADS_DIR="${DOWNLOADS_DIR:-$HOME/storage/downloads}"
 KEY="$HOME/.ssh/lgtvdev_rsa"
-SSH_OPTS="-T -o HostKeyAlgorithms=+ssh-rsa -o PubkeyAcceptedAlgorithms=+ssh-rsa -i $KEY -p 9922"
+# LogLevel=ERROR silences the post-quantum key-exchange warnings newer
+# OpenSSH prints against the TV's old SSH server.
+SSH_OPTS="-T -o LogLevel=ERROR -o HostKeyAlgorithms=+ssh-rsa -o PubkeyAcceptedAlgorithms=+ssh-rsa -i $KEY -p 9922"
+INSTALL_TIMEOUT="${INSTALL_TIMEOUT:-120}"
 
 # A real .ipk is an ar archive: first 8 bytes are "!<arch>\n".
 is_ipk() { [ -f "$1" ] && [ "$(head -c 7 "$1" 2>/dev/null)" = '!<arch>' ]; }
@@ -95,8 +98,49 @@ sleep 1
 
 echo "Copying to TV $TV_IP (passphrase = code on TV screen, if asked)"
 cat "$IPK" | ssh $SSH_OPTS "prisoner@$TV_IP" "cat > /media/developer/temp/kanalisto.ipk"
-tv "/usr/bin/luna-send-pub -n 1 -f luna://com.webos.appInstallService/dev/install '{\"id\":\"com.kanalisto.app\",\"ipkUrl\":\"/media/developer/temp/kanalisto.ipk\",\"subscribe\":true}'"
-sleep 3
-tv "/usr/bin/luna-send-pub -n 1 -f luna://com.webos.applicationManager/launch '{\"id\":\"com.kanalisto.app\"}'" \
-  || { sleep 3; tv "/usr/bin/luna-send-pub -n 1 -f luna://com.webos.applicationManager/launch '{\"id\":\"com.kanalisto.app\"}'"; }
-echo "Done. Kanalisto launched on TV."
+
+# Install is a subscription: the first response is just
+# {"subscribed":true,...} and progress/completion follow. luna-send -n 1
+# exits after that first response and the TV cancels the install — the
+# app silently never appears (verified on a real LG; -n 5 manually
+# worked immediately). Wait for up to 10 responses, bounded by a
+# timeout, and check the result instead of assuming success.
+echo "Installing on TV (waiting for completion)..."
+install_cmd="/usr/bin/luna-send-pub -n 10 -f luna://com.webos.appInstallService/dev/install '{\"id\":\"com.kanalisto.app\",\"ipkUrl\":\"/media/developer/temp/kanalisto.ipk\",\"subscribe\":true}'"
+install_rc=0
+if command -v timeout >/dev/null 2>&1; then
+  install_out=$(timeout "$INSTALL_TIMEOUT" ssh $SSH_OPTS "prisoner@$TV_IP" "$install_cmd" </dev/null 2>&1) || install_rc=$?
+else
+  install_out=$(ssh $SSH_OPTS "prisoner@$TV_IP" "$install_cmd" </dev/null 2>&1) || install_rc=$?
+fi
+printf '%s\n' "$install_out"
+if printf '%s' "$install_out" | grep -qE '"returnValue"[[:space:]]*:[[:space:]]*false|"errorText"'; then
+  echo "INSTALL FAILED on TV — see error above (app still running? close Kanalisto on the TV and retry)."
+  exit 1
+fi
+if printf '%s' "$install_out" | grep -q '"installed"'; then
+  : # explicit completion response received
+elif [ "$install_rc" -ne 0 ]; then
+  echo "INSTALL FAILED: no completion from TV (exit $install_rc, timeout ${INSTALL_TIMEOUT}s)."
+  exit 1
+elif ! printf '%s' "$install_out" | grep -qE '"returnValue"[[:space:]]*:[[:space:]]*true'; then
+  echo "INSTALL FAILED: TV gave no success response."
+  exit 1
+fi
+echo "Installed. Launching..."
+sleep 2
+launch_cmd="/usr/bin/luna-send-pub -n 1 -f luna://com.webos.applicationManager/launch '{\"id\":\"com.kanalisto.app\"}'"
+attempt=1
+while [ "$attempt" -le 5 ]; do
+  launch_out=$(tv "$launch_cmd" 2>&1) || launch_out=""
+  if printf '%s' "$launch_out" | grep -qE '"returnValue"[[:space:]]*:[[:space:]]*true'; then
+    echo "Done. Kanalisto launched on TV."
+    exit 0
+  fi
+  echo "Launch attempt $attempt failed, retrying..."
+  attempt=$((attempt + 1))
+  sleep 3
+done
+printf '%s\n' "$launch_out"
+echo "INSTALL OK but LAUNCH FAILED — open Kanalisto from the TV app row."
+exit 1
