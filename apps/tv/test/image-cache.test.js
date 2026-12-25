@@ -54,12 +54,12 @@ test('0.6.24 broken img: initials fallback, no outline, persistent broken set', 
   assert.match(app, /markLogoBroken\(original\);logoFallback\(img\)/);
 });
 
-test('0.6.24 preload hero/trending/continue into service cache', () => {
+test('0.6.35 preload Home rails artwork into service cache', () => {
   const app = read('apps/webos/js/app.js');
   assert.match(app, /function preloadArtwork\(channels\)/);
-  assert.match(app, /preloadArtwork\(\[hero\]\.concat\(/);
-  assert.match(app, /trendItems\.map/);
-  assert.match(app, /migrateRecent\(\)\.map/);
+  assert.match(app, /preloadArtwork\(homeRails\.reduce/);
+  assert.match(app, /recentItems\('live'\)/);
+  assert.match(app, /favouriteItems\(\)/);
   const proxy = read(
     'apps/webos-service/com.kanalisto.app.service/lib/stream-proxy.js');
   assert.match(proxy, /proxyUrlForImage/);
@@ -70,5 +70,5 @@ test('0.6.24 preload hero/trending/continue into service cache', () => {
   assert.match(service, /new StreamProxy\(\{ store: store \}\)/);
   assert.match(service, /imageCache\.stats\(\)/);
   const appinfo = JSON.parse(read('apps/webos/appinfo.json'));
-  assert.equal(appinfo.version, '0.6.34');
+  assert.equal(appinfo.version, '0.6.35');
 });

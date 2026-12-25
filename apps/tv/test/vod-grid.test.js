@@ -41,17 +41,17 @@ test('0.6.24 portrait poster card with sources label', () => {
   assert.match(css, /\.posterPortrait \.posterImg\{padding:0;object-fit:cover\}/);
 });
 
-test('0.6.24 VOD chrome: no country, centred search, hero Home only', () => {
+test('0.6.35 VOD chrome: no country, centred search, Home rails only', () => {
   const app = read('apps/webos/js/app.js');
   const css = read('apps/webos/css/style.css');
   assert.match(app, /countryBtn'\)\.classList\.toggle\('hidden',vod\)/);
   assert.match(app, /classList\.toggle\('vodToolbar',vod\)/);
   assert.match(css, /\.toolbar\.vodToolbar\{justify-content:center/);
-  assert.match(app, /hero'\)\.classList\.toggle\('hidden',!hero\)/);
-  assert.match(app, /var hero=section==='home'/);
+  assert.match(app, /hero'\)\.classList\.add\('hidden'\)/);
+  assert.match(app, /homeOnly/);
   assert.match(app, /quality \/ source/);
   const appinfo = JSON.parse(read('apps/webos/appinfo.json'));
-  assert.equal(appinfo.version, '0.6.34');
+  assert.equal(appinfo.version, '0.6.35');
 });
 
 test('0.6.24 shared modules verbatim across clients', () => {

@@ -59,8 +59,8 @@ test('0.6.13 browser Customize propagates live to TV', () => {
 test('0.6.13 flat combined grid, no group/provider rails', () => {
   assert.doesNotMatch(app, /byGroup|byCountry|byTopic/);
   assert.match(app, /flatGrid/);
-  assert.match(app, /meta:topicOf\(c\)/);
-  // Home keeps only compact trending/continue above the grid.
-  assert.match(app, /'Trending now',trendItems\.slice\(0,12\),true/);
+  assert.match(app, /meta:cardMeta\(c\)/);
+  // Home is rails only (0.6.35): Recent/Favourites/Continue/Trending.
+  assert.match(app, /\['Trending',trendItems\.slice\(0,20\)\]/);
   assert.match(app, /'Continue watching'/);
 });

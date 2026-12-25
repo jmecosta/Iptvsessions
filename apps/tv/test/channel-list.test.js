@@ -1,0 +1,94 @@
+'use strict';
+/* 0.6.35: channel list overlay while a live stream loads/plays —
+   recent channels first (overlay + Home/Live), zap from the list,
+   Back closes the list only. */
+const test=require('node:test'),assert=require('node:assert/strict'),
+ fs=require('node:fs'),path=require('node:path');
+const root=path.join(__dirname,'../../..');
+const read=p=>fs.readFileSync(path.join(root,p),'utf8');
+const CL=require(path.join(root,'apps/webos/js/channel-list.js'));
+const app=read('apps/webos/js/app.js'),html=read('apps/webos/index.html'),
+ css=read('apps/webos/css/style.css');
+const fold=s=>String(s||'').toLowerCase();
+
+test('window centred on focus, clamped at both ends',()=>{
+ assert.deepEqual(CL.windowFor(365,0),{start:0,end:15,total:365});
+ assert.deepEqual(CL.windowFor(365,100),{start:93,end:108,total:365});
+ assert.deepEqual(CL.windowFor(365,364),{start:350,end:365,total:365});
+ assert.deepEqual(CL.windowFor(5,4),{start:0,end:5,total:5});
+ assert.deepEqual(CL.windowFor(0,0),{start:0,end:0,total:0});});
+
+test('move clamps, never wraps past the ends',()=>{
+ assert.equal(CL.moveIndex(0,-1,365),0);
+ assert.equal(CL.moveIndex(364,1,365),364);
+ assert.equal(CL.moveIndex(10,10,365),20);
+ assert.equal(CL.moveIndex(10,-10,365),0);
+ assert.equal(CL.moveIndex(0,1,0),-1);});
+
+test('current lookup identity, displayKey, then name',()=>{
+ const a={name:'RTP 1',displayKey:'rtp1|live'},
+  b={name:'DAZN 1',displayKey:'dazn1|live'};
+ assert.equal(CL.indexOfCurrent([a,b],b,fold),1);
+ assert.equal(CL.indexOfCurrent([a,b],
+  {name:'RTP 1 HD',displayKey:'rtp1|live'},fold),0);
+ assert.equal(CL.indexOfCurrent([a,b],{name:'dazn 1'},fold),1);
+ assert.equal(CL.indexOfCurrent([a,b],{name:'SIC'},fold),-1);});
+
+test('panel + Channels button in player, script loaded',()=>{
+ assert.match(html,/id="channelList" class="channelList hidden"/);
+ assert.match(html,/id="channelListRows"/);
+ assert.match(html,/id="playerChannels"/);
+ assert.match(html,/js\/channel-list\.js/);
+ assert.match(css,/\.channelList\{position:absolute;left:0/);
+ assert.match(css,/\.channelRow\.current/);});
+
+test('list auto-opens on live play, zap keeps it, dismissed stays shut',()=>{
+ assert.match(app,/channelKind\(c\)==='live'&&!opts\.suppressList/);
+ assert.match(app,/openChannelList\(!opts\.keepList\)/);
+ assert.match(app,/\{keepList:channelListOpen,suppressList:!channelListOpen\}/);
+ assert.match(app,/play\(c,false,null,\{keepList:true\}\)/);
+ // VOD never gets the channel list.
+ assert.match(app,/else\{closeChannelList\(\);/);});
+
+test('Back closes list before player; D-pad/OK zap from list',()=>{
+ const back=app.slice(app.indexOf('function handleBack()'));
+ assert.ok(back.indexOf('if(channelListOpen)')<
+  back.indexOf('if(playerOpen()){closePlayer()'));
+ assert.match(app,/e\.keyCode===38\)\{moveChannelList\(-1\)/);
+ assert.match(app,/e\.keyCode===40\)\{moveChannelList\(1\)/);
+ assert.match(app,/zapFromChannelList\(channelListFocus\)/);
+ assert.match(app,/function zapFromChannelList\(i\)/);});
+
+test('auto-hide only when untouched and actually playing',()=>{
+ assert.match(app,/channelListAuto&&!channelListTouched&&\s*!v\.paused&&!v\.ended&&v\.readyState>=3/);
+ assert.match(app,/channelListTouched=true;/);});
+
+test('recent first in overlay and Home/Live, search keeps relevance',()=>{
+ assert.match(app,/function sortRecentFirst\(list\)/);
+ assert.match(app,/if\(!q&&\(section==='home'\|\|section==='live'\)\)\s*filtered=sortRecentFirst\(filtered\.slice\(\)\)/);
+ assert.match(app,/return sortRecentFirst\(base\.slice\(\)\);/);
+ // Stable: non-recent channels keep provider order.
+ assert.match(app,/\(a\.r-b\.r\)\|\|\(a\.i-b\.i\)/);});
+
+test('version 0.6.35',()=>{
+ assert.equal(JSON.parse(read('apps/webos/appinfo.json')).version,'0.6.35');
+ assert.match(html,/0\.6\.35/);
+ assert.match(app,/APP_VERSION='0\.6\.35'/);});
+
+test('Home rails only: Recent, Favourites, Continue, Trending',()=>{
+ const order=[app.indexOf("['Recent',recentItems('live')]"),
+  app.indexOf("['Favourites',favouriteItems()]"),
+  app.indexOf("['Continue watching',recentItems('vod')]"),
+  app.indexOf("['Trending',trendItems.slice(0,20)]")];
+ assert.ok(order.every(i=>i>=0));
+ assert.deepEqual(order,order.slice().sort((a,b)=>a-b));
+ // No country/search/chips chrome on Home; Search lands on Live.
+ assert.match(app,/classList\.toggle\('homeOnly',home\)/);
+ assert.match(css,/#view-browse\.homeOnly \.toolbar/);
+ assert.match(css,/#view-browse\.homeOnly \.groupBar/);
+ assert.match(app,/section=name==='search'\?'live':name/);
+ // No grid/hero on Home; Live/Movies/Series keep the flat grid.
+ const home=app.slice(app.indexOf("if(section==='home'){"),
+  app.indexOf('/* Live/Movies/Series: flat combined grid'));
+ assert.doesNotMatch(home,/flatGrid|heroPlay/);
+ assert.match(app,/Live\/Movies\/Series: flat combined grid/);});

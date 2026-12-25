@@ -172,10 +172,12 @@ function channelGenres(c){var seen={},out=[];
 function cardMeta(c){return channelKind(c)==='live'?topicOf(c):
  (channelGenres(c)[0]||(channelKind(c)==='movies'?'Movie':'Series'));}
 function updateBrowseChrome(){
- var vod=isVodSection();
+ var vod=isVodSection(),home=section==='home';
  $('countryBtn').classList.toggle('hidden',vod);
- if(vod)$('countryRow').classList.add('hidden');
- document.querySelector('.toolbar').classList.toggle('vodToolbar',vod);}
+ if(vod||home)$('countryRow').classList.add('hidden');
+ document.querySelector('.toolbar').classList.toggle('vodToolbar',vod);
+ /* Home is rails only: no country/search/chips chrome there. */
+ $('view-browse').classList.toggle('homeOnly',home);}
 function visibleChannel(c){
  if(c._visAt===prefsVersion)return c._visCache;
  var v=visibleChannelNow(c);c._visAt=prefsVersion;c._visCache=v;return v;}
@@ -271,6 +273,26 @@ function score(c,q){var n=c._fold||fold(c.name),g=c._gfold||fold(c.group);if(!q)
  if(n===q)return 100;if(n.indexOf(q)===0)return 80;
  var toks=n.split(/[^a-z0-9]+/);for(var i=0;i<toks.length;i++)if(toks[i].indexOf(q)===0)return 60;
  if(n.indexOf(q)>-1)return 40;if(g.indexOf(q)>-1)return 20;return 0;}
+/* Recent channels first (0.6.35): Home/Live lists and the in-player
+   channel overlay lead with what Jorge actually watches, in
+   most-recent order; everything else keeps provider order (stable).
+   Typed search keeps relevance order. */
+function recentRankMap(){var map={};
+ (recent||[]).forEach(function(r,i){
+  if(r.key&&map[r.key]==null)map[r.key]=i;
+  var n=fold(r.name);if(n&&map['name:'+n]==null)map['name:'+n]=i;});
+ return map;}
+function recentRank(c,map){
+ var key=recentKey(c);
+ if(map[key]!=null)return map[key];
+ var n=map['name:'+fold(c.displayName||c.name)];
+ return n==null?Infinity:n;}
+function sortRecentFirst(list){
+ if(!list||list.length<2||!(recent||[]).length)return list;
+ var map=recentRankMap();
+ return list.map(function(c,i){return {c:c,i:i,r:recentRank(c,map)};})
+  .sort(function(a,b){return (a.r-b.r)||(a.i-b.i);})
+  .map(function(x){return x.c;});}
 function search(){enforceCountrySelection();
  var q=fold($('search').value.trim());
  var fkey=section+'|'+country+'|'+group+'|'+q;
@@ -295,6 +317,8 @@ function search(){enforceCountrySelection();
    channelGroups(c).indexOf(group)<0&&
    channelGenres(c).indexOf(group)<0)return false;
   return true;},hint);
+ if(!q&&(section==='home'||section==='live'))
+  filtered=sortRecentFirst(filtered.slice());
  $('timing').textContent=filtered.length.toLocaleString()+' channels';
  $('searchLabel').textContent=$('search').value.trim()||'Search\u2026';
  var kc=kindCounts();
@@ -303,7 +327,7 @@ function search(){enforceCountrySelection();
  $('stats').textContent=filtered.length.toLocaleString()+' shown \u00b7 '+
   kc.live.toLocaleString()+' live \u00b7 '+kc.movies.toLocaleString()+
   ' movies \u00b7 '+kc.series.toLocaleString()+' series';
- if(!q&&group==='All'){renderHome();}
+ if(section==='home'||(!q&&group==='All')){renderHome();}
  else{$('home').classList.add('hidden');$('results').classList.remove('hidden');renderResults();}
  refreshNav();}
 var localLogosByName={};
@@ -548,8 +572,34 @@ function gridSpacer(rows,rowHeight){
  if(rows<=0)return '';
  return '<div aria-hidden="true" style="grid-column:1/-1;height:'+
   (rows*rowHeight)+'px"></div>';}
+function homeFocusId(){
+ var card=document.querySelector('#rails .poster')||
+  document.querySelector('#results .poster');
+ if(card)return card.getAttribute('data-focus-id');
+ return section==='home'?'side-home':'searchBtn';}
+function recentItems(kind){
+ return migrateRecent().map(function(r){
+  var c=findChannel(r.name,r.group,r.key);
+  if(!c)return null;
+  var live=channelKind(c)==='live';
+  if(kind==='live'&&!live)return null;
+  if(kind==='vod'&&live)return null;
+  return {channel:c,meta:cardMeta(c)};}).filter(Boolean).slice(0,20);}
+function favouriteItems(){
+ var seen={},out=[];
+ (favourites||[]).forEach(function(key){
+  var c=catalogue.filter(function(x){
+   return channelKey(x)===key||fold(x.name)===key;})[0];
+  if(c&&!seen[recentKey(c)]){seen[recentKey(c)]=1;
+   out.push({channel:c,meta:cardMeta(c)});}});
+ return out.slice(0,20);}
+/* Home (0.6.35) is rails only: Recent, Favourites, Continue
+   Watching, Trending. No country/search/chips/grid on Home —
+   browsing the full list lives in Live/Movies/Series/Search.
+   Live/Movies/Series keep the flat combined grid. */
 function renderHome(){
  $('results').classList.add('hidden');$('home').classList.remove('hidden');
+ $('hero').classList.add('hidden');$('hero').innerHTML='';
  var seenTrend={},trendItems=[];
  if(source.indexOf('Demo')===0||source.indexOf('Sample')===0)trending=[];
  trending.forEach(function(t){
@@ -568,51 +618,35 @@ function renderHome(){
    badge:KanalistoPoster.formatPlays(t.plays)+' plays'};
   seenTrend[key]=item;trendItems.push(item);});
  trendItems=trendItems.slice(0,20);
- /* Hero/trending/continue are Home-only: Live/Movies/Series get
-    their own rails, never live hero/trending/continue rows. */
- var hero=section==='home'
-  ?((trendItems[0]&&findChannel(trending[0].title,trending[0].group))||
-   (recent[0]&&findChannel(recent[0].name,recent[0].group))||catalogue[0])
-  :null;
- $('hero').classList.toggle('hidden',!hero);
- if(!hero)$('hero').innerHTML='';
- if(hero){var isFav=(favourites.indexOf(channelKey(hero))>=0||favourites.indexOf(fold(hero.name))>=0);
-  $('hero').innerHTML=KanalistoPoster.artHtml(hero,posterOpts())+
-   '<div class="heroShade"></div><div class="heroBody">'+
-   '<div class="heroKicker">'+(trending.length?'#1 Trending':'Featured')+'</div>'+
-   '<div class="heroTitle">'+KanalistoPoster.esc(hero.displayName||hero.name)+'</div>'+
-   '<div class="heroMeta">'+KanalistoPoster.esc(hero.group||'')+
-   (trending[0]?' \u00b7 '+KanalistoPoster.formatPlays(trending[0].plays)+' plays':'')+'</div>'+
-   '<div class="heroBtns"><button id="heroPlay" class="focusable heroPlay" data-nav-row="hero" data-nav-order="20" data-focus-id="heroPlay"><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M7 4l13 8-13 8z"/></svg> Play</button>'+
-   '<button id="heroFav" class="focusable heroFav" data-nav-row="hero" data-nav-order="20" data-focus-id="heroFav">'+(isFav?'In My List':'Add to My List')+'</button></div></div>';
-  if(hero.variants&&hero.variants.length>1){
-   var qb=document.createElement('button');
-   qb.id='heroQuality';qb.className='focusable heroFav';
-   qb.setAttribute('data-nav-row','hero');qb.setAttribute('data-nav-order','20');
-   qb.setAttribute('data-focus-id','heroQuality');
-   qb.textContent='Quality: '+(hero.qualityLabel||'Auto')+' ('+hero.variants.length+')';
-   qb.onclick=function(){openQualityPicker(hero);};
-   document.querySelector('.heroBtns').appendChild(qb);}
-  $('heroPlay').onclick=function(){play(hero);};
-  $('heroFav').onclick=function(){toggleFavourite(hero);renderHome();refreshNav('heroFav');};}
- var railDefs=[];
  if(section==='home'){
-  railDefs.push(['Trending now',trendItems.slice(0,12),true]);
-  railDefs.push(['Continue watching',migrateRecent().map(function(r){
-   var c=findChannel(r.name,r.group,r.key);return c?{channel:c,meta:topicOf(c)}:null;})
-   .filter(Boolean).slice(0,12),true]);}
- var row=0,rails='';
- railDefs.forEach(function(def){
-  if(def[1].length)rails+=railHtml(def[0],def[1].slice(0,12),row++,def[2]);});
- /* Flat combined grid only: one card per channel (dedupe already
-    merged every provider list), filtered by the country dropdown +
-    topic chips + Customize prefs. No group/provider rails
-    (Vodafone/Generalistas/... are gone from the UI). */
- var win=gridWindow(),grid=filtered.slice(win.start,win.rendered);
+  var homeRails=[
+   ['Recent',recentItems('live')],
+   ['Favourites',favouriteItems()],
+   ['Continue watching',recentItems('vod')],
+   ['Trending',trendItems.slice(0,20)]];
+  var homeHtml='',homeRow=0;
+  homeRails.forEach(function(def){
+   if(def[1].length)
+    homeHtml+=railHtml(def[0],def[1],homeRow++,true);});
+  if(!homeHtml){
+   homeHtml='<div class="emptyState"><h2>Nothing here yet</h2>'+
+    '<p>Watch a channel and it will show up here.</p>'+
+    '<button id="homeLiveBtn" class="focusable primary" '+
+    'data-nav-row="hero" data-nav-order="20" '+
+    'data-focus-id="homeLiveBtn">Browse Live TV</button></div>';}
+  $('rails').innerHTML=homeHtml;bindPosters($('rails'));
+  var hlb=$('homeLiveBtn');
+  if(hlb)hlb.onclick=function(){setSection('live');};
+  preloadArtwork(homeRails.reduce(function(all,def){
+   return all.concat(def[1].map(function(it){return it.channel;}));},[]));
+  return;}
+ /* Live/Movies/Series: flat combined grid only, filtered by the
+    country dropdown + topic chips + Customize prefs. */
+ var win=gridWindow(),grid=filtered.slice(win.start,win.rendered),rails='';
  if(grid.length){
   rails+='<section class="rail"><h2 class="railTitle">'+
-   KanalistoPoster.esc(section==='home'?'Channels':
-    section==='live'?'Live TV':section==='movies'?'Movies':'Series')+
+   KanalistoPoster.esc(section==='live'?'Live TV':
+    section==='movies'?'Movies':'Series')+
    (win.total>grid.length?' \u00b7 '+(win.start+1).toLocaleString()+'\u2013'+
     win.rendered.toLocaleString()+' of '+win.total.toLocaleString():'')+
    '</h2><div class="results flatGrid">'+
@@ -627,7 +661,7 @@ function renderHome(){
     isVodSection()?440:196)+
    '</div>'+loadMoreHtml('grid',40+Math.ceil(win.rendered/6))+
    '</section>';}
- if(!filtered.length&&(section==='home'||section==='live')){
+ if(!filtered.length&&section==='live'){
   /* Never stuck at 0 when a catalogue exists on this TV: show
      restoring state, kick a background merge, offer refresh. */
   rails='<div class="emptyState"><h2>Restoring your channels\u2026</h2>'+
@@ -645,10 +679,6 @@ function renderHome(){
    '<button id="emptyRefreshBtn" class="focusable primary" data-nav-row="hero" '+
    'data-nav-order="20" data-focus-id="emptyRefreshBtn">Refresh playlist</button></div>';}
  $('rails').innerHTML=rails;bindPosters($('rails'));
- if(section==='home')preloadArtwork([hero].concat(
-  trendItems.map(function(t){return t.channel;}),
-  migrateRecent().map(function(r){
-   return findChannel(r.name,r.group,r.key);})));
  bindLoadMore($('rails'),'grid');
  var erb=$('emptyRefreshBtn');if(erb)erb.onclick=function(){refreshPlaylist();};}
 function toggleFavourite(c){var key=channelKey(c),at=favourites.indexOf(key);
@@ -702,7 +732,7 @@ function openQualityPicker(c){
 function closeQualityPicker(){
  $('qualityPicker').classList.add('hidden');qualityChannel=null;
  if(!$('player').classList.contains('hidden'))showPlayerOverlay('playerQuality');
- else refreshNav(document.querySelector('#heroPlay')?'heroPlay':'searchBtn');}
+ else refreshNav(homeFocusId());}
 function selectQuality(i,playNow){
  if(!qualityChannel)return;
  KanalistoDisplay.selectVariant(qualityChannel,i);
@@ -786,10 +816,10 @@ function refreshPlaylist(){
      ' error: '+(result.errors.vod||result.errors.series)+
      '. Refresh again; if it stays, provider VOD is unavailable.';
    if(status)status.textContent=msg;$('stats').textContent=msg;
-   showView('browse','heroPlay');});}).catch(function(e){
+   showView('browse',homeFocusId());});}).catch(function(e){
   var msg='Refresh failed: '+e.message+(e.code?' (code: '+e.code+')':'');
   if(status)status.textContent=msg;$('stats').textContent=msg;});}
-function play(c,explicitQuality,focusId){
+function play(c,explicitQuality,focusId,opts){opts=opts||{};
  if(channelKind(c)==='series'&&!c._episode){openEpisodePicker(c);return;}
  current=c;if(!c._episode)seriesContext=null;
  userPaused=false;var url=buildStreamUrl(c);reportState('playing');
@@ -808,7 +838,14 @@ function play(c,explicitQuality,focusId){
   (c.variants&&c.variants.length>1?' ('+c.variants.length+')':'');
  renderPlayerOverlay();
  startPlayback(c,explicitQuality);
- showPlayerOverlay(focusId||'playerPlayPause');}
+ /* Channel list over the stream while it loads (0.6.35): browse/zap
+    without leaving the player. Zap keys keep it only if already
+    open, so Back-dismissed list never pops back over the picture. */
+ if(channelKind(c)==='live'&&!opts.suppressList){
+  openChannelList(!opts.keepList);
+  showPlayerOverlay();}
+ else{closeChannelList();
+  showPlayerOverlay(focusId||'playerPlayPause');}}
 /* Playback fallback chain (0.6.34 native-only), per variant in strict
    order (all non-HEVC before HEVC unless explicitly picked): direct
    native Starfish (mediaOption) -> proxy native -> transformed native
@@ -1314,6 +1351,7 @@ function updateTimeline(){
 function renderPlayerOverlay(){
  var v=$('video'),paused=v.paused||v.ended,vod=isVodCurrent();
  $('playerPrev').classList.toggle('hidden',vod);
+ $('playerChannels').classList.toggle('hidden',vod);
  $('playerNext').classList.toggle('hidden',vod);
  $('seekBack').classList.toggle('hidden',!vod);
  $('seekFwd').classList.toggle('hidden',!vod);
@@ -1339,7 +1377,8 @@ function scheduleOverlayHide(){
  if(overlayTimer)clearTimeout(overlayTimer);
  overlayTimer=setTimeout(function(){
   var v=$('video');
-  if(playerOpen()&&!v.paused&&!v.ended&&v.readyState>=3&&
+  if(playerOpen()&&!channelListOpen&&!v.paused&&!v.ended&&
+     v.readyState>=3&&
      $('qualityPicker').classList.contains('hidden'))
    hidePlayerOverlay();
   else if(playerOpen())scheduleOverlayHide();},4000);}
@@ -1353,12 +1392,118 @@ function hidePlayerOverlay(){
  overlayVisible=false;
  if(overlayTimer){clearTimeout(overlayTimer);overlayTimer=null;}
  $('playerOverlay').classList.add('overlayHidden');}
+/* ---- In-player channel list (0.6.35) ----
+   Left panel over the video while a live stream loads/plays.
+   Recent channels first, current highlighted, D-pad up/down +
+   OK zap, Back closes the list only (stream keeps playing).
+   Auto-opened on play; auto-hides a few seconds after playback
+   starts unless Jorge is browsing it. Reopen via Channels button. */
+var channelListOpen=false,channelListItems=[],channelListFocus=0,
+ channelListAuto=false,channelListTouched=false,channelListTimer=null;
+function liveChannelList(){
+ var base=(filtered||[]).filter(function(c){
+  return channelKind(c)==='live';});
+ var at=window.KanalistoChannelList
+  ?KanalistoChannelList.indexOfCurrent(base,current,fold):-1;
+ if(at<0){
+  base=catalogue.filter(function(c){
+   return channelKind(c)==='live'&&visibleChannel(c)&&
+    (country==='All'||(c.country||'OTHER')===country||
+     (current&&(c.country||'OTHER')===(current.country||'OTHER')));});
+  at=window.KanalistoChannelList
+   ?KanalistoChannelList.indexOfCurrent(base,current,fold):-1;}
+ if(at<0&&current&&channelKind(current)==='live')
+  base=[current].concat(base);
+ return sortRecentFirst(base.slice());}
+function channelListCurrentIndex(){
+ return window.KanalistoChannelList
+  ?KanalistoChannelList.indexOfCurrent(channelListItems,current,fold):-1;}
+function renderChannelList(){
+ var box=$('channelListRows');if(!box)return;
+ var total=channelListItems.length;
+ channelListFocus=window.KanalistoChannelList
+  ?KanalistoChannelList.clampIndex(channelListFocus,total):0;
+ var win=window.KanalistoChannelList
+  ?KanalistoChannelList.windowFor(total,channelListFocus)
+  :{start:0,end:Math.min(total,15)};
+ var cur=channelListCurrentIndex();
+ $('channelListCount').textContent=total.toLocaleString()+' channels'+
+  (country!=='All'?' \u00b7 '+country:'');
+ box.innerHTML=channelListItems.slice(win.start,win.end)
+  .map(function(c,j){var i=win.start+j;
+   var logo=window.KanalistoPoster
+    ?KanalistoPoster.logoUrl(c,posterOpts()):'';
+   var initials=escHtml((c.displayName||c.name||'?')
+    .replace(/[^A-Za-z0-9 ]/g,'').trim().split(/\s+/)
+    .slice(0,2).map(function(w){return w.charAt(0);}).join('')
+    .toUpperCase()||'?');
+   return '<button class="focusable channelRow'+
+    (i===cur?' current':'')+'" data-nav-row="channel-'+i+
+    '" data-nav-order="'+(-100+i)+'" data-focus-id="channel-list-'+i+
+    '" data-index="'+i+'"><span class="channelThumb">'+
+    (logo?'<img alt="" src="'+escHtml(logoProxyUrls[logo]||logo)+
+     '" data-logo-url="'+escHtml(logo)+
+     '" onerror="this.remove()">':initials)+
+    '</span><span class="channelName">'+
+    escHtml(c.displayName||c.name)+'</span>'+
+    (i===cur?'<span class="channelNow">NOW</span>':
+     '<span class="channelMeta">'+escHtml(topicOf(c))+'</span>')+
+    '</button>';}).join('');
+ box.querySelectorAll('.channelRow').forEach(function(b){
+  b.onclick=function(){
+   zapFromChannelList(Number(b.getAttribute('data-index')));};});
+ refreshNav('channel-list-'+channelListFocus);}
+function scheduleChannelListHide(){
+ if(channelListTimer)clearTimeout(channelListTimer);
+ if(!channelListAuto||channelListTouched)return;
+ channelListTimer=setTimeout(function(){
+  var v=$('video');
+  if(channelListOpen&&channelListAuto&&!channelListTouched&&
+     !v.paused&&!v.ended&&v.readyState>=3)
+   closeChannelList('playerPlayPause');
+  else if(channelListOpen)scheduleChannelListHide();},4000);}
+function openChannelList(auto){
+ if(!playerOpen()||!current||channelKind(current)!=='live')return;
+ channelListItems=liveChannelList();
+ if(!channelListItems.length)return;
+ var cur=channelListCurrentIndex();
+ channelListFocus=cur>=0?cur:0;
+ channelListOpen=true;
+ channelListAuto=!!auto;
+ if(auto)channelListTouched=false;
+ $('channelList').classList.remove('hidden');
+ renderChannelList();
+ scheduleChannelListHide();}
+function closeChannelList(focusId){
+ var was=channelListOpen;
+ channelListOpen=false;channelListAuto=false;channelListTouched=false;
+ if(channelListTimer){clearTimeout(channelListTimer);
+  channelListTimer=null;}
+ var el=$('channelList');if(el)el.classList.add('hidden');
+ if(was&&focusId&&playerOpen())showPlayerOverlay(focusId);}
+function moveChannelList(delta){
+ if(!channelListOpen)return;
+ channelListTouched=true;
+ if(channelListTimer){clearTimeout(channelListTimer);
+  channelListTimer=null;}
+ channelListFocus=window.KanalistoChannelList
+  ?KanalistoChannelList.moveIndex(channelListFocus,delta,
+    channelListItems.length)
+  :Math.max(0,Math.min(channelListFocus+delta,
+    channelListItems.length-1));
+ renderChannelList();}
+function zapFromChannelList(i){
+ var c=channelListItems[i];if(!c)return;
+ channelListTouched=true;
+ if(i===channelListCurrentIndex()){closeChannelList('playerPlayPause');return;}
+ play(c,false,null,{keepList:true});}
 function zapChannel(dir,focusId){
  var list=filtered.length?filtered:catalogue;
  if(!list.length)return;
  var i=current?list.indexOf(current):-1;
  i=(i+dir+list.length)%list.length;
- play(list[i],false,focusId||(dir>0?'playerNext':'playerPrev'));}
+ play(list[i],false,focusId||(dir>0?'playerNext':'playerPrev'),
+  {keepList:channelListOpen,suppressList:!channelListOpen});}
 function seekBy(delta,focusId){
  var v=$('video');if(!isVodCurrent())return;
  try{v.currentTime=KanalistoPlayer.seekTarget(
@@ -1387,14 +1532,15 @@ function togglePlayPause(){
   reportState('playing');}
  else{userPaused=true;v.pause();reportState('paused');}
  showPlayerOverlay('playerPlayPause');}
-function closePlayer(){playAttempt++;userPaused=false;streamDiag([]);$('freezeFrame').classList.add('hidden');
+function closePlayer(){playAttempt++;userPaused=false;closeChannelList();streamDiag([]);$('freezeFrame').classList.add('hidden');
  hidePlayerOverlay();
  var v=$('video');$('playerPoster').classList.add('hidden');
   teardownVideo(v);reportState('stopped');
  $('player').classList.add('hidden');search();
- refreshNav(document.querySelector('#heroPlay')?'heroPlay':'result-0');}
+ refreshNav(homeFocusId());}
 $('closePlayer').onclick=closePlayer;
 $('playerQuality').onclick=function(){if(current)openQualityPicker(current);};
+$('playerChannels').onclick=function(){openChannelList(false);};
 $('playerPlayPause').onclick=togglePlayPause;
 $('playerPrev').onclick=function(){zapChannel(-1,'playerPrev');};
 $('seekBack').onclick=function(){seekBy(-10,'seekBack');};
@@ -1414,7 +1560,8 @@ $('playerNext').onclick=function(){zapChannel(1,'playerNext');};
 $('playerFav').onclick=function(){if(!current)return;
  toggleFavourite(current);showPlayerOverlay('playerFav');};
 $('video').addEventListener('click',function(){
- if(overlayVisible)hidePlayerOverlay();
+ if(channelListOpen)closeChannelList('playerPlayPause');
+ else if(overlayVisible)hidePlayerOverlay();
  else showPlayerOverlay('playerPlayPause');});
 ['timeupdate','durationchange','progress','loadedmetadata'].forEach(
  function(ev){$('video').addEventListener(ev,function(){
@@ -1431,7 +1578,8 @@ $('video').addEventListener('click',function(){
    return;}
   if(ev==='ended'&&isVodCurrent())showPlayerOverlay('playerPlayPause');
   else if(ev==='pause'&&userPaused)showPlayerOverlay();
-  else if(ev==='play'||ev==='playing')scheduleOverlayHide();});});
+  else if(ev==='play'||ev==='playing'){scheduleOverlayHide();
+   scheduleChannelListHide();}});});
 /* Public HLS test stream: verifies native player without provider. */
 var testStreamBtn=$('testStreamBtn');
 if(testStreamBtn)testStreamBtn.onclick=function(){
@@ -1893,7 +2041,7 @@ if(diagnosticsToggle)diagnosticsToggle.onclick=function(){
 renderDiagnosticsToggle();
 /* Settings > Account: paired account email, device, catalogue, versions,
    storage mode. No credentials are ever shown. */
-var APP_VERSION='0.6.34';
+var APP_VERSION='0.6.35';
 /* Installed version visible everywhere: header (home/browse), side rail,
    pairing screen, settings About. Service version appended when it answers. */
 function renderVersionBadges(serviceVersion){
@@ -1974,7 +2122,7 @@ function showView(name,preferred){if(name==='settings'){try{loadAccountInfo();}c
  /* Left from settings/pair content returns to that rail item. */
  if(name==='settings'||name==='pair')nav.model.memory.sidenav='side-'+name;
  var entry=preferred||(name==='browse'
-   ?(document.querySelector('#heroPlay')?'heroPlay':'searchBtn')
+   ?(homeFocusId())
    :name==='pair'?'pairBtn':'sampleBtn');
  refreshNav(entry);}
 /* Left icon rail: Home / Live / Movies / Series / Search / Pair / Settings. */
@@ -1986,7 +2134,7 @@ function setSection(name){
  $('sectionTitle').textContent=SECTION_TITLES[name]||'Home';
  if(name==='pair'){showView('pair');return;}
  if(name==='settings'){showView('settings');return;}
- section=name==='search'?'home':name;group='All';updateBrowseChrome();
+ section=name==='search'?'live':name;group='All';updateBrowseChrome();
  if(section==='movies'||section==='series')country='All';
  /* Defer heavy render one frame so the nav pick paints first;
     stale picks are cancelled by token (rapid D-pad up/down). */
@@ -1997,7 +2145,7 @@ function setSection(name){
  defer(function(){setTimeout(function(){
   if(token!==cache.sectionToken)return;
   renderCountries();renderGroups();search();
-  showView('browse',document.querySelector('#heroPlay')?'heroPlay':'searchBtn');
+  showView('browse',homeFocusId());
   if(name==='search')openSearch();
  },0);});}
 document.querySelectorAll('.sideBtn').forEach(function(b){
@@ -2032,9 +2180,10 @@ function exitApp(){
 }
 function handleBack(){
  if(!$('exitConfirm').classList.contains('hidden')){
-  $('exitConfirm').classList.add('hidden');refreshNav('heroPlay');return;}
+  $('exitConfirm').classList.add('hidden');refreshNav(homeFocusId());return;}
  if(!$('qualityPicker').classList.contains('hidden')){
   closeQualityPicker();return;}
+ if(channelListOpen){closeChannelList('playerPlayPause');return;}
  if(playerOpen()){closePlayer();return;}
  if($('search').value||group!=='All'){
   $('search').value='';group='All';renderGroups();search();
@@ -2044,7 +2193,7 @@ function handleBack(){
  $('exitConfirm').classList.remove('hidden');
  refreshNav('exitStayBtn');}
 $('exitStayBtn').onclick=function(){
- $('exitConfirm').classList.add('hidden');refreshNav('heroPlay');};
+ $('exitConfirm').classList.add('hidden');refreshNav(homeFocusId());};
 $('exitBtn').onclick=exitApp;
 try{
  history.pushState({kanalisto:true},'');
@@ -2069,6 +2218,17 @@ document.addEventListener('keydown',function(e){
  }
  if(back){
   e.preventDefault();handleBack();return;}
+ if(playerOpen()&&channelListOpen&&
+    $('qualityPicker').classList.contains('hidden')){
+  if(e.keyCode===38){moveChannelList(-1);e.preventDefault();return;}
+  if(e.keyCode===40){moveChannelList(1);e.preventDefault();return;}
+  if(e.keyCode===33){moveChannelList(-10);e.preventDefault();return;}
+  if(e.keyCode===34){moveChannelList(10);e.preventDefault();return;}
+  if(e.keyCode===13){zapFromChannelList(channelListFocus);
+   e.preventDefault();return;}
+  if(e.keyCode===39){closeChannelList('playerPlayPause');
+   e.preventDefault();return;}
+  if(e.keyCode===37){e.preventDefault();return;}}
  if(playerOpen()&&$('qualityPicker').classList.contains('hidden')){
   var wasHidden=!overlayVisible;
   if(e.keyCode===427){if(isVodCurrent())seekBy(60);
@@ -2131,7 +2291,8 @@ document.addEventListener('keydown',function(e){
   if(el.scrollTop+el.clientHeight>=el.scrollHeight-400)
    expandGrid(nav.currentId());});});
 document.addEventListener('mousemove',function(){
- if(playerOpen()&&$('qualityPicker').classList.contains('hidden'))
+ if(playerOpen()&&!channelListOpen&&
+    $('qualityPicker').classList.contains('hidden'))
   showPlayerOverlay();});
 document.addEventListener('mouseover',function(e){
  if(e.target.classList&&e.target.classList.contains('focusable')&&
@@ -2163,13 +2324,13 @@ function bootHomeUnavailable(reason){
  var rows=bootPartialRows.length?bootPartialRows:catalogue;
  if(rows.length){
   try{setCatalogue(rows.slice(),'Your catalogue (partial)');}
-  catch(e){showView('browse','heroPlay');}
+  catch(e){showView('browse',homeFocusId());}
  }else{
   /* Configured TV, catalogue still restoring: empty real Home,
      never demo channels mixed with real trending. */
   source='Your catalogue';invalidateCaches();
   renderCountries();renderGroups();search();}
- showView('browse','heroPlay');
+ showView('browse',homeFocusId());
  $('stats').textContent=lastBootReason+
   ' Restoring your catalogue — refresh playlist in Settings or re-pair phone (playlist/settings preserved).';
  if(deviceId&&deviceToken){pollCommands();pollOnboarding();pollPreferences();}
@@ -2183,7 +2344,7 @@ function bootBrowse(rows){
  loadLogosBehind();
  setCatalogue(rows,'Your catalogue');
  localStorage.setItem('kanalisto.ready','1');
- showView('browse','heroPlay');
+ showView('browse',homeFocusId());
  if(deviceId){pollCommands();pollOnboarding();pollPreferences();}
  else createPairing();}
 /* Merge the full catalogue behind an already-open Home (first-page
@@ -2238,7 +2399,7 @@ function bootFail(gen,reason){
   /* Paint splash removal before catalogue work, or the last splash
      frame stays on screen while JS runs (the 35000/40000 freeze). */
   setTimeout(function(){try{bootBrowse(partial);}
-   catch(e){showView('browse','heroPlay');}},0);
+   catch(e){showView('browse',homeFocusId());}},0);
   return;}
  if(hasLocalConfig()){finishBoot();
   setTimeout(function(){bootHomeUnavailable(reason);},0);return;}
@@ -2254,7 +2415,7 @@ function bootRestore(){
  /* Instant start: snapshot rows already rendered above — paint
     Home now, no splash, and refresh catalogue/prefs/logos behind. */
  if(instantStart&&catalogue.length){
-  finishBoot();showView('browse','heroPlay');
+  finishBoot();showView('browse',homeFocusId());
   if(deviceId){pollCommands();pollOnboarding();pollPreferences();}
   preloadRelevantIcons();refreshCatalogueBehind();loadLogosBehind();return;}
  document.body.classList.add('booting');
@@ -2370,7 +2531,7 @@ $('bootHomeBtn').onclick=function(){
  bootGen++;finishBoot();
  if(hasLocalConfig())bootHomeUnavailable();
  else{setCatalogue(catalogue.length?catalogue:(window.KANALISTO_SAMPLE||[]),
-   'Demo catalogue (fake channels)');showView('browse','heroPlay');
+   'Demo catalogue (fake channels)');showView('browse',homeFocusId());
   if(deviceId){pollCommands();pollOnboarding();pollPreferences();}
   else createPairing();}};
 bootRestore();
