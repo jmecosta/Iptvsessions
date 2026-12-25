@@ -44,6 +44,10 @@ const ENDPOINTS = [
   'GET /devices/:id/credential-relay (device token) — single delivery, ciphertext only',
   'POST /devices/:id/credential-relay/ack (device token) {relayId} — deletes relay',
   'GET /devices/:id/catalogue?offset=&limit= (device token) — assigned catalogue metadata page',
+  'GET /devices/:id/catalogue/summary (session owner) — group+country counts for customization',
+  'GET /devices/:id/catalogue/search?q=&country= (session owner) — favourites picker search',
+  'GET /devices/:id/preferences (session owner or device token) — display customization',
+  'PUT /devices/:id/preferences (session owner) {visibleCountries,countryOrder,hiddenGroups,groupOrder,hideOtherCountries,defaultCountry,favourites}',
   'POST /devices/:id/onboarding/ready (device token)',
   'GET /devices (session) — own TVs',
   'DELETE /devices/:id (session) — revoke own TV',
@@ -89,7 +93,7 @@ function bearer(req) {
   return m ? m[1].trim() : '';
 }
 
-function createRouter({ authService, oauthService, pairingService, remoteService, catalogueService, onboardingService, credentialRelayService, trendingService, allowedOrigins, staticFileService }) {
+function createRouter({ authService, oauthService, pairingService, remoteService, catalogueService, onboardingService, credentialRelayService, trendingService, preferencesService, allowedOrigins, staticFileService }) {
   const origins = Array.isArray(allowedOrigins) ? allowedOrigins : parseAllowedOrigins(allowedOrigins);
   function corsHeaders(req) {
     const origin = req.headers.origin;
@@ -352,6 +356,37 @@ function createRouter({ authService, oauthService, pairingService, remoteService
           });
           return page ? sendJson(req, res, 200, page)
             : sendJson(req, res, 404, { error: 'No catalogue assigned to this TV yet' });
+        }
+        if (req.method === 'GET' && parts[2] === 'catalogue' && parts[3] === 'summary') {
+          const user = requireDeviceOwner(req, res, deviceId);
+          if (!user) return;
+          const summary = onboardingService.catalogueSummary(deviceId, user.id);
+          return summary ? sendJson(req, res, 200, summary)
+            : sendJson(req, res, 404, { error: 'No catalogue assigned to this TV yet' });
+        }
+        if (req.method === 'GET' && parts[2] === 'catalogue' && parts[3] === 'search') {
+          const user = requireDeviceOwner(req, res, deviceId);
+          if (!user) return;
+          const found = onboardingService.catalogueSearch(deviceId, user.id, {
+            q: url.searchParams.get('q') || '', group: url.searchParams.get('group') || '',
+            country: url.searchParams.get('country') || '', limit: url.searchParams.get('limit') || 50,
+          });
+          return found ? sendJson(req, res, 200, found)
+            : sendJson(req, res, 404, { error: 'No catalogue assigned to this TV yet' });
+        }
+        if (preferencesService && req.method === 'GET' && parts[2] === 'preferences' && parts.length === 3) {
+          const user = optionalUser(req);
+          const isDevice = pairingService.authenticate(deviceId, bearer(req)) === 'device';
+          if (!isDevice && !(user && pairingService.isOwner(deviceId, user.id))) {
+            return sendJson(req, res, user ? 404 : 401, { error: user ? 'Device not found' : 'Sign in required' });
+          }
+          return sendJson(req, res, 200, preferencesService.get(deviceId));
+        }
+        if (preferencesService && req.method === 'PUT' && parts[2] === 'preferences' && parts.length === 3) {
+          const user = requireDeviceOwner(req, res, deviceId);
+          if (!user) return;
+          const data = await readJson(req);
+          return sendJson(req, res, 200, preferencesService.update(deviceId, data.preferences || data));
         }
         if (trendingService && req.method === 'POST' && parts[2] === 'trending' && parts[3] === 'play') {
           if (!pairingService.deviceExists(deviceId)) return sendJson(req, res, 404, { error: 'Device not found' });

@@ -95,3 +95,20 @@ header{padding:0 5vw}
 .toolbar .searchInput{width:460px;background:rgba(20,28,45,.95);border:2px solid #fff;border-radius:999px;font-size:32px;padding:20px 26px}
 .focusable.focused{outline:4px solid #fff;outline-offset:2px}
 .poster.focused{outline:4px solid #fff;outline-offset:2px;background:transparent;transform:scale(1.07);z-index:2}
+
+/* Overscan safe area (real LG clipped ~5% both sides): inset everything. */
+body{padding:2.2vh 3.6vw}
+header{padding:0 1vw;height:84px}
+main{padding-left:0}
+.home,.toolbar,.results{padding-left:0;padding-right:0}
+.toolbar{flex-wrap:wrap;row-gap:12px}
+.countries{flex-wrap:nowrap;overflow-x:auto;max-width:100%;scrollbar-width:none;padding:6px 2px}
+.countries::-webkit-scrollbar{display:none}
+.countries .chip{white-space:nowrap;flex:0 0 auto}
+.groups{max-width:100%}
+.hero{margin-right:0}
+.railRow{padding-right:6px}
+.pairView{width:78vw;max-width:1400px}
+.home{height:calc(100vh - 250px)}
+.results{max-height:calc(100vh - 250px)}
+.stats{max-width:34vw}

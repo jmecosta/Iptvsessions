@@ -304,10 +304,29 @@ class OnboardingService {
     return {
       catalogue: catalogue.summary(),
       groups: catalogue.listGroups(),
+      countries: catalogue.listCountries(),
       offset: page.offset,
       total: page.total,
       channels: page.channels,
     };
+  }
+
+  // Phone (session owner): catalogue summary for customization UI —
+  // group + country counts with flags, no channel dump needed.
+  catalogueSummary(deviceId, userId) {
+    const device = this._ownedDevice(deviceId, userId);
+    const catalogue = device.catalogueId ? this.catalogues.get(device.catalogueId) : null;
+    if (!catalogue) return null;
+    return { catalogue: catalogue.summary(), groups: catalogue.listGroups(),
+      countries: catalogue.listCountries() };
+  }
+
+  // Phone (session owner): search assigned catalogue (favourites picker).
+  catalogueSearch(deviceId, userId, { q = '', group = '', country = '', limit = 50 } = {}) {
+    const device = this._ownedDevice(deviceId, userId);
+    const catalogue = device.catalogueId ? this.catalogues.get(device.catalogueId) : null;
+    if (!catalogue) return null;
+    return { results: catalogue.search({ q, group, country, limit }) };
   }
 
   // TV confirms credentials decrypted + catalogue loaded locally.

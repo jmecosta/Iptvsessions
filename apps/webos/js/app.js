@@ -2,7 +2,14 @@
 'use strict';
 var $=function(id){return document.getElementById(id);};
 var catalogue=(window.KANALISTO_SAMPLE||[]).slice();
-var group='All', filtered=[], source='Sample catalogue';
+var group='All', country='All', filtered=[], source='Sample catalogue';
+/* Phone customization (synced via backend preferences): visible
+   countries/groups, order, hide-other, default country, favourites. */
+var prefs={visibleCountries:null,countryOrder:[],hiddenGroups:[],groupOrder:[],
+ hideOtherCountries:false,defaultCountry:'FI',favourites:[]};
+try{var savedPrefs=JSON.parse(localStorage.getItem('kanalisto.prefs')||'null');
+ if(savedPrefs)prefs=savedPrefs;}catch(e){}
+var prefsUpdatedAt=localStorage.getItem('kanalisto.prefsUpdatedAt')||'';
 try{var saved=JSON.parse(localStorage.getItem('kanalisto.catalogue')||'null');
  if(saved&&saved.length){catalogue=saved;source='Your catalogue';}}catch(e){}
 $('apiBase').value=localStorage.getItem('kanalisto.apiBase')||'';
@@ -30,24 +37,66 @@ function refreshNav(preferred){if(searchEditing)return;nav.refresh(preferred||na
 
 
 function fold(s){return (s||'').toLowerCase().normalize? (s||'').toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g,''):(s||'').toLowerCase();}
-function groups(){var seen={},out=['All'];catalogue.forEach(function(c){if(!seen[c.group]){seen[c.group]=1;out.push(c.group);}});return out;}
+function annotateAll(){catalogue.forEach(function(c){
+ if(window.KanalistoCountry)KanalistoCountry.annotate(c);
+ c._fold=fold(c.name);c._gfold=fold(c.group);});}
+function countryList(){
+ var list=window.KanalistoCountry?KanalistoCountry.summarize(catalogue):[];
+ if(prefs.visibleCountries)list=list.filter(function(c){
+  return prefs.visibleCountries.indexOf(c.code)>=0;});
+ if(prefs.hideOtherCountries)list=list.filter(function(c){
+  return c.code===(prefs.defaultCountry||'FI');});
+ if(prefs.countryOrder&&prefs.countryOrder.length){
+  var order={};prefs.countryOrder.forEach(function(c,i){order[c]=i;});
+  list.sort(function(a,b){return (order[a.code]==null?999:order[a.code])-
+   (order[b.code]==null?999:order[b.code])||b.count-a.count;});}
+ return list;}
+function visibleChannel(c){
+ if(prefs.hiddenGroups&&prefs.hiddenGroups.indexOf(c.group)>=0)return false;
+ var code=c.country||'OTHER';
+ if(prefs.visibleCountries&&prefs.visibleCountries.indexOf(code)<0)return false;
+ if(prefs.hideOtherCountries&&code!==(prefs.defaultCountry||'FI'))return false;
+ return true;}
+function groups(){var seen={},out=['All'];
+ catalogue.forEach(function(c){if(!visibleChannel(c))return;
+  if(country!=='All'&&(c.country||'OTHER')!==country)return;
+  if(!seen[c.group]){seen[c.group]=1;out.push(c.group);}});
+ if(prefs.groupOrder&&prefs.groupOrder.length){
+  var order={};prefs.groupOrder.forEach(function(g,i){order[g]=i;});
+  out.sort(function(a,b){if(a==='All')return -1;if(b==='All')return 1;
+   return (order[a]==null?999:order[a])-(order[b]==null?999:order[b]);});}
+ return out.slice(0,25);}
+function renderCountries(){var box=$('countries');if(!box)return;box.innerHTML='';
+ var list=countryList();
+ [{code:'All',name:'All',flag:'\uD83C\uDF10',count:catalogue.length}].concat(list)
+ .forEach(function(c){var b=document.createElement('button');
+  b.className='focusable chip'+(c.code===country?' on':'');
+  b.textContent=c.flag+' '+c.name+' '+c.count;
+  b.setAttribute('data-nav-row','countries');b.setAttribute('data-nav-order','9');
+  b.setAttribute('data-focus-id','country-'+c.code);
+  b.onclick=function(){country=c.code;group='All';renderCountries();renderGroups();search();refreshNav('country-'+c.code);};
+  box.appendChild(b);});}
 function renderGroups(){var box=$('groups');box.innerHTML='';
  groups().forEach(function(g){var b=document.createElement('button');b.className='focusable chip'+(g===group?' on':'');b.textContent=g;
   b.setAttribute('data-nav-row','toolbar');b.setAttribute('data-nav-order','10');
   b.setAttribute('data-focus-id','chip-'+g);
   b.onclick=function(){group=g;renderGroups();search();refreshNav('chip-'+g);};box.appendChild(b);});}
-function score(c,q){var n=fold(c.name),g=fold(c.group);if(!q)return 1;
+function score(c,q){var n=c._fold||fold(c.name),g=c._gfold||fold(c.group);if(!q)return 1;
  if(n===q)return 100;if(n.indexOf(q)===0)return 80;
  var toks=n.split(/[^a-z0-9]+/);for(var i=0;i<toks.length;i++)if(toks[i].indexOf(q)===0)return 60;
  if(n.indexOf(q)>-1)return 40;if(g.indexOf(q)>-1)return 20;return 0;}
 function search(){var t0=performance.now(),q=fold($('search').value.trim());
- filtered=catalogue.filter(function(c){return group==='All'||c.group===group;})
-  .map(function(c){return{c:c,s:score(c,q)};}).filter(function(x){return x.s>0;})
-  .sort(function(a,b){return b.s-a.s||a.c.name.localeCompare(b.c.name);})
-  .map(function(x){return x.c;});
+ filtered=[];
+ for(var i=0;i<catalogue.length;i++){var c=catalogue[i];
+  if(!visibleChannel(c))continue;
+  if(country!=='All'&&(c.country||'OTHER')!==country)continue;
+  if(group!=='All'&&c.group!==group)continue;
+  var sc=score(c,q);if(sc>0)filtered.push({c:c,s:sc});}
+ filtered.sort(function(a,b){return b.s-a.s||a.c.name.localeCompare(b.c.name);});
+ filtered=filtered.map(function(x){return x.c;});
  var ms=(performance.now()-t0).toFixed(1);
- $('timing').textContent=filtered.length+' · '+ms+' ms';
- $('searchLabel').textContent=$('search').value.trim()||'Search…';
+ $('timing').textContent=filtered.length+' \u00b7 '+ms+' ms';
+ $('searchLabel').textContent=$('search').value.trim()||'Search\u2026';
  $('stats').textContent=catalogue.length+' channels';
  if(!q&&group==='All'){renderHome();}
  else{$('home').classList.add('hidden');$('results').classList.remove('hidden');renderResults();}
@@ -93,9 +142,21 @@ function renderHome(){
   ['My List',catalogue.filter(function(c){
    return (favourites.indexOf(channelKey(c))>=0||favourites.indexOf(fold(c.name))>=0);})
    .map(function(c){return {channel:c,meta:c.group};}).slice(0,20)]];
- var byGroup={};catalogue.forEach(function(c){(byGroup[c.group]=byGroup[c.group]||[]).push(c);});
- Object.keys(byGroup).sort(function(a,b){return byGroup[b].length-byGroup[a].length;})
-  .slice(0,6).forEach(function(g){
+ var byCountry={},byGroup={};
+ catalogue.forEach(function(c){if(!visibleChannel(c))return;
+  if(country!=='All'&&(c.country||'OTHER')!==country)return;
+  var code=c.country||'OTHER';(byCountry[code]=byCountry[code]||[]).push(c);
+  (byGroup[c.group]=byGroup[c.group]||[]).push(c);});
+ countryList().slice(0,8).forEach(function(c){
+  if(country!=='All'&&c.code!==country)return;
+  var items=(byCountry[c.code]||[]).slice(0,20);
+  if(items.length)railDefs.push([c.flag+' '+c.name,
+   items.map(function(ch){return {channel:ch,meta:ch.group};})]);});
+ Object.keys(byGroup).sort(function(a,b){
+  var order={};(prefs.groupOrder||[]).forEach(function(g,i){order[g]=i;});
+  return (order[a]==null?999:order[a])-(order[b]==null?999:order[b])||
+   byGroup[b].length-byGroup[a].length;})
+  .slice(0,4).forEach(function(g){
    railDefs.push([g,byGroup[g].slice(0,20).map(function(c){
     return {channel:c,meta:c.group};})]);});
  var row=0,rails='';
@@ -141,9 +202,17 @@ $('video').addEventListener('error',function(){
 /* No playlist import on the TV: the phone adds it (see onboarding below).
    Sample/demo catalogue is secondary only. */
 function setCatalogue(list,label){if(!list.length)throw new Error('No channels found.');
- catalogue=list;source=label;group='All';
- try{localStorage.setItem('kanalisto.catalogue',JSON.stringify(list));}catch(e){}
- renderGroups();search();showView('browse');}
+ catalogue=list;source=label;group='All';annotateAll();
+ var def=prefs.defaultCountry||'FI';
+ country=catalogue.some(function(c){return c.country===def;})?def:'All';
+ /* 38k channels overflow localStorage: persist only small catalogues.
+    The TV service store + backend cache are the restore sources. */
+ try{var json=JSON.stringify(list);
+  if(json.length<1500000)localStorage.setItem('kanalisto.catalogue',json);
+  else localStorage.removeItem('kanalisto.catalogue');
+  localStorage.setItem('kanalisto.catalogueCount',String(list.length));
+ }catch(e){try{localStorage.removeItem('kanalisto.catalogue');}catch(e2){}}
+ renderCountries();renderGroups();search();showView('browse');}
 function showDemo(){setCatalogue((window.KANALISTO_SAMPLE||[]).slice(),'Demo catalogue (fake channels)');}
 $('demoBtn').onclick=showDemo;
 $('sampleBtn').onclick=showDemo;
@@ -170,15 +239,22 @@ function api(path,opts){opts=opts||{};opts.headers={'Content-Type':'application/
    and showing a fresh pairing code + QR instead of getting stuck.
    Local catalogue/credentials stay on the TV; phone re-pairs + re-syncs. */
 function isLostDevice(e){return e&&(e.status===401||e.status===404);}
+function hasRealCatalogue(){
+ return catalogue.length>250||localStorage.getItem('kanalisto.ready')==='1';}
 function recoverLostDevice(){
  if(recovering||creatingPairing)return;recovering=true;
  deviceId='';deviceToken='';hasPairCode=false;pairingExpiresAt=0;
  localStorage.removeItem('kanalisto.deviceId');
  localStorage.removeItem('kanalisto.deviceToken');
- localStorage.removeItem('kanalisto.ready');
+ /* Backend restart must not kick a working TV back to pairing:
+    keep browsing the local catalogue, re-pair in the background. */
+ var keepBrowsing=hasRealCatalogue();
+ if(!keepBrowsing)localStorage.removeItem('kanalisto.ready');
  $('pairCode').textContent='······';$('pairQr').innerHTML='';
- showView('pair');
- setPairStatus('Server restarted — new pairing code coming up. Pair your phone again.');
+ if(keepBrowsing){showView('browse','heroPlay');
+  $('stats').textContent=catalogue.length+' channels · server restarted, re-pair phone in Pair tab';}
+ else showView('pair');
+ setPairStatus('Server restarted — new pairing code in Pair tab. Channels keep working.');
  createPairing().then(function(){recovering=false;},function(){recovering=false;});
 }
 function reportState(status){if(!deviceId)return;
@@ -216,7 +292,7 @@ function createPairing(){
   pairingExpiresAt=Date.parse(data.expiresAt)||(Date.now()+5*60*1000);
   localStorage.setItem('kanalisto.deviceId',deviceId);
   localStorage.setItem('kanalisto.deviceToken',deviceToken);
-  localStorage.removeItem('kanalisto.ready');
+  if(!hasRealCatalogue())localStorage.removeItem('kanalisto.ready');
   $('pairCode').textContent=data.pairingCode;hasPairCode=true;
   try{$('pairQr').innerHTML=KanalistoQr.svg(
    KanalistoQr.pairUrl(data.pairingCode,DEFAULT_API),{size:340,label:'Scan to pair phone'});}
@@ -310,7 +386,13 @@ function processPlaylist(){
  }).catch(function(e){
   if(/No credential relay|already delivered/.test(e.message))return null;
   throw e;
- }).then(function(){return fetchCataloguePages(0,[]);})
+ }).then(function(){
+  if(window.KanalistoTvService&&KanalistoTvService.available()){
+   return KanalistoTvService.ping().then(function(pong){
+    if(pong&&pong.channels>0)return fetchServiceCataloguePages(0,[]);
+    return fetchCataloguePages(0,[]);}).catch(function(){return fetchCataloguePages(0,[]);});
+  }
+  return fetchCataloguePages(0,[]);})
  .then(function(rows){
   setCatalogue(rows,'Your catalogue');
   localStorage.setItem('kanalisto.ready','1');
@@ -324,6 +406,28 @@ function processPlaylist(){
     body:JSON.stringify({message:e.message,code:e.code||null})}).catch(function(){});}
  }).then(function(){onboardingBusy=false;});
 }
+function fetchServiceCataloguePages(offset,acc){
+ return KanalistoTvService.getChannelsPage(offset,5000).then(function(page){
+  var rows=acc.concat(page.channels||[]);
+  if(rows.length<page.total)return fetchServiceCataloguePages(rows.length,rows);
+  return rows;});}
+function applyPreferences(next,updatedAt){
+ prefs=next;prefsUpdatedAt=updatedAt||prefsUpdatedAt;
+ try{localStorage.setItem('kanalisto.prefs',JSON.stringify(prefs));
+  localStorage.setItem('kanalisto.prefsUpdatedAt',prefsUpdatedAt);}catch(e){}
+ if(prefs.favourites&&prefs.favourites.length){
+  favourites=prefs.favourites.slice();
+  try{localStorage.setItem('kanalisto.favourites',JSON.stringify(favourites));}catch(e){}}
+ var def=prefs.defaultCountry||'FI';
+ if(country==='All'&&catalogue.some(function(c){return c.country===def;}))country=def;
+ renderCountries();renderGroups();search();}
+function pollPreferences(){
+ if(!deviceId)return;
+ api('/devices/'+deviceId+'/preferences').then(function(data){
+  if(data.preferences&&data.updatedAt&&data.updatedAt!==prefsUpdatedAt)
+   applyPreferences(data.preferences,data.updatedAt);
+ }).catch(function(){})
+ .then(function(){setTimeout(pollPreferences,20000);});}
 function pollOnboarding(){
  if(!deviceId)return;
  api('/devices/'+deviceId+'/onboarding').then(function(st){
@@ -420,12 +524,42 @@ document.addEventListener('mouseover',function(e){
  if(e.target.classList&&e.target.classList.contains('focusable')&&
     e.target.getAttribute('data-nav-row'))nav.focusElement(e.target);});
 
-renderGroups();search();fetchTrending();setInterval(fetchTrending,5*60*1000);
-if(localStorage.getItem('kanalisto.ready')==='1'&&deviceId){
- showView('browse','heroPlay');pollCommands();pollOnboarding();
-}else{
+annotateAll();
+var bootDef=prefs.defaultCountry||'FI';
+if(catalogue.some(function(c){return c.country===bootDef;}))country=bootDef;
+renderCountries();renderGroups();search();fetchTrending();setInterval(fetchTrending,5*60*1000);
+/* Restore first, pair only if truly unpaired: TV service store ->
+   backend catalogue cache -> pairing screen. */
+function bootPairing(){
  showView('pair');
- if(deviceId&&deviceToken){pollCommands();pollOnboarding();}
- else createPairing();
-}
+ if(deviceId&&deviceToken){pollCommands();pollOnboarding();pollPreferences();}
+ else createPairing();}
+function bootBrowse(rows){
+ setCatalogue(rows,'Your catalogue');
+ localStorage.setItem('kanalisto.ready','1');
+ showView('browse','heroPlay');
+ if(deviceId){pollCommands();pollOnboarding();pollPreferences();}
+ else createPairing();}
+var restored=false;
+if(window.KanalistoTvService&&KanalistoTvService.available()){
+ KanalistoTvService.ping().then(function(pong){
+  if(!pong||!pong.channels)throw new Error('no service catalogue');
+  return KanalistoTvService.getCredentials().then(function(data){
+   if(data&&data.credentials)storeCredentials(data.credentials.providerBase,
+    data.credentials.username,data.credentials.password);
+   return fetchServiceCataloguePages(0,[]);});
+ }).then(function(rows){
+  if(rows&&rows.length){restored=true;bootBrowse(rows);}
+ }).catch(function(){
+  if(restored)return;
+  if(hasRealCatalogue()&&deviceId){
+   fetchCataloguePages(0,[]).then(function(rows){
+    if(rows.length)bootBrowse(rows);else bootPairing();
+   }).catch(function(){
+    if(catalogue.length>250)bootBrowse(catalogue);else bootPairing();});
+  }else if(catalogue.length>250)bootBrowse(catalogue);
+  else bootPairing();
+ });
+}else if(catalogue.length>250)bootBrowse(catalogue);
+else bootPairing();
 })();

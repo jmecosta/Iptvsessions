@@ -4,6 +4,7 @@
    Output metadata NEVER contains credentials or provider hostname:
    stream/logo URLs become path templates with {username}/{password}. */
 var crypto = require('crypto');
+var Country = require('./country');
 
 var MAX_CHANNELS = 60000;
 
@@ -129,6 +130,7 @@ function fold(s) {
 /* Inverted token index over channel names/groups for fast local search
    on weak TV CPUs: token -> [channel indexes]. */
 function buildIndex(channels) {
+  channels.forEach(function (c) { Country.annotate(c); });
   var tokens = {};
   channels.forEach(function (c, i) {
     var seen = {};

@@ -6,6 +6,7 @@ function logoToPathTemplate(logo) {
   try { return assertPathTemplate(toPathTemplate(logo)); } catch { return ''; }
 }
 const { assertNoCredentials, assertPathTemplate } = require('./validation');
+const Country = require('./country');
 
 function normalizeText(s) {
   return String(s || '').trim().replace(/\s+/g, ' ');
@@ -51,6 +52,7 @@ class Catalogue {
           ? assertPathTemplate(raw.streamUrlTemplate)
           : toPathTemplate(raw.streamUrl || ''),
       };
+      Country.annotate(channel);
       channel.id = crypto.createHash('sha256')
         .update(`${fold(channel.tvgId || channel.name)}|${fold(channel.group)}|${channel.streamUrlTemplate}`)
         .digest('hex').slice(0, 16);
@@ -88,7 +90,7 @@ class Catalogue {
       throw Object.assign(new Error('providerHash must be a sha256 hex digest'), { status: 400 });
     }
     return new Catalogue(id, name, channels.map((c) => ({
-      name: c.name, group: c.group, tvgId: c.tvgId,
+      name: c.name, group: c.group, tvgId: c.tvgId, country: c.country,
       streamUrlTemplate: c.streamUrlTemplate, logoPathTemplate: c.logoPathTemplate,
     })), providerHashValue || '', ownerUserId);
   }
@@ -110,7 +112,9 @@ class Catalogue {
       .sort((a, b) => b.count - a.count || a.name.localeCompare(b.name));
   }
 
-  search({ q = '', group = '', limit = 50 } = {}) {
+  listCountries() { return Country.summarize(this.channels); }
+
+  search({ q = '', group = '', country = '', limit = 50 } = {}) {
     const max = Math.min(Math.max(parseInt(limit, 10) || 50, 1), 500);
     const query = fold(q);
     const queryTokens = tokenize(q);
@@ -136,6 +140,7 @@ class Catalogue {
     for (const i of pool) {
       const ch = this.channels[i];
       if (wantedGroup && fold(ch.group) !== wantedGroup) continue;
+      if (country && ch.country !== String(country).toUpperCase()) continue;
       let score = 0;
       if (!query) score = 1;
       else {
@@ -152,6 +157,7 @@ class Catalogue {
     scored.sort((a, b) => b.score - a.score || a.channel.name.localeCompare(b.channel.name));
     return scored.slice(0, max).map(({ channel, score }) => ({
       id: channel.id, name: channel.name, group: channel.group,
+      country: channel.country, countryName: channel.countryName, flag: channel.flag,
       tvgId: channel.tvgId, logoPathTemplate: channel.logoPathTemplate, score,
       // Path template only: TV adds its local provider base + credentials.
       streamUrlTemplate: channel.streamUrlTemplate,
@@ -167,6 +173,7 @@ class Catalogue {
       total: this.channels.length,
       channels: this.channels.slice(start, start + max).map((c) => ({
         id: c.id, name: c.name, group: c.group, tvgId: c.tvgId,
+        country: c.country, countryName: c.countryName, flag: c.flag,
         streamUrlTemplate: c.streamUrlTemplate, logoPathTemplate: c.logoPathTemplate,
       })),
     };

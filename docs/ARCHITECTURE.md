@@ -269,6 +269,28 @@ results grid = one row per visual row (5 cards)
 - Re-renders (trending refresh, chip select) preserve focus by id.
 - Key-sequence tests: `node apps/tv/test/focus-nav.test.js`.
 
+## Restore, countries, customization (webOS 0.5.3, PWA 2026.12.25.8)
+
+- **Restore before pairing:** TV boot tries the JS-service store
+  (`getCredentials` + paged `getChannels`), then the backend catalogue
+  cache, and only then shows pairing. Large catalogues are never written
+  to `localStorage` (38k channels overflow it — the original
+  died-back-to-pairing bug); only small catalogues persist there.
+  A backend restart (in-memory free tier) no longer kicks a working TV
+  to the pairing screen: it keeps browsing locally and re-pairs in the
+  background (new code in the Pair tab).
+- **Countries:** shared `country.js` detector (group/name prefixes
+  `FI:`/`|UK|`/`[PT]`, full names, Suomi/UK/USA aliases) annotates
+  channels in the TV service, backend catalogue, TV app and PWA.
+  Flag chips + country rails, Finland first/default when present,
+  hide-other-countries toggle.
+- **Phone customization:** PWA Customize card (Remote tab) edits visible
+  countries, country order, hidden groups, hide-other, favourites
+  (catalogue search picker) via `PUT /devices/:id/preferences`
+  (session owner; TV reads with device token, polls 20 s, applies live).
+  `GET /devices/:id/catalogue/summary|search` feed the UI. Preferences
+  are display-only, sanitized/capped, no credentials.
+
 ## Limitations (prototype)
 
 - **Polling, not push:** TV long-polls (10 s wait + 2 s interval). Production:
