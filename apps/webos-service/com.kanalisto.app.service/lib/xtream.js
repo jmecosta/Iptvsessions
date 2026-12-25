@@ -59,10 +59,11 @@ function cleanExt(ext, fallback) {
 
 /* Build one metadata channel; logo full URL stays TV-local. */
 function channel(name, group, tvgId, template, logo, creds, localLogos, kind, refId) {
-  var logoTpl = logo ? playlist.toPathTemplate(logo, creds.username, creds.password) : '';
-  if (logo && /^https?:\/\//i.test(logo)) {
-    localLogos[String(name).toLowerCase() + '|' + String(group).toLowerCase()] =
-      playlist.stripCredentials(logo, creds.username, creds.password)
+  var logoAbs = playlist.absolutizeLogo(logo, creds.providerBase);
+  var logoTpl = logoAbs ? playlist.toPathTemplate(logoAbs, creds.username, creds.password) : '';
+  if (logoAbs) {
+    localLogos[String(name).trim().toLowerCase() + '|' + String(group).trim().toLowerCase()] =
+      playlist.stripCredentials(logoAbs, creds.username, creds.password)
         .split('{username}').join(encodeURIComponent(creds.username))
         .split('{password}').join(encodeURIComponent(creds.password));
   }
@@ -97,7 +98,9 @@ function vodChannels(streams, cats, creds, localLogos, cap) {
     out.push(channel(s.name, cats[String(s.category_id)] || 'Movies', '',
       '/movie/{username}/{password}/' + encodeURIComponent(String(id)) +
         '.' + cleanExt(s.container_extension, 'mp4'),
-      s.stream_icon || s.cover, creds, localLogos, 'movie', id));
+      s.stream_icon || s.cover || s.cover_big || s.movie_image ||
+      (Array.isArray(s.backdrop_path) ? s.backdrop_path[0] : s.backdrop_path),
+      creds, localLogos, 'movie', id));
   });
   return out;
 }
@@ -113,7 +116,9 @@ function seriesChannels(list, cats, creds, localLogos, cap) {
     if (!s || id === undefined || out.length >= cap) return;
     out.push(channel(s.name, cats[String(s.category_id)] || 'Series', '',
       '/series/{username}/{password}/' + encodeURIComponent(String(id)) + '.mp4',
-      s.cover || s.cover_big || s.stream_icon, creds, localLogos, 'series', id));
+      s.cover || s.cover_big || s.stream_icon ||
+      (Array.isArray(s.backdrop_path) ? s.backdrop_path[0] : s.backdrop_path),
+      creds, localLogos, 'series', id));
   });
   return out;
 }

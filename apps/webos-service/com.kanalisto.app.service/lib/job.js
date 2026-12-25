@@ -38,6 +38,7 @@ PlaylistJob.prototype.snapshot = function () {
     error: this.state.error,
     code: this.state.code,
     counts: this.state.counts || null,
+    logos: Object.keys(this.localLogos || {}).length,
     errors: this.state.errors || null
   };
 };
@@ -124,7 +125,7 @@ PlaylistJob.prototype.load = function (payload) {
         finalCreds.password = finalCreds.password || fromStream.password;
         finalCreds.providerBase = finalCreds.providerBase || fromStream.providerBase;
       }
-      var parsed = playlist.parseToMetadata(text, finalCreds.username, finalCreds.password);
+      var parsed = playlist.parseToMetadata(text, finalCreds.username, finalCreds.password, finalCreds.providerBase);
       return finishParsed(parsed, finalCreds);
     });
   };
@@ -191,7 +192,7 @@ PlaylistJob.prototype.channelsPage = function (offset, limit) {
 PlaylistJob.prototype.localLogosPage = function (offset, limit) {
   var keys = Object.keys(this.localLogos || {});
   offset = Math.max(0, offset || 0);
-  limit = Math.max(1, Math.min(limit || 500, 2000));
+  limit = Math.max(1, Math.min(limit || 500, 5000));
   var entries = {};
   keys.slice(offset, offset + limit).forEach(function (k) { entries[k] = this.localLogos[k]; }, this);
   return { total: keys.length, offset: offset, limit: limit,

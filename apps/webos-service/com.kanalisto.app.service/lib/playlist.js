@@ -31,6 +31,21 @@ function toPathTemplate(rawUrl, knownUser, knownPass) {
              .replace(/%7Bpassword%7D/gi, '{password}');
 }
 
+/* Logo URLs from panels are often protocol-relative (//cdn/...) or
+   relative (images/... or /images/...); dropped before, so every card
+   fell back to initials. Absolutize against the provider base; the
+   full URL stays TV-local in localLogos. */
+function absolutizeLogo(rawLogo, providerBase) {
+  var logo = String(rawLogo || '').trim();
+  if (!logo || /^data:/i.test(logo)) return '';
+  if (/^https?:\/\//i.test(logo)) return logo;
+  var base = String(providerBase || '').replace(/\/+$/, '');
+  var scheme = (/^(https?):/i.exec(base) || [])[1] || 'http';
+  if (logo.indexOf('//') === 0) return scheme + ':' + logo;
+  if (!base) return '';
+  return base + (logo.charAt(0) === '/' ? logo : '/' + logo);
+}
+
 function extractFromUrl(rawUrl) {
   var out = { providerBase: '', username: '', password: '' };
   var m = /^([a-z][a-z0-9+.-]*):\/\/([^/?#]+)([^?#]*)(\?[^#]*)?/i.exec(String(rawUrl || ''));
@@ -76,7 +91,7 @@ function providerHashHex(providerBase) {
 /* Parse M3U text into backend-safe metadata + TV-local logos.
    Full logo URLs stay on the TV (localLogos); only logoPathTemplate
    (path, no host) is ever synced to the backend. */
-function parseToMetadata(text, knownUser, knownPass) {
+function parseToMetadata(text, knownUser, knownPass, providerBase) {
   var lines = String(text || '').split(/\r?\n/);
   var out = [], pending = null, group = '', localLogos = {};
   for (var i = 0; i < lines.length && out.length < MAX_CHANNELS; i++) {
@@ -102,10 +117,11 @@ function parseToMetadata(text, knownUser, knownPass) {
     } else if (pending) {
       var tpl = toPathTemplate(line, knownUser, knownPass);
       if (tpl.charAt(0) === '/') {
-        var logoTpl = pending.logo ? toPathTemplate(pending.logo, knownUser, knownPass) : '';
-        if (pending.logo && /^https?:\/\//i.test(pending.logo)) {
-          localLogos[pending.name.toLowerCase() + '|' + pending.group.toLowerCase()] =
-            stripCredentials(pending.logo, knownUser, knownPass)
+        var logoAbs = absolutizeLogo(pending.logo, providerBase);
+        var logoTpl = logoAbs ? toPathTemplate(logoAbs, knownUser, knownPass) : '';
+        if (logoAbs) {
+          localLogos[pending.name.trim().toLowerCase() + '|' + pending.group.trim().toLowerCase()] =
+            stripCredentials(logoAbs, knownUser, knownPass)
               .split('{username}').join(encodeURIComponent(knownUser || ''))
               .split('{password}').join(encodeURIComponent(knownPass || ''));
         }
@@ -192,6 +208,7 @@ module.exports = {
   toPathTemplate: toPathTemplate,
   extractFromUrl: extractFromUrl,
   providerHashHex: providerHashHex,
+  absolutizeLogo: absolutizeLogo,
   parseToMetadata: parseToMetadata,
   buildIndex: buildIndex,
   searchIndex: searchIndex,

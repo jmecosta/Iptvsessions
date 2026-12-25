@@ -38,7 +38,17 @@
     if (!channel) return '';
     if (channel.logo && /^https?:\/\//i.test(channel.logo)
         && channel.logo.indexOf('example.com') === -1) return channel.logo;
-    var key = String(channel.name || '').toLowerCase() + '|' + String(channel.group || '').toLowerCase();
+    if (channel.logo && opts.providerBase &&
+        String(channel.logo).indexOf('example.com') === -1) {
+      var rel = String(channel.logo).trim();
+      if (rel.indexOf('//') === 0)
+        return (/^(https?):/i.exec(opts.providerBase) || [])[1] + ':' + rel;
+      if (rel && !/^data:/i.test(rel))
+        return String(opts.providerBase).replace(/\/$/, '') +
+          (rel.charAt(0) === '/' ? rel : '/' + rel);
+    }
+    var key = String(channel.name || '').trim().toLowerCase() + '|' +
+      String(channel.group || '').trim().toLowerCase();
     if (opts.localLogos && opts.localLogos[key]) return opts.localLogos[key];
     /* Combined cards carry one variant's name/group; the logo may be
        keyed under another variant. Name-only index catches it. */
@@ -56,6 +66,13 @@
       }
     }
     var tpl = channel.logoPathTemplate || '';
+    if (!tpl && channel.variants) {
+      for (var j = 0; j < channel.variants.length; j++) {
+        if (channel.variants[j].logoPathTemplate) {
+          tpl = channel.variants[j].logoPathTemplate; break;
+        }
+      }
+    }
     if (tpl.charAt(0) === '/' && opts.providerBase) {
       return String(opts.providerBase).replace(/\/$/, '') + tpl
         .split('{username}').join(encodeURIComponent(opts.username || ''))
@@ -76,7 +93,8 @@
     var url = logoUrl(channel, opts);
     var img = url
       ? '<img class="posterImg" src="' + esc(url) + '" alt="" decoding="async" ' +
-        'onerror="this.parentNode.classList.remove(\'hasLogo\');' +
+        'onerror="if(window.KanalistoLogoError&&KanalistoLogoError(this))return;' +
+        'this.parentNode.classList.remove(\'hasLogo\');' +
         'this.previousElementSibling.style.display=\'\';this.remove()">'
       : '';
     return '<span class="posterArt' + (url ? ' hasLogo' : '') +

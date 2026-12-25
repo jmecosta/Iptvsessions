@@ -46,8 +46,22 @@ test('PWA wiring: history module, Remote open loads Customize', () => {
   for (const needle of ['js/history-nav.js', 'popstate', 'historyNav.goTab',
     'historyNav.openSheet("scan")', 'historyNav.openSheet("player")',
     'customizeRetryBtn', 'customizeLoadStatus', 'bestAccountDevice',
-    'Loading countries & topics', 'Kanalisto build 2026.12.25.24'])
+    'Loading countries & topics', 'Kanalisto build 2026.12.25.25'])
     assert.ok(html.includes(needle), needle);
   assert.ok(sw.includes('history-nav.js'));
   assert.ok(html.includes('if(tab==="remote"'));
+});
+
+test('Account/Admin tabs are real tabs (build 25 regression)', () => {
+  const { nav, applied } = fake();
+  nav.init('app');
+  nav.goTab('account');
+  assert.deepEqual(nav.current(), { tab: 'account', sheet: null });
+  nav.goTab('admin');
+  assert.deepEqual(nav.current(), { tab: 'admin', sheet: null });
+  assert.equal(applied[applied.length - 1].tab, 'admin');
+  const html = fs.readFileSync(path.join(__dirname, '../index.html'), 'utf8');
+  for (const needle of ['data-tab="account"', 'id="view-account"',
+    'id="logoutBtn"', 'Sign out', 'if(tab==="account"'])
+    assert.ok(html.includes(needle), needle);
 });

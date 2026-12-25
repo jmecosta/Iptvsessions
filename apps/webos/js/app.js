@@ -201,6 +201,30 @@ function rebuildLogoIndex(){localLogosByName={};
   var at=k.indexOf('|');var name=at>=0?k.slice(0,at):k;
   if(name&&!localLogosByName[name])localLogosByName[name]=localLogos[k];});}
 rebuildLogoIndex();
+var logoImgErrors=0,logoImgRetries=0;
+window.KanalistoLogoError=function(img){
+ if(!img||img.getAttribute('data-logo-retry'))return false;
+ logoImgErrors++;
+ if(!window.KanalistoTvService||!KanalistoTvService.available()||
+  !KanalistoTvService.prepareImage)return false;
+ img.setAttribute('data-logo-retry','1');
+ var src=img.getAttribute('src')||'';
+ KanalistoTvService.prepareImage(src).then(function(r){
+  if(r&&r.proxyUrl&&img.parentNode){logoImgRetries++;img.src=r.proxyUrl;}
+  else if(img.parentNode){img.parentNode.classList.remove('hasLogo');
+   if(img.previousElementSibling)img.previousElementSibling.style.display='';
+   img.remove();}
+ }).catch(function(){});
+ return true;};
+function logoDiagnostics(){
+ var byKind={live:0,movies:0,series:0},withTpl=0;
+ catalogue.forEach(function(c){
+  if(c.logoPathTemplate||(c.variants&&c.variants.some(function(v){
+   return v.logoPathTemplate;}))){withTpl++;byKind[channelKind(c)]++;}});
+ return 'Logos: '+Object.keys(localLogos||{}).length+' on TV · '+
+  withTpl+'/'+catalogue.length+' with artwork (live '+byKind.live+
+  ' · movies '+byKind.movies+' · series '+byKind.series+') · img errors '+
+  logoImgErrors+' · proxy retries '+logoImgRetries;}
 function posterOpts(extra){var o={providerBase:providerBase,username:tvUsername,
  password:tvPassword,localLogos:localLogos,
  localLogosByName:localLogosByName};for(var k in extra)o[k]=extra[k];return o;}
@@ -1124,7 +1148,7 @@ function fetchServiceLogos(offset,acc){
  return KanalistoTvService.getLocalLogosPage(offset,5000).then(function(page){
   var keys=Object.keys(page.entries||{});
   keys.forEach(function(k){acc[k]=page.entries[k];});
-  var pg=KanalistoBoot.paging(offset,keys.length,5000,page.total,offset+keys.length);
+  var pg=KanalistoBoot.paging(offset,keys.length,page.limit||5000,page.total,offset+keys.length);
   if(!pg.done)return yieldPage(function(){
    return fetchServiceLogos(pg.nextOffset,acc);});
   return acc;}).catch(function(){return acc;});
@@ -1328,7 +1352,7 @@ if(diagnosticsToggle)diagnosticsToggle.onclick=function(){
 renderDiagnosticsToggle();
 /* Settings > Account: paired account email, device, catalogue, versions,
    storage mode. No credentials are ever shown. */
-var APP_VERSION='0.6.14';
+var APP_VERSION='0.6.15';
 /* Installed version visible everywhere: header (home/browse), side rail,
    pairing screen, settings About. Service version appended when it answers. */
 function renderVersionBadges(serviceVersion){
@@ -1346,7 +1370,8 @@ function loadAccountInfo(){
  var local=['App version: '+APP_VERSION,
   'Last boot: '+(lastBootReason||localStorage.getItem('kanalisto.lastBootReason')||'ok'),
   'Channels on this TV: '+catalogue.length+' ('+kindCounts().live+' live · '+
-   kindCounts().movies+' movies · '+kindCounts().series+' series)'];
+   kindCounts().movies+' movies · '+kindCounts().series+' series)',
+  logoDiagnostics()];
  if(!deviceId||!deviceToken){
   box.innerHTML='Not paired yet.<br>'+local.join('<br>');return;}
  box.textContent='Loading…';
@@ -1359,6 +1384,7 @@ function loadAccountInfo(){
   lines.push(info.catalogue
    ?'Catalogue: '+info.catalogue.channelCount.toLocaleString()+' channels · last sync '+fmtDate(info.catalogue.lastSyncAt)
    :'Catalogue: none synced yet');
+  lines.push(logoDiagnostics());
   lines.push('App version: '+APP_VERSION+
    (pong&&pong.version?' · TV service: '+pong.version:''));
   lines.push('Server storage: '+(info.storage==='postgres'

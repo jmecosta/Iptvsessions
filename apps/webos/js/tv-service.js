@@ -115,6 +115,12 @@
     return call('probeStream', { url: url, force: !!force }, 120000)
       .catch(function () { return null; });
   }
+  /* TV-local image proxy fallback for logos the <img> cannot load
+     directly (hotlink/UA/referer blocks, http CDN). */
+  function prepareImage(url) {
+    return call('prepareImage', { url: url }, 10000)
+      .catch(function () { return null; });
+  }
   function getStreamDiagnostics() {
     return call('getStreamDiagnostics', {}, 5000)
       .catch(function () { return null; });
@@ -152,7 +158,7 @@
     getLocalLogosPage: getLocalLogosPage, getChannelsPage: getChannelsPage,
     getCredentials: getCredentials, clear: clear,
     prepareStream: prepareStream, probeStream: probeStream,
-    getStreamDiagnostics: getStreamDiagnostics,
+    getStreamDiagnostics: getStreamDiagnostics, prepareImage: prepareImage,
     refreshPlaylist: refreshPlaylist, getSeriesInfo: getSeriesInfo,
     SERVICE: SERVICE
   };

@@ -66,7 +66,7 @@ test('0.6.13 splash full-screen staged, deadline, retry/home fallback', () => {
   assert.match(js, /opts\.boot\?KanalistoBoot\.withTimeout\(api\(path\)/);
   const appinfo = JSON.parse(fs.readFileSync(
     path.join(root, 'apps/webos/appinfo.json'), 'utf8'));
-  assert.equal(appinfo.version, '0.6.14');
+  assert.equal(appinfo.version, '0.6.15');
 });
 
 test('0.6.13 paging ends on short/empty page, actual total (35000/40000)', () => {
@@ -101,7 +101,7 @@ test('0.6.13 paging ends on short/empty page, actual total (35000/40000)', () =>
   const js = fs.readFileSync(path.join(root, 'apps/webos/js/app.js'), 'utf8');
   assert.match(js, /KanalistoBoot\.paging\(offset,batch\.length,5000/);
   assert.match(js, /KanalistoBoot\.paging\(offset,batch\.length,5000/);
-  assert.match(js, /KanalistoBoot\.paging\(offset,keys\.length,500/);
+  assert.match(js, /KanalistoBoot\.paging\(offset,keys\.length,page\.limit/);
   assert.match(js, /bootWatchdog=setInterval/);
   assert.match(js, /bootPartialRows\.length>250\?bootPartialRows/);
   assert.ok(Boot.TIMEOUTS.deadlineMs <= 20000);

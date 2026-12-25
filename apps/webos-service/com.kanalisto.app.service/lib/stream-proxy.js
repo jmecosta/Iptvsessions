@@ -209,6 +209,18 @@ StreamProxy.prototype.prepare = function (target, mode, profile) {
     };
   });
 };
+/* Logo/poster fallback: same localhost proxy + player headers, but
+   must not reset stream diagnostics/attempts. */
+StreamProxy.prototype.prepareImage = function (target) {
+  var url = String(target || '').trim();
+  if (!/^https?:\/\//i.test(url)) {
+    return Promise.reject(fail('invalid_url', 'Image link is not a valid http(s) URL.'));
+  }
+  var self = this;
+  return this.start().then(function () {
+    return { returnValue: true, proxyUrl: self.proxyUrlFor(url) };
+  });
+};
 StreamProxy.prototype.rewritePlaylist = function (text, baseUrl) {
   var self = this;
   return String(text).split(/\r?\n/).map(function (line) {
@@ -288,6 +300,7 @@ StreamProxy.prototype.handle = function (req, res) {
   }
   var isTsTarget = /\.ts(\?|$)/i.test(target);
   this.note({ kind: isTsTarget ? 'proxy-ts'
+      : /\.(png|jpe?g|gif|webp|svg)(\?|$)/i.test(target) ? 'proxy-image'
       : isFileTarget(target) ? 'proxy-file' : 'proxy-hls',
     requests: (this.diagnostics.requests || 0) + 1 });
   /* Never forward Range for playlists: a 206 partial playlist is

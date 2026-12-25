@@ -13,7 +13,7 @@ var StreamProxy = require('./lib/stream-proxy').StreamProxy;
 var StreamProbe = require('./lib/stream-probe').StreamProbe;
 
 var SERVICE_ID = 'com.kanalisto.app.service';
-var VERSION = '0.6.14';
+var VERSION = '0.6.15';
 
 var store = new Store();
 var job = new PlaylistJob({ store: store });
@@ -37,7 +37,8 @@ function register(service) {
   service.register('ping', function (message) {
     message.respond({
       returnValue: true, service: SERVICE_ID, version: VERSION,
-      status: job.state.status, channels: job.state.channels
+      status: job.state.status, channels: job.state.channels,
+      logos: Object.keys(job.localLogos || {}).length
     });
   });
 
@@ -126,6 +127,18 @@ function register(service) {
   service.register('prepareStream', function (message) {
     var p = message.payload || {};
     streamProxy.prepare(p.url, p.mode, p.profile).then(function (result) {
+      message.respond(result);
+    }).catch(function (err) {
+      message.respond({
+        returnValue: false, code: err.code || 'network',
+        error: String(err && err.message || err)
+      });
+    });
+  });
+
+  service.register('prepareImage', function (message) {
+    var p = message.payload || {};
+    streamProxy.prepareImage(p.url).then(function (result) {
       message.respond(result);
     }).catch(function (err) {
       message.respond({

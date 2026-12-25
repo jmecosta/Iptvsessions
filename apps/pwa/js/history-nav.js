@@ -9,7 +9,7 @@
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
   root.KanalistoHistory = api;
 })(typeof self !== 'undefined' ? self : this, function () {
-  const TABS = ['app', 'playlist', 'remote', 'pricing'];
+  const TABS = ['app', 'playlist', 'remote', 'account', 'admin', 'pricing'];
   function cleanTab(tab) { return TABS.includes(tab) ? tab : 'app'; }
   function state(tab, sheet) {
     return { kanalisto: { tab: cleanTab(tab), sheet: sheet || null } };
