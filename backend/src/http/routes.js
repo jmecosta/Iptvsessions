@@ -1,32 +1,47 @@
 'use strict';
-// Thin HTTP layer: parse request, check role, call a service, send JSON.
+// Thin HTTP layer: parse request, authenticate, call a service, send JSON.
 // No business logic here — see src/services/*. Dependencies are injected.
+//
+// Auth model:
+// - Public: GET /health, public demo catalogue (sample) read/search,
+//   POST /pairing (TV creates code; no password typed on TV).
+// - Session bearer token (AuthService): pairing claim, controller commands,
+//   catalogue ingest + private catalogues, device list/revoke, account.
+// - Scoped device token (PairingService): TV polls commands, acks, reports
+//   state. Device tokens never grant account access.
 const { generatePlaylist } = require('../playlist');
 
 const ENDPOINTS = [
   'GET /health',
-  'POST /catalogues/metadata {name, providerHash, channels:[{name,group,tvgId,streamUrlTemplate}]}',
-  'POST /catalogues (raw M3U, demo-only, stripped before storage)',
-  'GET /catalogues', 'GET /catalogues/:id/groups',
-  'GET /catalogues/:id/search?q=&group=&limit=',
-  'GET /catalogues/:id/playlist.m3u?group=&q=&limit= (path templates, no credentials)',
+  'POST /auth/register {email, password} -> {user, token, expiresAt}',
+  'POST /auth/login {email, password} -> {user, token, expiresAt}',
+  'POST /auth/logout (session token)',
+  'GET /auth/me (session token)',
+  'DELETE /auth/me (session token) {password} — deletes account, devices, private catalogues',
+  'POST /auth/password-reset/request {email} (generic response; email TODO)',
+  'POST /catalogues/metadata (session) {name, providerHash, channels:[{name,group,tvgId,streamUrlTemplate}]}',
+  'POST /catalogues (session, raw M3U demo-only, stripped before storage)',
+  'GET /catalogues (public demo + own private when signed in)',
+  'GET /catalogues/:id/groups|search?q=&group=&limit=|playlist.m3u (demo public, private owner-only)',
   'POST /pairing {deviceName, platform} -> {deviceId, deviceToken, pairingCode, expiresAt}',
-  'POST /pairing/claim {code, controllerName} -> {deviceId, controllerToken}',
-  'POST /devices/:id/commands (controller token) {type, channel?}',
+  'POST /pairing/claim (session) {code, controllerName} -> {deviceId, controllerToken}',
+  'GET /devices (session) — own TVs',
+  'DELETE /devices/:id (session) — revoke own TV',
+  'POST /devices/:id/commands (session, own device) {type, channel?}',
   'GET /devices/:id/commands?wait=20000 (device token, long-poll)',
   'POST /devices/:id/commands/:commandId/ack (device token)',
   'POST /devices/:id/state (device token) {status, nowPlaying, favourites}',
-  'GET /devices/:id/state (device or controller token)',
+  'GET /devices/:id/state (session owner or device token)',
 ];
 
-function sendJson(res, status, obj) {
-  res.writeHead(status, {
-    'Content-Type': 'application/json; charset=utf-8',
-    'Access-Control-Allow-Origin': '*',
-    'Access-Control-Allow-Headers': 'Content-Type, Authorization',
-    'Access-Control-Allow-Methods': 'GET, POST, OPTIONS',
-  });
-  res.end(JSON.stringify(obj, null, 2));
+// CORS: ALLOWED_ORIGINS env (comma-separated) restricts browser origins in
+// production (PWA/web companion). Unset = '*' for local dev. TV apps send no
+// Origin and are unaffected. Bearer tokens are not cookies, so no
+// credentials mode is needed.
+function parseAllowedOrigins(value) {
+  if (!value) return null;
+  const list = String(value).split(',').map((o) => o.trim()).filter(Boolean);
+  return list.length ? list : null;
 }
 function readBody(req) {
   return new Promise((resolve, reject) => {
@@ -51,17 +66,52 @@ function bearer(req) {
   return m ? m[1].trim() : '';
 }
 
-function createRouter({ pairingService, remoteService, catalogueService }) {
-  function requireRole(req, res, deviceId, roles) {
+function createRouter({ authService, pairingService, remoteService, catalogueService, allowedOrigins }) {
+  const origins = Array.isArray(allowedOrigins) ? allowedOrigins : parseAllowedOrigins(allowedOrigins);
+  function corsHeaders(req) {
+    const origin = req.headers.origin;
+    const allow = !origins ? '*' : (origin && origins.includes(origin) ? origin : null);
+    return {
+      ...(allow ? { 'Access-Control-Allow-Origin': allow } : {}),
+      'Access-Control-Allow-Headers': 'Content-Type, Authorization',
+      'Access-Control-Allow-Methods': 'GET, POST, DELETE, OPTIONS',
+      Vary: 'Origin',
+    };
+  }
+  function sendJson(req, res, status, obj) {
+    res.writeHead(status, { 'Content-Type': 'application/json; charset=utf-8', ...corsHeaders(req) });
+    res.end(JSON.stringify(obj, null, 2));
+  }
+  // Session user or null; sends 401 and returns null when required.
+  function requireUser(req, res) {
+    const user = authService.authenticate(bearer(req));
+    if (!user) sendJson(req, res, 401, { error: 'Sign in required' });
+    return user;
+  }
+  function optionalUser(req) {
+    return authService.authenticate(bearer(req));
+  }
+  function requireDeviceRole(req, res, deviceId, roles) {
     const role = pairingService.authenticate(deviceId, bearer(req));
     if (!role || !roles.includes(role)) {
-      sendJson(res, 401, { error: `Requires ${roles.join(' or ')} device token (Authorization: Bearer …)` });
+      sendJson(req, res, 401, { error: `Requires ${roles.join(' or ')} device token (Authorization: Bearer …)` });
       return null;
     }
     return role;
   }
+  // Signed-in owner of this device, or sends 401/404. Other users' devices
+  // answer 404 so device ids cannot be enumerated.
+  function requireDeviceOwner(req, res, deviceId) {
+    const user = requireUser(req, res);
+    if (!user) return null;
+    if (!pairingService.isOwner(deviceId, user.id)) {
+      sendJson(req, res, 404, { error: 'Device not found' });
+      return null;
+    }
+    return user;
+  }
 
-  async function handleCreateCatalogue(req, res, url) {
+  async function handleCreateCatalogue(req, res, url, user) {
     const body = await readBody(req);
     let name = url.searchParams.get('name') || 'Untitled catalogue';
     let m3u = body;
@@ -69,93 +119,154 @@ function createRouter({ pairingService, remoteService, catalogueService }) {
       const data = JSON.parse(body || '{}');
       name = data.name || name;
       if (data.url) {
-        return sendJson(res, 400, { error: 'Server-side playlist URL fetch is disabled (credential-free design). Strip credentials/hostname client-side and POST /catalogues/metadata, or POST raw M3U for local demo only.' });
+        return sendJson(req, res, 400, { error: 'Server-side playlist URL fetch is disabled (credential-free design). Strip credentials/hostname client-side and POST /catalogues/metadata, or POST raw M3U for local demo only.' });
       }
       m3u = data.m3u || '';
     }
     if (!m3u || !m3u.includes('#EXTINF')) {
-      return sendJson(res, 400, { error: 'No M3U content. Prefer POST /catalogues/metadata; raw M3U POST is demo-only and is stripped to path templates before storage.' });
+      return sendJson(req, res, 400, { error: 'No M3U content. Prefer POST /catalogues/metadata; raw M3U POST is demo-only and is stripped to path templates before storage.' });
     }
-    return sendJson(res, 201, catalogueService.addFromM3U(name, m3u).summary());
+    return sendJson(req, res, 201, catalogueService.addFromM3U(name, m3u, null, user.id).summary());
   }
 
   return async function handle(req, res) {
     const url = new URL(req.url, 'http://localhost');
     const parts = url.pathname.split('/').filter(Boolean).map(decodeURIComponent);
+    const sourceKey = req.socket.remoteAddress || 'unknown';
     try {
-      if (req.method === 'OPTIONS') return sendJson(res, 204, {});
+      if (req.method === 'OPTIONS') return sendJson(req, res, 204, {});
       if (req.method === 'GET' && url.pathname === '/health') {
-        return sendJson(res, 200, {
+        return sendJson(req, res, 200, {
           status: 'ok', catalogues: catalogueService.count(),
           devices: pairingService.countDevices(),
           uptimeSeconds: Math.round(process.uptime()),
         });
       }
 
+      // Account auth (Kanalisto account only; playlist credentials never
+      // reach the backend)
+      if (req.method === 'POST' && url.pathname === '/auth/register') {
+        return sendJson(req, res, 201, await authService.register(await readJson(req), { sourceKey }));
+      }
+      if (req.method === 'POST' && url.pathname === '/auth/login') {
+        return sendJson(req, res, 200, authService.login(await readJson(req), { sourceKey }));
+      }
+      if (req.method === 'POST' && url.pathname === '/auth/logout') {
+        authService.logout(bearer(req));
+        return sendJson(req, res, 200, { loggedOut: true });
+      }
+      if (req.method === 'GET' && url.pathname === '/auth/me') {
+        const user = requireUser(req, res);
+        if (!user) return;
+        return sendJson(req, res, 200, { user });
+      }
+      if (req.method === 'DELETE' && url.pathname === '/auth/me') {
+        const user = requireUser(req, res);
+        if (!user) return;
+        const data = await readJson(req);
+        return sendJson(req, res, 200, authService.deleteAccount(user.id, data.password));
+      }
+      if (req.method === 'POST' && url.pathname === '/auth/password-reset/request') {
+        return sendJson(req, res, 202, await authService.requestPasswordReset(await readJson(req)));
+      }
+
       // Pairing + remote control
       if (req.method === 'POST' && url.pathname === '/pairing') {
-        return sendJson(res, 201, pairingService.createPairing(await readJson(req)));
+        return sendJson(req, res, 201, pairingService.createPairing(await readJson(req)));
       }
       if (req.method === 'POST' && url.pathname === '/pairing/claim') {
+        const user = requireUser(req, res);
+        if (!user) return;
         const data = await readJson(req);
-        return sendJson(res, 200, pairingService.claimPairing(data.code, {
+        return sendJson(req, res, 200, pairingService.claimPairing(data.code, {
           controllerName: data.controllerName,
-          sourceKey: req.socket.remoteAddress || 'unknown',
+          sourceKey,
+          userId: user.id,
         }));
+      }
+      if (req.method === 'GET' && url.pathname === '/devices') {
+        const user = requireUser(req, res);
+        if (!user) return;
+        return sendJson(req, res, 200, { devices: pairingService.listDevicesForUser(user.id) });
       }
       if (parts[0] === 'devices' && parts[1]) {
         const deviceId = parts[1];
-        if (!pairingService.deviceExists(deviceId)) return sendJson(res, 404, { error: 'Device not found' });
+        if (req.method === 'DELETE' && parts.length === 2) {
+          const user = requireUser(req, res);
+          if (!user) return;
+          return pairingService.revokeDevice(deviceId, user.id)
+            ? sendJson(req, res, 200, { revoked: deviceId })
+            : sendJson(req, res, 404, { error: 'Device not found' });
+        }
         if (req.method === 'POST' && parts[2] === 'commands' && parts.length === 3) {
-          if (!requireRole(req, res, deviceId, ['controller'])) return;
-          return sendJson(res, 201, remoteService.enqueueCommand(deviceId, await readJson(req)));
+          if (!requireDeviceOwner(req, res, deviceId)) return;
+          return sendJson(req, res, 201, remoteService.enqueueCommand(deviceId, await readJson(req)));
         }
         if (req.method === 'GET' && parts[2] === 'commands' && parts.length === 3) {
-          if (!requireRole(req, res, deviceId, ['device'])) return;
+          if (!pairingService.deviceExists(deviceId)) return sendJson(req, res, 404, { error: 'Device not found' });
+          if (!requireDeviceRole(req, res, deviceId, ['device'])) return;
           const wait = Math.min(Math.max(parseInt(url.searchParams.get('wait'), 10) || 0, 0), 25000);
           await remoteService.waitForCommands(deviceId, wait);
-          return sendJson(res, 200, { commands: remoteService.pendingCommands(deviceId) });
+          return sendJson(req, res, 200, { commands: remoteService.pendingCommands(deviceId) });
         }
         if (req.method === 'POST' && parts[2] === 'commands' && parts[4] === 'ack') {
-          if (!requireRole(req, res, deviceId, ['device'])) return;
+          if (!pairingService.deviceExists(deviceId)) return sendJson(req, res, 404, { error: 'Device not found' });
+          if (!requireDeviceRole(req, res, deviceId, ['device'])) return;
           return remoteService.ackCommand(deviceId, parts[3])
-            ? sendJson(res, 200, { acked: parts[3] })
-            : sendJson(res, 404, { error: 'Command not found' });
+            ? sendJson(req, res, 200, { acked: parts[3] })
+            : sendJson(req, res, 404, { error: 'Command not found' });
         }
         if (req.method === 'POST' && parts[2] === 'state') {
-          if (!requireRole(req, res, deviceId, ['device'])) return;
-          return sendJson(res, 200, remoteService.reportState(deviceId, await readJson(req)));
+          if (!pairingService.deviceExists(deviceId)) return sendJson(req, res, 404, { error: 'Device not found' });
+          if (!requireDeviceRole(req, res, deviceId, ['device'])) return;
+          return sendJson(req, res, 200, remoteService.reportState(deviceId, await readJson(req)));
         }
         if (req.method === 'GET' && parts[2] === 'state') {
-          if (!requireRole(req, res, deviceId, ['device', 'controller'])) return;
-          return sendJson(res, 200, remoteService.publicState(deviceId));
+          // Owner session, or the TV's own device token.
+          const user = optionalUser(req);
+          const isDevice = pairingService.authenticate(deviceId, bearer(req)) === 'device';
+          if (!isDevice && !(user && pairingService.isOwner(deviceId, user.id))) {
+            return sendJson(req, res, user ? 404 : 401, { error: user ? 'Device not found' : 'Sign in required' });
+          }
+          return sendJson(req, res, 200, remoteService.publicState(deviceId));
         }
       }
 
-      // Catalogues
+      // Catalogues: ingest + private catalogues require sign-in; the public
+      // generic demo catalogue stays readable without an account.
       if (req.method === 'POST' && url.pathname === '/catalogues/metadata') {
+        const user = requireUser(req, res);
+        if (!user) return;
         const data = await readJson(req);
-        return sendJson(res, 201,
-          catalogueService.addFromMetadata(data.name || 'Untitled catalogue', data.channels, data.providerHash).summary());
+        return sendJson(req, res, 201,
+          catalogueService.addFromMetadata(data.name || 'Untitled catalogue', data.channels, data.providerHash, user.id).summary());
       }
-      if (req.method === 'POST' && url.pathname === '/catalogues') return await handleCreateCatalogue(req, res, url);
-      if (req.method === 'GET' && url.pathname === '/catalogues') return sendJson(res, 200, catalogueService.listSummaries());
+      if (req.method === 'POST' && url.pathname === '/catalogues') {
+        const user = requireUser(req, res);
+        if (!user) return;
+        return await handleCreateCatalogue(req, res, url, user);
+      }
+      if (req.method === 'GET' && url.pathname === '/catalogues') {
+        const user = optionalUser(req);
+        return sendJson(req, res, 200, catalogueService.listSummaries(user && user.id));
+      }
 
       if (parts[0] === 'catalogues' && parts[1]) {
-        const catalogue = catalogueService.get(parts[1]);
-        if (!catalogue) return sendJson(res, 404, { error: `Catalogue not found: ${parts[1]}` });
+        const user = optionalUser(req);
+        const catalogue = catalogueService.getForUser(parts[1], user && user.id);
+        if (!catalogue) return sendJson(req, res, 404, { error: `Catalogue not found: ${parts[1]}` });
         const q = url.searchParams.get('q') || '';
         const group = url.searchParams.get('group') || '';
         const limit = url.searchParams.get('limit') || undefined;
-        if (req.method === 'GET' && parts.length === 2) return sendJson(res, 200, catalogue.summary());
+        if (req.method === 'GET' && parts.length === 2) return sendJson(req, res, 200, catalogue.summary());
         if (req.method === 'GET' && parts[2] === 'groups') {
-          return sendJson(res, 200, { catalogue: catalogue.id, groups: catalogue.listGroups() });
+          return sendJson(req, res, 200, { catalogue: catalogue.id, groups: catalogue.listGroups() });
         }
         if (req.method === 'GET' && parts[2] === 'search') {
           const started = process.hrtime.bigint();
           const results = catalogue.search({ q, group, limit });
           const ms = Number(process.hrtime.bigint() - started) / 1e6;
-          return sendJson(res, 200, {
+          return sendJson(req, res, 200, {
             catalogue: catalogue.id, providerHash: catalogue.providerHash,
             q, group, count: results.length, searchMs: +ms.toFixed(3), results,
           });
@@ -163,15 +274,15 @@ function createRouter({ pairingService, remoteService, catalogueService }) {
         if (req.method === 'GET' && parts[2] === 'playlist.m3u') {
           // Path templates only; TV/client completes URLs locally.
           const channels = catalogue.select({ q, group, limit: limit || 200 });
-          res.writeHead(200, { 'Content-Type': 'audio/x-mpegurl; charset=utf-8', 'Access-Control-Allow-Origin': '*' });
+          res.writeHead(200, { 'Content-Type': 'audio/x-mpegurl; charset=utf-8', ...corsHeaders(req) });
           return res.end(generatePlaylist(channels, {}));
         }
       }
-      return sendJson(res, 404, { error: 'Not found', endpoints: ENDPOINTS });
+      return sendJson(req, res, 404, { error: 'Not found', endpoints: ENDPOINTS });
     } catch (err) {
-      return sendJson(res, err.status || 500, { error: err.message });
+      return sendJson(req, res, err.status || 500, { error: err.message });
     }
   };
 }
 
-module.exports = { createRouter, ENDPOINTS };
+module.exports = { createRouter, ENDPOINTS, parseAllowedOrigins };

@@ -153,7 +153,7 @@ $('pairBtn').onclick=function(){if(!apiBase()){$('pairStatus').textContent='Set 
   localStorage.setItem('kanalisto.deviceId',deviceId);
   localStorage.setItem('kanalisto.deviceToken',deviceToken);
   $('pairCode').textContent=data.pairingCode;
-  $('pairStatus').textContent='Phone: Kanalisto → Remote → enter code. Expires in 5 min, works once.';
+  $('pairStatus').textContent='Phone: sign in to Kanalisto → Remote → enter code. Expires in 5 min, works once. No password typing on this TV.';
   pollCommands();reportState('idle');})
  .catch(function(e){$('pairStatus').textContent='Pairing failed: '+e.message;});};
 

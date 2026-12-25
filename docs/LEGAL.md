@@ -49,8 +49,12 @@ not verify the source of user playlists and must not encourage infringing use.
 
 ## Privacy / GDPR notes
 
-- Tester signup emails are personal data: collect the minimum, state the
-  purpose, get consent, allow withdrawal/deletion, and don't sell/share them.
+- Account emails are personal data: collect the minimum, state the purpose,
+  allow deletion (`DELETE /auth/me` cascades devices + private catalogues),
+  and don't sell/share them. Passwords stored only as scrypt hashes,
+  session/device tokens only as hashes; never log either.
+- Kanalisto account password ≠ playlist password: the latter never reaches
+  the backend. Keep that distinction explicit in user-facing copy.
 - Playlist metadata can reveal viewing interests; treat imported catalogues
   as private user data with access control and deletion.
 - Credentials: never store, never log. See `SECURITY.md` and `PRIVACY.md`.

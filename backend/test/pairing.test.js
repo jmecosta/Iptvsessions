@@ -22,16 +22,17 @@ const { providerHash } = require('../src/parser');
 function pairedStore(opts) {
   const { pairing: pairingSvc, remote, deviceRepository } = buildServices(opts);
   const pairing = pairingSvc.createPairing({ deviceName: 'Living room TV', platform: 'webos' });
-  const claim = pairingSvc.claimPairing(pairing.pairingCode, { controllerName: 'Phone' });
+  const claim = pairingSvc.claimPairing(pairing.pairingCode, { controllerName: 'Phone', userId: 'user-1' });
   return { store: pairingSvc, remote, deviceRepository, pairing, claim };
 }
 
 test('pairing code is single-use', () => {
   const { pairing: store } = buildServices();
   const { pairingCode } = store.createPairing({});
-  const claim = store.claimPairing(pairingCode, {});
+  assert.throws(() => store.claimPairing(pairingCode, {}), /Sign in/);
+  const claim = store.claimPairing(pairingCode, { userId: 'user-1' });
   assert.ok(claim.controllerToken);
-  assert.throws(() => store.claimPairing(pairingCode, {}), /Invalid pairing code/);
+  assert.throws(() => store.claimPairing(pairingCode, { userId: 'user-1' }), /Invalid pairing code/);
 });
 
 test('pairing code expires', () => {
@@ -39,16 +40,16 @@ test('pairing code expires', () => {
   const { pairing: store } = buildServices({ now: () => now, codeTtlMs: 5 * 60 * 1000 });
   const { pairingCode } = store.createPairing({});
   now += 5 * 60 * 1000 + 1;
-  assert.throws(() => store.claimPairing(pairingCode, {}), /expired/);
+  assert.throws(() => store.claimPairing(pairingCode, { userId: 'user-1' }), /expired/);
 });
 
 test('claim failures are rate-limited', () => {
   const { pairing: store } = buildServices();
   store.createPairing({});
   for (let i = 0; i < 10; i++) {
-    assert.throws(() => store.claimPairing('ZZZZZZ', { sourceKey: '1.2.3.4' }), /Invalid/);
+    assert.throws(() => store.claimPairing('ZZZZZZ', { sourceKey: '1.2.3.4', userId: 'user-1' }), /Invalid/);
   }
-  assert.throws(() => store.claimPairing('ZZZZZZ', { sourceKey: '1.2.3.4' }), /Too many/);
+  assert.throws(() => store.claimPairing('ZZZZZZ', { sourceKey: '1.2.3.4', userId: 'user-1' }), /Too many/);
 });
 
 test('device and controller tokens have separate roles; only hashes stored', () => {
@@ -127,13 +128,16 @@ test('services depend on repository interface, not concrete storage (DI)', () =>
     saveCode: (c, e) => codes.set(c, e),
     getCode: (c) => codes.get(c) || null,
     deleteCode: (c) => codes.delete(c),
+    listDevicesByOwner: (u) => [...devices.values()].filter((d) => d.ownerUserId === u),
+    deleteDevice: (id) => devices.delete(id),
+    deleteCodesForDevice: (id) => { for (const [c, e] of codes) if (e.deviceId === id) codes.delete(c); },
     getClaimFailures: (k) => failures.get(k) || [],
     saveClaimFailures: (k, v) => failures.set(k, v),
   };
   const pairing = new PairingService({ deviceRepository: fakeRepo });
   const remote = new RemoteService({ deviceRepository: fakeRepo });
   const p = pairing.createPairing({});
-  const claim = pairing.claimPairing(p.pairingCode, {});
+  const claim = pairing.claimPairing(p.pairingCode, { userId: 'user-1' });
   assert.equal(pairing.authenticate(p.deviceId, claim.controllerToken), 'controller');
   remote.enqueueCommand(p.deviceId, { type: 'pause' });
   assert.equal(remote.pendingCommands(p.deviceId).length, 1);

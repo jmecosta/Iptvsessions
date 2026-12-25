@@ -14,7 +14,7 @@ Zero dependencies. Node.js ≥ 18 only.
 ```bash
 cd iptv-cloud-prototype
 node server.js            # http://localhost:3000, sample catalogue auto-loaded
-npm test                  # 16 tests, node:test runner
+npm test                  # 29 tests, node:test runner
 node generate-sample.js   # regenerate sample.m3u (200 fake channels)
 ```
 
@@ -33,9 +33,13 @@ curl "localhost:3000/catalogues/sample/playlist.m3u?group=Sports&limit=50"
 curl -X POST -H 'Content-Type: application/json' -d '{"name":"My catalogue","providerHash":"<sha256-hex>","channels":[{"name":"Sports One","group":"Sports","streamUrlTemplate":"/live/{username}/{password}/42.m3u8"}]}' \
   localhost:3000/catalogues/metadata
 
+# Account auth (Kanalisto account only; playlist credentials never sent):
+curl -X POST -H 'Content-Type: application/json' -d '{"email":"you@example.fi","password":"long-enough-1"}' localhost:3000/auth/register
+# -> {user, token, expiresAt}; send token as Authorization: Bearer <token>
+
 # Pairing + phone remote (see ../docs/ARCHITECTURE.md):
 curl -X POST -H 'Content-Type: application/json' -d '{"deviceName":"LG TV","platform":"webos"}' localhost:3000/pairing
-curl -X POST -H 'Content-Type: application/json' -d '{"code":"ABC123"}' localhost:3000/pairing/claim
+curl -X POST -H 'Content-Type: application/json' -H 'Authorization: Bearer <session-token>' -d '{"code":"ABC123"}' localhost:3000/pairing/claim
 ```
 
 **Credential-free:** the backend never accepts, stores, or logs playlist
@@ -49,14 +53,16 @@ templates before storage. SOLID layering is mandatory — see `../AGENTS.md`:
 
 | Endpoint | Purpose |
 |---|---|
-| `GET /health` | Liveness + catalogue/device counts |
-| `POST /catalogues/metadata` | Credential-free ingest (metadata + path templates + providerHash) |
-| `POST /catalogues` | Raw M3U, demo-only, stripped before storage |
-| `GET /catalogues` / `GET /catalogues/:id/groups` | List catalogues / groups |
-| `GET /catalogues/:id/search?q=&group=&limit=` | Ranked search; results carry path templates only |
+| `GET /health` | Liveness + catalogue/device counts (public) |
+| `POST /auth/register` / `login` / `logout`, `GET`/`DELETE /auth/me` | Account auth; delete cascades devices + private catalogues |
+| `POST /catalogues/metadata` | Signed-in credential-free ingest, private to owner |
+| `POST /catalogues` | Signed-in raw M3U, demo-only, stripped before storage |
+| `GET /catalogues` / `GET /catalogues/:id/groups` | Public demo + own private catalogues / groups |
+| `GET /catalogues/:id/search?q=&group=&limit=` | Ranked search (demo public, private owner-only); path templates only |
 | `GET /catalogues/:id/playlist.m3u?group=&q=&limit=` | Filtered M3U of path templates, no credentials |
-| `POST /pairing` / `POST /pairing/claim` | TV pairing code (5 min, single-use) / phone claim |
-| `POST /devices/:id/commands` | Controller: play/pause/resume/stop/channel_up/channel_down/favourite |
+| `POST /pairing` / `POST /pairing/claim` | TV pairing code (5 min, single-use) / signed-in phone claim |
+| `GET /devices` / `DELETE /devices/:id` | List / revoke own TVs |
+| `POST /devices/:id/commands` | Owner session: play/pause/resume/stop/channel_up/channel_down/favourite |
 | `GET /devices/:id/commands?wait=` | TV long-poll for commands |
 | `POST /devices/:id/commands/:id/ack` | TV acknowledges command |
 | `POST`/`GET /devices/:id/state` | TV reports / phone reads now-playing state |
@@ -114,14 +120,17 @@ and security before use).
 - Sell **speed**, not content: "fast player/catalogue accelerator for your own
   playlist". No channels included.
 - Never proxy video, never share accounts, never market through pirate sellers.
-- Production must add: authentication, rate limiting, per-user encrypted
-  credential storage (Key Vault), GDPR data deletion, audit logging without
-  secrets, and abuse controls on playlist-URL fetching (SSRF protection).
+- Account auth is implemented (scrypt passwords, hash-only sessions, rate
+  limits, own-device/catalogue authorization, GDPR account deletion).
+  Production must still add: email verification/password reset (mailer
+  stub), DB persistence, HTTPS, audit logging without secrets. Playlist
+  credentials are never stored server-side — no Key Vault needed for them.
 - Playlist URLs contain credentials: treat them as secrets everywhere.
 
 ## Intentionally not built yet
 
-Auth/accounts, billing, EPG ingestion, favourites sync, web dashboard,
+Billing, EPG ingestion, favourites sync, web dashboard, email
+verification/password reset (mailer interface stub only),
 custom Tizen/webOS TV app (Phase 2: true server-side search in a thin client),
 Xtream Codes API ingestion, persistence (catalogues live in memory; restart
 clears them except the auto-loaded sample).

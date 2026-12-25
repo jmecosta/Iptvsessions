@@ -1,0 +1,59 @@
+# Deploy Kanalisto backend on Render (free)
+
+One-click-ish via the Blueprint in `render.yaml` at the repo root. No code
+changes needed: the backend is zero-dependency Node, binds `0.0.0.0:$PORT`
+(PORT injected by Render), and `GET /health` works unauthenticated.
+
+## Exact clicks
+
+1. Go to [dashboard.render.com](https://dashboard.render.com) and sign in
+   (create the free account yourself if you don't have one).
+2. **New** (top right) → **Blueprint**.
+3. **Connect GitHub** if prompted, and give Render access to the **private**
+   repo `jmecosta/Iptvsessions` (only that repo).
+4. Select `jmecosta/Iptvsessions`. Render reads `render.yaml` and shows one
+   service: **kanalisto**, free plan, root directory `backend`.
+5. Optional before applying: set `ALLOWED_ORIGINS` to your PWA/web origin(s),
+   comma-separated (e.g. `https://kanalisto.pages.dev`). Leave unset to
+   allow all browser origins for now.
+6. Click **Apply**. First deploy takes a few minutes.
+7. Expected URL: **https://kanalisto.onrender.com** (if the name is taken,
+   Render appends a suffix — use whatever URL the dashboard shows).
+8. Verify: open `https://kanalisto.onrender.com/health` → `{"status":"ok",…}`.
+   Demo search: `/catalogues/sample/search?q=sports`.
+
+## Free-tier limits — read this
+
+- **Sleep/wake:** free web services spin down after ~15 minutes idle. The
+  first request after that takes ~1 minute to wake. TV long-polling keeps it
+  awake while a TV is paired and polling, but the first pairing/search of
+  the day will feel slow.
+- **In-memory data resets:** accounts, sessions, devices, and private
+  catalogues are stored in memory in this prototype. Every restart, deploy,
+  or sleep/wake cycle **wipes them** (the generic sample catalogue reseeds).
+  Users would need to register/pair again. Fine for tester validation;
+  production needs a real database behind the repository interfaces.
+- 750 free instance-hours/month, 512 MB RAM — plenty for metadata-only
+  traffic (video never goes through the backend).
+
+## Point the apps at it
+
+Use the service URL (no trailing slash) as the **Backend API base URL**:
+
+- **PWA / phone companion:** Playlist tab → Backend → paste
+  `https://kanalisto.onrender.com` → Save. Then Remote tab → sign in →
+  enter the TV pairing code.
+- **Samsung Tizen:** Settings → Backend API base URL → same URL → save →
+  Pair phone.
+- **LG webOS:** Settings → Backend API base URL → same URL → save →
+  Pair phone.
+
+The TV never asks for your Kanalisto password: it shows a pairing code, you
+claim it from the signed-in phone, and the TV uses its own scoped device
+token afterwards.
+
+## Later (with revenue)
+
+Paid instance (no sleep), managed Postgres/Redis behind the existing
+repository interfaces, custom domain, `ALLOWED_ORIGINS` locked to the real
+web origin, HTTPS everywhere (Render provides TLS on its domain already).

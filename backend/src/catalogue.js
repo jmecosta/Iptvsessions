@@ -16,7 +16,10 @@ function tokenize(s) {
 }
 
 class Catalogue {
-  constructor(id, name, rawChannels, providerHashValue = '') {
+  constructor(id, name, rawChannels, providerHashValue = '', ownerUserId = null) {
+    // null owner = public demo catalogue (generic sample). Otherwise the
+    // catalogue is private to its owner; never shared between users.
+    this.ownerUserId = ownerUserId;
     this.id = id;
     this.name = name || id;
     // Hashed provider identity for shared-cache matching; hostname never stored.
@@ -59,13 +62,16 @@ class Catalogue {
     }
   }
 
-  static fromM3U(id, name, m3uText) {
-    return new Catalogue(id, name, parseM3U(m3uText));
+  static fromM3U(id, name, m3uText, ownerUserId = null) {
+    return new Catalogue(id, name, parseM3U(m3uText), '', ownerUserId);
   }
+
+  isPublic() { return !this.ownerUserId; }
+  isVisibleTo(userId) { return this.isPublic() || (!!userId && this.ownerUserId === userId); }
 
   // Preferred credential-free ingest: client strips credentials + hostname
   // locally and uploads metadata + path templates + provider hash only.
-  static fromMetadata(id, name, channels, providerHashValue) {
+  static fromMetadata(id, name, channels, providerHashValue, ownerUserId = null) {
     assertNoCredentials({ channels });
     if (!Array.isArray(channels) || !channels.length) {
       throw Object.assign(new Error('channels[] metadata required'), { status: 400 });
@@ -75,13 +81,14 @@ class Catalogue {
     }
     return new Catalogue(id, name, channels.map((c) => ({
       name: c.name, group: c.group, tvgId: c.tvgId, streamUrlTemplate: c.streamUrlTemplate,
-    })), providerHashValue || '');
+    })), providerHashValue || '', ownerUserId);
   }
 
   summary() {
     return {
       id: this.id, name: this.name, createdAt: this.createdAt,
       providerHash: this.providerHash,
+      visibility: this.isPublic() ? 'public' : 'private',
       channelCount: this.channels.length,
       groupCount: this.groups.size,
       ...this.stats,

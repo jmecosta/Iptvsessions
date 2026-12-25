@@ -1,0 +1,23 @@
+# Render Blueprint — Kanalisto backend (free plan).
+# Dashboard: New > Blueprint > connect private repo jmecosta/Iptvsessions > Apply.
+# See docs/DEPLOY-RENDER.md. No secrets in this file; set real values in the
+# Render dashboard (Environment tab) if/when they exist.
+services:
+  - type: web
+    name: kanalisto
+    runtime: node
+    plan: free
+    rootDir: backend
+    # Zero-dependency backend: nothing to install, but keep the step explicit.
+    buildCommand: npm install --omit=dev
+    startCommand: npm start
+    healthCheckPath: /health
+    envVars:
+      - key: NODE_ENV
+        value: production
+      # PORT is injected automatically by Render; backend binds 0.0.0.0:$PORT.
+      # Restrict browser CORS to the PWA/web origins once known, e.g.
+      # https://kanalisto.pages.dev — comma-separated. Unset = allow all
+      # (dev default; bearer tokens are not cookies).
+      - key: ALLOWED_ORIGINS
+        sync: false

@@ -2,7 +2,7 @@
 
 Fast bring-your-own-playlist IPTV player accelerator for Samsung (Tizen) and LG (webOS) TVs, plus Android and web.
 
-**Positioning: sell speed, not content.** Kanalisto includes no channels, proxies no video, and shares no accounts. Users bring their own playlist/subscription. Catalogue metadata (channel names/groups) and stream *path templates* are cached and indexed centrally so loading is shared between users; **credentials and provider hostnames never reach the backend** — they live only on the user's TV and are injected locally at play time. Phone/browser companion pairs with the TV (single-use code) and remote-controls it: search on phone, tap, plays on TV. See `docs/ARCHITECTURE.md`.
+**Positioning: sell speed, not content.** Kanalisto includes no channels, proxies no video, and shares no accounts. Users bring their own playlist/subscription. Catalogue metadata (channel names/groups) and stream *path templates* are cached and indexed centrally so loading is shared between users; **credentials and provider hostnames never reach the backend** — they live only on the user's TV and are injected locally at play time. Users have Kanalisto accounts (email + password, scrypt-hashed; session tokens hash-only). Signed-in phone/browser companion pairs with the TV (single-use code, TV linked to the account, no password typing on TV) and remote-controls it: search on phone, tap, plays on TV. See `docs/ARCHITECTURE.md`.
 
 > **Engineering mandate:** SOLID principles are mandatory for all code here — see [`AGENTS.md`](AGENTS.md), [`CONTRIBUTING.md`](CONTRIBUTING.md), and [`.github/muse-instructions.md`](.github/muse-instructions.md).
 
@@ -49,7 +49,7 @@ Prebuilt binaries are intentionally **not** in this repo: `kanalisto-debug.apk`,
 ```bash
 cd backend
 node server.js            # http://localhost:3000, sample catalogue auto-loaded
-npm test                  # 16 tests
+npm test                  # 29 tests
 curl "localhost:3000/catalogues/sample/search?q=sports"
 curl "localhost:3000/catalogues/sample/playlist.m3u?group=Sports&limit=50"
 ```
@@ -68,8 +68,8 @@ See each app's README for free developer-mode install:
 ## Status and limitations (v0.1 prototype)
 
 - Sample catalogue is 200 fake channels (`example.com` URLs) — they do not play, by design. Import a real M3U to test with real channels.
-- Backend is in-memory: restart clears catalogues except the sample. No persistence yet.
-- Pairing-token auth only; no accounts, billing, EPG, or Xtream ingestion yet. Remote control is long-poll (production: WebSockets/SSE + DB persistence).
+- Backend is in-memory: restart clears accounts/sessions/devices/private catalogues except the public sample. No persistence yet (Render free deploy: `docs/DEPLOY-RENDER.md`, `render.yaml`).
+- Account auth implemented (register/login/logout/delete, rate limits, own-device/own-catalogue authorization); email verification/password reset are stubs, no billing/EPG/Xtream yet. Remote control is long-poll (production: WebSockets/SSE + DB persistence).
 - Planned pricing hypothesis: free tester trial, €2.99/month or €19.99/year — validation pricing, not live.
 - Validation target: 20 testers, 10 playlist imports, 5 clear "would pay" before building payments/store submissions. See `docs/tester-recruitment.md`.
 

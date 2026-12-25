@@ -237,9 +237,9 @@ function pairPanel(){
     localStorage.setItem('kanalisto.deviceId', data.deviceId);
     localStorage.setItem('kanalisto.deviceToken', data.deviceToken);
     panel('Pair phone',
-      '<p>On your phone, open Kanalisto → Remote and enter:</p>' +
+      '<p>On your phone, sign in to Kanalisto → Remote and enter:</p>' +
       '<div class="pairCode">' + esc(data.pairingCode) + '</div>' +
-      '<p>Code expires in 5 minutes, works once. Your playlist password never leaves this TV.</p>');
+      '<p>Code expires in 5 minutes, works once. No password typing on this TV — it uses its own device token. Your playlist password never leaves this TV.</p>');
     pollCommands(); reportState('idle'); setFocus(0);
   }).catch(function(e){
     panel('Pair phone', '<p>Pairing failed: ' + esc(e.message) + '</p>'); setFocus(0);

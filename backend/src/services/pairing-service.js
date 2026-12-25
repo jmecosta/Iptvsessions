@@ -1,8 +1,11 @@
 'use strict';
-// Single responsibility: TV<->phone pairing and token authentication.
-// Depends on a device repository interface + clock (injected), never on HTTP
-// or concrete storage. Pairing codes are single-use, short-lived, and claim
-// failures are rate-limited per source.
+// Single responsibility: TV<->phone pairing, device ownership, and scoped
+// device/controller token authentication. Depends on a device repository
+// interface + clock (injected), never on HTTP or concrete storage. Pairing
+// codes are single-use, short-lived, and claim failures are rate-limited per
+// source. Claiming requires an authenticated Kanalisto account (userId from
+// AuthService); the TV itself never types a password and uses only its
+// scoped device token.
 const crypto = require('node:crypto');
 const { sha256, newToken, timingSafeEqualHex } = require('../tokens');
 
@@ -29,6 +32,7 @@ class PairingService {
       createdAt: new Date(this.now()).toISOString(),
       lastSeenAt: null,
       deviceTokenHash: sha256(deviceToken),
+      ownerUserId: null, // set when an authenticated user claims the code
       controllerTokenHashes: [],
       commands: [],
       favourites: [],
@@ -50,8 +54,13 @@ class PairingService {
     return code;
   }
 
-  // Phone side: claim a code exactly once before it expires.
-  claimPairing(code, { controllerName = 'Phone', sourceKey = 'unknown' } = {}) {
+  // Phone side: an authenticated user claims a code exactly once before it
+  // expires, linking the TV to their account. A device already owned by a
+  // different account cannot be claimed.
+  claimPairing(code, { controllerName = 'Phone', sourceKey = 'unknown', userId } = {}) {
+    if (!userId) {
+      throw Object.assign(new Error('Sign in to pair a TV'), { status: 401 });
+    }
     const failures = this.devices.getClaimFailures(sourceKey)
       .filter((t) => this.now() - t < CLAIM_FAILURE_WINDOW_MS);
     if (failures.length >= MAX_CLAIM_FAILURES) {
@@ -71,9 +80,13 @@ class PairingService {
     }
     const device = this.devices.getDevice(entry.deviceId);
     if (!device) { this.devices.deleteCode(normalized); fail('Pairing code invalid'); }
+    if (device.ownerUserId && device.ownerUserId !== userId) fail('Pairing code invalid');
     this.devices.deleteCode(normalized); // single-use
     const controllerToken = newToken();
-    device.controllerTokenHashes.push({ hash: sha256(controllerToken), name: String(controllerName).slice(0, 80) });
+    device.ownerUserId = userId;
+    device.controllerTokenHashes.push({
+      hash: sha256(controllerToken), name: String(controllerName).slice(0, 80), userId,
+    });
     this.devices.saveDevice(device);
     return { deviceId: device.id, deviceName: device.name, platform: device.platform, controllerToken };
   }
@@ -90,6 +103,39 @@ class PairingService {
 
   deviceExists(deviceId) { return !!this.devices.getDevice(deviceId); }
   countDevices() { return this.devices.countDevices(); }
+
+  // Authorization: a user may only see/control devices they own.
+  isOwner(deviceId, userId) {
+    const device = this.devices.getDevice(deviceId);
+    return !!device && !!userId && device.ownerUserId === userId;
+  }
+
+  listDevicesForUser(userId) {
+    return this.devices.listDevicesByOwner(userId).map((d) => ({
+      deviceId: d.id, deviceName: d.name, platform: d.platform,
+      createdAt: d.createdAt, lastSeenAt: d.lastSeenAt,
+      status: d.state.status,
+      nowPlaying: d.state.nowPlaying ? { name: d.state.nowPlaying.name } : null,
+    }));
+  }
+
+  // Revoke = delete device, its tokens, and any pending pairing codes.
+  // Returns false when the device does not exist or is not the user's
+  // (callers answer 404 either way — no cross-user enumeration).
+  revokeDevice(deviceId, userId) {
+    if (!this.isOwner(deviceId, userId)) return false;
+    this.devices.deleteCodesForDevice(deviceId);
+    return this.devices.deleteDevice(deviceId);
+  }
+
+  // Account-deletion cascade.
+  deleteDevicesForUser(userId) {
+    let removed = 0;
+    for (const device of this.devices.listDevicesByOwner(userId)) {
+      if (this.revokeDevice(device.id, userId)) removed++;
+    }
+    return removed;
+  }
 }
 
 module.exports = { PairingService, DEFAULT_CODE_TTL_MS };

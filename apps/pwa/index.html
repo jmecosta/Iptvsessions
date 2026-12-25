@@ -124,7 +124,26 @@ video{width:100%;aspect-ratio:16/9;background:#000;border-radius:14px}
 
   <!-- REMOTE -->
   <section id="view-remote" class="view">
-    <div class="card" id="pairCard">
+    <div class="card" id="authCard">
+      <h2>Account</h2>
+      <div id="authLoggedOut">
+        <p>Sign in to pair and control your TV. Kanalisto account only — playlist password stays on the TV.</p>
+        <label for="authEmail">Email</label>
+        <input id="authEmail" type="email" autocomplete="email" placeholder="you@example.fi">
+        <label for="authPassword">Password (10+ characters)</label>
+        <input id="authPassword" type="password" autocomplete="current-password" placeholder="Password">
+        <button class="btn" id="loginBtn">Sign in</button>
+        <button class="btn secondary" id="registerBtn">Create account</button>
+      </div>
+      <div id="authLoggedIn" class="hidden">
+        <p>Signed in as <b id="authWho"></b></p>
+        <div id="myDevices" class="meta"></div>
+        <button class="btn secondary" id="logoutBtn">Sign out</button>
+        <button class="btn secondary" id="deleteAccountBtn">Delete account</button>
+      </div>
+      <div id="authStatus" class="status" role="status"></div>
+    </div>
+    <div class="card hidden" id="pairCard">
       <h2>Pair TV</h2>
       <p>On the TV: Pair phone. Enter the code here. Playlist password stays on the TV — never sent to Kanalisto.</p>
       <label for="pairCode">Pairing code</label>
@@ -163,7 +182,7 @@ video{width:100%;aspect-ratio:16/9;background:#000;border-radius:14px}
     <div class="card"><h2>FAQ</h2>
       <details><summary>Does Kanalisto include channels?</summary><p>No. It's a bring-your-own-playlist accelerator. Sample channels here are fake example.com placeholders.</p></details>
       <details><summary>Do you proxy or host video?</summary><p>No. Video goes directly from your provider to your device. We cache/index catalogue metadata so search is instant.</p></details>
-      <details><summary>Are my credentials stored?</summary><p>Username/password fields in this PWA are never stored. Stream URLs are templatized to {username}/{password} placeholders.</p></details>
+      <details><summary>Are my credentials stored?</summary><p>Playlist username/password fields in this PWA are never stored or sent to Kanalisto. Your Kanalisto account password is hashed on the backend; stream URLs are templatized to {username}/{password} placeholders.</p></details>
       <details><summary>Why is my TV app search slow?</summary><p>Huge playlists are downloaded and searched locally on weak TV hardware. Kanalisto loads once, shares the catalogue cache, and sends only the channels you ask for.</p></details>
       <details><summary>How do I install this app?</summary><p>Chrome on Android: open this page over HTTPS (or localhost) → menu → <b>Add to Home screen / Install app</b>.</p></details>
     </div>
@@ -357,16 +376,74 @@ render();
 // ---- Phone remote: pair with TV, tap channel = play on TV ----
 // Backend only ever sees channel metadata + path templates, never credentials.
 let paired = JSON.parse(localStorage.getItem("kanalisto_paired") || "null"); // {deviceId, controllerToken, deviceName}
+let session = JSON.parse(localStorage.getItem("kanalisto_session") || "null"); // {token, email, expiresAt}
 function apiBaseUrl(){ return ($("apiBase").value.trim() || localStorage.getItem("kanalisto_api_base") || "").replace(/\/+$/,""); }
-async function apiCall(path, opts = {}, token = paired && paired.controllerToken){
+async function apiCall(path, opts = {}, token = session && session.token){
   const base = apiBaseUrl();
   if(!base) throw new Error("Set backend URL in Playlist tab first.");
   const res = await fetch(base + path, { ...opts,
     headers: { "Content-Type": "application/json", ...(token ? { Authorization: "Bearer " + token } : {}) } });
   const data = await res.json().catch(() => ({}));
+  if(res.status === 401 && session){ clearSession(); throw new Error("Session expired — sign in again."); }
   if(!res.ok) throw new Error(data.error || ("HTTP " + res.status));
   return data;
 }
+// ---- Account auth (Kanalisto account only; playlist credentials never sent) ----
+function clearSession(){
+  session = null; localStorage.removeItem("kanalisto_session");
+  showAuth(); showRemote();
+}
+function showAuth(){
+  $("authLoggedOut").classList.toggle("hidden", !!session);
+  $("authLoggedIn").classList.toggle("hidden", !session);
+  if(session){ $("authWho").textContent = session.email; refreshMyDevices(); }
+}
+async function refreshMyDevices(){
+  if(!session) return;
+  try {
+    const data = await apiCall("/devices");
+    $("myDevices").innerHTML = data.devices.length
+      ? data.devices.map(d => esc(d.deviceName) + " · " + esc(d.platform) + " · " + esc(d.status) +
+          ' <button class="favBtn" data-revoke="' + esc(d.deviceId) + '" aria-label="Revoke TV">✕</button>').join("<br>")
+      : "No TVs paired yet.";
+    document.querySelectorAll("[data-revoke]").forEach(b => b.onclick = async () => {
+      try {
+        await apiCall("/devices/" + b.dataset.revoke, { method: "DELETE" });
+        if(paired && paired.deviceId === b.dataset.revoke){ paired = null; localStorage.removeItem("kanalisto_paired"); showRemote(); }
+        refreshMyDevices();
+      } catch(e){ $("authStatus").textContent = e.message; $("authStatus").className = "status err"; }
+    });
+  } catch(e){ $("myDevices").textContent = e.message; }
+}
+async function authSubmit(path){
+  const email = $("authEmail").value.trim(), password = $("authPassword").value;
+  if(!email || !password){ $("authStatus").textContent = "Enter email and password."; return; }
+  $("authStatus").className = "status"; $("authStatus").textContent = "…";
+  try {
+    const data = await apiCall(path, { method: "POST", body: JSON.stringify({ email, password }) }, null);
+    session = { token: data.token, email: data.user.email, expiresAt: data.expiresAt };
+    localStorage.setItem("kanalisto_session", JSON.stringify(session));
+    $("authPassword").value = "";
+    $("authStatus").textContent = "";
+    showAuth(); showRemote();
+  } catch(e){ $("authStatus").className = "status err"; $("authStatus").textContent = e.message; }
+}
+$("loginBtn").onclick = () => authSubmit("/auth/login");
+$("registerBtn").onclick = () => authSubmit("/auth/register");
+$("logoutBtn").onclick = async () => {
+  try { await apiCall("/auth/logout", { method: "POST", body: "{}" }); } catch(e) {}
+  clearSession();
+};
+$("deleteAccountBtn").onclick = async () => {
+  const password = prompt("Delete account, TVs and private catalogues? Enter password to confirm:");
+  if(!password) return;
+  try {
+    await apiCall("/auth/me", { method: "DELETE", body: JSON.stringify({ password }) });
+    paired = null; localStorage.removeItem("kanalisto_paired");
+    clearSession();
+    $("authStatus").textContent = "Account deleted.";
+  } catch(e){ $("authStatus").className = "status err"; $("authStatus").textContent = e.message; }
+};
 function channelTemplate(c){
   // Strip host + credentials client-side; send path template only.
   let url = stripCredentials(c.url || c.streamUrlTemplate || "", $("username").value.trim(), $("password").value);
@@ -410,9 +487,9 @@ async function refreshTvState(){
   } catch(e){ $("tvState").textContent = e.message; }
 }
 function showRemote(){
-  $("pairCard").classList.toggle("hidden", !!paired);
-  $("remoteCard").classList.toggle("hidden", !paired);
-  if(paired){ renderRemote(); refreshTvState(); }
+  $("pairCard").classList.toggle("hidden", !session || !!paired);
+  $("remoteCard").classList.toggle("hidden", !session || !paired);
+  if(session && paired){ renderRemote(); refreshTvState(); }
 }
 $("pairBtn").onclick = async () => {
   const code = $("pairCode").value.trim().toUpperCase();
@@ -420,7 +497,7 @@ $("pairBtn").onclick = async () => {
   $("pairStatus").className = "status"; $("pairStatus").textContent = "Pairing…";
   try {
     paired = await apiCall("/pairing/claim", { method: "POST",
-      body: JSON.stringify({ code, controllerName: "Phone" }) }, null);
+      body: JSON.stringify({ code, controllerName: "Phone" }) });
     localStorage.setItem("kanalisto_paired", JSON.stringify(paired));
     showRemote();
   } catch(e){ $("pairStatus").className = "status err"; $("pairStatus").textContent = e.message; }
@@ -428,7 +505,8 @@ $("pairBtn").onclick = async () => {
 $("unpairBtn").onclick = () => { paired = null; localStorage.removeItem("kanalisto_paired"); showRemote(); };
 document.querySelectorAll("[data-cmd]").forEach(b => b.onclick = () => sendCommand(b.dataset.cmd));
 $("remoteSearch").addEventListener("input", renderRemote);
-setInterval(() => { if(paired && $("view-remote").classList.contains("on")) refreshTvState(); }, 3000);
+setInterval(() => { if(session && paired && $("view-remote").classList.contains("on")) refreshTvState(); }, 3000);
+showAuth();
 showRemote();
 
 if("serviceWorker" in navigator){
