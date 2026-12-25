@@ -288,6 +288,6 @@ body.booting .sideNav,body.booting header,body.booting main{visibility:hidden}
  background:rgba(255,255,255,.14);margin-top:34px;overflow:hidden}
 .bootProgress{height:100%;width:5%;border-radius:999px;background:#e50914;
  transition:width .35s ease}
-.bootError{margin-top:30px;max-width:900px}
-.bootError p{font-size:28px;color:#ffb4b4}
+.bootError{margin-top:30px;width:900px;max-width:86vw;padding:0 40px;box-sizing:border-box}
+.bootError p{font-size:28px;line-height:1.35;color:#ffb4b4;overflow-wrap:break-word}
 .bootActions{justify-content:center;gap:24px}

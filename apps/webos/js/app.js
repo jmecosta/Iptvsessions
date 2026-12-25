@@ -1117,7 +1117,11 @@ function processPlaylist(){
  }).then(function(){
   if(window.KanalistoTvService&&KanalistoTvService.available()){
    return KanalistoTvService.ping().then(function(pong){
-    if(pong&&pong.channels>0)return fetchServiceCataloguePages(0,[]);
+    if(pong&&pong.channels>0){var openedSync=false;
+     return fetchServiceCataloguePages(0,[],function(n,total,rows){
+      if(!openedSync&&rows.length>250){openedSync=true;
+       setCatalogue(rows.slice(),'Your catalogue');
+       localStorage.setItem('kanalisto.ready','1');}});}
     return fetchCataloguePages(0,[]);}).catch(function(){return fetchCataloguePages(0,[]);});
   }
   return fetchCataloguePages(0,[]);})
@@ -1199,7 +1203,7 @@ if(diagnosticsToggle)diagnosticsToggle.onclick=function(){
 renderDiagnosticsToggle();
 /* Settings > Account: paired account email, device, catalogue, versions,
    storage mode. No credentials are ever shown. */
-var APP_VERSION='0.6.11';
+var APP_VERSION='0.6.12';
 /* Installed version visible everywhere: header (home/browse), side rail,
    pairing screen, settings About. Service version appended when it answers. */
 function renderVersionBadges(serviceVersion){
@@ -1215,6 +1219,7 @@ function fmtDate(iso){if(!iso)return '—';var d=new Date(iso);
 function loadAccountInfo(){
  var box=$('accountInfo');if(!box)return;
  var local=['App version: '+APP_VERSION,
+  'Last boot: '+(lastBootReason||localStorage.getItem('kanalisto.lastBootReason')||'ok'),
   'Channels on this TV: '+catalogue.length+' ('+kindCounts().live+' live · '+
    kindCounts().movies+' movies · '+kindCounts().series+' series)'];
  if(!deviceId||!deviceToken){
@@ -1406,6 +1411,30 @@ if(catalogue.some(function(c){return c.country===bootDef;}))country=bootDef;
 renderCountries();renderGroups();search();fetchTrending();setInterval(fetchTrending,5*60*1000);
 /* Restore first, pair only if truly unpaired: TV service store ->
    backend catalogue cache -> pairing screen. */
+/* Configured = paired/ready/credentials/catalogue count on this TV.
+   A configured TV must NEVER land on the boot error splash: partial
+   or demo Home + background re-pair/refresh instead. (0.6.12: these
+   helpers were called but never defined, so backendOrPair threw
+   ReferenceError and the deadline showed the error splash.) */
+var lastBootReason='';
+function hasLocalConfig(){
+ return !!(deviceId||deviceToken||providerBase||tvUsername||
+  localStorage.getItem('kanalisto.ready')==='1'||
+  Number(localStorage.getItem('kanalisto.catalogueCount')||0)>250);}
+function bootHomeUnavailable(reason){
+ lastBootReason=reason||'Catalogue unavailable.';
+ try{localStorage.setItem('kanalisto.lastBootReason',lastBootReason);}catch(e){}
+ var rows=bootPartialRows.length?bootPartialRows:
+  (catalogue.length?catalogue:(window.KANALISTO_SAMPLE||[]));
+ try{setCatalogue(rows.slice(),rows.length>250?'Your catalogue (partial)':
+  'Demo catalogue (fake channels)');}catch(e){showView('browse','heroPlay');}
+ showView('browse','heroPlay');
+ $('stats').textContent=lastBootReason+
+  ' Showing '+(rows.length>250?'partial catalogue':'demo channels')+
+  ' — refresh playlist in Settings or re-pair phone.';
+ if(deviceId&&deviceToken){pollCommands();pollOnboarding();pollPreferences();}
+ else createPairing();
+ refreshCatalogueBehind();}
 function bootPairing(){
  showView('pair');
  if(deviceId&&deviceToken){pollCommands();pollOnboarding();pollPreferences();}
@@ -1431,7 +1460,7 @@ function mergeCatalogueBehind(rows){
  if(playerOpen()||!browseActive)return;
  renderCountries();renderGroups();search();
  if(keepFocus)refreshNav(keepFocus);}
-/* ---- Boot splash: staged, time-boxed, never infinite (0.6.11) ----
+/* ---- Boot splash: staged, time-boxed, never infinite (0.6.12) ----
    Full-screen splash first; main UI hidden until boot settles at
    Home (cached/service/backend catalogue), Pair (truly unpaired),
    or an error state with Retry / Open Home. Hard deadline +
@@ -1460,7 +1489,9 @@ function bootFail(gen,reason){
   setTimeout(function(){try{bootBrowse(partial);}
    catch(e){showView('browse','heroPlay');}},0);
   return;}
- bootSettled=true; /* splash stays, but as an actionable error */
+ if(hasLocalConfig()){finishBoot();
+  setTimeout(function(){bootHomeUnavailable(reason);},0);return;}
+ bootSettled=true; /* unconfigured only: actionable error splash */
  clearBootTimers();
  bootStage('Could not load your catalogue',100);
  $('bootErrorText').textContent=reason+
@@ -1530,7 +1561,16 @@ function bootRestore(){
   done(catalogue);refreshCatalogueBehind();return;}
  if(window.KanalistoTvService&&KanalistoTvService.available()){
   bootStage('Restoring catalogue from this TV…',15);
-  KanalistoTvService.ping(KanalistoBoot.TIMEOUTS.pingMs)
+  (function pingRetry(attempt){
+    return KanalistoTvService.ping(KanalistoBoot.TIMEOUTS.pingMs)
+     .then(function(pong){
+      if(pong&&pong.channels)return pong;
+      /* Service restoring a 57k local index blocks ping: wait for
+         it instead of falling back to the 57k backend catalogue. */
+      if(attempt<4&&alive()){bootStage('Restoring catalogue from this TV…',18+attempt*2);
+       return new Promise(function(r){setTimeout(r,1500);})
+        .then(function(){return pingRetry(attempt+1);});}
+      return pong;});})(0)
   .then(function(pong){
    if(!alive())return null;
    if(!pong||!pong.channels)throw new Error('no service catalogue');
@@ -1556,10 +1596,14 @@ function bootRestore(){
    never switch views or steal focus from what the user opened. */
 function refreshCatalogueBehind(){
  if(!window.KanalistoTvService||!KanalistoTvService.available())return;
- KanalistoTvService.ping(KanalistoBoot.TIMEOUTS.pingMs).then(function(pong){
-  if(!pong||!pong.channels)return null;
-  return fetchServiceCataloguePages(0,[]);
- }).then(function(rows){mergeCatalogueBehind(rows);})
+ (function retry(attempt){
+   return KanalistoTvService.ping(KanalistoBoot.TIMEOUTS.pingMs)
+    .then(function(pong){
+     if(pong&&pong.channels)return fetchServiceCataloguePages(0,[]);
+     if(attempt<6)return new Promise(function(r){setTimeout(r,3000);})
+      .then(function(){return retry(attempt+1);});
+     return null;});})(0)
+ .then(function(rows){mergeCatalogueBehind(rows);})
  .catch(function(){});}
 $('bootRetryBtn').onclick=function(){bootRestore();};
 $('bootHomeBtn').onclick=function(){

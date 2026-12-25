@@ -63,9 +63,13 @@
      catalogue, when it is smaller). Remaining pages merge behind
      Home; a late/stalled page can never trap the splash again. */
   function shouldOpenHome(rows, total) {
+    /* Any usable partial (>250) opens Home; rest merges behind.
+       Waiting for a full 5000 trapped re-paired TVs whose first
+       page timed out / arrived short behind the splash. */
+    if (rows > 250) return true;
     var want = total && total > 0
       ? Math.min(TIMEOUTS.firstPageRows, total) : TIMEOUTS.firstPageRows;
-    return rows >= want;
+    return rows >= want && rows > 0;
   }
 
   var api = { TIMEOUTS: TIMEOUTS, withTimeout: withTimeout,

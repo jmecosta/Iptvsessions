@@ -16,7 +16,7 @@ function fakeTimers() {
   };
 }
 
-test('0.6.11 boot withTimeout rejects hung stage, passes fast stage', async () => {
+test('0.6.12 boot withTimeout rejects hung stage, passes fast stage', async () => {
   const timers = fakeTimers();
   const hung = Boot.withTimeout(new Promise(() => {}), 4000, 'Ping', timers);
   assert.equal(timers.pending[0].ms, 4000);
@@ -28,7 +28,7 @@ test('0.6.11 boot withTimeout rejects hung stage, passes fast stage', async () =
     /nope/);
 });
 
-test('0.6.11 boot percent maps pages into progress band', () => {
+test('0.6.12 boot percent maps pages into progress band', () => {
   assert.equal(Boot.percent(0, 37000, 25, 95), 25);
   assert.equal(Boot.percent(18500, 37000, 25, 95), 60);
   assert.equal(Boot.percent(37000, 37000, 25, 95), 95);
@@ -37,7 +37,7 @@ test('0.6.11 boot percent maps pages into progress band', () => {
   assert.ok(Boot.TIMEOUTS.servicePageMs < 30000);
 });
 
-test('0.6.11 splash full-screen staged, deadline, retry/home fallback', () => {
+test('0.6.12 splash full-screen staged, deadline, retry/home fallback', () => {
   const html = fs.readFileSync(path.join(root, 'apps/webos/index.html'), 'utf8');
   const js = fs.readFileSync(path.join(root, 'apps/webos/js/app.js'), 'utf8');
   const css = fs.readFileSync(path.join(root, 'apps/webos/css/style.css'), 'utf8');
@@ -66,10 +66,10 @@ test('0.6.11 splash full-screen staged, deadline, retry/home fallback', () => {
   assert.match(js, /opts\.boot\?KanalistoBoot\.withTimeout\(api\(path\)/);
   const appinfo = JSON.parse(fs.readFileSync(
     path.join(root, 'apps/webos/appinfo.json'), 'utf8'));
-  assert.equal(appinfo.version, '0.6.11');
+  assert.equal(appinfo.version, '0.6.12');
 });
 
-test('0.6.11 paging ends on short/empty page, actual total (35000/40000)', () => {
+test('0.6.12 paging ends on short/empty page, actual total (35000/40000)', () => {
   // Full pages continue.
   assert.deepEqual(Boot.paging(30000, 5000, 5000, 40000, 35000),
     { done: false, nextOffset: 35000, total: 40000 });
@@ -107,9 +107,11 @@ test('0.6.11 paging ends on short/empty page, actual total (35000/40000)', () =>
   assert.ok(Boot.TIMEOUTS.deadlineMs <= 20000);
 });
 
-test('0.6.11 first page opens Home, rest merges behind', () => {
+test('0.6.12 first page opens Home, rest merges behind', () => {
   assert.equal(Boot.TIMEOUTS.firstPageRows, 5000);
-  assert.equal(Boot.shouldOpenHome(4999, 40000), false);
+  assert.equal(Boot.shouldOpenHome(4999, 40000), true); /* usable partial opens Home */
+  assert.equal(Boot.shouldOpenHome(251, 40000), true);
+  assert.equal(Boot.shouldOpenHome(250, 40000), false);
   assert.equal(Boot.shouldOpenHome(5000, 40000), true);
   assert.equal(Boot.shouldOpenHome(35000, 40000), true);
   assert.equal(Boot.shouldOpenHome(320, 320), true);
@@ -128,4 +130,23 @@ test('0.6.11 first page opens Home, rest merges behind', () => {
   assert.match(js, /list\.length<=2000/);
   assert.doesNotMatch(js, /var json=JSON\.stringify\(list\)/);
   assert.match(js, /Object\.keys\(localLogos\)\.length<=3000/);
+});
+
+test('0.6.12 configured TV never boot error splash (missing helpers)', () => {
+  const js = fs.readFileSync(path.join(root, 'apps/webos/js/app.js'), 'utf8');
+  const css = fs.readFileSync(path.join(root, 'apps/webos/css/style.css'), 'utf8');
+  // Root cause: called but never defined -> ReferenceError -> deadline error.
+  assert.match(js, /function hasLocalConfig\(\)\{/);
+  assert.match(js, /function bootHomeUnavailable\(reason\)\{/);
+  assert.match(js, /if\(hasLocalConfig\(\)\)\{finishBoot\(\);\s+setTimeout\(function\(\)\{bootHomeUnavailable\(reason\);\}/);
+  assert.match(js, /kanalisto\.lastBootReason/);
+  assert.match(js, /Last boot: /);
+  // Error text contained on TV (overscan-safe width + wrap).
+  assert.match(css, /\.bootError\{[^}]*max-width:86vw[^}]*box-sizing:border-box\}/);
+  assert.match(css, /\.bootError p\{[^}]*overflow-wrap:break-word\}/);
+  // Service local catalogue first: ping retry while 57k index restores,
+  // sync opens on first service page, demo Home refreshes behind.
+  assert.match(js, /function pingRetry\(attempt\)/);
+  assert.match(js, /openedSync/);
+  assert.match(js, /refreshCatalogueBehind\(\);\}\nfunction bootPairing/);
 });
