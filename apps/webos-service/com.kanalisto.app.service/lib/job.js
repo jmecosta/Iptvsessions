@@ -9,6 +9,7 @@ var fetcher = require('./fetcher');
 var sync = require('./sync');
 var xtream = require('./xtream');
 var subtitleLib = require('./subtitles');
+var mkvSubs = require('./mkv-subtitles');
 var Display = require('./channel-display');
 var Country = require('./country');
 
@@ -361,12 +362,189 @@ PlaylistJob.prototype.getSubtitleText = function (urlTemplate) {
     });
 };
 
+/* Embedded MKV subtitles (0.6.42): webOS never exposes them via
+   textTracks, so demux the Matroska index on the TV. Only the
+   head, Tracks/Info/Cues and the subtitle blocks themselves are
+   fetched (Range requests, player-like headers, scheme flip like
+   the probe winner). Credentials rebuild the URL TV-only; track
+   lists carry the template, never the playable URL. */
+PlaylistJob.prototype.streamUrlFor = function (template) {
+  var creds = this.credentials || {};
+  var tpl = String(template || '');
+  var url = tpl.charAt(0) === '/'
+    ? String(creds.providerBase || '').replace(/\/+$/, '') + tpl : tpl;
+  return url.split('{username}').join(encodeURIComponent(creds.username || ''))
+    .split('{password}').join(encodeURIComponent(creds.password || ''));
+};
+PlaylistJob.prototype.embeddedSession = function (template) {
+  if (!this._embeddedCache) this._embeddedCache = {};
+  var key = String(template || '');
+  if (this._embeddedCache[key]) return this._embeddedCache[key];
+  var self = this;
+  var fetchRange = this.fetchRange || fetcher.fetchRange;
+  var creds = this.credentials || {};
+  var opts = { timeoutMs: 20000,
+    userAgent: 'SmartOne IPTV Player',
+    referer: String(creds.providerBase || '') + '/' };
+  var url = this.streamUrlFor(template);
+  var flipped = /^https:\/\//i.test(url) ? 'http://' + url.slice(8)
+    : (/^http:\/\//i.test(url) ? 'https://' + url.slice(7) : null);
+  function head(u) {
+    return fetchRange(u, 0, 3 * 1024 * 1024 - 1, opts)
+      .then(function (r) {
+        var parsed = mkvSubs.parseHead(r.buffer);
+        if (parsed.segmentStart < 0 || !parsed.tracks &&
+            parsed.seek[mkvSubs.ID.tracks] === undefined)
+          throw Object.assign(new Error('Not a Matroska file.'),
+            { code: 'bad_content' });
+        return { url: u, total: r.total, parsed: parsed };
+      });
+  }
+  var promise = head(url).catch(function (err) {
+    if (!flipped) throw err;
+    return head(flipped);
+  }).then(function (session) {
+    var parsed = session.parsed;
+    var jobs = [];
+    function fetchElement(id, size) {
+      var at = parsed.seek[id];
+      if (at === undefined) return Promise.resolve(null);
+      return fetchRange(session.url, at, at + size - 1, opts)
+        .then(function (r) { return mkvSubs.parseElementAt(r.buffer, id); })
+        .catch(function () { return null; });
+    }
+    if (!parsed.tracks)
+      jobs.push(fetchElement(mkvSubs.ID.tracks, 1024 * 1024)
+        .then(function (t) { parsed.tracks = t; }));
+    if (!parsed.info)
+      jobs.push(fetchElement(mkvSubs.ID.info, 256 * 1024)
+        .then(function (i) { parsed.info = i; }));
+    return Promise.all(jobs).then(function () {
+      session.tracks = mkvSubs.textTracks(parsed.tracks || []);
+      session.timestampScale = parsed.info
+        ? parsed.info.timestampScale : 1000000;
+      session.cuesAt = parsed.seek[mkvSubs.ID.cues];
+      session.segmentStart = parsed.segmentStart;
+      session.firstCluster = parsed.firstCluster;
+      session.opts = opts;
+      return session;
+    });
+  });
+  this._embeddedCache[key] = promise;
+  promise.catch(function () { delete self._embeddedCache[key]; });
+  return promise;
+};
+PlaylistJob.prototype.getEmbeddedSubtitles = function (template) {
+  if (!template || String(template).length > 2048)
+    return Promise.resolve({ subtitles: [] });
+  return this.embeddedSession(template).then(function (session) {
+    return { subtitles: session.tracks.map(function (t) {
+      return { language: t.language, label: t.label,
+        trackNumber: t.number, embedded: true, demux: true,
+        urlTemplate: String(template) };
+    }) };
+  }).catch(function () { return { subtitles: [] }; });
+};
+PlaylistJob.prototype.getEmbeddedSubtitleText = function (template, trackNumber) {
+  var self = this;
+  var fetchRange = this.fetchRange || fetcher.fetchRange;
+  return this.embeddedSession(template).then(function (session) {
+    var track = session.tracks.filter(function (t) {
+      return t.number === Number(trackNumber);
+    })[0];
+    if (!track) throw Object.assign(
+      new Error('Subtitle track not found.'), { code: 'bad_content' });
+    if (!session._vtt) session._vtt = {};
+    if (session._vtt[track.number])
+      return { vtt: session._vtt[track.number] };
+    var ctx = { track: track, codec: track.codec,
+      timestampScale: session.timestampScale, clusterTime: 0 };
+    function scanRange(start, end, anchorTime) {
+      var rangeCtx = Object.assign({}, ctx,
+        { clusterTime: 0, anchored: false,
+          anchorTime: anchorTime === undefined ? null : anchorTime });
+      return fetchRange(session.url, start, end, session.opts)
+        .then(function (r) {
+          return mkvSubs.scanBlocks(r.buffer, rangeCtx);
+        })
+        .catch(function () { return []; });
+    }
+    function finish(cues) {
+      var vtt = mkvSubs.cuesToVtt(cues);
+      session._vtt[track.number] = vtt;
+      return { vtt: vtt };
+    }
+    if (session.cuesAt === undefined) {
+      /* No cue index: scan clusters from the first one, capped so
+         a huge file cannot saturate the connection. */
+      var startAt = session.firstCluster >= 0
+        ? session.firstCluster : session.segmentStart;
+      var limit = Math.min(session.total || startAt + 64 * 1024 * 1024,
+        startAt + 64 * 1024 * 1024);
+      var chain = Promise.resolve([]), at = startAt;
+      while (at < limit) {
+        (function (from) {
+          chain = chain.then(function (all) {
+            return scanRange(from, Math.min(from + 4 * 1024 * 1024 - 1,
+              limit - 1)).then(function (cues) {
+              return all.concat(cues);
+            });
+          });
+        })(at);
+        at += 4 * 1024 * 1024;
+      }
+      return chain.then(finish);
+    }
+    return fetchRange(session.url, session.cuesAt,
+      session.cuesAt + 8 * 1024 * 1024 - 1, session.opts)
+      .then(function (r) {
+        var cues = mkvSubs.parseElementAt(r.buffer, mkvSubs.ID.cues) || [];
+        var mine = cues.filter(function (c) {
+          return c.track === track.number && c.clusterPos >= 0;
+        });
+        /* Fetch only the subtitle blocks: cue relative positions
+           point at each block; merge nearby blocks into ranges. */
+        var points = mine.map(function (c) {
+          return { at: session.segmentStart + c.clusterPos +
+              (c.relativePos >= 0 ? c.relativePos : 0),
+            time: c.time, exact: c.relativePos >= 0 };
+        }).sort(function (a, b) { return a.at - b.at; });
+        var ranges = [];
+        points.forEach(function (pt) {
+          var last = ranges[ranges.length - 1];
+          var wantEnd = pt.at + (pt.exact ? 64 * 1024 : 4 * 1024 * 1024);
+          if (last && pt.at - last.end < 256 * 1024 &&
+              wantEnd - last.start <= 4 * 1024 * 1024) {
+            last.end = Math.max(last.end, wantEnd);
+          } else ranges.push({ start: pt.at, end: wantEnd,
+            time: pt.time });
+        });
+        var all = [], index = 0;
+        function worker() {
+          if (index >= ranges.length) return Promise.resolve();
+          var range = ranges[index++];
+          return scanRange(range.start, range.end - 1, range.time)
+            .then(function (cuesFound) {
+              /* Blocks before the first cue in a merged range can
+                 carry an earlier cluster time; cue times from the
+                 index anchor the range, block timecodes refine. */
+              all = all.concat(cuesFound);
+              return worker();
+            });
+        }
+        return Promise.all([worker(), worker(), worker(), worker()])
+          .then(function () { return finish(all); });
+      });
+  });
+};
+
 PlaylistJob.prototype.clear = function () {
   this.index = null;
   this.combined = null;
   this.catalogueVersion = null;
   this.localLogos = {};
   this.credentials = null;
+  this._embeddedCache = {};
   if (this.store) {
     this.store.remove('catalogue.json');
     this.store.remove('combined.json');

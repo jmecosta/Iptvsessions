@@ -131,7 +131,7 @@ test('0.6.40 picker/default survive late tracks and fetch races', () => {
   assert.match(app, /cur\.track\.mode!=='showing'/);
   /* Empty get_vod_info never erases known sidecars; picker
      opened before the fetch landed refreshes with the list. */
-  assert.match(app, /externalSubs\.concat\(\(r&&r\.subtitles\)\|\|\[\]\)/);
+  assert.match(app, /mergeSubtitleTracks\(\(r&&r\.subtitles\)\|\|\[\],forChannel\)/);
   assert.match(app, /pickerMode==='subs'&&/);
   /* Default preference still PT, picker always visible for VOD. */
   assert.match(app, /getItem\('kanalisto\.subtitleLang'\)\|\|'pt'/);

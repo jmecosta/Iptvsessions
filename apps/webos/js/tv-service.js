@@ -169,6 +169,15 @@
   function getSubtitleText(urlTemplate) {
     return call('getSubtitleText', { urlTemplate: String(urlTemplate) }, 20000);
   }
+  function getEmbeddedSubtitles(urlTemplate) {
+    return call('getEmbeddedSubtitles',
+      { urlTemplate: String(urlTemplate) }, 30000);
+  }
+  function getEmbeddedSubtitleText(urlTemplate, trackNumber) {
+    return call('getEmbeddedSubtitleText',
+      { urlTemplate: String(urlTemplate),
+        trackNumber: Number(trackNumber) }, 120000);
+  }
   var api = {
     available: available, call: call, ping: ping,
     loadPlaylist: loadPlaylist, search: search,
@@ -180,6 +189,8 @@
     prepareImages: prepareImages,
     refreshPlaylist: refreshPlaylist, getSeriesInfo: getSeriesInfo,
     getSubtitles: getSubtitles, getSubtitleText: getSubtitleText,
+    getEmbeddedSubtitles: getEmbeddedSubtitles,
+    getEmbeddedSubtitleText: getEmbeddedSubtitleText,
     SERVICE: SERVICE
   };
   global.KanalistoTvService = api;

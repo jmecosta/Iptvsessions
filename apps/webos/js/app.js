@@ -105,6 +105,11 @@ function hasKnownSubtitles(c){
  if(c.subtitles&&c.subtitles.length)return true;
  if(c.variants&&c.variants.some(function(v){
   return v.subtitles&&v.subtitles.length;}))return true;
+ /* Provider title says so: "MULTI SUB" / "Legendado" releases
+    carry embedded tracks webOS will not expose; the TV service
+    demuxes them on open (0.6.42). */
+ if(/multi[\s._-]*sub|legendado|subtitul/i.test(
+  (c.name||'')+' '+(c.group||'')))return true;
  return !!subtitleKnown[recentKey(c)];}
 function markSubtitlesKnown(c){
  var target=(c&&c._episode&&seriesContext&&seriesContext.series)
@@ -1425,7 +1430,7 @@ function isVodCurrent(){
    SRT->WebVTT converted by the TV service). Picker lists Off +
    every track, PT first then EN; the stored preference (default
    PT, EN fallback) auto-applies when tracks appear. */
-var externalSubs=[],activeSubKey='',subBlobUrl='',externalVtt={};
+var externalSubs=[],activeSubKey='',subBlobUrl='',externalVtt={},subsScanning=false;
 function subtitlePref(){
  try{return localStorage.getItem('kanalisto.subtitleLang')||'pt';}
  catch(e){return 'pt';}}
@@ -1435,7 +1440,8 @@ function embeddedSubtitleTracks(){
  try{for(var i=0;i<v.textTracks.length;i++){
   var t=v.textTracks[i],ours=false;
   for(var j=0;j<els.length;j++)if(els[j].track===t)ours=true;
-  if(!ours&&(t.kind==='subtitles'||t.kind==='captions'))
+  if(!ours&&(t.kind==='subtitles'||t.kind==='captions'||
+   (!t.kind&&(t.language||t.label))))
    out.push({label:t.label||t.language||('Subs '+(out.length+1)),
     language:window.KanalistoSubtitles?
      KanalistoSubtitles.langOf(t.language||t.label):'',
@@ -1447,7 +1453,8 @@ function subtitleTracks(){
  return window.KanalistoSubtitles?
   KanalistoSubtitles.sortTracks(all):all;}
 function subKey(t){
- return t.external?'ext:'+(t.urlTemplate||t.label)
+ return t.demux?'demux:'+t.urlTemplate+':'+t.trackNumber
+  :t.external?'ext:'+(t.urlTemplate||t.label)
   :'emb:'+(t.language||'')+':'+t.label;}
 function clearExternalTrackEl(){
  var v=$('video');
@@ -1465,7 +1472,11 @@ function showExternalTrack(t,vtt){
  subBlobUrl=URL.createObjectURL(
   new Blob([vtt],{type:'text/vtt'}));
  el.src=subBlobUrl;v.appendChild(el);
- try{el.track.mode='showing';}catch(e){}}
+ function show(){try{el.track.mode='showing';}catch(e){}}
+ show();
+ /* webOS can reset the mode while the Blob track loads. */
+ el.addEventListener('load',show);
+ setTimeout(show,300);setTimeout(show,1200);}
 function applySubtitle(t,remember){
  var v=$('video');
  embeddedSubtitleTracks().forEach(function(x){
@@ -1479,17 +1490,25 @@ function applySubtitle(t,remember){
   'kanalisto.subtitleLang',t.language);}catch(e){}
  $('playNote').textContent='Subtitles: '+
   (window.KanalistoSubtitles?KanalistoSubtitles.labelOf(t):t.label);
- if(!t.external){clearExternalTrackEl();
+ if(!t.external&&!t.demux){clearExternalTrackEl();
   if(t.track)t.track.mode='showing';renderPlayerOverlay();return;}
- var cached=externalVtt[t.urlTemplate];
+ var cacheKey=subKey(t);
+ var cached=externalVtt[cacheKey];
  if(cached){showExternalTrack(t,cached);renderPlayerOverlay();return;}
- if(!window.KanalistoTvService||!KanalistoTvService.getSubtitleText){
+ if(!window.KanalistoTvService){
   $('playNote').textContent='Subtitles unavailable';return;}
  var key=activeSubKey;
- KanalistoTvService.getSubtitleText(t.urlTemplate).then(function(r){
-  externalVtt[t.urlTemplate]=r.vtt||'';
+ $('playNote').textContent='Loading subtitles\u2026';
+ var load=t.demux&&KanalistoTvService.getEmbeddedSubtitleText
+  ?KanalistoTvService.getEmbeddedSubtitleText(
+    t.urlTemplate,t.trackNumber)
+  :KanalistoTvService.getSubtitleText(t.urlTemplate);
+ load.then(function(r){
+  externalVtt[cacheKey]=r.vtt||'';
   if(activeSubKey===key&&playerOpen()){
-   showExternalTrack(t,externalVtt[t.urlTemplate]);
+   showExternalTrack(t,externalVtt[cacheKey]);
+   $('playNote').textContent='Subtitles: '+
+    (window.KanalistoSubtitles?KanalistoSubtitles.labelOf(t):t.label);
    renderPlayerOverlay();}
  }).catch(function(){
   if(activeSubKey===key)
@@ -1505,40 +1524,60 @@ function autoApplySubtitles(){
      the new source exposes it again. */
   var cur=subtitleTracks().filter(function(t){
    return subKey(t)===activeSubKey;})[0];
-  if(cur&&cur.external&&externalVtt[cur.urlTemplate]&&
+  if(cur&&(cur.external||cur.demux)&&externalVtt[subKey(cur)]&&
      !$('video').querySelector('track[data-kanalisto-external]'))
-   showExternalTrack(cur,externalVtt[cur.urlTemplate]);
-  else if(cur&&!cur.external&&cur.track&&cur.track.mode!=='showing')
+   showExternalTrack(cur,externalVtt[subKey(cur)]);
+  else if(cur&&!cur.external&&!cur.demux&&cur.track&&
+     cur.track.mode!=='showing')
    cur.track.mode='showing';
   return;}
  var pick=KanalistoSubtitles.pickPreferred(
   subtitleTracks(),subtitlePref());
  if(pick)applySubtitle(pick,false);}
+function mergeSubtitleTracks(found,forChannel){
+ var seen={},merged=[];
+ externalSubs.concat(found||[]).forEach(function(t){
+  var k=subKey(t);
+  if(k&&!seen[k]){seen[k]=1;merged.push(t);}});
+ externalSubs=merged;
+ if(externalSubs.length)markSubtitlesKnown(forChannel);
+ autoApplySubtitles();renderPlayerOverlay();
+ /* Picker opened before the fetch landed: refresh its list. */
+ if(pickerMode==='subs'&&
+    !$('qualityPicker').classList.contains('hidden'))
+  openSubtitlePicker();}
 function resetSubtitles(c){
- externalSubs=(c&&c.subtitles)||[];activeSubKey='';
+ externalSubs=(c&&c.subtitles)||[];activeSubKey='';subsScanning=false;
  if(externalSubs.length)markSubtitlesKnown(c);
  clearExternalTrackEl();
- if(!c||channelKind(c)!=='movies')return;
+ if(!c||channelKind(c)==='live'||!window.KanalistoTvService)return;
+ var forChannel=c;
+ /* Embedded MKV tracks (0.6.42): webOS textTracks stays empty
+    for them, so the TV service demuxes the Matroska index.
+    MULTI SUB titles and .mkv sources are scanned on open. */
+ var variant=(c.variants&&c.variants[c.variantIndex||0])||c;
+ var tpl=variant.streamUrlTemplate||c.streamUrlTemplate||'';
+ if(KanalistoTvService.getEmbeddedSubtitles&&tpl&&
+    (/\.mkv(\?|$)/i.test(tpl)||
+     /multi[\s._-]*sub|legendado|subtitul/i.test(
+      (c.name||'')+' '+(c.group||'')))){
+  subsScanning=true;
+  KanalistoTvService.getEmbeddedSubtitles(tpl).then(function(r){
+   if(current!==forChannel)return;
+   subsScanning=false;
+   mergeSubtitleTracks((r&&r.subtitles)||[],forChannel);
+  }).catch(function(){
+   if(current===forChannel){subsScanning=false;
+    if(pickerMode==='subs'&&
+       !$('qualityPicker').classList.contains('hidden'))
+     openSubtitlePicker();}});}
+ if(channelKind(c)!=='movies')return;
  var ref=c.refId||((/\/movie\/\{username\}\/\{password\}\/(\d+)/
   .exec(c.streamUrlTemplate||''))||[])[1];
- if(!ref||!window.KanalistoTvService||
-    !KanalistoTvService.getSubtitles)return;
- var forChannel=c;
+ if(!ref||!KanalistoTvService.getSubtitles)return;
  KanalistoTvService.getSubtitles('movie',ref).then(function(r){
   if(current!==forChannel)return;
-  /* Merge with any sidecars already on the catalogue row; an
-     empty get_vod_info answer must not erase known tracks. */
-  var seen={},merged=[];
-  externalSubs.concat((r&&r.subtitles)||[]).forEach(function(t){
-   var k=t.urlTemplate||t.label;
-   if(k&&!seen[k]){seen[k]=1;merged.push(t);}});
-  externalSubs=merged;
-  if(externalSubs.length)markSubtitlesKnown(forChannel);
-  autoApplySubtitles();renderPlayerOverlay();
-  /* Picker opened before the fetch landed: refresh its list. */
-  if(pickerMode==='subs'&&
-     !$('qualityPicker').classList.contains('hidden'))
-   openSubtitlePicker();
+  mergeSubtitleTracks((r&&r.subtitles)||[],forChannel);
  }).catch(function(){});}
 function openSubtitlePicker(){
  pickerMode='subs';
@@ -1564,7 +1603,9 @@ function openSubtitlePicker(){
   box.appendChild(b);});
  if(!tracks.length){
   var p=document.createElement('p');p.className='status';
-  p.textContent='No subtitle tracks in this title.';
+  p.textContent=subsScanning
+   ?'Scanning embedded subtitles\u2026'
+   :'No subtitle tracks in this title.';
   box.appendChild(p);}
  $('qualityPicker').classList.remove('hidden');
  var at=options.findIndex(function(t){
@@ -2298,7 +2339,7 @@ if(diagnosticsToggle)diagnosticsToggle.onclick=function(){
 renderDiagnosticsToggle();
 /* Settings > Account: paired account email, device, catalogue, versions,
    storage mode. No credentials are ever shown. */
-var APP_VERSION='0.6.41';
+var APP_VERSION='0.6.42';
 /* Installed version visible everywhere: header (home/browse), side rail,
    pairing screen, settings About. Service version appended when it answers. */
 function renderVersionBadges(serviceVersion){

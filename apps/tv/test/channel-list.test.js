@@ -109,10 +109,10 @@ test('debug/Timing hidden on start unless diagnostics or failure',()=>{
  // Complete failure still force-shows the diagnostics box.
  assert.match(app,/All attempts failed\.[\s\S]*?,true\);/);});
 
-test('version 0.6.41',()=>{
- assert.equal(JSON.parse(read('apps/webos/appinfo.json')).version,'0.6.41');
- assert.match(html,/0\.6\.41/);
- assert.match(app,/APP_VERSION='0\.6\.41'/);});
+test('version 0.6.42',()=>{
+ assert.equal(JSON.parse(read('apps/webos/appinfo.json')).version,'0.6.42');
+ assert.match(html,/0\.6\.42/);
+ assert.match(app,/APP_VERSION='0\.6\.42'/);});
 
 test('Home rails only: Recent, Favourites, Continue, Trending',()=>{
  const order=[app.indexOf("['Recent',recentItems('live')]"),

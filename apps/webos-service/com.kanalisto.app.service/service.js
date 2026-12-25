@@ -13,7 +13,7 @@ var StreamProxy = require('./lib/stream-proxy').StreamProxy;
 var StreamProbe = require('./lib/stream-probe').StreamProbe;
 
 var SERVICE_ID = 'com.kanalisto.app.service';
-var VERSION = '0.6.41';
+var VERSION = '0.6.42';
 
 var store = new Store();
 var job = new PlaylistJob({ store: store });
@@ -215,6 +215,28 @@ function register(service) {
         error: 'Subtitle file could not be loaded.'
       });
     });
+  });
+
+  service.register('getEmbeddedSubtitles', function (message) {
+    var p = message.payload || {};
+    job.getEmbeddedSubtitles(p.urlTemplate).then(function (result) {
+      message.respond(Object.assign({ returnValue: true }, result));
+    }).catch(function () {
+      message.respond({ returnValue: true, subtitles: [] });
+    });
+  });
+
+  service.register('getEmbeddedSubtitleText', function (message) {
+    var p = message.payload || {};
+    job.getEmbeddedSubtitleText(p.urlTemplate, p.trackNumber)
+      .then(function (result) {
+        message.respond(Object.assign({ returnValue: true }, result));
+      }).catch(function (err) {
+        message.respond({
+          returnValue: false, code: err.code || 'network',
+          error: 'Embedded subtitles could not be loaded.'
+        });
+      });
   });
 
   service.register('clear', function (message) {

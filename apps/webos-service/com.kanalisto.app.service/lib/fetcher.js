@@ -206,8 +206,106 @@ function fetchText(rawUrl, options) {
   });
 }
 
+/* Byte-range fetch (embedded subtitle demux): identity encoding,
+   player-like headers, redirects. A 200 answer to a ranged request
+   is only usable from offset 0 (capped read); deeper ranges need a
+   real 206 or the bytes would be the wrong part of the file. */
+function fetchRangeOnce(url, start, end, opts, redirectsLeft) {
+  return new Promise(function (resolve, reject) {
+    var u = parseUrl(url);
+    if (!u) return reject(fail('invalid_url', 'Stream link is not a valid http(s) URL.'));
+    var transport = u.protocol === 'https:' ? https : http;
+    var headers = {
+      'User-Agent': opts.userAgent || USER_AGENT,
+      Accept: '*/*',
+      'Accept-Encoding': 'identity',
+      Connection: 'close',
+      Range: 'bytes=' + start + '-' + end
+    };
+    if (opts.referer) headers.Referer = opts.referer;
+    var req = transport.request({
+      protocol: u.protocol, hostname: u.hostname,
+      port: u.port || (u.protocol === 'https:' ? 443 : 80),
+      path: u.path, method: 'GET', auth: u.auth || undefined,
+      headers: headers
+    }, function (res) {
+      var status = res.statusCode || 0;
+      if (status >= 300 && status < 400 && res.headers.location) {
+        res.resume();
+        if (redirectsLeft <= 0)
+          return reject(fail('redirect_blocked', 'Provider redirected too many times.'));
+        var next = res.headers.location;
+        if (!/^https?:\/\//i.test(next)) {
+          next = u.protocol + '//' + u.hostname +
+            (u.port ? ':' + u.port : '') +
+            (next.charAt(0) === '/' ? next : '/' + next);
+        }
+        return resolve(fetchRangeOnce(next, start, end, opts,
+          redirectsLeft - 1));
+      }
+      if (status !== 200 && status !== 206) {
+        res.resume();
+        return reject(fail('http_status_' + status,
+          'Provider returned HTTP ' + status + ' for the stream.'));
+      }
+      if (status === 200 && start > 0) {
+        res.resume();
+        return reject(fail('range_unsupported',
+          'Provider does not support range requests.'));
+      }
+      var total = null;
+      var range = /\/(\d+)\s*$/.exec(
+        String(res.headers['content-range'] || ''));
+      if (range) total = Number(range[1]);
+      else if (res.headers['content-length'])
+        total = start + Number(res.headers['content-length']);
+      var want = end - start + 1, chunks = [], size = 0, done = false;
+      res.on('data', function (chunk) {
+        if (done) return;
+        chunks.push(chunk);
+        size += chunk.length;
+        if (size >= want) {
+          done = true;
+          req.destroy();
+          resolve({ buffer: Buffer.concat(chunks).slice(0, want),
+            total: total });
+        }
+      });
+      res.on('end', function () {
+        if (!done) {
+          done = true;
+          resolve({ buffer: Buffer.concat(chunks), total: total });
+        }
+      });
+      res.on('error', function () {
+        if (!done) {
+          done = true;
+          reject(fail('network', 'Stream download broke mid-transfer.'));
+        }
+      });
+    });
+    req.setTimeout(opts.timeoutMs || 20000, function () {
+      req.destroy();
+      reject(fail('timeout', 'Stream range request timed out on the TV.'));
+    });
+    req.on('error', function (err) {
+      var code = err && err.code ? String(err.code) : '';
+      if (/CERT|SSL|TLS|EPROTO/.test(code))
+        reject(fail('tls', 'Secure connection to the provider failed.'));
+      else if (/ENOTFOUND|EAI_AGAIN/.test(code))
+        reject(fail('dns', 'Provider address could not be resolved.'));
+      else reject(fail('network', 'TV could not reach the provider.'));
+    });
+    req.end();
+  });
+}
+function fetchRange(url, start, end, options) {
+  return fetchRangeOnce(url, start, end, options || {}, 5);
+}
+
 module.exports = {
   fetchText: fetchText,
+  fetchRange: fetchRange,
   fetchPlaylistText: fetchPlaylistText,
   variants: variants,
   parseUrl: parseUrl,
