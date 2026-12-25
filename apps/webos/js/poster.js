@@ -118,7 +118,8 @@
     var img = url
       ? '<img class="posterImg' + (cached ? ' loaded' : '') +
         '" src="' + esc(displayUrl) + '" data-logo-url="' +
-        esc(url) + '" alt="" decoding="async" ' +
+        esc(url) + '" alt="" decoding="async"' +
+        (opts.lazy ? ' loading="lazy" fetchpriority="low"' : '') + ' ' +
         'onload="this.classList.add(\'loaded\');' +
         'this.previousElementSibling.style.display=\'none\'" ' +
         'onerror="if(window.KanalistoLogoError&&KanalistoLogoError(this))return;' +

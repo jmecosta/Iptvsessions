@@ -249,6 +249,14 @@
     if (!state || state.userPaused || state.recovering) return null;
     var limit = state.vod ? VOD_STALL_MS : STALL_MS;
     if (state.ended) return state.vod ? null : 'ended';
+    /* Never kill a playing stream (0.6.47): Starfish can leave a
+       stale v.error set while currentTime keeps advancing; the
+       watchdog treated that as fatal every tick and tore down a
+       playing movie (5 recoveries, candidate 131s). Advancing
+       recently = healthy, whatever error/buffering flags say. */
+    if (state.lastAdvanceAt != null &&
+        now - state.lastAdvanceAt < Math.min(limit, 5000))
+      return null;
     if (state.error) return 'media error';
     if (state.bufferingSince && now - state.bufferingSince > limit) {
       return 'buffering >' + (limit / 1000) + 's';
@@ -270,6 +278,10 @@
     if (!state || !state.started) return 'fail';
     var hard = state.reason === 'media error' || state.reason === 'ended';
     if (state.vod) {
+      /* One resume-reload, then NEXT candidate (proxy fallback):
+         4 reloads of the same dead file at ~30s watchdog each was
+         the 131s candidate grind. */
+      if (state.consecutive >= 2) return 'next-candidate';
       if (state.consecutive >= MAX_RECOVERIES_VOD) return 'next-candidate';
       return (!hard && state.consecutive === 0) ? 'soft' : 'reload';
     }

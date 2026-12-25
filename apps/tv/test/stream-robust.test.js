@@ -90,7 +90,7 @@ test('0.6.26 proxy: 2 upstream sockets, playlist rewrite variants', async () => 
   assert.equal(opt.option.adaptiveStreaming.seamlessPlay, true);
   assert.equal(opt.option.adaptiveStreaming.adaptiveResolution, true);
   const appinfo = JSON.parse(read('apps/webos/appinfo.json'));
-  assert.equal(appinfo.version, '0.6.46');
+  assert.equal(appinfo.version, '0.6.47');
 });
 
 test('0.6.26 prefs sync: enforce before search, content-change poll, counters', () => {
@@ -117,4 +117,22 @@ test('0.6.26 pairing persistence: no demo when configured, pending re-pair', () 
   assert.match(js, /never demo channels mixed with real trending/);
   const svc = read('apps/webos-service/com.kanalisto.app.service/service.js');
   assert.match(svc, /hasCredentials: !!job\.credentials/);
+});
+
+test('0.6.47 VOD watchdog never kills playing, proxy fallback fast', () => {
+  const now = 1000000;
+  /* Stale media error while advancing: healthy. */
+  assert.equal(P.stallReason({ vod: true, error: true,
+    lastAdvanceAt: now - 1000, bufferingSince: now - 60000 }, now), null);
+  assert.equal(P.stallReason({ vod: true, error: true,
+    lastAdvanceAt: now - 60000 }, now), 'media error');
+  /* One reload, then next candidate (proxy), not 4 reloads. */
+  assert.equal(P.recoveryAction({ vod: true, started: true,
+    consecutive: 1, reason: 'media error' }), 'reload');
+  assert.equal(P.recoveryAction({ vod: true, started: true,
+    consecutive: 2, reason: 'media error' }), 'next-candidate');
+  const app = fs.readFileSync(path.join(root,
+    'apps/webos/js/app.js'), 'utf8');
+  assert.match(app, /recoveryStartedAt>45000/);
+  assert.match(app, /wdLastAdvanceAt<5000/);
 });

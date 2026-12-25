@@ -16,7 +16,7 @@ test('0.6.24 VOD watchdog tolerant: 30s, ended is not a stall', () => {
     { vod: true, bufferingSince: now - 20000, lastAdvanceAt: now - 20000 },
     now), null);
   assert.equal(P.stallReason(
-    { vod: true, bufferingSince: now - 30001, lastAdvanceAt: now }, now),
+    { vod: true, bufferingSince: now - 30001, lastAdvanceAt: now - 60000 }, now),
     'buffering >30s');
   assert.equal(P.stallReason(
     { vod: true, lastAdvanceAt: now - 30001 }, now),
@@ -28,7 +28,7 @@ test('0.6.24 VOD watchdog tolerant: 30s, ended is not a stall', () => {
   assert.equal(P.stallReason({ ended: true, lastAdvanceAt: now }, now),
     'ended');
   assert.equal(P.stallReason(
-    { bufferingSince: now - 10001, lastAdvanceAt: now }, now),
+    { bufferingSince: now - 10001, lastAdvanceAt: now - 60000 }, now),
     'buffering >10s');
 });
 
@@ -72,7 +72,7 @@ test('0.6.24 proxy file: identity encoding, long inactivity, abort EOF', () => {
   assert.match(proxy, /status === 206 && upstreamHeaders\['content-range'\]/);
   assert.match(proxy, /req\.method === 'HEAD' && isFileTarget\(target\)/);
   const appinfo = JSON.parse(read('apps/webos/appinfo.json'));
-  assert.equal(appinfo.version, '0.6.46');
+  assert.equal(appinfo.version, '0.6.47');
 });
 
 test('0.6.24 country flags dropdown/chips, code badge fallback', () => {

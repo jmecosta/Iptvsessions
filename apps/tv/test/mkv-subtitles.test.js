@@ -53,7 +53,7 @@ function trackEntry(number, type, codec, language, name, compressed) {
   return el('AE', Buffer.concat(parts));
 }
 
-function buildMkv() {
+function buildMkv(videoOnlyCues) {
   const info = el('1549A966', uintEl('2AD7B1', 1000000));
   const tracks = el('1654AE6B', Buffer.concat([
     trackEntry(1, 1, 'V_MPEG4/ISO/AVC', '', ''),
@@ -89,10 +89,11 @@ function buildMkv() {
   const seekHead = el('114D9B74', Buffer.concat([
     seekEntry('1654AE6B', tracksAt), seekEntry('1C53BB6B', cuesAt),
     seekEntry('1549A966', infoAt)]));
-  /* Cue relative positions are from the cluster element start. */
+  /* Cue relative positions are from the cluster DATA start
+     (spec; 0.6.47 — element-start assumption gave cues=0).
+     Cluster data = Timestamp element, then blocks. */
   const rel = (cluster, blocks, index) => {
-    let at = cluster.length -
-      blocks.reduce((n, b) => n + b.length, 0);
+    let at = uintEl('E7', 60000).length;
     for (let i = 0; i < index; i++) at += blocks[i].length;
     return at;
   };
@@ -101,7 +102,10 @@ function buildMkv() {
       el('B7', Buffer.concat([uintEl('F7', track),
         uintEl('F1', clusterPos, 4),
         uintEl('F0', relativePos, 4)]))]));
-  const cues = el('1C53BB6B', Buffer.concat([
+  const cues = el('1C53BB6B', Buffer.concat(videoOnlyCues ? [
+    cuePoint(0, 1, cluster1At, rel(cluster1, cluster1Blocks, 0)),
+    cuePoint(60000, 1, cluster2At, rel(cluster2, cluster2Blocks, 0)),
+  ] : [
     cuePoint(1000, 2, cluster1At, rel(cluster1, cluster1Blocks, 1)),
     cuePoint(1500, 3, cluster1At, rel(cluster1, cluster1Blocks, 2)),
     cuePoint(62000, 2, cluster2At, rel(cluster2, cluster2Blocks, 0)),
@@ -167,9 +171,9 @@ test('0.6.42 app wiring: MULTI SUB scan, picker, CC badge', () => {
   assert.match(tv, /getEmbeddedSubtitles: getEmbeddedSubtitles/);
 });
 
-test('version 0.6.46', () => {
+test('version 0.6.47', () => {
   assert.equal(JSON.parse(read('apps/webos/appinfo.json')).version,
-    '0.6.46');
+    '0.6.47');
 });
 
 test('0.6.46 demux: offset origin, cue order, truncated block', () => {
@@ -192,3 +196,24 @@ test('0.6.46 demux: offset origin, cue order, truncated block', () => {
   assert.match(job, /demux_no_cues/);
   assert.match(job, /no_text_tracks/);
 });
+
+test('0.6.47 demux cues=0: spec relative pos + video-only cue index',
+  async () => {
+    for (const videoOnly of [false, true]) {
+      const buf = buildMkv(videoOnly);
+      const job = new PlaylistJob({});
+      job.credentials = { providerBase: 'http://provider.example',
+        username: 'demo-user', password: 'demo-pass' };
+      job.fetchRange = async (url, start, end) => ({
+        buffer: buf.slice(start, end + 1), total: buf.length });
+      const en = await job.getEmbeddedSubtitleText(
+        '/movie/{username}/{password}/7.mkv', 3);
+      assert.match(en.vtt, /Hello world/, 'videoOnly=' + videoOnly);
+      assert.ok(en.diagnostics.cues >= 1);
+      assert.equal(en.diagnostics.clusterFallback, videoOnly);
+      const pt = await job.getEmbeddedSubtitleText(
+        '/movie/{username}/{password}/7.mkv', 2);
+      assert.match(pt.vtt, /Ola, mundo/);
+      assert.match(pt.vtt, /Adeus/);
+    }
+  });

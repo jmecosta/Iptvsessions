@@ -318,37 +318,58 @@ function cueFromBlock(buf, start, end, ctx, durationTicks) {
    Cluster timestamps update the time base as they pass. */
 function scanBlocks(buf, ctx) {
   var cues = [];
-  function walk(start, end, depth) {
-    eachChild(buf, start, end, function (el) {
-      /* A truncated trailing element stops the walk, except a
-         subtitle block at a range edge: use the bytes we have. */
-      if (el.dataEnd > buf.length && el.id !== ID.cluster &&
-          el.id !== ID.simpleBlock && el.id !== ID.blockGroup)
-        return false;
-      if (el.id === ID.cluster) {
-        walk(el.dataStart, Math.min(el.dataEnd, buf.length), depth + 1);
-      } else if (el.id === ID.timestamp) {
-        ctx.clusterTime = uintOf(buf, el);
-        ctx.anchored = true;
-      } else if (el.id === ID.simpleBlock) {
-        var cue = cueFromBlock(buf, el.dataStart,
-          Math.min(el.dataEnd, buf.length), ctx, 0);
-        if (cue) cues.push(cue);
-      } else if (el.id === ID.blockGroup) {
-        var blockEl = null, duration = 0;
-        eachChild(buf, el.dataStart, el.dataEnd, function (f) {
-          if (f.id === ID.block) blockEl = f;
-          else if (f.id === ID.blockDuration) duration = uintOf(buf, f);
-        });
-        if (blockEl) {
-          var c2 = cueFromBlock(buf, blockEl.dataStart,
-            Math.min(blockEl.dataEnd, buf.length), ctx, duration);
-          if (c2) cues.push(c2);
-        }
+  var KNOWN = {};
+  [ID.cluster, ID.timestamp, ID.simpleBlock, ID.blockGroup,
+   ID.block, ID.blockDuration].forEach(function (id) { KNOWN[id] = 1; });
+  function handle(el) {
+    if (el.id === ID.cluster) {
+      walk(el.dataStart, Math.min(el.dataEnd, buf.length));
+    } else if (el.id === ID.timestamp) {
+      ctx.clusterTime = uintOf(buf, el);
+      ctx.anchored = true;
+    } else if (el.id === ID.simpleBlock) {
+      var cue = cueFromBlock(buf, el.dataStart,
+        Math.min(el.dataEnd, buf.length), ctx, 0);
+      if (cue) cues.push(cue);
+    } else if (el.id === ID.blockGroup) {
+      var blockEl = null, duration = 0;
+      eachChild(buf, el.dataStart, el.dataEnd, function (f) {
+        if (f.id === ID.block) blockEl = f;
+        else if (f.id === ID.blockDuration) duration = uintOf(buf, f);
+      });
+      if (blockEl) {
+        var c2 = cueFromBlock(buf, blockEl.dataStart,
+          Math.min(blockEl.dataEnd, buf.length), ctx, duration);
+        if (c2) cues.push(c2);
       }
-    });
+    }
   }
-  walk(0, buf.length, 0);
+  function walk(start, end) {
+    var at = start;
+    end = Math.min(end, buf.length);
+    while (at < end) {
+      var el = readElement(buf, at, end);
+      if (!el || el.dataStart > end) break;
+      /* Resync (0.6.47): CueRelativePosition is relative to the
+         cluster DATA start, not the element start, and muxers vary
+         by the cluster header length (~12 bytes). A range landing
+         mid-element used to read garbage and yield 0 cues with
+         tracks present. Unknown element: step 1 byte and retry;
+         a real block header validates via track number in
+         cueFromBlock, so false positives cannot invent cues. */
+      if (!KNOWN[el.id] || (!el.unknown && el.dataEnd > buf.length &&
+          el.id !== ID.simpleBlock && el.id !== ID.blockGroup &&
+          el.id !== ID.cluster)) {
+        at += 1;
+        continue;
+      }
+      handle(el);
+      if (el.unknown) break;
+      at = el.dataEnd;
+      if (at <= el.start) break;
+    }
+  }
+  walk(0, buf.length);
   return cues;
 }
 function vttTime(ms) {

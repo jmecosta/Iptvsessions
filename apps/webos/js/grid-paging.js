@@ -14,6 +14,23 @@
      spacers keep the scroll height honest. Rendering cumulative
      pages made every expand re-create hundreds of cards. */
   var WINDOW = 120;
+  /* VOD profile (0.6.47): portrait posters are the expensive cards
+     (big decoded images, 440px rows). Buffer one ~25-title page
+     (24 = 4 rows of 6) and slide that across the catalogue: at most
+     48 poster cards in the DOM instead of 120, artwork for the
+     next/prev page prefetched off-DOM. Live keeps 60/120. */
+  var PAGE_VOD = 24;
+  var WINDOW_VOD = 48;
+  function profile(vod) {
+    return vod ? { page: PAGE_VOD, window: WINDOW_VOD,
+        spacerRows: WINDOW_VOD / COLUMNS }
+      : { page: PAGE, window: WINDOW, spacerRows: SPACER_ROWS };
+  }
+  function prof(p) {
+    if (!p) return profile(false);
+    if (typeof p === 'boolean') return profile(p);
+    return p;
+  }
   /* Spacers are capped at one window of rows (0.6.45). Honest
      spacers for 18,219 movies made a ~1.3Mpx blank runway: wheel
      scroll never reached the scrollHeight trigger and Load more
@@ -42,36 +59,38 @@
     return Math.min(target, Math.max(0, total - 1));
   }
 
-  function virtualWindow(total, start) {
+  function virtualWindow(total, start, p) {
+    var pr = prof(p);
     total = Math.max(0, total | 0);
-    var maxStart = Math.max(0, total - PAGE);
+    var maxStart = Math.max(0, total - pr.page);
     start = Math.max(0, Math.min(start | 0, maxStart));
-    var end = Math.min(total, start + WINDOW);
+    var end = Math.min(total, start + pr.window);
     return { total: total, start: start, rendered: end, end: end,
       hasMore: end < total, hasPrev: start > 0 };
   }
-  function shiftStart(start, total, dir) {
-    var w = virtualWindow(total, start);
+  function shiftStart(start, total, dir, p) {
+    var pr = prof(p);
+    var w = virtualWindow(total, start, pr);
     if (dir > 0) return w.hasMore
-      ? Math.min(w.start + PAGE, Math.max(0, total - PAGE)) : w.start;
-    return Math.max(0, w.start - PAGE);
+      ? Math.min(w.start + pr.page, Math.max(0, total - pr.page)) : w.start;
+    return Math.max(0, w.start - pr.page);
   }
-  function spacerRows(rows) {
-    return Math.max(0, Math.min(rows | 0, SPACER_ROWS));
+  function spacerRows(rows, p) {
+    return Math.max(0, Math.min(rows | 0, prof(p).spacerRows));
   }
   /* Scroll compensation for a window shift: move scrollTop by the
      change in a given card's content coordinate (capped top spacer
      delta minus the rows the window slid), so the same cards stay
      under the viewport. Uncapped this was 0; once the spacer cap
      bites it is one page back per forward shift. */
-  function viewportDelta(oldStart, newStart, rowHeight) {
-    var spacer = spacerRows(Math.floor(newStart / COLUMNS)) -
-      spacerRows(Math.floor(oldStart / COLUMNS));
+  function viewportDelta(oldStart, newStart, rowHeight, p) {
+    var spacer = spacerRows(Math.floor(newStart / COLUMNS), p) -
+      spacerRows(Math.floor(oldStart / COLUMNS), p);
     return Math.round((spacer - (newStart - oldStart) / COLUMNS) *
       (rowHeight | 0));
   }
-  function scrollDelta(oldStart, newStart, rowHeight) {
-    return viewportDelta(oldStart, newStart, rowHeight);
+  function scrollDelta(oldStart, newStart, rowHeight, p) {
+    return viewportDelta(oldStart, newStart, rowHeight, p);
   }
   /* Wheel-scroll paging (0.6.45): shift when the viewport nears the
      RENDERED window edge, never the document bottom — with a huge
@@ -88,6 +107,7 @@
     return 0;
   }
   var api = { PAGE: PAGE, COLUMNS: COLUMNS, WINDOW: WINDOW,
+    PAGE_VOD: PAGE_VOD, WINDOW_VOD: WINDOW_VOD, profile: profile,
     SPACER_ROWS: SPACER_ROWS, spacerRows: spacerRows,
     window: windowOf, virtualWindow: virtualWindow,
     shiftStart: shiftStart, scrollDelta: scrollDelta,

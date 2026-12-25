@@ -94,7 +94,7 @@ test('wheel scroll pages at rendered edge: 18,219 movies reachable', () => {
   assert.match(app, /loadMoreHtml\('result'[\s\S]{0,200}gridSpacer\(Math\.ceil/);
   assert.match(app, /scrollShiftDirection/);
   assert.doesNotMatch(app, /el\.scrollHeight-400/);
-  assert.match(app, /spacerRows\(rows\)/);
+  assert.match(app, /spacerRows\(rows,gridProfile\(\)\)/);
 });
 
 test('topic inference: variant groups classify combined channel', () => {
@@ -123,5 +123,42 @@ test('app wiring: paged grid/results, load more, D-pad + scroll expand', () => {
   assert.match(index, /js\/grid-paging\.js/);
   const appinfo = JSON.parse(fs.readFileSync(
     path.join(root, 'apps/webos/appinfo.json'), 'utf8'));
-  assert.equal(appinfo.version, '0.6.46');
+  assert.equal(appinfo.version, '0.6.47');
+});
+
+test('0.6.47 VOD page buffer: 24-page slide, 48-card DOM, prefetch', () => {
+  const vod = paging.profile(true), live = paging.profile(false);
+  assert.equal(vod.page, 24); assert.equal(vod.window, 48);
+  assert.equal(live.page, 60); assert.equal(live.window, 120);
+  const total = 18219;
+  let w = paging.virtualWindow(total, 0, vod);
+  assert.equal(w.rendered, 48); assert.equal(w.hasMore, true);
+  let start = 0, guard = 0;
+  while (paging.virtualWindow(total, start, vod).hasMore && guard++ < 2000)
+    start = paging.shiftStart(start, total, 1, vod);
+  assert.equal(paging.virtualWindow(total, start, vod).end, total);
+  assert.equal(paging.shiftStart(48, total, -1, vod), 24);
+  assert.equal(paging.spacerRows(3000, vod), 8);
+  assert.equal(paging.viewportDelta(0, 24, 440, vod), 0);
+  assert.equal(paging.viewportDelta(480, 504, 440, vod), -4 * 440);
+  /* Wiring: profile by section, next/prev artwork prefetch off-DOM,
+     lazy posters past row 2, delegated poster clicks, cached
+     Recent rail, throttled scroll checks. */
+  assert.match(app, /KanalistoGridPaging\.profile\(isVodSection\(\)\)/);
+  assert.match(app, /prefetchGridArtworkSoon/);
+  assert.match(app, /win\.rendered\+page/);
+  assert.match(app, /lazy:isVodSection\(\)&&i>=12/);
+  assert.match(app, /root\._postersBound/);
+  assert.match(app, /recentRailCache/);
+  assert.match(app, /_scrollCheckAt/);
+  const poster = fs.readFileSync(path.join(root,
+    'apps/webos/js/poster.js'), 'utf8');
+  assert.match(poster, /loading="lazy"/);
+  ['apps/tizen/js/poster.js', 'apps/pwa/js/poster.js'].forEach(f =>
+    assert.equal(fs.readFileSync(path.join(root, f), 'utf8'), poster));
+  const focus = fs.readFileSync(path.join(root,
+    'apps/webos/js/focus-nav.js'), 'utf8');
+  assert.match(focus, /_focusedEl/);
+  assert.equal(fs.readFileSync(path.join(root,
+    'apps/tizen/js/focus-nav.js'), 'utf8'), focus);
 });

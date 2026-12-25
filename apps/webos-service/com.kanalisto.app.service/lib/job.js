@@ -500,9 +500,10 @@ PlaylistJob.prototype.getEmbeddedSubtitleText = function (template, trackNumber)
       var vtt = mkvSubs.cuesToVtt(cues, offsetMs);
       session._vtt[track.number] = vtt;
       var count = (vtt.match(/-->/g) || []).length;
-      return { vtt: vtt, diagnostics: { cues: count,
+      return { vtt: vtt, diagnostics: Object.assign({ cues: count,
         offsetMs: offsetMs,
-        code: count ? '' : 'demux_no_cues' } };
+        code: count ? '' : 'demux_no_cues' },
+        session._demuxDiag || {}) };
     }
     if (session.cuesAt === undefined) {
       /* No cue index: scan clusters from the first one, capped so
@@ -528,16 +529,33 @@ PlaylistJob.prototype.getEmbeddedSubtitleText = function (template, trackNumber)
     return session.fetchElement(mkvSubs.ID.cues, 8 * 1024 * 1024)
       .then(function (parsedCues) {
         var cues = parsedCues || [];
+        if (!cues.length && session.firstCluster >= 0) {
+          session._demuxDiag = { cuesInIndex: 0, trackCues: 0,
+            clusterFallback: true };
+          return scanRange(session.firstCluster,
+            Math.min(session.firstCluster + 64 * 1024 * 1024 - 1,
+              (session.total || Infinity) - 1)).then(finish);
+        }
         var mine = cues.filter(function (c) {
           return c.track === track.number && c.clusterPos >= 0;
         });
         /* Fetch only the subtitle blocks: cue relative positions
            point at each block; merge nearby blocks into ranges. */
-        var points = mine.map(function (c) {
+        /* Video-only cue index (0.6.47): mkvmerge usually indexes
+           only video keyframes, so no cue points at a subtitle
+           track — extraction returned 0 cues with 40 tracks found.
+           Fall back to scanning the clusters the cues name. */
+        var clusterFallback = !mine.length && cues.length > 0;
+        var source = mine.length ? mine : cues;
+        var points = source.map(function (c) {
           return { at: session.segmentStart + c.clusterPos +
-              (c.relativePos >= 0 ? c.relativePos : 0),
-            time: c.time, exact: c.relativePos >= 0 };
+              (!clusterFallback && c.relativePos >= 0
+                ? Math.max(0, c.relativePos - 16) : 0),
+            time: c.time,
+            exact: !clusterFallback && c.relativePos >= 0 };
         }).sort(function (a, b) { return a.at - b.at; });
+        session._demuxDiag = { cuesInIndex: cues.length,
+          trackCues: mine.length, clusterFallback: clusterFallback };
         var ranges = [];
         points.forEach(function (pt) {
           var last = ranges[ranges.length - 1];
@@ -561,8 +579,19 @@ PlaylistJob.prototype.getEmbeddedSubtitleText = function (template, trackNumber)
               return worker();
             });
         }
+        if (session._demuxDiag)
+          session._demuxDiag.ranges = ranges.length;
         return Promise.all([worker(), worker(), worker(), worker()])
-          .then(function () { return finish(all); });
+          .then(function () {
+            /* Still nothing: cluster scan from the first cluster
+               as last resort instead of returning empty. */
+            if (!all.length && session.firstCluster >= 0)
+              return scanRange(session.firstCluster,
+                Math.min(session.firstCluster + 16 * 1024 * 1024 - 1,
+                  (session.total || Infinity) - 1))
+                .then(function (found) { return finish(found); });
+            return finish(all);
+          });
       });
   });
 };

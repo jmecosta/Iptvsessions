@@ -172,9 +172,12 @@
   FocusManager.prototype.apply = function (id, scroll) {
     var el = this.elements[id];
     if (!el) return null;
-    Object.keys(this.elements).forEach(function (key) {
-      this.elements[key].classList.toggle('focused', key === id);
-    }, this);
+    /* O(1) focus paint (0.6.47): toggling every element on each
+       D-pad move cost a full DOM class pass per press. */
+    if (this._focusedEl && this._focusedEl !== el)
+      this._focusedEl.classList.remove('focused');
+    el.classList.add('focused');
+    this._focusedEl = el;
     try { el.focus({ preventScroll: true }); } catch (e) { el.focus(); }
     if (scroll !== false && el.scrollIntoView) {
       var isCard = el.classList.contains('poster');

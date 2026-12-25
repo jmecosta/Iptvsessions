@@ -221,7 +221,7 @@ test('0.6.3 player overlay icons auto-hide, no bottom bar/native controls', () =
   assert.match(css, /video\{position:absolute;inset:0;width:100vw;height:100vh/);
   const appinfo = JSON.parse(fs.readFileSync(
     path.join(root, 'apps/webos/appinfo.json'), 'utf8'));
-  assert.equal(appinfo.version, '0.6.46');
+  assert.equal(appinfo.version, '0.6.47');
 });
 
 test('0.6.5 stream watchdog: stall detect, backoff, next variant', () => {
@@ -236,10 +236,10 @@ test('0.6.5 stream watchdog: stall detect, backoff, next variant', () => {
   // Death modes.
   assert.equal(P.stallReason({ ended: true, lastAdvanceAt: now }, now),
     'ended');
-  assert.equal(P.stallReason({ error: true, lastAdvanceAt: now }, now),
+  assert.equal(P.stallReason({ error: true, lastAdvanceAt: now - 60000 }, now),
     'media error');
   assert.equal(P.stallReason(
-    { bufferingSince: now - 10001, lastAdvanceAt: now }, now),
+    { bufferingSince: now - 10001, lastAdvanceAt: now - 60000 }, now),
     'buffering >10s');
   assert.equal(P.stallReason(
     { bufferingSince: now - 10000, lastAdvanceAt: now }, now), null);
@@ -271,7 +271,7 @@ test('0.6.5 stream watchdog: stall detect, backoff, next variant', () => {
   assert.match(js, /if\(ev==='pause'&&userPaused\)showPlayerOverlay\(\)/);
   const appinfo = JSON.parse(fs.readFileSync(
     path.join(root, 'apps/webos/appinfo.json'), 'utf8'));
-  assert.equal(appinfo.version, '0.6.46');
+  assert.equal(appinfo.version, '0.6.47');
 });
 
 test('0.6.5 movies/series + topics + nav perf guards', () => {

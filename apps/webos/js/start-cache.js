@@ -19,6 +19,7 @@
   var MAX_ROWS = 600;
   var MAX_VARIANTS = 12;
   var MAX_LOGOS = 1200;
+  var MAX_HOME_ROWS = 60;
 
   function preferredCountry(prefs) {
     if (!prefs) return null;
@@ -107,6 +108,16 @@
         return c.name && (c.streamUrlTemplate ||
           (c.variants && c.variants.length));
       });
+    /* Home rows (0.6.47): last-watched Continue Watching / Recent /
+       Favourites titles (movies+series included) so Home paints
+       those rails with posters on first frame, before the service
+       catalogue merge. Same compaction/credential rules as rows. */
+    var homeRows = (input.homeRows || []).slice(0, MAX_HOME_ROWS)
+      .map(function (c) { return compactRow(c, false); })
+      .filter(function (c) {
+        return c.name && (c.streamUrlTemplate ||
+          (c.variants && c.variants.length));
+      });
     return {
       version: VERSION,
       savedAt: input.savedAt || new Date().toISOString(),
@@ -114,7 +125,9 @@
       prefs: input.prefs ? JSON.parse(JSON.stringify(input.prefs)) : null,
       prefsUpdatedAt: input.prefsUpdatedAt || '',
       rows: rows,
-      logos: logoSubset(selected, input.localLogos || {})
+      homeRows: homeRows,
+      logos: logoSubset(selected.concat(input.homeRows || []),
+        input.localLogos || {})
     };
   }
   function valid(snap) {
@@ -122,13 +135,15 @@
       Array.isArray(snap.rows) && snap.rows.length &&
       snap.rows.every(function (c) { return c && c.name; }) &&
       (!snap.prefs || typeof snap.prefs === 'object') &&
-      (!snap.logos || typeof snap.logos === 'object'));
+      (!snap.logos || typeof snap.logos === 'object') &&
+      (!snap.homeRows || Array.isArray(snap.homeRows)));
   }
   function load(storage) {
     try {
       var snap = JSON.parse(storage.getItem(KEY) || 'null');
       if (!valid(snap)) return null;
       snap.rows = snap.rows.slice(0, MAX_ROWS);
+      snap.homeRows = (snap.homeRows || []).slice(0, MAX_HOME_ROWS);
       snap.logos = snap.logos || {};
       return snap;
     } catch (e) { return null; }
@@ -141,8 +156,10 @@
        (old quota fallback) made next boot paint initials for ages. */
     function shrunk(n) {
       var rows = snap.rows.slice(0, n);
+      /* Home rows survive shrinking: they are the first paint. */
       return Object.assign({}, snap, { rows: rows,
-        logos: logoSubset(rows, snap.logos || {}) });
+        logos: logoSubset(rows.concat(snap.homeRows || []),
+          snap.logos || {}) });
     }
     var attempts = [snap, shrunk(300), shrunk(120), shrunk(40)];
     for (var i = 0; i < attempts.length; i++) {
@@ -158,6 +175,7 @@
   }
 
   var api = { KEY: KEY, VERSION: VERSION, MAX_ROWS: MAX_ROWS,
+    MAX_HOME_ROWS: MAX_HOME_ROWS,
     MAX_LOGOS: MAX_LOGOS, preferredCountry: preferredCountry,
     selectRows: selectRows, compactRow: compactRow,
     logoSubset: logoSubset, snapshot: snapshot, valid: valid,

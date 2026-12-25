@@ -111,7 +111,7 @@ test('0.6.31 instant boot wiring: render first, refresh behind', () => {
   const js = fs.readFileSync(path.join(root, 'apps/webos/js/app.js'), 'utf8');
   assert.ok(html.indexOf('js/start-cache.js') < html.indexOf('js/app.js'));
   assert.match(js, /KanalistoStartCache\.load\(localStorage\)/);
-  assert.match(js, /pendingInitialRows=startCacheSnapshot\.rows;instantStart=true/);
+  assert.match(js, /pendingInitialRows=startCacheSnapshot\.rows\.concat\(/);
   assert.match(js, /startCacheSnapshot\.logos/);
   // Instant path paints Home before splash/service restore, then
   // refreshes catalogue + logos + prefs behind it.
@@ -128,8 +128,8 @@ test('0.6.31 instant boot wiring: render first, refresh behind', () => {
   assert.match(js, /'kanalisto\.startCache\.v1'/);
   const appinfo = JSON.parse(fs.readFileSync(
     path.join(root, 'apps/webos/appinfo.json'), 'utf8'));
-  assert.equal(appinfo.version, '0.6.46');
-  assert.match(js, /APP_VERSION='0\.6\.46'/);
+  assert.equal(appinfo.version, '0.6.47');
+  assert.match(js, /APP_VERSION='0\.6\.47'/);
 });
 
 test('0.6.31 preload queues ALL PT live icons, disk+browser, instant paint', () => {
@@ -210,4 +210,40 @@ test('0.6.31 live logo cards light/white, posters unchanged', () => {
     assert.match(css, /\.posterArt\.logoCard \.posterImg\{filter:drop-shadow/);
     assert.match(css, /\.hero \.posterArt\.logoCard\{background:linear-gradient\(150deg,#172554/);
   }
+});
+
+test('0.6.47 home snapshot: Continue/Recent rows + posters instant', () => {
+  const rows = [];
+  for (let i = 0; i < 700; i++) rows.push(ptRow(i));
+  const movie = { name: 'Last Film (2025)', displayName: 'Last Film (2025)',
+    displayKey: 'movie|last film', group: 'DRAMA', kind: 'movie',
+    logo: 'https://logos.invalid/last-film.jpg',
+    streamUrlTemplate:
+      'https://provider.invalid/movie/{username}/{password}/9.mp4' };
+  const snap = StartCache.snapshot({ rows, prefs: PT_PREFS,
+    homeRows: [movie], localLogos: {} });
+  assert.equal(snap.homeRows.length, 1);
+  assert.equal(snap.homeRows[0].kind, 'movie');
+  /* Host stripped, placeholders kept, poster in logos map. */
+  assert.equal(snap.homeRows[0].streamUrlTemplate,
+    '/movie/{username}/{password}/9.mp4');
+  assert.equal(snap.logos['last film (2025)|drama'],
+    'https://logos.invalid/last-film.jpg');
+  const store = { v: null,
+    getItem() { return this.v; },
+    setItem(k, v) { if (v.length > 40000) throw new Error('quota');
+      this.v = v; },
+    removeItem() { this.v = null; } };
+  assert.equal(StartCache.save(store, snap), true);
+  const loaded = StartCache.load(store);
+  assert.equal(loaded.homeRows.length, 1);
+  assert.ok(loaded.logos['last film (2025)|drama']);
+  /* App wiring: boot paints homeRows, resume position persisted. */
+  const app = fs.readFileSync(path.join(root,
+    'apps/webos/js/app.js'), 'utf8');
+  assert.match(app, /startCacheSnapshot\.homeRows/);
+  assert.match(app, /homeRows:homeRows/);
+  assert.match(app, /kanalisto\.resume/);
+  assert.match(app, /saveResumePosition\(true\)/);
+  assert.match(app, /min left/);
 });
