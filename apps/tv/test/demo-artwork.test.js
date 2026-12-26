@@ -20,7 +20,7 @@ test('premium demo artwork is invented inline SVG for fake channels only', () =>
   assert.doesNotMatch(poster.artHtml(demo), /logoCard/);
 });
 
-test('demo artwork reaches PWA, landing and both TV apps at 0.6.58', () => {
+test('demo artwork reaches PWA, landing and both TV apps at 0.6.59', () => {
   for (const rel of ['apps/pwa/js/poster.js', 'apps/webos/js/poster.js', 'apps/tizen/js/poster.js']) {
     assert.match(read(rel), /Premium invented demo artwork/);
     assert.match(read(rel), /demoArtUrl/);
@@ -33,5 +33,5 @@ test('demo artwork reaches PWA, landing and both TV apps at 0.6.58', () => {
     assert.match(read(rel), /KanalistoPoster\.demoArtUrl\(c,opts\)/);
     assert.match(read(rel), /demoArt/);
   }
-  assert.equal(JSON.parse(read('apps/webos/appinfo.json')).version, '0.6.58');
+  assert.equal(JSON.parse(read('apps/webos/appinfo.json')).version, '0.6.59');
 });

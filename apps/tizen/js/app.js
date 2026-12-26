@@ -629,10 +629,16 @@ function railHtml(title,items,row,compact,portrait){
  /* items: [{channel,meta,badge}] */
  if(!items.length)return '';
  return '<section class="rail'+(compact?' railCompact':'')+'"><h2 class="railTitle">'+KanalistoPoster.esc(title)+'</h2><div class="railRow">'+
-  items.map(function(it,i){return KanalistoPoster.cardHtml(it.channel,
-   posterOpts({meta:it.meta,badge:it.badge,portrait:!!portrait,
+  items.map(function(it,i){
+   /* Home rails are compact for live logos, but movies/series
+      must never shrink into landscape thumbs (0.6.59 screenshot):
+      VOD always gets the full portrait poster, even in Continue
+      watching / Popular. Mixed rails align at the top. */
+   var itemPortrait=!!portrait||channelKind(it.channel)!=='live';
+   return KanalistoPoster.cardHtml(it.channel,
+   posterOpts({meta:it.meta,badge:it.badge,portrait:itemPortrait,
     cc:hasKnownSubtitles(it.channel),
-    variantLabel:portrait?'sources':'qualities',
+    variantLabel:itemPortrait?'sources':'qualities',
     navRow:'rail-'+row,navOrder:30+row,
     focusId:'rail-'+row+'-'+i}));}).join('')+'</div></section>';}
 function bindPosters(root){
@@ -669,7 +675,7 @@ function gridWindow(){return window.KanalistoGridPaging
  :{total:filtered.length,start:0,rendered:Math.min(filtered.length,120),
    end:Math.min(filtered.length,120),hasMore:filtered.length>120,
    hasPrev:false};}
-function gridRowPitch(){return isVodSection()?444:218;}
+function gridRowPitch(){return isVodSection()?466:234;}
 /* Recycled grid pool (0.6.54): card elements created once, ring-
    buffered by global index; a page shift rebinds only changed
    slots, positions by transform, defers poster decodes. The old
@@ -728,7 +734,7 @@ function renderPool(pool,win){
  var gm=/^(?:grid|result)-(\d+)$/.exec(nav.currentId()||'');
  pool.render(filtered.slice(win.start,win.rendered),win.start,{
   cap:gridProfile()?gridProfile().window:48,
-  rowPitch:gridRowPitch(),colPitch:256,
+  rowPitch:gridRowPitch(),colPitch:268,
   focusIndex:gm?Number(gm[1]):win.start,
   signature:function(c,gi){
    return section+'|'+(c.displayKey||c.name)+'|'+cardMeta(c)+'|'+
@@ -3437,7 +3443,7 @@ if(diagnosticsToggle)diagnosticsToggle.onclick=function(){
 renderDiagnosticsToggle();
 /* Settings > Account: paired account email, device, catalogue, versions,
    storage mode. No credentials are ever shown. */
-var APP_VERSION='0.6.58';
+var APP_VERSION='0.6.59';
 /* Installed version visible everywhere: header (home/browse), side rail,
    pairing screen, settings About. Service version appended when it answers. */
 function renderVersionBadges(serviceVersion){

@@ -59,5 +59,5 @@ test('0.6.14 overlay: VOD timeline/seek/tracks/next-ep, live keeps Ch', () => {
   assert.match(app, /textTracks/);
   assert.match(app, /audioTracks/);
   const appinfo = JSON.parse(read('apps/webos/appinfo.json'));
-  assert.equal(appinfo.version, '0.6.58');
+  assert.equal(appinfo.version, '0.6.59');
 });

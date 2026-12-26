@@ -95,7 +95,7 @@ test('0.6.24 wiring: index script, incremental merge, prefs diagnostics', () => 
   const app = fs.readFileSync(path.join(root, 'apps/webos/js/app.js'), 'utf8');
   const appinfo = JSON.parse(fs.readFileSync(
     path.join(root, 'apps/webos/appinfo.json'), 'utf8'));
-  assert.equal(appinfo.version, '0.6.58');
+  assert.equal(appinfo.version, '0.6.59');
   assert.ok(html.includes('js/catalogue-index.js'));
   assert.match(app, /catalogueIndex\.unseenRows\(rows\)/); /* 0.6.28 order-independent merge */
   assert.match(app, /catalogueIndex\.query\(/);

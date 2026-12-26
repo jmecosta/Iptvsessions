@@ -50,5 +50,5 @@ test('0.6.28 empty Live restores instead of stuck 0; version bumped', () => {
   assert.doesNotMatch(app, /rows\.slice\(catalogueIndex\.rawCount\(\)\)/);
   const appinfo = JSON.parse(fs.readFileSync(
     path.join(root, 'apps/webos/appinfo.json'), 'utf8'));
-  assert.equal(appinfo.version, '0.6.58');
+  assert.equal(appinfo.version, '0.6.59');
 });
