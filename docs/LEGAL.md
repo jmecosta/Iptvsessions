@@ -24,9 +24,12 @@ Kanalisto is a **bring-your-own-playlist speed tool**:
   sample data is shared as a demo.
 - Playlist credentials, provider hostnames **and all catalogue metadata**
   are **not stored by the backend**: no names/groups/logos/templates/
-  provider hashes/favourites/now-playing/plaintext preferences. Phone<->TV
-  catalogue snapshots, preferences and play commands are end-to-end
-  ciphertext relay only; trending is blinded epoch tokens with a >=5
+  provider hashes/favourites/now-playing. Sole plaintext exception:
+  account sync preferences, allowlisted country/topic/order choices
+  only (generic codes/topics, no titles), duplicated on devices.
+  Phone<->TV catalogue snapshots, full preferences and play commands
+  are end-to-end ciphertext relay only; trending is blinded epoch
+  tokens with a >=5
   threshold. Credentials live on the user's TV and are injected locally
   at play time. There is no backend playlist fetch (see `AGENTS.md`).
 - Marketing must never suggest Kanalisto gives access to content, recommend

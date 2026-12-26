@@ -71,6 +71,15 @@ AES-256-GCM encrypted at rest):
   platform, creation/last-seen times, onboarding status and TV/phone
   public keys used for end-to-end encryption;
 - your popularity-sharing consent flags (account and per TV);
+- **sync preferences (country/topic/order only):** your default/visible
+  country codes, country order, hide-other-countries flag, hidden
+  generic topics and topic order — stored so these choices sync
+  between your phone and TVs and restore after reinstall/re-pair.
+  Every device also keeps its own local duplicate. This record never
+  contains channel/movie/series titles, favourites, provider groups,
+  playlist URLs or credentials; those stay on your devices (full
+  preferences travel only as end-to-end ciphertext). Included in
+  data export; deleted with your account;
 - trial/subscription entitlement: plan, trial end, and — when Paddle
   billing is used — Paddle customer/subscription IDs, subscription
   status, current period end and last webhook event id;
@@ -81,7 +90,8 @@ AES-256-GCM encrypted at rest):
 
 We do **not** store playlist credentials, provider hostnames, raw
 playlists, catalogue metadata (names, groups, logos, templates,
-favourites, now-playing), plaintext preferences, or video.
+favourites, now-playing), or video. The only preferences stored in
+plaintext are the country/topic/order sync choices listed above.
 
 ### 5. Payments & licensing (Paddle)
 
@@ -120,12 +130,15 @@ available in the app (see "Your rights" below).
 - **Playlist credentials, provider hostnames, raw playlists and video
   are never stored or logged — and neither is catalogue metadata**
   (channel/movie/series names, groups, logos, stream templates,
-  provider identity, favourites, now-playing, plaintext preferences).
-  The playlist URL/import is encrypted to your TV; the TV downloads/
-  parses/indexes locally. Phone catalogue snapshots, preferences and
-  play commands pass through the server only as end-to-end ciphertext
-  (TTL, deleted on acknowledgement). Legacy server catalogues,
-  plaintext preferences and title trending are deleted on migration.
+  provider identity, favourites, now-playing). The playlist URL/import
+  is encrypted to your TV; the TV downloads/parses/indexes locally.
+  Phone catalogue snapshots, full preferences and play commands pass
+  through the server only as end-to-end ciphertext (TTL, deleted on
+  acknowledgement). Legacy server catalogues, legacy plaintext
+  preferences and title trending are deleted on migration; the
+  allowlisted country/topic/order sync preferences are the sole
+  plaintext preference record (AES-GCM encrypted at rest like every
+  database document).
 - **Trending is opt-in (default off).** If you enable "Share
   anonymous popularity", your device sends only a blinded token (hash of a weekly
   epoch key + normalized title); the server stores token + per-day
@@ -163,7 +176,8 @@ available in the app (see "Your rights" below).
 
 ## Lawful bases
 
-Account/device data and ciphertext relay: contract (providing the service).
+Account/device data, country/topic/order sync preferences and
+ciphertext relay: contract (providing the service).
 Trending sharing: consent (opt-in, withdraw in Settings).
 Security/audit logs: legitimate interests. [TODO: confirm with counsel]
 
@@ -184,7 +198,8 @@ No sale of personal data. No advertising trackers.
 Account/devices: until you delete them. Sessions: 7 days. Pairing
 codes: 5 min. Credential relays: minutes, ciphertext wiped on delivery, deleted
 on ack/TTL. Remote commands: deleted on ack, expire unacked in 15 min. Encrypted
-preference blobs: until replaced/deleted. Encrypted catalogue
+preference blobs: until replaced/deleted. Sync preferences
+(country/topic/order only): until replaced or account deleted. Encrypted catalogue
 snapshot chunks: max 24h, deleted on phone acknowledgement. Blinded
 trending tokens: current weekly epoch only. Audit/host logs:
 [TODO: set, e.g. 30 days]. Backups: [TODO: processor retention;
@@ -195,7 +210,8 @@ deletions propagate on backup rotation].
 - **Export**: Account → Export my data, or `GET /auth/me/export`
   (JSON; excludes secrets and anonymous trending).
 - **Delete**: Account → Delete account, or `DELETE /auth/me` —
-  cascades devices, encrypted blobs/preferences, identities, sessions.
+  cascades devices, encrypted blobs/preferences, sync preferences,
+  identities, sessions.
 - Access/correction/restriction/objection/portability and consent
   withdrawal: [TODO: privacy email]. Response within one month.
 - Complaint: Finnish Data Protection Ombudsman (tietosuoja.fi).

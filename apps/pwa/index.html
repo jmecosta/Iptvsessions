@@ -9,12 +9,12 @@
 <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
 <meta name="apple-mobile-web-app-title" content="Kanalisto">
 <meta name="description" content="Kanalisto — bring-your-own-playlist IPTV player. No channels included; your list stays on your TV and phone.">
-<meta name="kanalisto-build" content="2026.12.26.52">
+<meta name="kanalisto-build" content="2026.12.26.53">
 <title>Kanalisto</title>
-<link rel="manifest" href="manifest.webmanifest?v=2026.12.26.52">
-<link rel="icon" type="image/png" sizes="32x32" href="favicon-32.png?v=2026.12.26.52">
-<link rel="icon" type="image/png" sizes="16x16" href="favicon-16.png?v=2026.12.26.52">
-<link rel="apple-touch-icon" sizes="180x180" href="apple-touch-icon.png?v=2026.12.26.52">
+<link rel="manifest" href="manifest.webmanifest?v=2026.12.26.53">
+<link rel="icon" type="image/png" sizes="32x32" href="favicon-32.png?v=2026.12.26.53">
+<link rel="icon" type="image/png" sizes="16x16" href="favicon-16.png?v=2026.12.26.53">
+<link rel="apple-touch-icon" sizes="180x180" href="apple-touch-icon.png?v=2026.12.26.53">
 <style>
 :root{--bg:#070b14;--card:#141b24;--card2:#1a2431;--text:#f2f6fb;--muted:#9fb0c3;--accent:#e50914;--accent2:#ff4d4d;--line:#263244;--danger:#f87171}
 *{box-sizing:border-box}html,body{margin:0;background:var(--bg);color:var(--text);font-family:system-ui,-apple-system,Segoe UI,Roboto,Helvetica,Arial,sans-serif}
@@ -469,7 +469,7 @@ nav button.on{color:#ff4d4d}
 
     <div class="card" id="privacyCard">
       <h2>Privacy</h2>
-      <p>Your playlist, credentials and catalogue stay on your TV and phone. Pairing passes only end-to-end encrypted data that our relay discards after delivery; video goes directly from your provider to your TV. We keep only account sign-in/security records, paired-TV details, consent flags and trial/subscription status — never catalogue metadata or card details (Paddle handles payment).</p>
+      <p>Your playlist, credentials and catalogue stay on your TV and phone. Pairing passes only end-to-end encrypted data that our relay discards after delivery; video goes directly from your provider to your TV. We keep only account sign-in/security records, paired-TV details, consent flags, trial/subscription status, and your country/topic/order sync choices (so they restore after reinstall — never titles, favourites or groups) — never catalogue metadata or card details (Paddle handles payment).</p>
       <h3>Help improve “Popular in your list”?</h3>
       <p>Optional and off by default. If you turn it on, only a blinded weekly token is sent — never a title, group, credentials, provider, stream address or exact play time. Nothing shows below a minimum threshold, matches happen on your device, and “Popular in your list” only ever shows titles already in your own playlist. Turn it off again here any time.</p>
       <button class="btn secondary" id="trendingToggle">Share anonymous popularity: off</button>
@@ -504,11 +504,11 @@ nav button.on{color:#ff4d4d}
     <div class="card"><h2>FAQ</h2>
       <details><summary>Does Kanalisto include channels?</summary><p>No. It's a bring-your-own-playlist accelerator. Sample channels here are invented generic placeholders on example.com; no real channel names, logos, artwork, or playlist sources are shown.</p></details>
       <details><summary>Do you proxy or host video?</summary><p>No. Video goes from your playlist source to your TV, not through the Kanalisto backend. Your channel list lives on your TV, with an encrypted snapshot on your phone — the server never sees it.</p></details>
-      <details><summary>Are my credentials stored?</summary><p>Playlist username/password fields in this PWA are never stored or sent in plaintext — they travel encrypted to your TV only and the relay discards the ciphertext after delivery. Your Kanalisto account password is hashed on the backend; account data is limited to sign-in/security, paired-TV, consent and billing-entitlement records. See Privacy on the Account tab.</p></details>
+      <details><summary>Are my credentials stored?</summary><p>Playlist username/password fields in this PWA are never stored or sent in plaintext — they travel encrypted to your TV only and the relay discards the ciphertext after delivery. Your Kanalisto account password is hashed on the backend; account data is limited to sign-in/security, paired-TV, consent, billing-entitlement and country/topic/order sync-preference records. See Privacy on the Account tab.</p></details>
       <details><summary>Why is my TV app search slow?</summary><p>Huge playlists are downloaded and searched locally on weak TV hardware. Kanalisto's TV app indexes your list once on the TV and sends your phone an encrypted snapshot, so search is instant on both.</p></details>
     </div>
   </section>
-  <footer class="buildFooter">Kanalisto build 2026.12.26.52</footer>
+  <footer class="buildFooter">Kanalisto build 2026.12.26.53</footer>
 </main>
 
 <div id="totpEmailResetLanding" class="totpGate hidden" role="dialog" aria-modal="true" aria-labelledby="totpEmailResetTitle">
@@ -561,19 +561,19 @@ nav button.on{color:#ff4d4d}
   <button data-tab="pricing"><span>€</span>Pricing</button>
 </nav>
 
-<script src="js/config.js?v=2026.12.26.52"></script>
-<script src="js/phone-store.js?v=2026.12.26.52"></script>
-<script src="js/crypto-relay.js?v=2026.12.26.52"></script>
-<script src="js/country.js?v=2026.12.26.52"></script>
-<script src="js/topics.js?v=2026.12.26.52"></script>
-<script src="js/channel-display.js?v=2026.12.26.52"></script>
-<script src="js/demo-art.js?v=2026.12.26.52"></script>
-<script src="js/poster.js?v=2026.12.26.52"></script>
-<script src="js/sample-data.js?v=2026.12.26.52"></script>
-<script src="js/qr.js?v=2026.12.26.52"></script>
-<script src="js/pairing-state.js?v=2026.12.26.52"></script>
-<script src="js/playlist-progress.js?v=2026.12.26.52"></script>
-<script src="js/history-nav.js?v=2026.12.26.52"></script>
+<script src="js/config.js?v=2026.12.26.53"></script>
+<script src="js/phone-store.js?v=2026.12.26.53"></script>
+<script src="js/crypto-relay.js?v=2026.12.26.53"></script>
+<script src="js/country.js?v=2026.12.26.53"></script>
+<script src="js/topics.js?v=2026.12.26.53"></script>
+<script src="js/channel-display.js?v=2026.12.26.53"></script>
+<script src="js/demo-art.js?v=2026.12.26.53"></script>
+<script src="js/poster.js?v=2026.12.26.53"></script>
+<script src="js/sample-data.js?v=2026.12.26.53"></script>
+<script src="js/qr.js?v=2026.12.26.53"></script>
+<script src="js/pairing-state.js?v=2026.12.26.53"></script>
+<script src="js/playlist-progress.js?v=2026.12.26.53"></script>
+<script src="js/history-nav.js?v=2026.12.26.53"></script>
 <script>
 "use strict";
 /* Bundled demo: 32 invented example cards (js/sample-data.js, shared
@@ -1308,6 +1308,7 @@ async function finishSignIn(data){
     $("authStatus").textContent = ""; $("authStatus").className = "status"; }
   showAuth(); showRemote(true);
   if(noteTotpState(data.user)) return; // forced 2FA setup first
+  pullSyncPreferences().then(()=>{ if(customSummary) loadCustomize(true); });
   if(typeof pendingPairCode!=="undefined" && pendingPairCode) pairWithCode(pendingPairCode);
 }
 async function submitLoginTotp(){
@@ -1757,6 +1758,72 @@ function snapshotPrefsFromPayload(payload){
   out.hideOtherCountries=!!prefs.hideOtherCountries;
   return out;
 }
+/* ---- Sync preferences (country/topic/order only) ----
+   Backend stores ONLY this allowlisted subset so choices survive
+   reinstall/re-pair and sync phone <-> TVs. Titles, favourites,
+   provider groups and credentials never leave the devices (full
+   prefs stay in this phone's encrypted store + encrypted TV relay).
+   This phone keeps its own local duplicate; last-write-wins. */
+const SYNC_PREF_FIELDS=["defaultCountry","visibleCountries","countryOrder",
+  "hideOtherCountries","hiddenTopics","topicOrder"];
+function syncPrefsSubset(prefs){
+  if(!prefs || typeof prefs!=="object") return null;
+  const out={};
+  out.defaultCountry=typeof prefs.defaultCountry==="string" && prefs.defaultCountry
+    ? prefs.defaultCountry.toUpperCase() : null;
+  out.visibleCountries=Array.isArray(prefs.visibleCountries)
+    ? prefs.visibleCountries.map(c=>String(c).toUpperCase()) : null;
+  out.countryOrder=Array.isArray(prefs.countryOrder)
+    ? prefs.countryOrder.map(c=>String(c).toUpperCase()) : [];
+  out.hideOtherCountries=!!prefs.hideOtherCountries;
+  out.hiddenTopics=Array.isArray(prefs.hiddenTopics)?prefs.hiddenTopics.slice():[];
+  out.topicOrder=Array.isArray(prefs.topicOrder)?prefs.topicOrder.slice():[];
+  return out;
+}
+async function pushSyncPreferences(prefs){
+  if(!session) return null;
+  const subset=syncPrefsSubset(prefs);
+  if(!subset) return null;
+  const updatedAt=new Date().toISOString();
+  const res=await apiCall("/auth/me/sync-preferences",{method:"PUT",
+    body:JSON.stringify({preferences:subset,updatedAt})});
+  // Server may return a newer record (stale local duplicate): adopt it.
+  if(res && res.preferences){
+    await getPhoneStore().set("preferences:syncMeta",{updatedAt:res.updatedAt});
+    if(res.applied===false) await adoptSyncPreferences(res);
+  }
+  return res;
+}
+async function adoptSyncPreferences(res){
+  if(!res || !res.preferences) return null;
+  const local=await getPhoneStore().get("preferences:last").catch(()=>null);
+  const merged={...(local&&typeof local==="object"?local:{}),
+    ...syncPrefsSubset(res.preferences)};
+  await getPhoneStore().set("preferences:last",merged);
+  await getPhoneStore().set("preferences:syncMeta",{updatedAt:res.updatedAt});
+  if(paired) await getPhoneStore().set("preferences:"+paired.deviceId,merged);
+  if(merged.defaultCountry) activeCountry=merged.defaultCountry;
+  return merged;
+}
+async function pullSyncPreferences(){
+  if(!session) return null;
+  try{
+    const res=await apiCall("/auth/me/sync-preferences");
+    if(!res || !res.preferences){
+      // First sync: seed the backend from this phone's local duplicate.
+      const local=await getPhoneStore().get("preferences:last").catch(()=>null);
+      if(local && syncPrefsSubset(local) &&
+          (local.defaultCountry || (local.visibleCountries||[]).length))
+        await pushSyncPreferences(local).catch(()=>{});
+      return null;
+    }
+    const meta=await getPhoneStore().get("preferences:syncMeta").catch(()=>null);
+    const local=await getPhoneStore().get("preferences:last").catch(()=>null);
+    if(!local || !meta || (res.updatedAt||"")>(meta.updatedAt||""))
+      return await adoptSyncPreferences(res);
+    return local;
+  }catch(e){ return null; }
+}
 function setSnapshotStatus(msg,isErr){
   const el=$("snapshotStatus"); if(!el) return;
   el.textContent=msg||"";
@@ -2052,10 +2119,13 @@ async function pairWithCode(code){
     lastVerifiedAt = Date.now();
     $("pairStatus").textContent = "";
     await registerPhoneKey(false).catch(()=>{});
-    /* Re-pair recovery: resend last saved account prefs (e.g.
-       Portugal-only) encrypted to the new TV device, so an upgrade/
-       vault recovery does not strand the TV on default All. */
+    /* Re-pair recovery: backend sync prefs (country/topic/order)
+       restore first, then resend last saved account prefs (e.g.
+       Portugal-only) encrypted to the new TV device, so a reinstall/
+       upgrade/vault recovery does not strand the TV on default All.
+       The TV also pulls sync prefs itself with its device token. */
     try{
+      await pullSyncPreferences();
       const savedPrefs = await getPhoneStore().get("preferences:last")
         || (previousDeviceId
           ? await getPhoneStore().get("preferences:"+previousDeviceId)
@@ -2529,8 +2599,9 @@ $("addSourceBtn").onclick = async () => {
 };
 
 /* ---- Customize TV: countries/groups/order/favourites derived from
-   the local snapshot; preferences are encrypted to the TV and kept
-   plaintext only in this phone's encrypted store. ---- */
+   the local snapshot; full preferences are encrypted to the TV and
+   kept plaintext only in this phone's encrypted store, while the
+   country/topic/order subset also syncs via the backend. ---- */
 function setCustomizeLoading(msg){
   const st=$("customizeLoadStatus");
   st.className="status"; st.textContent=msg;
@@ -2589,6 +2660,7 @@ async function loadCustomize(force){
     }
     ensureSnapshot({}); // background refresh when stale
     customSummary={countries:snapshotCountries,topics:snapshotTopics,groups:snapshotGroups};
+    await pullSyncPreferences();
     let savedPrefs=null;
     try{ savedPrefs=await getPhoneStore().get("preferences:"+deviceId)
       || await getPhoneStore().get("preferences:last"); }catch(e){}
@@ -2767,22 +2839,27 @@ $("saveCustomizeBtn").onclick=async()=>{
         "Your TV pairing changed — settings reloaded for the current TV. Check and save again.";
       return;
     }
-    /* Plaintext preferences stay only in this phone's encrypted
-       store; the backend relays ciphertext to the TV. Payload carries
-       the prefs at top level (TV applies the decrypted object) and
-       under .preferences. */
+    /* Full preferences stay only in this phone's encrypted store;
+       the backend relays ciphertext to the TV and separately stores
+       the allowlisted country/topic/order sync subset. Payload
+       carries the prefs at top level (TV applies the decrypted
+       object) and under .preferences. */
     const encryptedPreferences=await KanalistoCrypto.encryptForTv(
       await tvPublicKey(),{...customPrefs,preferences:customPrefs});
     await apiCall("/devices/"+paired.deviceId+"/preferences",{
       method:"PUT",body:JSON.stringify({encryptedPreferences})});
     await getPhoneStore().set("preferences:"+paired.deviceId,customPrefs);
     await getPhoneStore().set("preferences:last",customPrefs);
+    // Duplicate the country/topic/order subset to the backend so a
+    // reinstall/new TV/new phone restores it; favourites/groups in
+    // customPrefs are never sent (allowlist subset only).
+    await pushSyncPreferences(customPrefs).catch(()=>{});
     if(customPrefs.defaultCountry) activeCountry=customPrefs.defaultCountry;
     renderCustomize(); render();
     favourites=(customPrefs.favourites||[]).map(f=>String(f).toLowerCase());
     persistLocalLists();
     $("customizeStatus").className="status";
-    $("customizeStatus").textContent="Saved encrypted to your TV "+
+    $("customizeStatus").textContent="Saved to your TV + synced country/topic choices "+
       (customPrefs.hideOtherCountries
         ?"("+customPrefs.defaultCountry+" only)"
         :"(default "+(customPrefs.defaultCountry||"All")+")")+
@@ -2801,7 +2878,7 @@ $("saveCustomizeBtn").onclick=async()=>{
 <script>
 (function registerKanalistoServiceWorker(){
   if(!("serviceWorker" in navigator)) return;
-  var build = "2026.12.26.52";
+  var build = "2026.12.26.53";
   var hadController = !!navigator.serviceWorker.controller;
   var reloadKey = "kanalisto_sw_reloaded_" + build;
   navigator.serviceWorker.addEventListener("controllerchange", function() {
@@ -2820,6 +2897,6 @@ $("saveCustomizeBtn").onclick=async()=>{
     .catch(function() {});
 })();
 </script>
-<script src="install.js?v=2026.12.26.52" defer></script>
+<script src="install.js?v=2026.12.26.53" defer></script>
 </body>
 </html>

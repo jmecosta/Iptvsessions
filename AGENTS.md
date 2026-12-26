@@ -33,11 +33,17 @@ in an HTTP route/UI handler, stop and refactor instead.
 - Backend **never stores or logs** playlist credentials, provider
   hostnames, raw M3U playlists, or video, and never proxies video. **Zero backend catalogue metadata:** no channel/movie/series names,
   groups, tvg-ids, logos, stream templates, provider hashes, favourites,
-  now-playing titles, or plaintext preferences may be stored or logged
-  server-side. Catalogue/preferences/remote play payloads travel only as
-  end-to-end ciphertext relay (phone<->TV public keys, TTL, ack-delete)
-  or stay on the user's devices. No backend playlist fetch. Trending is
-  blinded epoch tokens only (below).
+  or now-playing titles may be stored or logged server-side.
+  Catalogue/remote play payloads travel only as end-to-end ciphertext
+  relay (phone<->TV public keys, TTL, ack-delete) or stay on the
+  user's devices. Sole plaintext exception (2026-12-26): account sync
+  preferences, strict allowlist of country/topic/order choices only
+  (`defaultCountry`, `visibleCountries`, `countryOrder`,
+  `hideOtherCountries`, `hiddenTopics`, `topicOrder` — generic topics,
+  never titles/favourites/groups/credentials), duplicated locally on
+  phone/TVs, last-write-wins, so they restore after reinstall/re-pair.
+  Full preferences stay device-local / encrypted relay. No backend
+  playlist fetch. Trending is blinded epoch tokens only (below).
 - Credentials + provider base URL live **only on the user's TV/device** and
   are injected locally at play time. Clients strip credentials/hostname
   before any upload; backend validation rejects credential fields, absolute

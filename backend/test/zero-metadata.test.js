@@ -1,9 +1,11 @@
 'use strict';
 /* Zero backend catalogue metadata, end to end: after a full phone<->TV
-   flow (pair, encrypted-import relay, encrypted prefs, snapshot chunks,
-   encrypted + plaintext commands, status, blinded trending), every
-   stored JSON document is scanned for catalogue metadata field names
-   and fake title/group/favourite/provider values. */
+   flow (pair, encrypted-import relay, encrypted prefs, sync prefs,
+   snapshot chunks, encrypted + plaintext commands, status, blinded
+   trending), every stored JSON document is scanned for catalogue
+   metadata field names and fake title/group/favourite/provider
+   values. The allowlisted country/topic/order sync subset is the
+   sole plaintext preference record and carries no titles. */
 const test = require('node:test');
 const assert = require('node:assert/strict');
 const crypto = require('node:crypto');
@@ -21,7 +23,7 @@ const BANNED_VALUES = [
 ];
 const BANNED_FIELDS = [
   '"catalogueId"', '"providerHash"', '"channels"', '"favourites"',
-  '"nowPlaying"', '"hiddenGroups"', '"visibleCountries"', '"title"',
+  '"nowPlaying"', '"hiddenGroups"', '"title"',
   '"group"', '"lastPlayedAt"', '"streamUrlTemplate"',
 ];
 
@@ -63,6 +65,17 @@ test('full flow stores zero catalogue metadata; delete cascades blobs', async (t
   // Encrypted-import relay (catalogue inside ciphertext only).
   assert.equal((await call('POST', `/devices/${deviceId}/playlist`,
     { mode: 'encrypted-import', encryptedCredentials: ENC }, token)).status, 201);
+  // Sync preferences: country/topic/order subset only.
+  assert.equal((await call('PUT', '/auth/me/sync-preferences', {
+    preferences: {
+      defaultCountry: 'PT', visibleCountries: ['PT'],
+      countryOrder: ['PT', 'FI'], hideOtherCountries: true,
+      hiddenTopics: ['Kids'], topicOrder: ['Sports', 'Movies'],
+    },
+  }, token)).status, 200);
+  assert.equal((await call('PUT', '/auth/me/sync-preferences', {
+    preferences: { defaultCountry: 'PT', favourites: ['Finland One'] },
+  }, token)).status, 400);
   // Encrypted preferences + snapshot chunk.
   assert.equal((await call('PUT', `/devices/${deviceId}/preferences`,
     { encryptedPreferences: ENC }, token)).status, 200);
@@ -103,6 +116,7 @@ test('full flow stores zero catalogue metadata; delete cascades blobs', async (t
     blobs: app.blobRepository.snapshot(),
     trending: app.trendingRepository.snapshot(),
     identities: [...app.identityRepository.identities.values()],
+    syncPreferences: app.syncPreferencesRepository.snapshot(),
   });
   assertZeroMetadata('stored JSON', stored);
   assert.ok(!stored.includes('zero@example.fi'), 'plaintext email stored');
@@ -112,6 +126,7 @@ test('full flow stores zero catalogue metadata; delete cascades blobs', async (t
   assertZeroMetadata('export', JSON.stringify(exp.json));
   assert.equal(exp.json.account.shareTrending, true);
   assert.equal(exp.json.devices[0].encryptedPreferences.encrypted, true);
+  assert.equal(exp.json.syncPreferences.preferences.defaultCountry, 'PT');
   const devices = await call('GET', '/devices', null, token);
   assertZeroMetadata('device list', JSON.stringify(devices.json));
   const state = await call('GET', `/devices/${deviceId}/state`, null, token);
@@ -126,6 +141,7 @@ test('full flow stores zero catalogue metadata; delete cascades blobs', async (t
   assert.equal(app.deviceRepository.countDevices(), 0);
   assert.equal(app.relayRepository.snapshot().length, 0);
   assert.equal(app.blobRepository.snapshot().length, 0);
+  assert.equal(app.syncPreferencesRepository.snapshot().length, 0);
   assert.equal(app.userRepository.countUsers(), 0);
 });
 

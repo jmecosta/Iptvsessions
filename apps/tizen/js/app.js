@@ -46,10 +46,12 @@ if(startCacheSnapshot&&startCacheSnapshot.prefs&&
  (!savedPrefs||(startCacheSnapshot.prefsUpdatedAt||'')>=prefsUpdatedAt)){
  prefs=startCacheSnapshot.prefs;
  prefsUpdatedAt=startCacheSnapshot.prefsUpdatedAt||prefsUpdatedAt;}
-/* Country-only prefs redundancy (0.6.66): codes are not catalogue
+/* Country-only prefs redundancy: codes are not catalogue
    metadata/secrets, so this tiny subset survives even if the
-   encrypted vault is temporarily locked on an upgrade launch.
-   Full prefs (favourites/groups) stay encrypted in the vault. */
+   encrypted vault is temporarily locked on an upgrade launch, and
+   the same country/topic/order subset syncs via the backend
+   (pollSyncPreferences). Full prefs (favourites/groups) stay
+   encrypted in the vault / device-local only. */
 function saveCountryPrefs(){try{localStorage.setItem(
  'kanalisto.countryPrefs',JSON.stringify({
   defaultCountry:prefs.defaultCountry||null,
@@ -3443,9 +3445,75 @@ function applyPreferences(next,updatedAt,source){
  enforceCountrySelection(true);
  if(group!=='All'&&((prefs.hiddenTopics||[]).indexOf(group)>=0||
   (prefs.hiddenGroups||[]).indexOf(group)>=0))group='All';
+ /* Duplicate country/topic/order subset to the account sync record
+    (never favourites/groups/titles) so other TVs/phones restore. */
+ if(source!=='sync')pushSyncPreferences();
  renderCountries();renderGroups();search();
  persistStartCacheSoon();preloadRelevantIconsSoon();
  var keep=nav.currentId();if(keep)refreshNav(keep);}
+/* Sync preferences (country/topic/order only): the backend stores
+   ONLY this allowlisted subset for the account; this TV keeps its
+   own local duplicate (prefs + countryPrefs + start cache) and
+   merges the synced subset over it, preserving device-local
+   favourites/groups. Restores Portugal/topic choices after
+   reinstall/re-pair even before the phone resends encrypted prefs.
+   Titles/favourites/groups/credentials are never sent. */
+var SYNC_PREF_FIELDS=['defaultCountry','visibleCountries','countryOrder',
+ 'hideOtherCountries','hiddenTopics','topicOrder'];
+var syncPrefsUpdatedAt=localStorage.getItem('kanalisto.syncPrefsUpdatedAt')||'';
+function syncPrefsSubset(source){
+ var out={};
+ SYNC_PREF_FIELDS.forEach(function(k){out[k]=source?source[k]:undefined;});
+ out.defaultCountry=out.defaultCountry||null;
+ out.visibleCountries=Array.isArray(out.visibleCountries)?
+  out.visibleCountries:null;
+ out.countryOrder=Array.isArray(out.countryOrder)?out.countryOrder:[];
+ out.hideOtherCountries=!!out.hideOtherCountries;
+ out.hiddenTopics=Array.isArray(out.hiddenTopics)?out.hiddenTopics:[];
+ out.topicOrder=Array.isArray(out.topicOrder)?out.topicOrder:[];
+ return out;}
+function hasSyncPrefs(subset){
+ return !!(subset&&(subset.defaultCountry||
+  (subset.visibleCountries&&subset.visibleCountries.length)||
+  subset.countryOrder.length||subset.hiddenTopics.length||
+  subset.topicOrder.length));}
+function pushSyncPreferences(){
+ if(!deviceId||!deviceToken)return Promise.resolve(null);
+ var subset=syncPrefsSubset(prefs);
+ if(!hasSyncPrefs(subset))return Promise.resolve(null);
+ return api('/devices/'+deviceId+'/sync-preferences',{method:'PUT',
+  body:JSON.stringify({preferences:subset,
+   updatedAt:prefsUpdatedAt||new Date().toISOString()})})
+ .then(function(res){
+  if(res&&res.updatedAt){syncPrefsUpdatedAt=res.updatedAt;
+   try{localStorage.setItem('kanalisto.syncPrefsUpdatedAt',
+    syncPrefsUpdatedAt);}catch(e){}}
+  return res;}).catch(function(){return null;});}
+function pollSyncPreferences(){
+ if(!deviceId||!deviceToken)return Promise.resolve(null);
+ return api('/devices/'+deviceId+'/sync-preferences').then(function(data){
+  if(!data||!data.preferences){
+   /* First sync for this account: seed backend from this TV's
+      local duplicate so other devices restore from it. */
+   return pushSyncPreferences();}
+  if(data.updatedAt&&data.updatedAt===syncPrefsUpdatedAt)return null;
+  /* This TV's local duplicate is newer: push it up instead. */
+  if(prefsUpdatedAt&&data.updatedAt&&prefsUpdatedAt>data.updatedAt&&
+   hasSyncPrefs(syncPrefsSubset(prefs)))return pushSyncPreferences();
+  var subset=syncPrefsSubset(data.preferences);
+  var merged={};Object.keys(prefs).forEach(function(k){merged[k]=prefs[k];});
+  SYNC_PREF_FIELDS.forEach(function(k){merged[k]=subset[k];});
+  var changed=JSON.stringify(syncPrefsSubset(prefs))!==
+   JSON.stringify(subset);
+  syncPrefsUpdatedAt=data.updatedAt||syncPrefsUpdatedAt;
+  try{localStorage.setItem('kanalisto.syncPrefsUpdatedAt',
+   syncPrefsUpdatedAt);}catch(e){}
+  /* Apply when newer than local prefs, or when local has no country
+     choice yet (fresh reinstall stranded on All). */
+  if(changed&&((data.updatedAt||'')>=(prefsUpdatedAt||'')||
+   !prefs.defaultCountry))
+   applyPreferences(merged,data.updatedAt,'sync');
+  return data;}).catch(function(){return null;});}
 var prefsPolling=false,lastPrefsCiphertext='';
 function pollPreferences(){
  if(!deviceId||prefsPolling)return;prefsPolling=true;
@@ -3474,6 +3542,7 @@ function pollPreferences(){
    prefsDiag.lastPollAt=new Date().toISOString();
    prefsDiag.lastError=(e&&e.status?e.status+' ':'')+
     String(e&&e.message||e).slice(0,80);})
+  .then(function(){return pollSyncPreferences();})
   .then(function(){setTimeout(tick,5000);});})();}
 function pollOnboarding(){
  if(!deviceId)return;
@@ -3487,7 +3556,7 @@ function pollOnboarding(){
     :'Phone paired. Add your playlist on the phone: Remote → Add playlist.');
   }else if(st.onboardingStatus==='loading_playlist'||
    st.onboardingStatus==='loading_catalogue'||st.credentialRelayPending){
-   /* Backend status is loading_playlist (0.6.66 fix: TV waited for
+   /* Backend status is loading_playlist (0.6.67 fix: TV waited for
       loading_catalogue forever, relay never picked up after re-pair).
       credentialRelayPending also triggers pickup in any state. */
    processPlaylist();
@@ -3611,7 +3680,7 @@ if(diagnosticsToggle)diagnosticsToggle.onclick=function(){
 renderDiagnosticsToggle();
 /* Settings > Account: paired account email, device, catalogue, versions,
    storage mode. No credentials are ever shown. */
-var APP_VERSION='0.6.66';
+var APP_VERSION='0.6.67';
 /* Installed version visible everywhere: header (home/browse), side rail,
    pairing screen, settings About. Service version appended when it answers. */
 function renderVersionBadges(serviceVersion){

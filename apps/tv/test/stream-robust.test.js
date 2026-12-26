@@ -90,7 +90,7 @@ test('0.6.26 proxy: 2 upstream sockets, playlist rewrite variants', async () => 
   assert.equal(opt.option.adaptiveStreaming.seamlessPlay, true);
   assert.equal(opt.option.adaptiveStreaming.adaptiveResolution, true);
   const appinfo = JSON.parse(read('apps/webos/appinfo.json'));
-  assert.equal(appinfo.version, '0.6.66');
+  assert.equal(appinfo.version, '0.6.67');
 });
 
 test('encrypted prefs sync: enforce before search, content-change poll, counters', () => {
@@ -98,7 +98,8 @@ test('encrypted prefs sync: enforce before search, content-change poll, counters
   assert.match(js, /function search\(\)\{enforceCountrySelection\(\);/);
   assert.match(js, /var changed=data\.updatedAt!==prefsUpdatedAt\|\|/);
   assert.match(js, /decryptRelay\(data\.encryptedPreferences\)/);
-  assert.doesNotMatch(js, /data\.preferences|ownerKnown/);
+  assert.doesNotMatch(js, /ownerKnown/);
+  assert.match(js, /sync-preferences/);
   assert.match(js, /' shown /);
 });
 

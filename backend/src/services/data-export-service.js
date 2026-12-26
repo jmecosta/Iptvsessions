@@ -4,10 +4,12 @@
    password/session/token hashes, OAuth subject hashes, and blinded
    trending aggregates (not attributable to the account). Zero catalogue
    metadata is stored, so none is exported; encrypted preferences /
-   snapshots are reported as presence + timestamps only. */
+   snapshots are reported as presence + timestamps only. The
+   allowlisted country/topic/order sync preferences ARE exported in
+   full (they are the user's own settings). */
 class DataExportService {
-  constructor({ authService, oauthService, pairingService, encryptedBlobService, now = () => Date.now() }) {
-    Object.assign(this, { authService, oauthService, pairingService, encryptedBlobService, now });
+  constructor({ authService, oauthService, pairingService, encryptedBlobService, syncPreferencesService = null, now = () => Date.now() }) {
+    Object.assign(this, { authService, oauthService, pairingService, encryptedBlobService, syncPreferencesService, now });
   }
   exportForUser(publicUser) {
     const userId = publicUser.id;
@@ -37,8 +39,10 @@ class DataExportService {
         linkedProviders: this.oauthService ? this.oauthService.listLinked(userId) : [],
       },
       devices,
+      syncPreferences: this.syncPreferencesService
+        ? this.syncPreferencesService.get(userId) : null,
       notes: [
-        'Playlist credentials, provider hostnames, and catalogue metadata are never stored by Kanalisto; they live only on your devices, relayed as ciphertext.',
+        'Playlist credentials, provider hostnames, titles, favourites and catalogue metadata are never stored by Kanalisto; they live only on your devices, relayed as ciphertext. Only your country/topic/order sync preferences above are stored, so they restore after reinstall.',
         'Trending counts are blinded token aggregates and cannot be attributed to your account, so they are not included.',
         'No payment card data is ever stored by Kanalisto.',
       ],

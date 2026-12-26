@@ -2,8 +2,10 @@
 // Composition root only: build repositories -> services -> router, listen.
 // All business logic lives in src/services/*, storage behind
 // src/repositories/* interfaces, HTTP in src/http/routes.js.
-// Zero backend catalogue metadata: catalogue/preferences/remote payloads
-// are end-to-end ciphertext relay only, trending is blinded epoch tokens.
+// Zero backend catalogue metadata: catalogue/remote payloads are
+// end-to-end ciphertext relay only, trending is blinded epoch tokens.
+// Sole plaintext exception: account sync preferences, allowlisted to
+// country/topic/order choices only (SyncPreferencesService).
 // Kanalisto account passwords are scrypt hashes, session/device tokens
 // are hash-only. See docs/ARCHITECTURE.md.
 const http = require('node:http');
@@ -25,6 +27,8 @@ const { InMemoryTrendingRepository } = require('./src/repositories/in-memory-tre
 const { TrendingService } = require('./src/services/trending-service');
 const { EncryptedBlobService } = require('./src/services/encrypted-blob-service');
 const { InMemoryEncryptedBlobRepository } = require('./src/repositories/in-memory-encrypted-blob-repository');
+const { InMemorySyncPreferencesRepository } = require('./src/repositories/in-memory-sync-preferences-repository');
+const { SyncPreferencesService } = require('./src/services/sync-preferences-service');
 const { createRouter } = require('./src/http/routes');
 const { DataProtector } = require('./src/data-protection');
 const { AuditLogger } = require('./src/audit-log');
@@ -53,6 +57,11 @@ function buildServer(opts = {}) {
   });
   const blobRepository = repos.blobRepository || new InMemoryEncryptedBlobRepository();
   const encryptedBlobService = new EncryptedBlobService({ blobRepository, now: opts.now });
+  const syncPreferencesRepository = repos.syncPreferencesRepository
+    || new InMemorySyncPreferencesRepository();
+  const syncPreferencesService = new SyncPreferencesService({
+    syncPreferencesRepository, now: opts.now,
+  });
   const pairingService = new PairingService({
     deviceRepository, now: opts.now, protector,
     onRevokeDevice: (deviceId) => {
@@ -89,6 +98,7 @@ function buildServer(opts = {}) {
     onDeleteAccount: (userId) => {
       pairingService.deleteDevicesForUser(userId);
       encryptedBlobService.deleteForOwner(userId);
+      syncPreferencesService.deleteForOwner(userId);
       if (oauthService) oauthService.deleteForUser(userId);
     },
   });
@@ -116,7 +126,8 @@ function buildServer(opts = {}) {
     protector, audit,
   });
   const dataExportService = new DataExportService({
-    authService, oauthService, pairingService, encryptedBlobService, now: opts.now,
+    authService, oauthService, pairingService, encryptedBlobService,
+    syncPreferencesService, now: opts.now,
   });
   const adminService = new AdminService({
     authService, pairingService, oauthService, protector, audit,
@@ -153,7 +164,8 @@ function buildServer(opts = {}) {
   });
   const handle = createRouter({
     authService, oauthService, pairingService, remoteService,
-    onboardingService, credentialRelayService, trendingService, encryptedBlobService, staticFileService,
+    onboardingService, credentialRelayService, trendingService, encryptedBlobService,
+    syncPreferencesService, staticFileService,
     dataExportService, adminService, audit, billingService,
     allowedOrigins: opts.allowedOrigins ?? process.env.ALLOWED_ORIGINS,
     storageMode: opts.storageMode || (opts.repositories ? 'postgres' : 'memory'),
@@ -162,6 +174,7 @@ function buildServer(opts = {}) {
     server: http.createServer(handle),
     authService, oauthService, pairingService, remoteService,
     onboardingService, credentialRelayService, trendingService, encryptedBlobService,
+    syncPreferencesService, syncPreferencesRepository,
     trendingRepository, relayRepository, blobRepository,
     userRepository, sessionRepository, deviceRepository, identityRepository, staticFileService,
     protector, audit, retentionService, dataExportService, adminService, billingService,

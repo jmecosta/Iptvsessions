@@ -188,10 +188,12 @@ test('TV app: no backend catalogue, encrypted prefs/commands, token-only trendin
   assert.match(app, /function loadPlaylistLocally\(payload\)/);
   assert.match(app, /function localCatalogueRows\(\)/);
   assert.match(app, /onboarding\/ready/);
-  /* Encrypted preferences only; none = keep local. */
+  /* Full preferences encrypted only; country/topic/order sync
+     subset is the sole plaintext record. */
   assert.match(app, /data\.encryptedPreferences/);
   assert.match(app, /decryptRelay\(data\.encryptedPreferences\)/);
-  assert.doesNotMatch(app, /data\.preferences/);
+  assert.match(app, /sync-preferences/);
+  assert.match(app, /SYNC_PREF_FIELDS/);
   /* Encrypted commands + plaintext request_snapshot. */
   assert.match(app, /cmd\.encryptedCommand/);
   assert.match(app, /decryptRelay\(cmd\.encryptedCommand\)/);

@@ -9,7 +9,8 @@
 // - Scoped device token (PairingService): TV polls commands/relay/prefs,
 //   acks, reports status, uploads encrypted snapshot chunks.
 // Zero backend catalogue metadata: catalogue endpoints answer 410 Gone;
-// catalogue/preferences/remote payloads are ciphertext relay only.
+// catalogue/remote payloads are ciphertext relay only. Sole plaintext
+// exception: sync preferences, allowlisted country/topic/order only.
 const { isSafeDiagnosticCode } = require('../validation');
 const { SECURITY_HEADERS } = require('./security-headers');
 
@@ -24,6 +25,9 @@ const ENDPOINTS = [
   'GET /auth/me/export (session) — GDPR data export JSON (no secrets, no card data, no catalogue metadata)',
   'PUT /auth/me/trending-consent (session) {enabled} — blinded trending opt-in (default off)',
   'PUT /auth/me/phone-key (session) {publicKeyJwk} — phone key TVs encrypt snapshots to (no private material)',
+  'GET /auth/me/sync-preferences (session) -> {preferences:{defaultCountry,visibleCountries,countryOrder,hideOtherCountries,hiddenTopics,topicOrder}|null, updatedAt} — country/topic/order only, never titles/favourites/credentials',
+  'PUT /auth/me/sync-preferences (session) {preferences:{...allowlisted subset}, updatedAt?} — last-write-wins, stale writes ignored',
+  'GET|PUT /devices/:id/sync-preferences (device token) — same account sync preferences for the paired TV',
   'POST /auth/verify-email {token} — confirm email (hashed token, 24h)',
   'POST /auth/verify-email/resend (session) {email?}',
   'POST /auth/totp/setup|confirm (session) — mandatory 2FA for all accounts + recovery codes (shown once); disable is rejected',
@@ -107,7 +111,7 @@ function bearer(req) {
   return m ? m[1].trim() : '';
 }
 
-function createRouter({ authService, oauthService, pairingService, remoteService, onboardingService, credentialRelayService, trendingService, encryptedBlobService, allowedOrigins, staticFileService, storageMode = 'memory', dataExportService = null, adminService = null, audit = null, billingService = null }) {
+function createRouter({ authService, oauthService, pairingService, remoteService, onboardingService, credentialRelayService, trendingService, encryptedBlobService, syncPreferencesService = null, allowedOrigins, staticFileService, storageMode = 'memory', dataExportService = null, adminService = null, audit = null, billingService = null }) {
   const origins = Array.isArray(allowedOrigins) ? allowedOrigins : parseAllowedOrigins(allowedOrigins);
   function corsHeaders(req) {
     const origin = req.headers.origin;
@@ -269,6 +273,17 @@ function createRouter({ authService, oauthService, pairingService, remoteService
         if (!user) return;
         const data = await readJson(req);
         return sendJson(req, res, 200, authService.setPhonePublicKey(user.id, data.publicKeyJwk));
+      }
+      if (syncPreferencesService && req.method === 'GET' && url.pathname === '/auth/me/sync-preferences') {
+        const user = requireUser(req, res);
+        if (!user || !requireTotp(req, res, user)) return;
+        return sendJson(req, res, 200, syncPreferencesService.get(user.id));
+      }
+      if (syncPreferencesService && req.method === 'PUT' && url.pathname === '/auth/me/sync-preferences') {
+        const user = requireUser(req, res);
+        if (!user || !requireTotp(req, res, user) || !requireEntitled(req, res, user)) return;
+        return sendJson(req, res, 200,
+          syncPreferencesService.put(user.id, await readJson(req)));
       }
       if (req.method === 'POST' && url.pathname === '/auth/verify-email') {
         const data = await readJson(req);
@@ -547,6 +562,18 @@ function createRouter({ authService, oauthService, pairingService, remoteService
           return credentialRelayService.ack(deviceId, data.relayId)
             ? sendJson(req, res, 200, { acked: true })
             : sendJson(req, res, 404, { error: 'Credential relay not found' });
+        }
+        if (syncPreferencesService && parts[2] === 'sync-preferences' && parts.length === 3
+            && (req.method === 'GET' || req.method === 'PUT')) {
+          if (!pairingService.deviceExists(deviceId)) return sendJson(req, res, 404, { error: 'Device not found' });
+          if (!requireDeviceRole(req, res, deviceId, ['device'])) return;
+          const ownerId = pairingService.infoForDevice(deviceId)?.ownerUserId || null;
+          if (!ownerId) return sendJson(req, res, 404, { error: 'TV is not paired to an account yet' });
+          if (req.method === 'GET') {
+            return sendJson(req, res, 200, syncPreferencesService.get(ownerId));
+          }
+          return sendJson(req, res, 200,
+            syncPreferencesService.put(ownerId, await readJson(req)));
         }
         if (encryptedBlobService && req.method === 'GET' && parts[2] === 'preferences' && parts.length === 3) {
           const isDevice = pairingService.authenticate(deviceId, bearer(req)) === 'device';

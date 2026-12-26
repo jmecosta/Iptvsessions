@@ -11,6 +11,7 @@ const { InMemoryIdentityRepository } = require('./in-memory-identity-repository'
 const { InMemoryRelayRepository } = require('./in-memory-relay-repository');
 const { InMemoryTrendingRepository } = require('./in-memory-trending-repository');
 const { InMemoryEncryptedBlobRepository } = require('./in-memory-encrypted-blob-repository');
+const { InMemorySyncPreferencesRepository } = require('./in-memory-sync-preferences-repository');
 const { cleanDevice } = require('../device-cleanup');
 const { validatePublicKeyJwk } = require('../encrypted-payload');
 
@@ -168,11 +169,27 @@ class PostgresEncryptedBlobRepository extends InMemoryEncryptedBlobRepository {
   }
 }
 
+class PostgresSyncPreferencesRepository extends InMemorySyncPreferencesRepository {
+  constructor(store) { super(); this.store = store; }
+  save(record) {
+    const r = super.save(record);
+    this.store.put('sync_preferences', record.ownerUserId, record);
+    return r;
+  }
+  deleteByOwner(ownerUserId) {
+    const r = super.deleteByOwner(ownerUserId);
+    if (r) this.store.remove('sync_preferences', ownerUserId);
+    return r;
+  }
+}
+
 /* Build all adapters over one store and load the cache from Postgres.
    Expired sessions/pairing codes/relays/blobs are dropped on load.
    Zero-metadata migration on every boot (idempotent):
    - every row in legacy `catalogues` and `preferences` collections is
-     deleted (catalogue metadata / plaintext preferences are never kept);
+     deleted (catalogue metadata / legacy plaintext preferences are never
+     kept; the allowlisted country/topic/order sync subset lives in
+     sync_preferences instead);
    - legacy trending entries (title/group shaped, or not blinded-token
      shaped) are deleted;
    - devices are stripped of catalogueId/favourites/nowPlaying/command
@@ -189,14 +206,16 @@ async function createPostgresRepositories(store, { now = () => Date.now(), prote
     relayRepository: new PostgresRelayRepository(store),
     trendingRepository: new PostgresTrendingRepository(store),
     blobRepository: new PostgresEncryptedBlobRepository(store),
+    syncPreferencesRepository: new PostgresSyncPreferencesRepository(store),
   };
   const [users, sessions, devices, codes, failures, catalogues,
-    preferences, trending, identities, relays, blobs] = await Promise.all([
+    preferences, trending, identities, relays, blobs, syncPreferences] = await Promise.all([
     store.loadAll('users'), store.loadAll('sessions'), store.loadAll('devices'),
     store.loadAll('pairing_codes'), store.loadAll('claim_failures'),
     store.loadAll('catalogues'), store.loadAll('preferences'),
     store.loadAll('trending'), store.loadAll('oauth_identities'),
     store.loadAll('credential_relays'), store.loadAll('encrypted_blobs'),
+    store.loadAll('sync_preferences'),
   ]);
   // Zero-metadata migration: legacy catalogue/preference rows are deleted,
   // never loaded into any repository.
@@ -284,12 +303,23 @@ async function createPostgresRepositories(store, { now = () => Date.now(), prote
     repos.blobRepository.byKey.set(data.key || row.pk, data);
     if (row.legacyPlaintext) store.put('encrypted_blobs', data.key || row.pk, data);
   }
+  for (const row of syncPreferences) {
+    const data = row.data;
+    // Only the allowlisted subset is ever loaded back (service also
+    // re-sanitizes on read); anything else is dropped, not kept.
+    if (!data || !data.ownerUserId || !data.preferences) {
+      store.remove('sync_preferences', row.pk);
+      continue;
+    }
+    repos.syncPreferencesRepository.byOwner.set(data.ownerUserId, data);
+    if (row.legacyPlaintext) store.put('sync_preferences', data.ownerUserId, data);
+  }
   return repos;
 }
 
 module.exports = {
   createPostgresRepositories,
   PostgresUserRepository, PostgresSessionRepository, PostgresDeviceRepository,
-  PostgresIdentityRepository, PostgresRelayRepository,
+  PostgresIdentityRepository, PostgresRelayRepository, PostgresSyncPreferencesRepository,
   PostgresTrendingRepository, PostgresEncryptedBlobRepository,
 };

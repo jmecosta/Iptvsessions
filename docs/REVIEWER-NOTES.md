@@ -24,16 +24,20 @@ and play on their own TV.
 
 The backend stores **no** channel/movie/series names, groups, logos,
 posters, stream URLs/templates, provider hostnames/hashes, favourites,
-now-playing titles, or plaintext preferences, and never playlist
-credentials. It stores only: account data (hashed/encrypted email,
-password hash, mandatory 2FA), paired-device records, billing IDs/status
-from the payment provider, and end-to-end ciphertext relay blobs.
+now-playing titles, and never playlist credentials. It stores only:
+account data (hashed/encrypted email, password hash, mandatory 2FA),
+paired-device records, billing IDs/status from the payment provider,
+end-to-end ciphertext relay blobs, and account sync preferences
+limited to country/topic/order choices (generic codes/topics only —
+no titles, favourites, groups or credentials; duplicated locally on
+each device so they restore after reinstall).
 
 Relay is ephemeral and discarded: credential relay ciphertext is wiped
 on delivery and deleted on ack/TTL; remote commands delete on ack and
 expire unacked in 15 minutes; snapshot chunks delete on phone ack or
-24 h TTL. Legacy server catalogues/plaintext preferences/title trending
-are deleted by migration; legacy catalogue endpoints return 410 Gone.
+24 h TTL. Legacy server catalogues/legacy plaintext preferences/title
+trending are deleted by migration; legacy catalogue endpoints return
+410 Gone.
 
 ## Popularity ("Popular in your list") — opt-in, blinded
 

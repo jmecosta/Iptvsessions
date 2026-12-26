@@ -2,7 +2,8 @@
 /* Postgres storage engine for the repository adapters.
    One table per collection (users, sessions, devices, pairing_codes,
    claim_failures, trending, oauth_identities, credential_relays,
-   encrypted_blobs; legacy catalogues/preferences tables are kept only
+   encrypted_blobs, sync_preferences (country/topic/order subset only);
+   legacy catalogues/preferences tables are kept only
    so the boot migration can delete their rows), each row = primary key
    + JSONB document. The documents are exactly the objects the in-memory
    repositories hold (password hashes, token hashes, ciphertext relays
@@ -17,7 +18,7 @@
 
 const TABLES = [
   'users', 'sessions', 'devices', 'pairing_codes', 'claim_failures',
-  'trending', 'oauth_identities', 'credential_relays', 'encrypted_blobs',
+  'trending', 'oauth_identities', 'credential_relays', 'encrypted_blobs', 'sync_preferences',
   // Legacy collections: created if missing only so createPostgresRepositories
   // can load + delete every row (zero-metadata migration). Never written.
   'catalogues', 'preferences',

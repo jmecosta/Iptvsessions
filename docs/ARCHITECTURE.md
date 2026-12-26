@@ -5,15 +5,18 @@
 **The backend never stores or logs playlist credentials, provider
 hostnames, or catalogue metadata** — no channel/movie/series names,
 groups, tvg-ids, logos/posters, stream templates, provider hashes,
-favourites, now-playing titles, or plaintext preferences. The TV does
+favourites, or now-playing titles. Sole plaintext exception: account
+sync preferences — strict allowlist of country/topic/order choices
+only, duplicated locally on phone/TVs, last-write-wins — so they
+restore after reinstall/re-pair. The TV does
 the heavy lifting: the phone browser pairs and sends the playlist URL
 (or a phone-parsed import) encrypted to the TV key through the
 ciphertext relay; LG's packaged JS service or Samsung's in-app Xtream
 fetch downloads natively, parses/indexes locally, and stores the
 catalogue + credentials encrypted on the TV only. There is **no backend
 playlist fetch** and no catalogue ingest endpoint (legacy catalogue
-endpoints answer 410; legacy server catalogues/plaintext preferences/
-title trending are deleted on migration).
+endpoints answer 410; legacy server catalogues/legacy plaintext
+preferences/title trending are deleted on migration).
 
 Phone browse/customize/remote work from an **encrypted catalogue
 snapshot**: the TV encrypts slim rows (logo/poster URLs for phone thumbnails and country prefs inside the ciphertext; no templates/credentials)
@@ -21,9 +24,11 @@ to the phone's registered public key and uploads ciphertext chunks
 (TTL 24h, deleted on phone ack); the phone decrypts and stores them
 encrypted locally. Preferences and play/favourite commands are likewise
 encrypted phone->TV; only non-metadata controls (pause/stop/channel
-up/down/request_snapshot) travel as a bare type. Backend storage leak =
-account/device records + ciphertext + blinded trending tokens, no
-catalogue, no playable URLs, no logins, no provider list.
+up/down/request_snapshot) travel as a bare type. Country/topic/order
+sync preferences are the one plaintext record (generic codes/topics,
+no titles). Backend storage leak = account/device records + ciphertext
++ blinded trending tokens + country/topic choices, no catalogue, no
+playable URLs, no logins, no provider list.
 
 ## Data stored / not stored
 
@@ -36,7 +41,8 @@ catalogue, no playable URLs, no logins, no provider list.
 | TV/phone private keys | ❌ never (public JWKs only) | ✅ encrypted local | ✅ encrypted local |
 | Raw M3U playlist | ❌ never | ❌ | transient parse on upload/paste |
 | Logo/poster URLs | ❌ never | local only | ❌ in snapshot |
-| Preferences/favourites/now-playing | ❌ plaintext (encrypted prefs blob only) | ✅ local | ✅ encrypted local |
+| Full preferences/favourites/now-playing | ❌ plaintext (encrypted prefs blob only) | ✅ local | ✅ encrypted local |
+| Sync preferences (country/topic/order only) | ✅ allowlisted subset, AES-GCM at rest | ✅ local duplicate, merged on poll | ✅ local duplicate, push/pull |
 | Trending | blinded epoch token + day counts, >=5 threshold | computes tokens locally | computes tokens locally |
 | Kanalisto account email | HMAC hash + AES-GCM copy | ❌ | sign-in form |
 | Passwords/session/device tokens | hashes only | device token | session token |
@@ -102,6 +108,8 @@ components rejected. No WebCrypto = no plaintext fallback.
 | `GET/POST/ack credential-relay` | device/session | single-delivery ciphertext |
 | `PUT /devices/:id/preferences` | session owner | encrypted prefs blob |
 | `GET /devices/:id/preferences` | device | encrypted prefs blob |
+| `GET/PUT /auth/me/sync-preferences` | session | country/topic/order sync subset, last-write-wins |
+| `GET/PUT /devices/:id/sync-preferences` | device | same account sync subset for paired TV (restore after reinstall) |
 | `PUT /auth/me/phone-key` | session | register phone public key |
 | `GET /devices/:id/phone-key` | device | paired phone public key |
 | `POST /devices/:id/snapshot/chunks` | device | encrypted snapshot chunks |
@@ -114,7 +122,10 @@ components rejected. No WebCrypto = no plaintext fallback.
 Multi-TV/multi-brand: every TV downloads/indexes its own catalogue
 locally; phone encrypts prefs/commands per TV and receives a snapshot
 per TV. A new TV needs the playlist added again — by design there is
-no server catalogue to restore from.
+no server catalogue to restore from — but country/topic/order sync
+preferences restore automatically on pairing (TV polls with its device
+token; phone pulls on sign-in/customize/re-pair and merges over its
+local duplicate, preserving favourites/groups).
 
 ## Code structure (SOLID — see AGENTS.md)
 

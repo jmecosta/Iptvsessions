@@ -9,18 +9,20 @@ interfaces; nothing else changes.
 What is stored: Kanalisto users (scrypt password hashes), session token
 hashes, devices + pairing codes, OAuth identities, encrypted credential
 relays, encrypted preference/snapshot blobs (ciphertext only, snapshot
-TTL 24h), and blinded trending tokens (token + day counts, weekly epoch,
-threshold >=5). **Zero catalogue metadata:** playlist credentials,
-provider hostnames, channel/movie/series names/groups/logos/templates,
-provider hashes, favourites, now-playing and plaintext preferences are
-**never** stored (see `docs/ARCHITECTURE.md`). Legacy `catalogues`,
-plaintext `preferences` and title-based `trending` rows are deleted on
-first boot of the zero-metadata build.
+TTL 24h), blinded trending tokens (token + day counts, weekly epoch,
+threshold >=5), and account sync preferences (allowlisted
+country/topic/order subset only). **Zero catalogue metadata:** playlist
+credentials, provider hostnames, channel/movie/series
+names/groups/logos/templates, provider hashes, favourites and
+now-playing are **never** stored (see `docs/ARCHITECTURE.md`). Legacy
+`catalogues`, legacy plaintext `preferences` and title-based
+`trending` rows are deleted on first boot of the zero-metadata build.
 
 Tables are created automatically at boot (`CREATE TABLE IF NOT EXISTS`):
 `users`, `sessions`, `devices`, `pairing_codes`, `claim_failures`,
-`preferences` (ciphertext), `trending` (blinded tokens),
-`oauth_identities`, `credential_relays`, `encrypted_blobs`. Legacy
+`trending` (blinded tokens), `oauth_identities`, `credential_relays`,
+`encrypted_blobs`, `sync_preferences` (country/topic/order subset).
+Legacy
 `catalogues` rows are deleted by migration. Check it worked: `GET /health` returns
 `"storage": "postgres"` (vs `"memory"`).
 
@@ -85,8 +87,8 @@ write/load-migration; remove the previous key after a full rewrite
 (e.g. after all rows have been touched or a maintenance re-save).
 
 **Migration:** pre-hardening plaintext email/subject rows are transformed
-and re-encrypted on first boot; legacy catalogues/plaintext preferences/
-title trending are deleted. Legacy accounts are grandfathered as
+and re-encrypted on first boot; legacy catalogues/legacy plaintext
+preferences/title trending are deleted. Legacy accounts are grandfathered as
 email-verified.
 
 **EU region:** create Neon + Render in EU/Frankfurt. Keep the

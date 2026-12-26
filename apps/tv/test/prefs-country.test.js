@@ -3,10 +3,11 @@ const test=require('node:test');const assert=require('node:assert/strict');
 const fs=require('node:fs');const path=require('node:path');
 const app=fs.readFileSync(path.join(__dirname,'../../webos/js/app.js'),'utf8');
 const pwa=fs.readFileSync(path.join(__dirname,'../../pwa/index.html'),'utf8');
-test('encrypted preferences only: decrypt relay, none keeps local',()=>{
+test('full prefs encrypted only; sync subset plaintext allowlist',()=>{
  assert.match(app,/data\.encryptedPreferences/);
  assert.match(app,/decryptRelay\(data\.encryptedPreferences\)/);
- assert.doesNotMatch(app,/data\.preferences/);
+ assert.match(app,/sync-preferences/);
+ assert.match(app,/SYNC_PREF_FIELDS/);
 });
 test('0.6.24 TV enforces default/restricted country on merge+apply',()=>{
  for(const n of ['enforceCountrySelection','preferredCountry','countryRestricted',
