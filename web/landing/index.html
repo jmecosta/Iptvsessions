@@ -43,8 +43,8 @@
   }catch(e){}
   if(hashAuth){
     var sep=location.search?(q.has("tab")?"":"&tab=playlist"):"?tab=playlist";
-    location.replace("/app"+location.search+sep+location.hash);
-  }else if(auth||signedIn)location.replace("/app"+location.search+location.hash);
+    location.replace("/app/"+location.search+sep+location.hash);
+  }else if(auth||signedIn)location.replace("/app/"+location.search+location.hash);
 })();
 </script>
 <style>
@@ -162,7 +162,7 @@
       <a href="#privacy">Privacy</a>
       <a href="#faq">FAQ</a>
     </nav>
-    <span class="cta-row"><a class="btn ghost" href="/app?tab=account">Log in</a><a class="btn" href="/app?tab=pricing">Buy — €7.99/year</a></span>
+    <span class="cta-row"><a class="btn ghost" href="/app/?tab=account">Log in</a><a class="btn" href="/app/?tab=pricing">Buy — €7.99/year</a></span>
   </div>
 </header>
 
@@ -178,8 +178,8 @@
         Your TV indexes everything locally, search feels instant, and your logins never leave the TV.
       </p>
       <div class="cta-row">
-        <a class="btn" href="/app?tab=account">Start 7-day free trial</a>
-        <a class="btn ghost" href="/app?tab=remote">Pair your TV</a>
+        <a class="btn" href="/app/?tab=account">Start 7-day free trial</a>
+        <a class="btn ghost" href="/app/?tab=remote">Pair your TV</a>
       </div>
       <p class="fineprint">7-day free trial, no card · No channels included · Use only sources you have rights to use · Demo cards are invented examples</p>
       <div class="trust" aria-label="Key principles">
@@ -299,7 +299,7 @@
       <p class="lead">No app store, no fees. Open the Kanalisto web app and install it straight from the browser. On a TV, bookmark it — TV browsers generally can't install web apps, the native TV app is the real install there.</p>
       <!-- Same-origin deploy: backend serves this page at / (and /landing) and
            the phone PWA at /app (see render.yaml + docs/DEPLOY-RENDER.md). -->
-      <p><a class="btn" href="/app">Open &amp; install Kanalisto</a></p>
+      <p><a class="btn" href="/app/">Open &amp; install Kanalisto</a></p>
       <div class="grid cols3" style="margin-top:26px">
         <div class="card"><h3>📱 Phone</h3><p>Open the app in your phone browser → tap <b>Install app</b> if offered, or use the browser menu to add it to your home screen.</p></div>
         <div class="card"><h3>📱 Tablet</h3><p>Open the app in your browser → use Share or the browser menu → <b>Add to Home Screen</b>, where supported.</p></div>
@@ -326,7 +326,7 @@
             <li>Fast indexed search</li>
             <li>Phone pairing and control</li>
           </ul>
-          <p style="margin-top:18px"><a class="btn ghost" href="/app?tab=account">Start free trial</a></p>
+          <p style="margin-top:18px"><a class="btn ghost" href="/app/?tab=account">Start free trial</a></p>
         </div>
         <div class="card price-card featured">
           <span class="tag">Annual-only</span>
@@ -338,7 +338,7 @@
             <li>All your TVs and devices</li>
             <li>Cancel anytime</li>
           </ul>
-          <p style="margin-top:18px"><a class="btn" href="/app?tab=pricing">Buy €7.99/year</a></p>
+          <p style="margin-top:18px"><a class="btn" href="/app/?tab=pricing">Buy €7.99/year</a></p>
         </div>
       </div>
       <p class="note">Kanalisto Media Player Licence — €7.99/year (all your screens, 7-day free trial). Kanalisto is a player; your channel subscription is separate and stays with your provider.</p>
@@ -369,8 +369,8 @@
         Start with a 7-day free trial, then €7.99/year for all your screens.
       </p>
       <div class="cta-row">
-        <a class="btn" href="/app?tab=account">Log in / Start free trial</a>
-        <a class="btn ghost" href="/app?tab=pricing">Buy — €7.99/year</a>
+        <a class="btn" href="/app/?tab=account">Log in / Start free trial</a>
+        <a class="btn ghost" href="/app/?tab=pricing">Buy — €7.99/year</a>
       </div>
       <p class="fineprint">No card for the trial · No channels included · Bring your own sources</p>
     </div>
@@ -427,7 +427,7 @@ document.querySelectorAll('img.demo-img').forEach(function(img){var src=window.K
 (function(){
   if(!/(?:^|[#&])(access_token|error)=/.test(location.hash))return;
   try{sessionStorage.setItem("kanalisto_twitch_callback",location.hash);}catch(e){}
-  var target="/app?tab=playlist"+location.hash;
+  var target="/app/?tab=playlist"+location.hash;
   var bar=document.createElement("div");
   bar.setAttribute("role","status");
   bar.style.cssText="position:fixed;inset:auto 16px 16px 16px;z-index:99;background:#151d2e;color:#eef2f8;border:1px solid #24314a;border-radius:14px;padding:16px 18px;font-weight:700;text-align:center;box-shadow:0 18px 42px rgba(0,0,0,.45)";

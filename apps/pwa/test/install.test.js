@@ -130,7 +130,8 @@ test("deploy updates out of the box: versioned shell, network-first HTML, one re
   assert.match(sw, /kanalisto-shell-v8-/);
   assert.match(sw, /skipWaiting\(\)/);
   assert.match(sw, /clients\.claim\(\)/);
-  assert.match(sw, /isNetworkFirstRequest[\s\S]*request\.mode === "navigate"[\s\S]*manifest\.webmanifest/);
+  assert.match(sw, /isNetworkFirstRequest[\s\S]*return true;/);
+  assert.ok(!sw.includes("ignoreSearch"), "exact versioned cache keys, no stale JS mix");
   assert.match(sw, /async function networkFirst[\s\S]*new Request\(request\.url, \{ cache: "no-store"[\s\S]*fetch\(networkRequest, \{ cache: "no-store" \}\)/);
   assert.match(sw, /event\.respondWith\(isNetworkFirstRequest\(req, url\) \? networkFirst\(req\) : staleWhileRevalidate\(req\)\)/);
   assert.match(html, /serviceWorker\.register\("sw\.js\?v=" \+ build, \{ updateViaCache: "none" \}\)/);

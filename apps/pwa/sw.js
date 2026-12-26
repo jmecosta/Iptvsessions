@@ -4,7 +4,7 @@
    next load instead of stale-while-revalidate serving yesterday's app.
    Only the static shell allowlist is cached. Auth/API responses,
    playlists, credentials, tokens, and video are never cached. */
-const BUILD_VERSION = "2026.12.26.77";
+const BUILD_VERSION = "2026.12.26.78";
 const CACHE = "kanalisto-shell-v8-" + BUILD_VERSION;
 const versioned = (path) => path + "?v=" + BUILD_VERSION;
 const SHELL = [
@@ -39,10 +39,11 @@ function isShellRequest(url) {
 }
 
 function isNetworkFirstRequest(request, url) {
-  return request.mode === "navigate" ||
-    url.pathname === "/" ||
-    url.pathname.endsWith("/index.html") ||
-    url.pathname.endsWith("/manifest.webmanifest");
+  // Everything in the shell is network-first: stale-while-revalidate
+  // with loose cache matching served last deploy's JS under this deploy's
+  // HTML, and a missing/renamed global killed the whole app script
+  // (dead tabs). Cache is offline fallback only, exact versioned key.
+  return true;
 }
 
 async function cacheResponse(request, response) {
@@ -62,15 +63,16 @@ async function networkFirst(request) {
     const response = await fetch(networkRequest, { cache: "no-store" });
     return await cacheResponse(request, response);
   } catch (error) {
-    const cached = await caches.match(request, { ignoreSearch: true }) ||
-      await caches.match(versioned("./index.html"), { ignoreSearch: true });
+    const cached = await caches.match(request) ||
+      (request.mode === "navigate"
+        ? await caches.match(versioned("./index.html")) : null);
     if (cached) return cached;
     throw error;
   }
 }
 
 async function staleWhileRevalidate(request) {
-  const cached = await caches.match(request, { ignoreSearch: true });
+  const cached = await caches.match(request);
   const network = fetch(request, { cache: "no-cache" })
     .then((response) => cacheResponse(request, response))
     .catch(() => cached);
@@ -80,7 +82,9 @@ async function staleWhileRevalidate(request) {
 self.addEventListener("install", (event) => {
   event.waitUntil(
     caches.open(CACHE)
-      .then((cache) => cache.addAll(SHELL.map((url) => new Request(url, { cache: "reload" }))))
+      // Per-file: addAll is atomic, one 404 meant no SW at all.
+      .then((cache) => Promise.all(SHELL.map((url) =>
+        cache.add(new Request(url, { cache: "reload" })).catch(() => {}))))
       .then(() => self.skipWaiting())
   );
 });

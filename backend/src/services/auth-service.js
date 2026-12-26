@@ -164,7 +164,7 @@ class AuthService {
       emailEnc: this.protector.encryptString(normalized),
       expiresAt: this.now() + MAGIC_LINK_TTL_MS,
     });
-    const magicUrl = `${this.publicBaseUrl}/app?magic=${encodeURIComponent(token)}`;
+    const magicUrl = `${this.publicBaseUrl}/app/?magic=${encodeURIComponent(token)}`;
     try {
       const sent = await this.mailer.sendMagicLink({ email: normalized, token, magicUrl });
       if (!sent || sent.queued === false) throw new Error('mailer refused');
@@ -267,7 +267,7 @@ class AuthService {
     user.verifyTokenHash = this.protector.hmac('email-verify', token);
     user.verifyExpiresAt = this.now() + VERIFY_TTL_MS;
     this.users.saveUser(user);
-    const verifyUrl = `${this.publicBaseUrl}/app?verify=${encodeURIComponent(token)}`;
+    const verifyUrl = `${this.publicBaseUrl}/app/?verify=${encodeURIComponent(token)}`;
     try { await this.mailer.sendEmailVerification({ email, token, verifyUrl }); }
     catch { /* generic: registration still succeeds, resend available */ }
     return { sent: true };
@@ -423,7 +423,7 @@ class AuthService {
     user.totpResetTokenHash = this.protector.hmac('totp-reset-email', token);
     user.totpResetExpiresAt = this.now() + TOTP_RESET_EMAIL_TTL_MS;
     this.users.saveUser(user); // hashed only; a new request kills the old link
-    const resetUrl = `${this.publicBaseUrl}/app?totp_reset=${encodeURIComponent(token)}`;
+    const resetUrl = `${this.publicBaseUrl}/app/?totp_reset=${encodeURIComponent(token)}`;
     try {
       const sent = await this.mailer.sendTotpReset({ email, token, resetUrl });
       if (!sent || sent.queued === false) throw new Error('mailer refused');

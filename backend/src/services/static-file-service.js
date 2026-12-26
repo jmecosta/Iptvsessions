@@ -98,6 +98,20 @@ class StaticFileService {
   // 404 handling). Never throws for missing files.
   async serve(req, res, urlPathname) {
     if (req.method !== 'GET' && req.method !== 'HEAD') return false;
+    // Mount root without trailing slash (/app): relative asset URLs in
+    // index.html (js/..., sw.js, manifest) would resolve against /
+    // and 404, killing the whole app script. Redirect to /app/ first,
+    // preserving query (auth callbacks, ?tab=) and fragment is client-side.
+    let decodedRoot = urlPathname;
+    try { decodedRoot = decodeURIComponent(urlPathname); } catch { /* keep raw */ }
+    const rootMount = this.mounts.find((m) => m.prefix !== '/' && decodedRoot === m.prefix);
+    if (rootMount) {
+      const query = String(req.url || '').includes('?')
+        ? '?' + String(req.url).split('?').slice(1).join('?') : '';
+      res.writeHead(308, { Location: rootMount.prefix + '/' + query, 'Cache-Control': 'no-cache' });
+      res.end();
+      return true;
+    }
     const filePath = this.resolvePath(urlPathname);
     if (!filePath) return false;
     let stat;
