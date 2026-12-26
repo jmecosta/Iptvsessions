@@ -37,6 +37,7 @@ const { DataExportService } = require('./src/services/data-export-service');
 const { AdminService } = require('./src/services/admin-service');
 const { mailerFromEnv } = require('./src/services/mailer');
 const { StaticFileService } = require('./src/services/static-file-service');
+const { EMBED_HEADERS } = require('./src/http/security-headers');
 const { BillingService } = require('./src/services/billing-service');
 const { PaddleClient } = require('./src/services/paddle-client');
 
@@ -169,6 +170,11 @@ function buildServer(opts = {}) {
       // Phone Termux installer: curl it from
       // /downloads/install-kanalisto-tv.sh (only .sh served from scripts/).
       { prefix: '/downloads', root: path.join(repoRoot, 'scripts'), allowedExtensions: ['.sh'] },
+      // Hosted YouTube/Twitch embed wrapper (0.6.74): TV local origin
+      // has no Referer (YouTube Error 153); TV iframes /embed/#v=ID
+      // (fragment never reaches the server — zero metadata), the
+      // wrapper iframes the player with strict-origin referrer.
+      { prefix: '/embed', root: path.join(repoRoot, 'web', 'embed'), headers: EMBED_HEADERS },
       { prefix: '/', root: path.join(repoRoot, 'web', 'landing') },
     ],
     fileSystem: fs.promises,

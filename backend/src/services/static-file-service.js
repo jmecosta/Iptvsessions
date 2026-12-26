@@ -53,6 +53,10 @@ class StaticFileService {
         allowedExtensions: Array.isArray(m.allowedExtensions)
           ? m.allowedExtensions.map((e) => String(e).toLowerCase())
           : null,
+        // Optional per-mount header overrides (e.g. /embed must be
+        // frameable by the TV and send a strict-origin Referer to
+        // YouTube). A null value deletes the default header.
+        headers: m.headers && typeof m.headers === 'object' ? m.headers : null,
       }))
       .sort((a, b) => b.prefix.length - a.prefix.length);
     this.fileSystem = fileSystem;
@@ -65,9 +69,7 @@ class StaticFileService {
     let decoded;
     try { decoded = decodeURIComponent(urlPathname); } catch { return null; }
     if (decoded.includes('\0') || decoded.includes('\\')) return null;
-    const mount = this.mounts.find((m) => m.prefix === '/'
-      || decoded === m.prefix
-      || decoded.startsWith(`${m.prefix}/`));
+    const mount = this.mountFor(decoded);
     if (!mount) return null;
     let rel = mount.prefix === '/' ? decoded : decoded.slice(mount.prefix.length);
     if (rel === '' || rel === '/') rel = '/index.html';
@@ -82,6 +84,13 @@ class StaticFileService {
     const resolved = path.resolve(mount.root, ...segments);
     if (resolved !== mount.root && !resolved.startsWith(mount.root + path.sep)) return null;
     return resolved;
+  }
+
+  // Longest-prefix mount for a decoded pathname, or null.
+  mountFor(decoded) {
+    return this.mounts.find((m) => m.prefix === '/'
+      || decoded === m.prefix
+      || decoded.startsWith(`${m.prefix}/`)) || null;
   }
 
   // Serve one GET/HEAD request. Returns true when a file (or 304) was sent,
@@ -104,6 +113,15 @@ class StaticFileService {
       'Last-Modified': new Date(stat.mtimeMs).toUTCString(),
       ...SECURITY_HEADERS,
     };
+    let decodedPath = urlPathname;
+    try { decodedPath = decodeURIComponent(urlPathname); } catch { /* keep raw */ }
+    const mount = this.mountFor(decodedPath);
+    if (mount && mount.headers) {
+      for (const [name, value] of Object.entries(mount.headers)) {
+        if (value === null) delete headers[name];
+        else headers[name] = value;
+      }
+    }
     if (path.basename(filePath) === 'sw.js') headers['Service-Worker-Allowed'] = '/';
     if (req.headers['if-none-match'] === etag) {
       res.writeHead(304, headers);

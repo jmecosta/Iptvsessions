@@ -15,7 +15,7 @@ var ProviderQueue = require('./lib/provider-queue').ProviderQueue;
 var MediaSubtitles = require('./lib/media-subtitles').MediaSubtitles;
 
 var SERVICE_ID = 'com.kanalisto.app.service';
-var VERSION = '0.6.73';
+var VERSION = '0.6.74';
 
 var store = new Store();
 var job = new PlaylistJob({ store: store });

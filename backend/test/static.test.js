@@ -166,3 +166,29 @@ test('HTTP: API still wins over static; traversal + unknown paths 404, no leaks'
     assert.equal(post.status, 404);
   });
 });
+
+test('HTTP: /embed wrapper frameable by TV, strict-origin, player-only CSP (Error 153)', async () => {
+  const app = buildServer({});
+  await new Promise((resolve) => app.server.listen(0, '127.0.0.1', resolve));
+  const base = `http://127.0.0.1:${app.server.address().port}`;
+  try {
+    const res = await fetch(`${base}/embed/`);
+    assert.equal(res.status, 200);
+    assert.match(res.headers.get('content-type'), /text\/html/);
+    // TV (local file origin) must be able to iframe the wrapper.
+    assert.equal(res.headers.get('x-frame-options'), null);
+    const csp = res.headers.get('content-security-policy');
+    assert.ok(!csp.includes('frame-ancestors'), csp);
+    assert.match(csp, /frame-src https:\/\/www\.youtube\.com/);
+    assert.match(csp, /https:\/\/player\.twitch\.tv/);
+    assert.equal(res.headers.get('referrer-policy'), 'strict-origin');
+    const body = await res.text();
+    assert.match(body, /referrerpolicy', 'strict-origin'/);
+    assert.match(body, /location\.hash/);
+    // Everywhere else stays unframeable + no-referrer.
+    const rootRes = await fetch(`${base}/`);
+    assert.equal(rootRes.headers.get('x-frame-options'), 'DENY');
+    assert.equal(rootRes.headers.get('referrer-policy'), 'no-referrer');
+    await rootRes.text();
+  } finally { app.server.close(); }
+});

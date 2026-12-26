@@ -1,0 +1,44 @@
+'use strict';
+/* All IPTV channels stopped (0.6.74, SmartOne worked): 0.6.73 cut
+   live start timeouts to 4s/7s, gated re-probe on !overBudget so
+   a slow first chain failed with no rescue, tried header-less
+   direct before the proxy that sends the probe-winning UA/Referer,
+   and deferred start on rAF alone. Streams must not fail. */
+const test = require('node:test');
+const assert = require('node:assert/strict');
+const fs = require('node:fs');
+const path = require('node:path');
+const root = path.join(__dirname, '..', '..', '..');
+const read = (p) => fs.readFileSync(path.join(root, p), 'utf8');
+const P = require(path.join(root, 'apps/webos/js/player.js'));
+
+test('live timeouts: direct reverted, proxy gets real time', () => {
+  assert.equal(P.startTimeout(false, false), 5000);
+  assert.equal(P.startTimeout(false, true), 10000);
+  assert.equal(P.startTimeout(false, false, true), 9000);
+  assert.equal(P.startTimeout(false, true, true), 15000);
+  assert.equal(P.startBudget(false), 30000);
+});
+
+test('both TVs: proxy first, rescue chains, rAF race guard', () => {
+  for (const app of [read('apps/webos/js/app.js'), read('apps/tizen/js/app.js')]) {
+    // Proxy before direct in profile + fallback live chains.
+    const prof = app.slice(app.indexOf('function profileCandidates'));
+    assert.ok(prof.indexOf("proxy('proxy native") <
+      prof.indexOf("direct(url,'direct native"));
+    const fb = app.slice(app.indexOf('function fallbackCandidates'));
+    assert.ok(fb.indexOf("label:'proxy HLS native'") <
+      fb.indexOf('KanalistoPlayer.isHls(c.url)&&c.engine'));
+    // Re-probe + fallback never gated on budget; fresh budget each.
+    assert.equal(app.includes('!probeReprobed&&!overBudget'), false);
+    assert.ok(app.includes('fallbackTried'));
+    assert.ok(app.includes('buildAndPlay(null);return;}'));
+    assert.ok(app.includes('budgetStartedAt=Date.now()'));
+    assert.ok(app.includes('localStorage.removeItem(localProfileKey())'));
+    // Deferred start cannot be dropped by a throttled rAF.
+    assert.ok(app.includes('setTimeout(once,120)'));
+    assert.ok(app.includes('startTimeout(vodPlay,progressSeen,cand.proxy)'));
+  }
+  assert.equal(read('apps/webos/js/app.js'), read('apps/tizen/js/app.js'));
+  assert.equal(read('apps/webos/js/player.js'), read('apps/tizen/js/player.js'));
+});

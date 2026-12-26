@@ -333,5 +333,15 @@ Movies / Series / Videos rails) and one search; provenance is a
 small source badge on the card, never a per-source section/rail.
 Encrypted phone snapshot carries kind + source type inside the
 ciphertext for the same badge/categories on the phone. Backend stores no source metadata, hosts or credentials.
+Embed playback (0.6.74): the TV app's local file origin sends no
+HTTP Referer, so direct YouTube embeds fail with Error 153 and
+Twitch's parent check fails likewise. The TV rewrites embed rows
+at play time to a hosted wrapper, `/embed/#v=<id>` /
+`#channel=<name>` (fragment only — never sent to the server, so
+zero backend metadata holds); `web/embed/index.html` iframes the
+player with `referrerpolicy="strict-origin"` from the real https
+origin. That mount alone is frameable (no `frame-ancestors` /
+`X-Frame-Options`, player-host-only `frame-src`); every other
+response stays unframeable + `no-referrer`.
 Netflix/HBO-style services have no public API/DRM playback and are
 not integrated.

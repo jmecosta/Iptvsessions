@@ -40,9 +40,10 @@ test('0.6.52 VOD proxy file first, direct fallback, resume position', () => {
   const proxyAt = profile.indexOf("proxy file native (");
   assert.ok(proxyAt >= 0 && directAt > proxyAt,
     'proxy file before direct file (headers/buffer/Range-resume)');
-  // Live playlist order (0.6.36): probe winner first, proxy fallback.
-  assert.ok(profile.indexOf("direct native (") <
-    profile.indexOf("proxy native ("));
+  // Live playlist order (0.6.74): proxy first (only it sends the
+  // probe-winning UA/Referer), direct fallback.
+  assert.ok(profile.indexOf("proxy native (") <
+    profile.indexOf("direct native ("));
   const fb = js.slice(js.indexOf('function fallbackCandidates'),
     js.indexOf('function buildAndPlay'));
   assert.ok(fb.indexOf('proxy file native') <
@@ -57,7 +58,7 @@ test('0.6.52 VOD proxy file first, direct fallback, resume position', () => {
   assert.match(js, /action==='next-candidate'/);
   // Tolerant cover + load timeout for movies.
   assert.match(js, /vodPlay\?10000:2500/);
-  assert.match(js, /startTimeout\(vodPlay,progressSeen\)/);
+  assert.match(js, /startTimeout\(vodPlay,progressSeen,cand\.proxy\)/);
   const html = read('apps/webos/index.html');
   assert.match(html, /<video id="video"[^>]*preload="auto"/);
 });
@@ -72,7 +73,7 @@ test('0.6.24 proxy file: identity encoding, long inactivity, abort EOF', () => {
   assert.match(proxy, /status === 206 && upstreamHeaders\['content-range'\]/);
   assert.match(proxy, /req\.method === 'HEAD' && isFileTarget\(target\)/);
   const appinfo = JSON.parse(read('apps/webos/appinfo.json'));
-  assert.equal(appinfo.version, '0.6.73');
+  assert.equal(appinfo.version, '0.6.74');
 });
 
 test('0.6.24 country flags dropdown/chips, code badge fallback', () => {

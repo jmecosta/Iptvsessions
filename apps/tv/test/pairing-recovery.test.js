@@ -24,8 +24,8 @@ test('phone resends saved prefs encrypted after re-pair claim',()=>{
  assert.match(html,/pullSyncPreferences\(\)/);
  assert.match(html,/encryptForTv\(/);
 });
-test('version 0.6.73 / PWA .63',()=>{
- assert.equal(JSON.parse(read('apps/webos/appinfo.json')).version,'0.6.73');
- assert.match(read('apps/tizen/config.xml'),/version="0\.6\.73"/);
- assert.match(read('apps/pwa/index.html'),/2026\.12\.26\.64/);
+test('version 0.6.74 / PWA .65',()=>{
+ assert.equal(JSON.parse(read('apps/webos/appinfo.json')).version,'0.6.74');
+ assert.match(read('apps/tizen/config.xml'),/version="0\.6\.74"/);
+ assert.match(read('apps/pwa/index.html'),/2026\.12\.26\.65/);
 });

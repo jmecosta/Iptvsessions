@@ -1387,16 +1387,22 @@ function play(c,explicitQuality,focusId,opts){opts=opts||{};
     felt dead while DAZN loaded. Stale deferred starts (zap/close
     in between) are dropped. */
  var deferAttempt=playAttempt;
- var deferPlay=window.requestAnimationFrame||
-  function(fn){setTimeout(fn,16);};
- deferPlay(function(){setTimeout(function(){
-  if(deferAttempt!==playAttempt||!playerOpen()||current!==c)return;
+ /* Race rAF against a plain timer (0.6.74): if the TV throttles
+    rAF while the player plane opens, the deferred start must
+    still run — a dropped start looks like every channel stopped. */
+ function deferPlay(fn){
+  var ran=false;
+  function once(){if(ran)return;ran=true;
+   if(deferAttempt!==playAttempt||!playerOpen()||current!==c)return;
+   fn();}
+  if(window.requestAnimationFrame)
+   window.requestAnimationFrame(function(){setTimeout(once,0);});
+  setTimeout(once,120);}
+ deferPlay(function(){
   startPlayback(c,explicitQuality);
-  if(channelKind(c)!=='live')autoApplySubtitles();
- },0);});
+  if(channelKind(c)!=='live')autoApplySubtitles();});
  if(channelKind(c)==='live'&&!opts.suppressList){
   deferPlay(function(){
-   if(deferAttempt!==playAttempt||!playerOpen()||current!==c)return;
    openChannelList(!opts.keepList);showPlayerOverlay();});}
  else{closeChannelList();
   showPlayerOverlay(focusId||'playerPlayPause');}}
@@ -1469,8 +1475,9 @@ function startPlayback(channel,explicitQuality){
  var sample=buildStreamUrl(channel).indexOf('example.com')>-1;
  var proxyDiag='Proxy: waiting for first request';
  var probeLines=[],proxyAttemptLines=[],probeProfile=null,probeCached=false,
-  probeReprobed=false;
- var playStartedAt=Date.now(),probeStartedAt=0,timing={probeMs:null,
+  probeReprobed=false,fallbackTried=false;
+ var playStartedAt=Date.now(),budgetStartedAt=playStartedAt,
+  probeStartedAt=0,timing={probeMs:null,
   candidateMs:null,progressMs:null,metadataMs:null,canplayMs:null,
   playingMs:null};
  function markTiming(key){if(timing[key]===null)
@@ -1560,21 +1567,38 @@ function startPlayback(channel,explicitQuality){
   stopWatchdog();recovering=false;playbackRecovering=false;
   timing.candidateMs=Date.now()-playStartedAt;
   /* Start budget (0.6.38): never grind through candidates for
-     ~60s. Past budget, fail (or re-probe once if profile-based
-     and still inside budget) instead of starting another. */
-  var overBudget=idx>0&&Date.now()-playStartedAt>
+     ~60s. Past budget, stop THIS chain — but never skip the
+     rescue chains (0.6.74): a slow first chain burned the budget
+     and the old !overBudget gate then failed every channel with
+     no re-probe. Re-probe once, then the full fallback chain,
+     each with a fresh budget. Streams must not fail. */
+  var overBudget=idx>0&&Date.now()-budgetStartedAt>
    KanalistoPlayer.startBudget(vodPlay);
   if(idx>=list.length||overBudget){
-   if(probeProfile&&!probeReprobed&&!overBudget&&
+   if(probeProfile&&!probeReprobed&&
       window.KanalistoTvService&&KanalistoTvService.probeStream){
     /* Cached OR fresh winner failed every candidate: invalidate it
-       (force re-probe clears the cache first) and try once more.
-       Stop the dead stream first so the probe gets the connection. */
+       (force re-probe clears the service cache; drop the app-side
+       local copy too or the next play reuses the poisoned winner)
+       and try once more. Stop the dead stream first so the probe
+       gets the provider connection. */
     probeReprobed=true;probeCached=false;
+    try{localStorage.removeItem(localProfileKey());}catch(e){}
+    budgetStartedAt=Date.now();
     teardownVideo(v);
     diag(list[list.length-1]||{qualityLabel:'',group:'',label:'probe'},
      'Cached provider profile failed — re-probing…');
     startWithProbe(true);return;}
+   if(probeProfile&&!fallbackTried){
+    /* Profile chain AND re-probe failed: the profile itself is
+       the problem. Full fallback chain (proxy/direct HLS+TS,
+       every variant) before ever showing Playback failed. */
+    fallbackTried=true;probeProfile=null;
+    budgetStartedAt=Date.now();
+    teardownVideo(v);
+    diag(list[list.length-1]||{qualityLabel:'',group:'',label:'fallback'},
+     'Provider profile failed — trying full fallback chain…');
+    buildAndPlay(null);return;}
    var last=list[list.length-1]||{qualityLabel:'',group:''};
    diag(last,'All attempts failed. '+proxyDiag+
     ' Check connection limit / channel in another player.');
@@ -1742,7 +1766,7 @@ function startPlayback(channel,explicitQuality){
   var startAt=Date.now(),progressSeen=false;
   function armStartTimer(){
    if(timer)clearTimeout(timer);
-   var limit=KanalistoPlayer.startTimeout(vodPlay,progressSeen);
+   var limit=KanalistoPlayer.startTimeout(vodPlay,progressSeen,cand.proxy);
    timer=setTimeout(function(){
     fail('timed out after '+(limit/1000)+'s');},
     Math.max(500,startAt+limit-Date.now()));}
@@ -1890,8 +1914,13 @@ function startPlayback(channel,explicitQuality){
    out.push(direct(url,'direct file native ('+label+')'));
    if(url!==rawUrl)out.push(direct(rawUrl,'direct file native (original)'));
    return out;}
-  out.push(direct(url,'direct native ('+label+')'));
+  /* Proxy first live too (0.6.74): only the TV-local proxy sends
+     the probe-winning UA/Referer; direct native sends the TV UA
+     and no referer, so for header-gated providers it just burns
+     a timeout + a provider connection slot before the candidate
+     that works. Direct stays as immediate fallback. */
   out.push(proxy('proxy native ('+label+')'));
+  out.push(direct(url,'direct native ('+label+')'));
   if(url!==rawUrl)out.push(direct(rawUrl,'direct original native ('+label+')'));
   return out;}
  function fallbackCandidates(variant){
@@ -1911,11 +1940,13 @@ function startPlayback(channel,explicitQuality){
   var direct=directCandidates(variant);
   var cand=KanalistoStreamUrl.candidates(buildStreamUrl(variant));
   var hlsUrl=(cand[0]||{}).url,tsUrl=(cand[1]||{}).url;
-  out=out.concat(direct.filter(function(c){
-   return KanalistoPlayer.isHls(c.url)&&c.engine==='native';}));
+  /* Proxy HLS first (0.6.74): sends SmartOne UA + referer like
+     the players that work; direct native is the fallback. */
   if(hlsUrl)out.push(Object.assign({},m,{url:'',upstream:hlsUrl,
    engine:'native',proxy:true,type:KanalistoPlayer.sourceType('x.m3u8'),
    label:'proxy HLS native'}));
+  out=out.concat(direct.filter(function(c){
+   return KanalistoPlayer.isHls(c.url)&&c.engine==='native';}));
   out=out.concat(direct.filter(function(c){
    return !KanalistoPlayer.isHls(c.url);}));
   if(tsUrl)out.push(Object.assign({},m,{url:'',upstream:tsUrl,
@@ -2994,12 +3025,30 @@ if(testStreamBtn)testStreamBtn.onclick=function(){
 
 /* No playlist import on the TV: the phone adds it (see onboarding below).
    Sample/demo catalogue is secondary only. */
+/* Hosted embed wrapper (0.6.74): this app runs from a local file
+   origin with no HTTP Referer, so a direct youtube.com/embed
+   iframe dies with "Video player configuration error / Error 153"
+   (YouTube cannot identify the embedding client), and Twitch's
+   parent check fails the same way. Rewrite at play time — cached
+   catalogue rows keep working, no re-sync — to the wrapper hosted
+   on the backend origin, which iframes the player with a real
+   https origin + strict-origin referrer. The id/channel rides in
+   the URL fragment, never sent to the server (zero metadata). */
+function embedWrapperUrl(c){
+ var url=String(c.embedUrl||'');
+ var yt=/youtube(?:-nocookie)?\.com\/embed\/([A-Za-z0-9_-]{6,20})/.exec(url);
+ if(yt)return apiBase()+'/embed/#v='+yt[1];
+ var tw=/player\.twitch\.tv\/\?channel=([A-Za-z0-9_]{1,30})/.exec(url);
+ if(tw)return apiBase()+'/embed/#channel='+tw[1];
+ return url.replace(/"/g,'');}
 function showEmbed(c){
  var box=$('embedBox');if(!box)return;
  teardownVideo($('video'));
  box.innerHTML='<iframe class="embedFrame" src="'+
-  String(c.embedUrl).replace(/"/g,'')+
-  '" allow="autoplay; fullscreen" allowfullscreen></iframe>';
+  embedWrapperUrl(c)+
+  '" referrerpolicy="strict-origin"'+
+  ' allow="autoplay; fullscreen; encrypted-media; picture-in-picture"'+
+  ' allowfullscreen></iframe>';
  box.classList.remove('hidden');
  $('playNote').textContent='Playing in '+
   (c.sourceType==='twitch'?'Twitch':'YouTube')+
@@ -3812,7 +3861,7 @@ if(diagnosticsToggle)diagnosticsToggle.onclick=function(){
 renderDiagnosticsToggle();
 /* Settings > Account: paired account email, device, catalogue, versions,
    storage mode. No credentials are ever shown. */
-var APP_VERSION='0.6.73';
+var APP_VERSION='0.6.74';
 /* Installed version visible everywhere: header (home/browse), side rail,
    pairing screen, settings About. Service version appended when it answers. */
 function renderVersionBadges(serviceVersion){
