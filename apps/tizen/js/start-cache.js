@@ -6,7 +6,7 @@
  * ~447 Portugal rows), the saved preferences that select them, and
  * just those channels' logo URLs — persisted in localStorage so the
  * next launch paints Home immediately, before the splash/service/
- * backend restore, which then refreshes everything behind it.
+ * service restore, which then refreshes everything behind it.
  *
  * TV-only storage: stream entries are path templates with
  * {username}/{password} placeholders (scheme/host stripped), logo

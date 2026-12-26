@@ -20,7 +20,7 @@ Bottom tabs **App | TV | Pricing**, app-first, no marketing scroll.
   200 fake sample channels (example.com — they won't play, on purpose),
   tap a channel → player view (VideoView + external-player option).
 - **TV:** phone companion — sign in, enter the code from your TV, send your
-  M3U playlist to the TV (metadata to backend, login encrypted to the TV;
+  M3U playlist to the TV (zero backend metadata, catalogue+login encrypted to the TV;
   server URL baked in, nothing to type). Plus on-phone import by URL
   (credentials stripped, never stored),
   username/password fields injected only at play/generate time,
@@ -46,7 +46,7 @@ Or open the sources in Android Studio (free) as a plain Java project:
 `../pwa/` is the same app as an installable web app. Host it over HTTPS
 (service workers require HTTPS or localhost), open in Chrome on Android →
 ⋮ → **Add to Home screen / Install app**. Free, no sideload warnings,
-but direct M3U import can hit provider CORS limits — the native app doesn't: it downloads the playlist with HttpURLConnection (manual redirects incl. http<->https, gzip, 64 MB cap), parses locally, uploads metadata/templates only, and encrypts credentials to the TV key. This is the recommended add-playlist path when providers block browsers (phone and TV web apps both hit CORS in real tests).
+but direct M3U import can hit provider CORS limits — the native app doesn't: it downloads the playlist with HttpURLConnection (manual redirects incl. http<->https, gzip, 64 MB cap), parses locally and encrypts catalogue+credentials to the TV key (ciphertext relay only). This is the recommended add-playlist path when providers block browsers (phone and TV web apps both hit CORS in real tests).
 
 ## Play Store outline (later, not free)
 
@@ -63,7 +63,7 @@ but direct M3U import can hit provider CORS limits — the native app doesn't: i
 - VideoView HLS support varies by device/codec; external player option included.
   ExoPlayer/Media3 is the upgrade path once there's a Gradle build.
 - On-phone catalogue is in-memory; restart returns to sample. TV playlist
-  lives on the TV/backend catalogue.
+  lives encrypted on the TV only.
 - Account auth for TV pairing is in; no billing yet, pricing tab is planned
   pricing only. Google/Facebook sign-in is in the web app; Android uses
   email/password. EC-key TVs: add playlist from the web app (Android

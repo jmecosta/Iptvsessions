@@ -1,12 +1,12 @@
 'use strict';
 /* Playlist load job on the TV (single responsibility: orchestration).
    fetch (native, no CORS) -> parse/index locally -> store credentials
-   TV-only -> sync metadata/templates/providerHash to backend.
+   + catalogue TV-only (encrypted at rest). Nothing is synced to the
+   backend: zero catalogue metadata leaves this TV.
    Dependencies injected for tests. Progress stages are real, reported
-   as they happen: xtream_auth/live/vod/series or downloading(bytes) -> parsing -> syncing -> done. */
+   as they happen: xtream_auth/live/vod/series or downloading(bytes) -> parsing -> done. */
 var playlist = require('./playlist');
 var fetcher = require('./fetcher');
-var sync = require('./sync');
 var xtream = require('./xtream');
 var subtitleLib = require('./subtitles');
 var mkvSubs = require('./mkv-subtitles');
@@ -18,7 +18,6 @@ function PlaylistJob(deps) {
   deps = deps || {};
   this.fetchText = deps.fetchText || fetcher.fetchPlaylistText;
   this.fetchXtream = deps.fetchXtream || xtream.loadCatalogue;
-  this.syncCatalogue = deps.syncCatalogue || sync.syncCatalogue;
   this.store = deps.store || null;
   this.subtitleCache = deps.subtitleCache ||
     new SubtitleCache(this.store);
@@ -54,8 +53,8 @@ PlaylistJob.prototype.snapshot = function () {
   };
 };
 
-/* payload: {playlistUrl, providerBase?, username?, password?,
-             apiBase, deviceId, deviceToken} — playlistUrl arrives only
+/* payload: {playlistUrl, providerBase?, username?, password?}
+   — playlistUrl arrives only
    inside the encrypted relay decrypted by the TV app; it is passed
    app -> local service over the Luna bus and never leaves the TV
    except to the provider itself. */
@@ -77,7 +76,7 @@ function kindCounts(channels) {
    matched 0 rows and Live PT opened empty; v3 caches rebuild.
    Combined catalogue built once in the service (not on the TV UI
    thread on every boot/merge) and persisted TV-only. The app pages
-   combined displays with variants; backend sync stays raw metadata. */
+   combined displays with variants; raw rows stay in the local store. */
 PlaylistJob.prototype.buildCombined = function (channels, savedAt) {
   (channels || []).forEach(function (c) { if (!c.country) Country.annotate(c); });
   var combiner = Display.createCombiner();
@@ -130,17 +129,13 @@ PlaylistJob.prototype.load = function (payload) {
       });
       self.store.writeJson('local-logos.json', self.localLogos);
     }
-    self.emit({ stage: 'syncing', channels: parsed.channels.length,
+    /* Local only: no backend catalogue sync (zero metadata leaves
+       the TV). The app pages rows from this service and, when a
+       phone key exists, uploads an encrypted snapshot instead. */
+    return self.emit({ status: 'done', stage: 'done',
+      channels: parsed.channels.length,
       counts: parsed.counts || kindCounts(parsed.channels),
       errors: parsed.errors || null });
-    var done = function () {
-      return self.emit({ status: 'done', stage: 'done', channels: parsed.channels.length,
-        counts: parsed.counts || kindCounts(parsed.channels),
-        errors: parsed.errors || null });
-    };
-    if (!payload.apiBase || !payload.deviceId || !payload.deviceToken) return done();
-    return self.syncCatalogue(payload.apiBase, payload.deviceId, payload.deviceToken,
-      'My playlist', providerHash, parsed.channels).then(done);
   };
   var loadM3u = function () {
     self.emit({ stage: 'downloading', bytes: 0 });
@@ -311,9 +306,7 @@ PlaylistJob.prototype.refresh = function (payload) {
     playlistUrl: url,
     providerBase: creds.providerBase,
     username: creds.username,
-    password: creds.password,
-    apiBase: payload.apiBase, deviceId: payload.deviceId,
-    deviceToken: payload.deviceToken
+    password: creds.password
   });
 };
 

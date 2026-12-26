@@ -16,8 +16,11 @@
 
   function available() { return !!subtle; }
   function b64url(buf) {
+    /* Chunked: snapshot ciphertexts are ~1 MB, a per-byte string
+       concat loop stalls the TV UI thread. */
     var bytes = new Uint8Array(buf), bin = '';
-    for (var i = 0; i < bytes.length; i++) bin += String.fromCharCode(bytes[i]);
+    for (var i = 0; i < bytes.length; i += 8192)
+      bin += String.fromCharCode.apply(null, bytes.subarray(i, i + 8192));
     return global.btoa(bin).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
   }
   function fromB64url(text) {
@@ -57,7 +60,11 @@
     if (!available()) return Promise.reject(unavailableError());
     var vault = global.KanalistoSecureStore;
     var load = vault && vault.init ? vault.init().then(function () {
-      var rec = vault.get('tvKeyJwk');
+      /* Secure-store get() is async: awaiting it is what makes the
+         same keypair survive restarts (a sync read saw a Promise,
+         generated a fresh pair, and relay decrypt then failed). */
+      return vault.get('tvKeyJwk');
+    }).then(function (rec) {
       if (rec && rec.publicJwk && rec.privateJwk) return rec;
       var legacy = null;
       try { legacy = JSON.parse(global.localStorage.getItem(LS_KEY) || 'null'); } catch (e) { legacy = null; }
@@ -116,10 +123,11 @@
     }).then(function (plain) { return JSON.parse(decodeText(plain)); });
   }
 
-  /* Phone side: encrypt payload to the TV public key JWK. */
-  function encryptForTv(publicJwk, payload) {
+  /* Encrypt payload to any peer public key JWK (phone -> TV relay,
+     TV -> phone catalogue snapshot). Backend only relays ciphertext. */
+  function encryptForPublicKey(publicJwk, payload) {
     if (!available()) return Promise.reject(unavailableError());
-    if (!publicJwk) return Promise.reject(new Error('TV has no encryption key. Update the TV app and pair again.'));
+    if (!publicJwk) return Promise.reject(new Error('Peer has no encryption key. Update the app and pair again.'));
     var iv = global.crypto.getRandomValues(new Uint8Array(12));
     var data = encodeText(JSON.stringify(payload));
     if (publicJwk.kty === 'RSA') {
@@ -158,6 +166,7 @@
     available: available,
     ensureTvKeyPair: ensureTvKeyPair,
     decryptRelay: decryptRelay,
-    encryptForTv: encryptForTv
+    encryptForPublicKey: encryptForPublicKey,
+    encryptForTv: encryptForPublicKey
   };
 })(typeof window !== 'undefined' ? window : globalThis);

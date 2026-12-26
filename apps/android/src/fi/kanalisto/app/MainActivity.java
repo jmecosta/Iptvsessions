@@ -42,7 +42,7 @@ import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 
 /**
- * Kanalisto — cloud-cached IPTV playlist accelerator (Android MVP).
+ * Kanalisto — device-local IPTV playlist accelerator (Android MVP).
  * Bring-your-own-playlist: no channels included, no video proxying.
  * Sample catalogue is fake (example.com). Credentials are never stored;
  * they are injected only when generating a playlist / playing.
@@ -440,7 +440,7 @@ public class MainActivity extends Activity {
         l.addView(label("Free tester period, then:", 14, MUTED, false));
         l.addView(label("€1 / month", 26, ACCENT, true));
         l.addView(label("€10 / year — best value", 18, TEXT, true));
-        l.addView(label("\nWhat you pay for: speed. Shared cloud catalogue cache, instant search, tiny filtered playlists for Samsung/LG TVs.\n\nWhat you don't: channels. Kanalisto includes no channels and never proxies video — bring your own playlist/subscription, streams go provider → your TV directly.\n\nYour credentials stay yours: stripped from the shared catalogue, injected only when you play or generate a playlist.", 14, MUTED, false));
+        l.addView(label("\nWhat you pay for: speed. TV-local catalogue cache, instant search, encrypted phone sync for Samsung/LG TVs. Zero catalogue metadata on our backend.\n\nWhat you don't: channels. Kanalisto includes no channels and never proxies video — bring your own playlist/subscription, streams go provider → your TV directly.\n\nYour credentials stay yours: never stored by Kanalisto, injected only on your TV when you play.", 14, MUTED, false));
         sv.addView(l);
         LinearLayout wrap = new LinearLayout(this);
         wrap.setOrientation(LinearLayout.VERTICAL);

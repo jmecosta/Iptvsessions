@@ -1,6 +1,6 @@
 "use strict";
 /* Kanalisto playlist-add progress — pure stage/timing decisions, no DOM.
-   The TV downloads/parses/syncs; the phone polls onboarding status, so
+   The TV downloads/parses/indexes; the phone polls onboarding status, so
    stages before the TV confirms ready are honest elapsed-time estimates
    labelled as such in the UI. Final success uses the real count. */
 (function (global) {
@@ -8,7 +8,7 @@
     { id: "connecting", label: "Sending link to TV", atSeconds: 0, percent: 8 },
     { id: "downloading", label: "TV downloading playlist", atSeconds: 5, percent: 35 },
     { id: "reading", label: "TV reading channels", atSeconds: 35, percent: 65 },
-    { id: "sending", label: "Syncing catalogue", atSeconds: 75, percent: 85 }
+    { id: "sending", label: "TV preparing snapshot", atSeconds: 75, percent: 85 }
   ];
   /* Estimated percent never reaches 100 before the backend confirms. */
   var MAX_ESTIMATED_PERCENT = 92;
@@ -24,7 +24,7 @@
   function reassuranceForElapsed(elapsedSeconds) {
     if (elapsedSeconds < 20) return "Large lists can take 1–2 minutes. Keep this page open.";
     if (elapsedSeconds < 60) return "Still working — large lists can take 1–2 minutes. Keep this page open.";
-    if (elapsedSeconds < 120) return "Almost there for most lists — big catalogues can take up to 2 minutes.";
+    if (elapsedSeconds < 120) return "Almost there for most lists — big lists can take up to 2 minutes.";
     return "Taking longer than usual — the provider may be slow. You can keep waiting or cancel and retry.";
   }
 

@@ -15,7 +15,6 @@ import java.net.HttpURLConnection;
 import java.net.URL;
 import java.nio.charset.StandardCharsets;
 import java.security.KeyFactory;
-import java.security.MessageDigest;
 import java.security.SecureRandom;
 import java.security.interfaces.RSAPublicKey;
 import java.security.spec.MGF1ParameterSpec;
@@ -36,8 +35,8 @@ import javax.crypto.spec.PSource;
 /**
  * Single responsibility: phone-companion onboarding client.
  * Sign in -> claim TV pairing code -> add playlist from the phone.
- * Catalogue metadata/templates go to the backend; provider credentials are
- * encrypted to the TV's RSA public key (hybrid RSA-OAEP-256 + AES-256-GCM,
+ * Zero backend catalogue metadata: parsed channels + provider credentials
+ * are encrypted to the TV's RSA public key (hybrid RSA-OAEP-256 + AES-256-GCM,
  * same protocol as the PWA/TV apps) so the backend only relays ciphertext.
  * Backend URL is baked in; users never type it. See docs/ARCHITECTURE.md.
  */
@@ -244,15 +243,6 @@ final class TvCompanion {
         return Base64.encodeToString(bytes, Base64.URL_SAFE | Base64.NO_WRAP | Base64.NO_PADDING);
     }
 
-    static String providerHash(String providerBase) throws Exception {
-        String host = new URL(providerBase).getHost().toLowerCase();
-        if (new URL(providerBase).getPort() > 0) host += ":" + new URL(providerBase).getPort();
-        byte[] digest = MessageDigest.getInstance("SHA-256")
-                .digest((":" + host).getBytes(StandardCharsets.UTF_8));
-        StringBuilder sb = new StringBuilder();
-        for (byte b : digest) sb.append(String.format("%02x", b));
-        return sb.toString();
-    }
 
 
     /** Logo host is dropped; only the path template leaves the phone. */
@@ -328,16 +318,16 @@ final class TvCompanion {
         }
         if (status != null) status.onStatus("Encrypting login to your TV…");
         JSONObject payload = new JSONObject()
-                .put("providerBase", parsed.providerBase)
-                .put("username", parsed.username)
-                .put("password", parsed.password);
-        JSONObject body = new JSONObject()
-                .put("name", "My playlist")
-                .put("providerHash", providerHash(parsed.providerBase))
                 .put("channels", parsed.channels)
+                .put("credentials", new JSONObject()
+                        .put("providerBase", parsed.providerBase)
+                        .put("username", parsed.username)
+                        .put("password", parsed.password));
+        JSONObject body = new JSONObject()
+                .put("mode", "encrypted-import")
                 .put("encryptedCredentials", encryptForTv(tvPublicKeyJwk, payload));
-        if (status != null) status.onStatus("Sending " + parsed.channels.length() + " channels…");
-        JSONObject res = request("POST", "/devices/" + deviceId + "/playlist", body, true, status);
-        return res.getJSONObject("catalogue").optInt("channelCount", parsed.channels.length());
+        if (status != null) status.onStatus("Sending encrypted playlist to your TV…");
+        request("POST", "/devices/" + deviceId + "/playlist", body, true, status);
+        return parsed.channels.length();
     }
 }

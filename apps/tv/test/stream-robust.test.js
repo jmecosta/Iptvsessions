@@ -90,19 +90,16 @@ test('0.6.26 proxy: 2 upstream sockets, playlist rewrite variants', async () => 
   assert.equal(opt.option.adaptiveStreaming.seamlessPlay, true);
   assert.equal(opt.option.adaptiveStreaming.adaptiveResolution, true);
   const appinfo = JSON.parse(read('apps/webos/appinfo.json'));
-  assert.equal(appinfo.version, '0.6.55');
+  assert.equal(appinfo.version, '0.6.56');
 });
 
-test('0.6.26 prefs sync: enforce before search, content-change poll, counters', () => {
+test('encrypted prefs sync: enforce before search, content-change poll, counters', () => {
   const js = read('apps/webos/js/app.js');
   assert.match(js, /function search\(\)\{enforceCountrySelection\(\);/);
   assert.match(js, /var changed=data\.updatedAt!==prefsUpdatedAt\|\|/);
-  assert.match(js, /prefsDiag\.ownerKnown=data\.ownerKnown/);
+  assert.match(js, /decryptRelay\(data\.encryptedPreferences\)/);
+  assert.doesNotMatch(js, /data\.preferences|ownerKnown/);
   assert.match(js, /' shown /);
-  const svc = read('backend/src/services/preferences-service.js');
-  assert.match(svc, /ownerKnown: !!ownerId/);
-  const pwa = read('apps/pwa/index.html');
-  assert.match(pwa, /saved\.source/);
 });
 
 test('0.6.26 pairing persistence: no demo when configured, pending re-pair', () => {

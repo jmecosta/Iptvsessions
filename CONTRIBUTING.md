@@ -21,7 +21,7 @@ This file repeats the mandate for human contributors.
 ## Credential-free rule
 
 Backend never stores/logs playlist credentials, provider hostnames, raw
-playlists, or video — metadata + path templates + hashed provider identity
+playlists, video, or catalogue metadata — ciphertext relay + blinded trending tokens only
 only. Default: the TV JS service downloads the playlist natively; the
 phone sends the URL encrypted to the TV and the backend never sees it.
 Sole exception: fallback backend playlist-URL fetch (Tizen/no TV

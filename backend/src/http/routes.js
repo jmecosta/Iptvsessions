@@ -3,31 +3,33 @@
 // No business logic here — see src/services/*. Dependencies are injected.
 //
 // Auth model:
-// - Public: GET /health, public demo catalogue (sample) read/search,
-//   POST /pairing (TV creates code; no password typed on TV).
-// - Session bearer token (AuthService): pairing claim, controller commands,
-//   catalogue ingest + private catalogues, device list/revoke, account.
-// - Scoped device token (PairingService): TV polls commands, acks, reports
-//   state. Device tokens never grant account access.
-const { generatePlaylist } = require('../playlist');
-const { isSafeDiagnosticCode } = require('../services/safe-playlist-fetcher');
+// - Public: GET /health, POST /pairing (TV creates code; no password on TV).
+// - Session bearer token (AuthService): pairing claim, encrypted playlist
+//   relay, commands, encrypted preferences/snapshot reads, account.
+// - Scoped device token (PairingService): TV polls commands/relay/prefs,
+//   acks, reports status, uploads encrypted snapshot chunks.
+// Zero backend catalogue metadata: catalogue endpoints answer 410 Gone;
+// catalogue/preferences/remote payloads are ciphertext relay only.
+const { isSafeDiagnosticCode } = require('../validation');
 const { SECURITY_HEADERS } = require('./security-headers');
 
 const ENDPOINTS = [
   'GET / (phone PWA: sign in, pair TV, add playlist, remote) + /landing',
-  'GET /health',
+  'GET /health -> {status, catalogues:0, devices, storage}',
   'POST /auth/register {email, password} -> {user, token, expiresAt}',
   'POST /auth/login {email, password} -> {user, token, expiresAt}',
   'POST /auth/logout (session token)',
   'GET /auth/me (session token)',
-  'DELETE /auth/me (session token) {password} — deletes account, devices, private catalogues',
-  'GET /auth/me/export (session) — GDPR data export JSON (no secrets, no card data)',
+  'DELETE /auth/me (session token) {password} — deletes account, devices, encrypted blobs',
+  'GET /auth/me/export (session) — GDPR data export JSON (no secrets, no card data, no catalogue metadata)',
+  'PUT /auth/me/trending-consent (session) {enabled} — blinded trending opt-in (default off)',
+  'PUT /auth/me/phone-key (session) {publicKeyJwk} — phone key TVs encrypt snapshots to (no private material)',
   'POST /auth/verify-email {token} — confirm email (hashed token, 24h)',
   'POST /auth/verify-email/resend (session) {email?}',
   'POST /auth/totp/setup|confirm (session) — mandatory 2FA for all accounts + recovery codes (shown once); disable is rejected',
   'POST /auth/totp/reset (session) {password|recoveryCode} — reset 2FA, old secret/recovery invalidated, setup gate; /reset/google/start + /reset/google = Google reauth variant',
   'POST /auth/totp/reset/email (session) — email a hashed single-use 30-min reset link (503 mailer_not_configured when RESEND/SMTP unset); POST /auth/totp/reset/email/confirm {token} — landing-page confirm, then mandatory setup',
-  'GET /admin/users?q= (admin + 2FA) — accounts, masked emails; GET /admin/users/:id detail devices/catalogues; POST /admin/users/:id/reveal-email audited',
+  'GET /admin/users?q= (admin + 2FA) — accounts, masked emails; GET /admin/users/:id detail devices; POST /admin/users/:id/reveal-email audited',
   'POST /admin/users/:id/disable|enable|reset-2fa|mark-verified|resend-confirmation, DELETE /admin/users/:id, GET /admin/audit (admin + 2FA, audited)',
   'POST /auth/password-reset/request {email} (generic response; email TODO)',
   'GET /auth/providers -> {providers:[{name, enabled}], mailerEnabled} — email UI hidden until mailer configured',
@@ -36,42 +38,41 @@ const ENDPOINTS = [
   'POST /auth/oauth/exchange {code} -> {user, token, expiresAt}',
   'GET /auth/identities (session) — linked social providers',
   'DELETE /auth/identities/:provider (session) — unlink',
-  'POST /catalogues/metadata (session) {name, providerHash, channels:[{name,group,tvgId,streamUrlTemplate}]}',
-  'POST /catalogues (session, raw M3U demo-only, stripped before storage)',
-  'GET /catalogues (public demo + own private when signed in)',
-  'GET /catalogues/:id/groups|search?q=&group=&limit=|playlist.m3u (demo public, private owner-only)',
+  'ANY /catalogues* -> 410 Gone (zero backend catalogue metadata)',
   'POST /pairing {deviceName, platform, publicKeyJwk} -> {deviceId, deviceToken, pairingCode, expiresAt}',
   'POST /pairing/claim (session) {code, controllerName} -> {deviceId, controllerToken, publicKeyJwk, onboardingStatus}',
   'GET /devices/:id (session owner) -> device + publicKeyJwk + onboardingStatus',
-  'GET /devices/:id/info (device token or session owner) -> paired account email, device, catalogue count/last sync, storage mode (no credentials)',
+  'GET /devices/:id/info (device token or session owner) -> paired account email, device, storage mode (no credentials, no catalogue)',
   'PUT /devices/:id/public-key (device token) {publicKeyJwk}',
+  'GET /devices/:id/phone-key (device token) -> paired owner phone publicKeyJwk or 404',
+  'PUT /devices/:id/trending-consent (device token) {enabled} — blinded trending opt-in (default off)',
   'GET /devices/:id/onboarding (device token or session owner) -> onboarding status',
-  'POST /devices/:id/playlist (session owner) {name, providerHash, channels, encryptedCredentials} — phone adds playlist, ciphertext only; or {mode:"tv-fetch", encryptedCredentials} — TV downloads M3U itself (playlistUrl inside ciphertext only)',
-  'POST /devices/:id/playlist/fetch (session owner, rate limited) {playlistUrl, name?} — browser-only add: backend fetches transiently (SSRF-hardened), stores metadata/templates only, encrypts credentials to TV, discards plaintext, never logs it',
-  'POST /devices/:id/catalogue (device token) {name, providerHash, channels} — TV uploads metadata/templates it parsed locally (tv-fetch)',
-  'POST /devices/:id/onboarding/error (device token) {message,code} — TV reports tv-fetch failure for the phone',
-  'POST /devices/:id/credential-relay (session owner) {algorithm, wrappedKey|ephemeralPublicKeyJwk, iv, ciphertext}',
+  'POST /devices/:id/playlist (session owner) {mode:"tv-fetch"|"encrypted-import", encryptedCredentials} — ciphertext only; no channels/providerHash/catalogueId',
+  'POST /devices/:id/playlist/fetch -> 410 Gone (no backend playlist fetch)',
+  'ANY /devices/:id/catalogue* -> 410 Gone (zero backend catalogue metadata)',
+  'POST /devices/:id/onboarding/error (device token) {message,code} — TV reports playlist load failure for the phone',
+  'POST /devices/:id/credential-relay (session owner) {purpose:"tv-fetch"|"encrypted-import", algorithm, wrappedKey|ephemeralPublicKeyJwk, iv, ciphertext}',
   'GET /devices/:id/credential-relay (device token) — single delivery, ciphertext only',
   'POST /devices/:id/credential-relay/ack (device token) {relayId} — deletes relay',
-  'GET /devices/:id/catalogue?offset=&limit= (device token) — assigned catalogue metadata page',
-  'GET /devices/:id/catalogue/summary (session owner) — group+country counts for customization',
-  'GET /devices/:id/catalogue/search?q=&group=&country=&kind=&topic=&limit=&offset= (session owner) — paged phone browse/search, returns total',
-  'GET /devices/:id/preferences (session owner or device token) — display customization',
-  'PUT /devices/:id/preferences (session owner) {visibleCountries,countryOrder,hiddenGroups,groupOrder,hideOtherCountries,defaultCountry,favourites}',
+  'PUT /devices/:id/preferences (session owner) {encryptedPreferences:{algorithm,wrappedKey|ephemeralPublicKeyJwk,iv,ciphertext}}',
+  'GET /devices/:id/preferences (device token -> ciphertext; session owner -> {updatedAt, encrypted:true})',
+  'POST /devices/:id/snapshot/chunks (device token) {snapshotId,chunkIndex,totalChunks,algorithm,wrappedKey|ephemeralPublicKeyJwk,iv,ciphertext} — 24h TTL',
+  'GET /devices/:id/snapshot (session owner) -> manifest + encrypted chunks (?chunk=N for one chunk)',
+  'DELETE /devices/:id/snapshot (session owner) — ack, deletes snapshot relay',
   'POST /devices/:id/onboarding/ready (device token)',
   'GET /devices (session) — own TVs',
   'DELETE /devices/:id (session) — revoke own TV',
-  'POST /devices/:id/commands (session, own device) {type, channel?}',
-  'GET /devices/:id/commands?wait=20000 (device token, long-poll)',
+  'POST /devices/:id/commands (session, own device) {encryptedCommand:{...}} or {type:pause|resume|stop|channel_up|channel_down|request_snapshot}',
+  'GET /devices/:id/commands?wait=20000 (device token, long-poll) — commands as stored',
   'POST /devices/:id/commands/:commandId/ack (device token)',
-  'POST /devices/:id/state (device token) {status, nowPlaying, favourites}',
+  'POST /devices/:id/state (device token) {status} only',
+  'GET /devices/:id/state (session owner or device token)',
   'GET /billing/status (session) — trial/subscription entitlement',
   'POST /billing/checkout (session) {plan: monthly|yearly} — Paddle hosted checkout transaction, no card data',
   'POST /billing/webhook/paddle — Paddle notification, signature-verified, unlocks plan',
-  'GET /trending?limit=20 — anonymous aggregate play counts (title+group only, no identity/host/URL)',
-  'POST /trending/play (session) {title, group} — anonymous aggregate play event, rate limited',
-  'POST /devices/:id/trending/play (device token) {title, group} — same, from TV',
-  'GET /devices/:id/state (session owner or device token)',
+  'GET /trending?limit=20 (session or any device token) -> {epochId, epochKey, threshold:5, trending:[{token,plays,totalPlays}]}',
+  'POST /trending/play (session, consent on) {epochId, token} — blinded token only, rate limited',
+  'POST /devices/:id/trending/play (device token, device consent on) {epochId, token}',
 ];
 
 // CORS: ALLOWED_ORIGINS env (comma-separated) restricts browser origins in
@@ -106,7 +107,7 @@ function bearer(req) {
   return m ? m[1].trim() : '';
 }
 
-function createRouter({ authService, oauthService, pairingService, remoteService, catalogueService, onboardingService, credentialRelayService, trendingService, preferencesService, allowedOrigins, staticFileService, storageMode = 'memory', dataExportService = null, adminService = null, audit = null, billingService = null }) {
+function createRouter({ authService, oauthService, pairingService, remoteService, onboardingService, credentialRelayService, trendingService, encryptedBlobService, allowedOrigins, staticFileService, storageMode = 'memory', dataExportService = null, adminService = null, audit = null, billingService = null }) {
   const origins = Array.isArray(allowedOrigins) ? allowedOrigins : parseAllowedOrigins(allowedOrigins);
   function corsHeaders(req) {
     const origin = req.headers.origin;
@@ -132,7 +133,7 @@ function createRouter({ authService, oauthService, pairingService, remoteService
     if (!user) sendJson(req, res, 401, { error: 'Sign in required' });
     return user;
   }
-  // Unverified-email limits: pairing/playlist/catalogue need a confirmed
+  // Unverified-email limits: pairing/playlist need a confirmed
   // email once a real mailer is configured (Google accounts are verified
   // by Google). Returns true when the request may proceed.
   function requireVerified(req, res, user) {
@@ -197,22 +198,12 @@ function createRouter({ authService, oauthService, pairingService, remoteService
     return user;
   }
 
-  async function handleCreateCatalogue(req, res, url, user) {
-    const body = await readBody(req);
-    let name = url.searchParams.get('name') || 'Untitled catalogue';
-    let m3u = body;
-    if ((req.headers['content-type'] || '').includes('application/json')) {
-      const data = JSON.parse(body || '{}');
-      name = data.name || name;
-      if (data.url) {
-        return sendJson(req, res, 400, { error: 'Server-side playlist URL fetch is disabled (credential-free design). Strip credentials/hostname client-side and POST /catalogues/metadata, or POST raw M3U for local demo only.' });
-      }
-      m3u = data.m3u || '';
-    }
-    if (!m3u || !m3u.includes('#EXTINF')) {
-      return sendJson(req, res, 400, { error: 'No M3U content. Prefer POST /catalogues/metadata; raw M3U POST is demo-only and is stripped to path templates before storage.' });
-    }
-    return sendJson(req, res, 201, catalogueService.addFromM3U(name, m3u, null, user.id).summary());
+  // Zero backend catalogue metadata: retired catalogue surface.
+  function gone(req, res) {
+    return sendJson(req, res, 410, {
+      error: 'Catalogue storage removed: catalogue data stays on your devices and travels as ciphertext only',
+      errorCode: 'catalogue_gone',
+    });
   }
 
   return async function handle(req, res) {
@@ -232,7 +223,7 @@ function createRouter({ authService, oauthService, pairingService, remoteService
       }
       if (req.method === 'GET' && url.pathname === '/health') {
         return sendJson(req, res, 200, {
-          status: 'ok', catalogues: catalogueService.count(),
+          status: 'ok', catalogues: 0,
           devices: pairingService.countDevices(),
           uptimeSeconds: Math.round(process.uptime()), storage: storageMode,
         });
@@ -266,6 +257,18 @@ function createRouter({ authService, oauthService, pairingService, remoteService
         if (!user) return;
         if (audit) audit.log('account.export', { userId: user.id });
         return sendJson(req, res, 200, dataExportService.exportForUser(user));
+      }
+      if (req.method === 'PUT' && url.pathname === '/auth/me/trending-consent') {
+        const user = requireUser(req, res);
+        if (!user) return;
+        const data = await readJson(req);
+        return sendJson(req, res, 200, authService.setTrendingConsent(user.id, data.enabled));
+      }
+      if (req.method === 'PUT' && url.pathname === '/auth/me/phone-key') {
+        const user = requireUser(req, res);
+        if (!user) return;
+        const data = await readJson(req);
+        return sendJson(req, res, 200, authService.setPhonePublicKey(user.id, data.publicKeyJwk));
       }
       if (req.method === 'POST' && url.pathname === '/auth/verify-email') {
         const data = await readJson(req);
@@ -460,22 +463,35 @@ function createRouter({ authService, oauthService, pairingService, remoteService
           const info = pairingService.infoForDevice(deviceId);
           if (!info) return sendJson(req, res, 404, { error: 'Device not found' });
           const owner = info.ownerUserId ? authService.getAccountById(info.ownerUserId) : null;
-          const catalogue = info.catalogueId ? catalogueService.get(info.catalogueId) : null;
           return sendJson(req, res, 200, {
             account: owner ? { email: authService.publicUser(owner).email } : null,
             device: {
               deviceId: info.deviceId, deviceName: info.deviceName, platform: info.platform,
               createdAt: info.createdAt, lastSeenAt: info.lastSeenAt,
               onboardingStatus: info.onboardingStatus,
+              shareTrending: info.shareTrending,
             },
-            catalogue: catalogue ? {
-              id: catalogue.id, name: catalogue.name,
-              channelCount: catalogue.channels.length,
-              createdAt: catalogue.createdAt, lastSyncAt: info.lastSyncAt,
-            } : null,
             storage: storageMode,
           });
         }
+        if (req.method === 'GET' && parts[2] === 'phone-key' && parts.length === 3) {
+          if (!pairingService.deviceExists(deviceId)) return sendJson(req, res, 404, { error: 'Device not found' });
+          if (!requireDeviceRole(req, res, deviceId, ['device'])) return;
+          const info = pairingService.infoForDevice(deviceId);
+          const publicKeyJwk = info && info.ownerUserId
+            ? authService.getPhonePublicKey(info.ownerUserId) : null;
+          return publicKeyJwk
+            ? sendJson(req, res, 200, { publicKeyJwk })
+            : sendJson(req, res, 404, { error: 'No phone key registered for the paired account' });
+        }
+        if (req.method === 'PUT' && parts[2] === 'trending-consent' && parts.length === 3) {
+          if (!pairingService.deviceExists(deviceId)) return sendJson(req, res, 404, { error: 'Device not found' });
+          if (!requireDeviceRole(req, res, deviceId, ['device'])) return;
+          const data = await readJson(req);
+          return sendJson(req, res, 200, pairingService.setShareTrending(deviceId, data.enabled));
+        }
+        // Retired catalogue surface for this device.
+        if (parts[2] === 'catalogue') return gone(req, res);
         if (req.method === 'PUT' && parts[2] === 'public-key') {
           if (!pairingService.deviceExists(deviceId)) return sendJson(req, res, 404, { error: 'Device not found' });
           if (!requireDeviceRole(req, res, deviceId, ['device'])) return;
@@ -496,11 +512,6 @@ function createRouter({ authService, oauthService, pairingService, remoteService
           const data = await readJson(req);
           return sendJson(req, res, 200, onboardingService.reportError(deviceId, data.message, data.code));
         }
-        if (req.method === 'POST' && parts[2] === 'catalogue' && parts.length === 3) {
-          if (!pairingService.deviceExists(deviceId)) return sendJson(req, res, 404, { error: 'Device not found' });
-          if (!requireDeviceRole(req, res, deviceId, ['device'])) return;
-          return sendJson(req, res, 201, onboardingService.submitDeviceCatalogue(deviceId, await readJson(req)));
-        }
         if (req.method === 'POST' && parts[2] === 'onboarding' && parts[3] === 'ready') {
           if (!pairingService.deviceExists(deviceId)) return sendJson(req, res, 404, { error: 'Device not found' });
           if (!requireDeviceRole(req, res, deviceId, ['device'])) return;
@@ -511,13 +522,7 @@ function createRouter({ authService, oauthService, pairingService, remoteService
           if (!user || !requireTotp(req, res, user) || !requireVerified(req, res, user) || !requireEntitled(req, res, user)) return;
           return sendJson(req, res, 201, onboardingService.addPlaylist(deviceId, user.id, await readJson(req)));
         }
-        if (req.method === 'POST' && parts[2] === 'playlist' && parts[3] === 'fetch' && parts.length === 4) {
-          const user = requireDeviceOwner(req, res, deviceId);
-          if (!user || !requireTotp(req, res, user) || !requireVerified(req, res, user) || !requireEntitled(req, res, user)) return;
-          const data = await readJson(req);
-          return sendJson(req, res, 201, await onboardingService.addPlaylistFromUrl(
-            deviceId, user.id, { playlistUrl: data.playlistUrl, name: data.name }, { sourceKey }));
-        }
+        if (parts[2] === 'playlist' && parts[3] === 'fetch') return gone(req, res);
         if (req.method === 'POST' && parts[2] === 'credential-relay' && parts.length === 3) {
           const user = requireDeviceOwner(req, res, deviceId);
           if (!user || !requireTotp(req, res, user)) return;
@@ -538,60 +543,56 @@ function createRouter({ authService, oauthService, pairingService, remoteService
             ? sendJson(req, res, 200, { acked: true })
             : sendJson(req, res, 404, { error: 'Credential relay not found' });
         }
-        if (req.method === 'GET' && parts[2] === 'catalogue' && parts.length === 3) {
-          if (!pairingService.deviceExists(deviceId)) return sendJson(req, res, 404, { error: 'Device not found' });
-          if (!requireDeviceRole(req, res, deviceId, ['device'])) return;
-          const page = onboardingService.deviceCatalogue(deviceId, {
-            offset: url.searchParams.get('offset'), limit: url.searchParams.get('limit'),
-          });
-          return page ? sendJson(req, res, 200, page)
-            : sendJson(req, res, 404, { error: 'No catalogue assigned to this TV yet' });
-        }
-        if (req.method === 'GET' && parts[2] === 'catalogue' && parts[3] === 'summary') {
-          const user = requireDeviceOwner(req, res, deviceId);
-          if (!user || !requireTotp(req, res, user)) return;
-          const summary = onboardingService.catalogueSummary(deviceId, user.id);
-          return summary ? sendJson(req, res, 200, summary)
-            : sendJson(req, res, 404, { error: 'No catalogue assigned to this TV yet' });
-        }
-        if (req.method === 'GET' && parts[2] === 'catalogue' && parts[3] === 'search') {
-          const user = requireDeviceOwner(req, res, deviceId);
-          if (!user || !requireTotp(req, res, user)) return;
-          const found = onboardingService.catalogueSearch(deviceId, user.id, {
-            q: url.searchParams.get('q') || '', group: url.searchParams.get('group') || '',
-            country: url.searchParams.get('country') || '', kind: url.searchParams.get('kind') || '',
-            topic: url.searchParams.get('topic') || '', limit: url.searchParams.get('limit') || 50,
-            offset: url.searchParams.get('offset') || 0,
-          });
-          return found ? sendJson(req, res, 200, found)
-            : sendJson(req, res, 404, { error: 'No catalogue assigned to this TV yet' });
-        }
-        if (preferencesService && req.method === 'GET' && parts[2] === 'preferences' && parts.length === 3) {
-          const user = optionalUser(req);
+        if (encryptedBlobService && req.method === 'GET' && parts[2] === 'preferences' && parts.length === 3) {
           const isDevice = pairingService.authenticate(deviceId, bearer(req)) === 'device';
-          if (!isDevice && !(user && pairingService.isOwner(deviceId, user.id))) {
+          if (isDevice) {
+            const prefs = encryptedBlobService.getPreferencesForDevice(deviceId);
+            return prefs ? sendJson(req, res, 200, prefs)
+              : sendJson(req, res, 404, { error: 'No encrypted preferences for this TV yet' });
+          }
+          const user = optionalUser(req);
+          if (!(user && pairingService.isOwner(deviceId, user.id))) {
             return sendJson(req, res, user ? 404 : 401, { error: user ? 'Device not found' : 'Sign in required' });
           }
-          const ownerId = pairingService.infoForDevice(deviceId)?.ownerUserId;
-          const siblings = ownerId
-            ? pairingService.listDevicesForUser(ownerId).map((d) => d.deviceId)
-            : [];
-          return sendJson(req, res, 200, preferencesService.get(deviceId, siblings, ownerId));
+          return sendJson(req, res, 200, encryptedBlobService.preferencesStatus(deviceId));
         }
-        if (preferencesService && req.method === 'PUT' && parts[2] === 'preferences' && parts.length === 3) {
+        if (encryptedBlobService && req.method === 'PUT' && parts[2] === 'preferences' && parts.length === 3) {
           const user = requireDeviceOwner(req, res, deviceId);
           if (!user || !requireTotp(req, res, user) || !requireEntitled(req, res, user)) return;
-          const data = await readJson(req);
-          const siblings = pairingService.listDevicesForUser(user.id)
-            .map((d) => d.deviceId);
           return sendJson(req, res, 200,
-            preferencesService.update(deviceId, data.preferences || data, siblings, user.id));
+            encryptedBlobService.putPreferences(deviceId, user.id, await readJson(req)));
+        }
+        if (encryptedBlobService && req.method === 'POST' && parts[2] === 'snapshot' && parts[3] === 'chunks') {
+          if (!pairingService.deviceExists(deviceId)) return sendJson(req, res, 404, { error: 'Device not found' });
+          if (!requireDeviceRole(req, res, deviceId, ['device'])) return;
+          const ownerId = pairingService.infoForDevice(deviceId)?.ownerUserId || null;
+          return sendJson(req, res, 201,
+            encryptedBlobService.putSnapshotChunk(deviceId, ownerId, await readJson(req)));
+        }
+        if (encryptedBlobService && req.method === 'GET' && parts[2] === 'snapshot' && parts.length === 3) {
+          const user = requireDeviceOwner(req, res, deviceId);
+          if (!user || !requireTotp(req, res, user)) return;
+          const chunkParam = url.searchParams.get('chunk');
+          const snapshot = encryptedBlobService.getSnapshot(deviceId, {
+            chunk: chunkParam == null ? null : parseInt(chunkParam, 10),
+          });
+          if (!snapshot || (chunkParam != null && !snapshot.chunk)) {
+            return sendJson(req, res, 404, { error: 'No encrypted snapshot for this TV' });
+          }
+          return sendJson(req, res, 200, snapshot);
+        }
+        if (encryptedBlobService && req.method === 'DELETE' && parts[2] === 'snapshot' && parts.length === 3) {
+          const user = requireDeviceOwner(req, res, deviceId);
+          if (!user || !requireTotp(req, res, user)) return;
+          return sendJson(req, res, 200,
+            { deleted: encryptedBlobService.deleteSnapshot(deviceId) });
         }
         if (trendingService && req.method === 'POST' && parts[2] === 'trending' && parts[3] === 'play') {
           if (!pairingService.deviceExists(deviceId)) return sendJson(req, res, 404, { error: 'Device not found' });
           if (!requireDeviceRole(req, res, deviceId, ['device'])) return;
           const data = await readJson(req);
-          return sendJson(req, res, 201, trendingService.recordPlay(data, `device:${deviceId}`));
+          return sendJson(req, res, 201, trendingService.recordPlay(data, `device:${deviceId}`,
+            { consent: pairingService.getShareTrending(deviceId) }));
         }
         if (req.method === 'POST' && parts[2] === 'commands' && parts.length === 3) {
           const cmdUser = requireDeviceOwner(req, res, deviceId);
@@ -628,63 +629,25 @@ function createRouter({ authService, oauthService, pairingService, remoteService
         }
       }
 
-      // Trending: anonymous aggregate counts. Reads are public (counts
-      // only); writes need a session or a paired TV device token.
+      // Blinded trending: reads need a session or any device token (the
+      // epoch key is only handed to authenticated clients); writes need
+      // stored opt-in consent (session user / device flag).
       if (trendingService && req.method === 'GET' && url.pathname === '/trending') {
-        return sendJson(req, res, 200, { trending: trendingService.trending(url.searchParams.get('limit')) });
+        const user = optionalUser(req);
+        const device = user ? null : pairingService.authenticateAny(bearer(req));
+        if (!user && !device) return sendJson(req, res, 401, { error: 'Sign in required' });
+        return sendJson(req, res, 200, trendingService.trending(url.searchParams.get('limit')));
       }
       if (trendingService && req.method === 'POST' && url.pathname === '/trending/play') {
         const user = requireUser(req, res);
         if (!user || !requireTotp(req, res, user)) return;
-        return sendJson(req, res, 201, trendingService.recordPlay(await readJson(req), `user:${user.id}`));
+        const stored = authService.getAccountById(user.id);
+        return sendJson(req, res, 201, trendingService.recordPlay(
+          await readJson(req), `user:${user.id}`,
+          { consent: !!(stored && stored.shareTrending === true) }));
       }
 
-      // Catalogues: ingest + private catalogues require sign-in; the public
-      // generic demo catalogue stays readable without an account.
-      if (req.method === 'POST' && url.pathname === '/catalogues/metadata') {
-        const user = requireUser(req, res);
-        if (!user || !requireTotp(req, res, user) || !requireVerified(req, res, user) || !requireEntitled(req, res, user)) return;
-        const data = await readJson(req);
-        return sendJson(req, res, 201,
-          catalogueService.addFromMetadata(data.name || 'Untitled catalogue', data.channels, data.providerHash, user.id).summary());
-      }
-      if (req.method === 'POST' && url.pathname === '/catalogues') {
-        const user = requireUser(req, res);
-        if (!user || !requireTotp(req, res, user) || !requireEntitled(req, res, user)) return;
-        return await handleCreateCatalogue(req, res, url, user);
-      }
-      if (req.method === 'GET' && url.pathname === '/catalogues') {
-        const user = optionalUser(req);
-        return sendJson(req, res, 200, catalogueService.listSummaries(user && user.id));
-      }
-
-      if (parts[0] === 'catalogues' && parts[1]) {
-        const user = optionalUser(req);
-        const catalogue = catalogueService.getForUser(parts[1], user && user.id);
-        if (!catalogue) return sendJson(req, res, 404, { error: `Catalogue not found: ${parts[1]}` });
-        const q = url.searchParams.get('q') || '';
-        const group = url.searchParams.get('group') || '';
-        const limit = url.searchParams.get('limit') || undefined;
-        if (req.method === 'GET' && parts.length === 2) return sendJson(req, res, 200, catalogue.summary());
-        if (req.method === 'GET' && parts[2] === 'groups') {
-          return sendJson(req, res, 200, { catalogue: catalogue.id, groups: catalogue.listGroups() });
-        }
-        if (req.method === 'GET' && parts[2] === 'search') {
-          const started = process.hrtime.bigint();
-          const results = catalogue.search({ q, group, limit });
-          const ms = Number(process.hrtime.bigint() - started) / 1e6;
-          return sendJson(req, res, 200, {
-            catalogue: catalogue.id, providerHash: catalogue.providerHash,
-            q, group, count: results.length, searchMs: +ms.toFixed(3), results,
-          });
-        }
-        if (req.method === 'GET' && parts[2] === 'playlist.m3u') {
-          // Path templates only; TV/client completes URLs locally.
-          const channels = catalogue.select({ q, group, limit: limit || 200 });
-          res.writeHead(200, { 'Content-Type': 'audio/x-mpegurl; charset=utf-8', 'Cache-Control': 'no-store', ...SECURITY_HEADERS, ...corsHeaders(req) });
-          return res.end(generatePlaylist(channels, {}));
-        }
-      }
+      if (parts[0] === 'catalogues') return gone(req, res);
       return sendJson(req, res, 404, { error: 'Not found', endpoints: ENDPOINTS });
     } catch (err) {
       // Redact URLs from every error: a playlist URL can embed credentials
@@ -693,7 +656,7 @@ function createRouter({ authService, oauthService, pairingService, remoteService
         .replace(/https?:\/\/\S+/gi, '[url]');
       // Safe diagnostic code only (dns/tls/http_status_403/…): whitelisted
       // shape, never a URL/host/credential, so the phone can show it.
-      const KNOWN_CODES = ['totp_required', 'totp_setup_required', 'admin_totp_required', 'email_unverified', 'mailer_not_configured', 'email_send_failed', 'trial_expired', 'billing_not_configured', 'billing_unavailable'];
+      const KNOWN_CODES = ['totp_required', 'totp_setup_required', 'admin_totp_required', 'email_unverified', 'mailer_not_configured', 'email_send_failed', 'trial_expired', 'billing_not_configured', 'billing_unavailable', 'trending_consent_required', 'catalogue_gone'];
       const errorCode = err && (isSafeDiagnosticCode(err.code) || KNOWN_CODES.includes(err.code))
         ? err.code : undefined;
       // Paddle setup diagnostics: PaddleClient already whitelists the

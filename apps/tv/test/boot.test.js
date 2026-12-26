@@ -54,7 +54,8 @@ test('0.6.13 splash full-screen staged, deadline, retry/home fallback', () => {
   // Staged progress + hard deadline + generation guard + partial rows.
   assert.match(js, /Restoring catalogue from this TV/);
   assert.match(js, /Loading channels… '\+n\+' \/ '\+total/);
-  assert.match(js, /Loading catalogue from server/);
+  assert.doesNotMatch(js, /Loading catalogue from server/);
+  assert.doesNotMatch(js, /\/catalogue[?'\"]/, 'no backend catalogue endpoint');
   assert.match(js, /TIMEOUTS\.deadlineMs/);
   assert.match(js, /bootFail\(gen,'Loading took too long\.'\)/);
   assert.match(js, /bootPartialRows\.length>250/);
@@ -62,11 +63,14 @@ test('0.6.13 splash full-screen staged, deadline, retry/home fallback', () => {
   assert.match(js, /\$\('bootHomeBtn'\)\.onclick/);
   assert.match(js, /finishBoot\(\);bootPairing\(\)/);
   assert.match(js, /finishBoot\(\);bootHomeUnavailable\(\)/);
-  // Boot backend restore: single time-boxed attempt, no apiRetry minute.
-  assert.match(js, /opts\.boot\?KanalistoBoot\.withTimeout\(api\(path\)/);
+  // Boot is local-only: secure-store/service rows or Pair, never a
+  // backend catalogue fetch.
+  assert.match(js, /function localOrPair\(\)\{/);
+  assert.doesNotMatch(js, /backendOrPair|fetchCataloguePages/);
+  assert.equal(Boot.TIMEOUTS.backendPageMs, undefined);
   const appinfo = JSON.parse(fs.readFileSync(
     path.join(root, 'apps/webos/appinfo.json'), 'utf8'));
-  assert.equal(appinfo.version, '0.6.55');
+  assert.equal(appinfo.version, '0.6.56');
 });
 
 test('0.6.13 paging ends on short/empty page, actual total (35000/40000)', () => {
@@ -99,8 +103,7 @@ test('0.6.13 paging ends on short/empty page, actual total (35000/40000)', () =>
   assert.ok(pages < 10);
   // Wiring: all page loops + deadline watchdog + partial Home.
   const js = fs.readFileSync(path.join(root, 'apps/webos/js/app.js'), 'utf8');
-  assert.match(js, /KanalistoBoot\.paging\(offset,batch\.length,5000/);
-  assert.match(js, /KanalistoBoot\.paging\(offset,batch\.length,5000/);
+  assert.match(js, /KanalistoBoot\.paging\(offset,batch\.length,limit,page\.total/);
   assert.match(js, /KanalistoBoot\.paging\(offset,keys\.length,page\.limit/);
   assert.match(js, /bootWatchdog=setInterval/);
   assert.match(js, /bootPartialRows\.length>250\?bootPartialRows/);
@@ -117,15 +120,15 @@ test('0.6.13 first page opens Home, rest merges behind', () => {
   assert.equal(Boot.shouldOpenHome(320, 320), true);
   assert.equal(Boot.shouldOpenHome(0, 0), false);
   const js = fs.readFileSync(path.join(root, 'apps/webos/js/app.js'), 'utf8');
-  // Both service + backend boot paths open on first page, then merge.
-  assert.ok((js.match(/openFirstPage\(rows,total\)/g) || []).length >= 3);
+  // Local service boot opens on first page, then merges behind.
+  assert.ok((js.match(/openFirstPage\(rows,total\)/g) || []).length >= 1);
   assert.match(js, /mergedBehind\(rows\)/);
   assert.match(js, /function mergeCatalogueBehind\(rows\)/);
-  assert.match(js, /if\(opened\)return; \/\* Home already open/);
+  assert.match(js, /if\(opened\)\{mergedBehind\(rows\);return;\}/);
   // Pages yield so paint/deadline timers run; splash removal paints
   // before catalogue work.
   assert.match(js, /function yieldPage\(next\)/);
-  assert.equal((js.match(/yieldPage\(function\(\)\{/g) || []).length, 3);
+  assert.equal((js.match(/yieldPage\(function\(\)\{/g) || []).length, 2);
   // No huge main-thread stringify on boot/logos.
   assert.match(js, /list\.length<=2000/);
   assert.doesNotMatch(js, /var json=JSON\.stringify\(list\)/);

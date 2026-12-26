@@ -9,7 +9,7 @@ Provider: [TODO: legal name / business ID / address / contact email]
 ## 1. What Kanalisto is
 
 Kanalisto is a playlist organisation and search tool. It caches and indexes
-channel-catalogue metadata so large playlists load and search faster, and it
+device-local catalogue indexing so large playlists load and search faster, and it
 generates small filtered playlists for your devices.
 
 Kanalisto **does not provide any channels, streams, or subscriptions**, does
@@ -57,4 +57,11 @@ resolution / consumer dispute board information.]
 
 ## Contact
 
-[TODO: contact email] · Rights-holder complaints: [TODO: legal email]
+[TODO: contact email] · Rights-holder / illegal-content notices
+(EU Digital Services Act notice-and-action contact point):
+[TODO: notices@<domain> — placeholder, must be a monitored mailbox
+before public launch; see docs/REVIEWER-NOTES.md]. Kanalisto is a
+neutral media player and hosts no channels, playlists or catalogue
+metadata; notices should identify the material/account concerned and
+the legal basis, and will be acknowledged, assessed and answered
+with reasons.

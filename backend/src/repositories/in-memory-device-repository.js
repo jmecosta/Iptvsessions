@@ -5,7 +5,7 @@
 // claim-failure counters) without touching service code.
 //
 // Interface:
-//   saveDevice(device), getDevice(id), countDevices(),
+//   saveDevice(device), getDevice(id), countDevices(), listDevices(),
 //   listDevicesByOwner(userId), deleteDevice(id), deleteCodesForDevice(id)
 //   saveCode(code, entry), getCode(code), deleteCode(code)
 //   getClaimFailures(sourceKey), saveClaimFailures(sourceKey, timestamps)
@@ -19,6 +19,7 @@ class InMemoryDeviceRepository {
   saveDevice(device) { this.devices.set(device.id, device); return device; }
   getDevice(id) { return this.devices.get(id) || null; }
   countDevices() { return this.devices.size; }
+  listDevices() { return [...this.devices.values()]; }
   listDevicesByOwner(userId) { return [...this.devices.values()].filter((d) => d.ownerUserId === userId); }
   deleteDevice(id) { return this.devices.delete(id); }
   deleteCodesForDevice(deviceId) {

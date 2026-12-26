@@ -110,15 +110,15 @@ test('debug/Timing hidden unless diagnostics enabled in Settings',()=>{
  assert.match(app,/playNote'\)\.textContent='Playback failed/);});
 
 test('version 0.6.52',()=>{
- assert.equal(JSON.parse(read('apps/webos/appinfo.json')).version,'0.6.55');
- assert.match(html,/0\.6\.55/);
- assert.match(app,/APP_VERSION='0\.6\.55'/);});
+ assert.equal(JSON.parse(read('apps/webos/appinfo.json')).version,'0.6.56');
+ assert.match(html,/0\.6\.56/);
+ assert.match(app,/APP_VERSION='0\.6\.56'/);});
 
 test('Home rails only: Recent, Favourites, Continue, Trending',()=>{
  const order=[app.indexOf("['Recent',recentItems('live')]"),
   app.indexOf("['Favourites',favouriteItems()]"),
   app.indexOf("['Continue watching',recentItems('vod')]"),
-  app.indexOf("['Trending',trendItems.slice(0,20)]")];
+  app.indexOf("['Popular in your list',trendItems.slice(0,20)]")];
  assert.ok(order.every(i=>i>=0));
  assert.deepEqual(order,order.slice().sort((a,b)=>a-b));
  // No country/search/chips chrome on Home; Search lands on Live.

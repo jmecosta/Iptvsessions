@@ -9,9 +9,9 @@ enter the code, add your playlist there — the TV decrypts its login locally
 and loads your channels. Demo catalogue = 200 clearly fake channels
 (`example.com` URLs) that will not play, behind a secondary button.
 
-## Parity with LG webOS (0.6.55)
+## Parity with LG webOS (0.6.56)
 
-The Tizen app is the **same TV app** as LG webOS v0.6.55: identical
+The Tizen app is the **same TV app** as LG webOS v0.6.56: identical
 shared modules (Home rails, recycled grid pool, catalogue index,
 start-cache, player policy, subtitles, account/settings) plus two
 Samsung-only modules — `js/platform.js` (media-key registration,
@@ -24,9 +24,9 @@ Samsung Tizen web apps have no packaged Node JS-service equivalent
 (unlike LG webOS `com.kanalisto.app.service`). So the TV web app
 itself does the heavy lifting: `js/xtream-fetch.js` calls the
 provider Xtream API (`player_api.php`) from the TV — live + movies +
-series, metadata/templates synced to the backend, credentials stay
-on the TV. M3U download in-app is the fallback; phone upload/paste
-and backend transient fetch remain available paths.
+series; catalogue + credentials stay on the TV (zero backend
+metadata). M3U download in-app is the fallback; phone upload/paste
+is encrypted-import. No backend playlist fetch.
 
 ## Playback / subtitles
 
@@ -96,5 +96,5 @@ A prebuilt unsigned package is at `../kanalisto-tizen.wgt`. Note: a real TV requ
 - Onboarding needs WebCrypto (RSA-OAEP or ECDH) in the TV browser; if absent
   the app says so and never falls back to plaintext credentials.
 - No billing in the TV app; account auth lives on the phone companion.
-- Search runs on the locally cached assigned catalogue (metadata/templates).
+- Search runs on the locally cached TV catalogue.
 - Unsigned .wgt will not install on retail TVs without Tizen Studio signing + Developer Mode.

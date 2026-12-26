@@ -4,7 +4,7 @@
 > before public launch. Engineering controls below are implemented;
 > legal text still needs a controller identity and contact.
 
-Last updated: 2026-12-25 (draft)
+Last updated: 2026-12-26 (draft)
 Data controller: [TODO: legal name / business ID / address / privacy email]
 
 ## Data minimization by design
@@ -24,23 +24,43 @@ Data controller: [TODO: legal name / business ID / address / privacy email]
   tokens are hashed, single-use, 24h expiry.
 - **All database documents are AES-256-GCM encrypted at rest**
   (app-level, key in server env only): accounts, devices (incl. TV
-  names), catalogues (channel metadata + path templates),
-  preferences, trending aggregates, relays.
+  names), encrypted preference/snapshot relay ciphertext, blinded
+  trending tokens, relays. No catalogue metadata documents exist.
 - **Playlist credentials, provider hostnames, raw playlists and video
-  are never stored or logged.** Default flow: the playlist URL is
-  encrypted to your TV; the TV downloads/parses it and syncs only
-  metadata + `{username}/{password}` path templates. One transient
-  fallback (TVs without a native service): the server downloads the
-  playlist once in memory, keeps metadata only, encrypts your login
-  to the TV, discards the URL/login. Upload/paste avoids even that.
+  are never stored or logged — and neither is catalogue metadata**
+  (channel/movie/series names, groups, logos, stream templates,
+  provider identity, favourites, now-playing, plaintext preferences).
+  The playlist URL/import is encrypted to your TV; the TV downloads/
+  parses/indexes locally. Phone catalogue snapshots, preferences and
+  play commands pass through the server only as end-to-end ciphertext
+  (TTL, deleted on acknowledgement). Legacy server catalogues,
+  plaintext preferences and title trending are deleted on migration.
 - **Trending is opt-in (default off).** If you enable "Share
-  trending", play events send only title + group; the server stores
-  anonymous per-day aggregate counts (7-day window), no identity.
+  anonymous popularity", your device sends only a blinded token (hash of a weekly
+  epoch key + normalized title); the server stores token + per-day
+  counts only, shows nothing below 5 counted plays, rotates the epoch
+  weekly and deletes old-epoch tokens. No title, group, exact time or
+  identity is stored in the aggregate. Residual risk: someone with the
+  epoch key and a guessed title list could test guesses against top
+  tokens, so epoch keys are authenticated-only and short-lived.
 - **No payment card data ever touches Kanalisto** (docs/PAYMENTS.md):
   future billing is hosted checkout (Stripe/Paddle); we would store
   only processor customer/subscription IDs and plan status.
 - **Audit logs contain no PII**: event name, timestamp, peppered
   actor hash, outcome. No email/IP/token/URL/channel titles.
+- **No IP/log correlation**: the app writes no access log, never logs
+  IP addresses, and never joins host/platform logs to trending tokens
+  or relay blobs. Trending rate limiting is a keyed HMAC held in memory
+  only and never receives IP addresses. Host log retention must be set
+  to the minimum available before launch [TODO: confirm host setting].
+- **Ephemeral relay discard**: credential-relay ciphertext is wiped
+  from storage on delivery and the record deleted on ack/TTL; remote
+  commands are deleted on ack and expire unacked after 15 minutes;
+  snapshot chunks are deleted on phone ack or after 24 h. Encrypted
+  preferences persist only as ciphertext until replaced/deleted.
+- **Neutral, own-list popularity UI**: "Popular in your list" is
+  matched on your device against your own playlist only; titles
+  outside your list never display, and demo data never shows it.
 - **Two-factor authentication (TOTP) is required for every
   account**; recovery codes are stored hash-only. Resetting 2FA
   (lost authenticator) requires password, a recovery code, or
@@ -52,7 +72,7 @@ Data controller: [TODO: legal name / business ID / address / privacy email]
 
 ## Lawful bases
 
-Account/device/catalogue data: contract (providing the service).
+Account/device data and ciphertext relay: contract (providing the service).
 Trending sharing: consent (opt-in, withdraw in Settings).
 Security/audit logs: legitimate interests. [TODO: confirm with counsel]
 
@@ -70,9 +90,12 @@ No sale of personal data. No advertising trackers.
 
 ## Retention
 
-Account/catalogue/preferences: until you delete them. Sessions: 7
-days. Pairing codes: 5 min. Credential relays: minutes, deleted on
-ack. Trending aggregates: 7-day rolling window. Audit/host logs:
+Account/devices: until you delete them. Sessions: 7 days. Pairing
+codes: 5 min. Credential relays: minutes, ciphertext wiped on delivery, deleted
+on ack/TTL. Remote commands: deleted on ack, expire unacked in 15 min. Encrypted
+preference blobs: until replaced/deleted. Encrypted catalogue
+snapshot chunks: max 24h, deleted on phone acknowledgement. Blinded
+trending tokens: current weekly epoch only. Audit/host logs:
 [TODO: set, e.g. 30 days]. Backups: [TODO: processor retention;
 deletions propagate on backup rotation].
 
@@ -81,7 +104,7 @@ deletions propagate on backup rotation].
 - **Export**: Account → Export my data, or `GET /auth/me/export`
   (JSON; excludes secrets and anonymous trending).
 - **Delete**: Account → Delete account, or `DELETE /auth/me` —
-  cascades devices, catalogues, preferences, identities, sessions.
+  cascades devices, encrypted blobs/preferences, identities, sessions.
 - Access/correction/restriction/objection/portability and consent
   withdrawal: [TODO: privacy email]. Response within one month.
 - Complaint: Finnish Data Protection Ombudsman (tietosuoja.fi).

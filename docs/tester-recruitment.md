@@ -58,7 +58,7 @@ Title: I built a free tool to make huge playlists search fast on supported smart
 
 > Many smart TVs have weak CPUs, so existing player apps crawl when a playlist has 20,000+ entries. Search takes forever because the TV scans the whole list locally.
 >
-> I built **Kanalisto** to fix that one problem: your TV downloads and indexes the playlist once, caches it locally, and syncs only metadata/templates for fast search and phone control.
+> I built **Kanalisto** to fix that one problem: your TV downloads and indexes the playlist once, caches it locally, and keeps the catalogue on your devices (zero backend metadata, encrypted phone sync) for fast search and phone control.
 >
 > Honest status: early prototype, free for testers. The built-in sample channels are fake and won't play — it's a demo catalogue. The real test is importing your own M3U: your playlist login stays on your TV, your catalogue is private to your account, video does not go through the Kanalisto backend, and Kanalisto includes and recommends no channels or playlist sources. Bring a playlist you have rights to use. Any demo channels shown are invented generic placeholders.
 >

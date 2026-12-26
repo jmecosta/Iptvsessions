@@ -7,8 +7,8 @@ function httpError(status, message, code) {
   return Object.assign(new Error(message), { status, ...(code ? { code } : {}) });
 }
 class AdminService {
-  constructor({ authService, pairingService, catalogueService, oauthService, protector, audit }) {
-    Object.assign(this, { authService, pairingService, catalogueService, oauthService, protector, audit });
+  constructor({ authService, pairingService, oauthService, protector, audit }) {
+    Object.assign(this, { authService, pairingService, oauthService, protector, audit });
   }
   requireAdmin(publicUser) {
     if (!publicUser || !this.authService.isAdmin(publicUser.id)) {
@@ -43,8 +43,6 @@ class AdminService {
       status: u.disabled ? 'disabled' : 'active',
       isAdmin: this.authService.isAdmin(u.id),
       devices: this.pairingService.devices.listDevicesByOwner(u.id).length,
-      catalogues: this.catalogueService.catalogues.list()
-        .filter((c) => c.ownerUserId === u.id).length,
       providers: this.oauthService
         ? this.oauthService.identities.listIdentitiesForUser(u.id).map((i) => i.provider) : [],
     };
@@ -66,13 +64,9 @@ class AdminService {
   getUser(publicUser, targetId) {
     this.requireAdmin(publicUser);
     const user = this._target(targetId);
-    const devices = this.pairingService.listDevicesForUser(user.id)
-      .map(({ nowPlaying, ...d }) => d); // no viewing titles in admin
-    const catalogues = this.catalogueService.catalogues.list()
-      .filter((c) => c.ownerUserId === user.id)
-      .map((c) => { const s = c.summary(); delete s.providerHash; return s; });
+    const devices = this.pairingService.listDevicesForUser(user.id);
     this._audit('admin.view_user', publicUser, user.id);
-    return { user: this._summary(user), devices, catalogues,
+    return { user: this._summary(user), devices,
       mailerEnabled: this.authService.mailerConfigured() };
   }
   revealEmail(publicUser, targetId) {

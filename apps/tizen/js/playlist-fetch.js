@@ -1,10 +1,10 @@
 /* Kanalisto TV-side playlist fetch (single responsibility).
    Used when the provider blocks browser CORS on the phone: the phone
    encrypts {playlistUrl, providerBase, username, password} to this TV,
-   the TV downloads the M3U directly from the provider, parses it locally,
-   and uploads ONLY credential-free metadata + path templates to the
-   backend. The playlist URL, provider hostname and credentials never
-   leave the TV except back to the provider itself.
+   the TV downloads the M3U directly from the provider and parses it
+   locally; the catalogue stays on this TV (encrypted at rest) and is
+   never uploaded. The playlist URL, provider hostname and credentials
+   never leave the TV except back to the provider itself.
    NOTE: whether fetch() from a packaged webOS/Tizen app bypasses provider
    CORS depends on the TV platform/version — unverified on real hardware.
    Failures are reported to the phone (upload/paste remains the fallback). */
@@ -39,10 +39,10 @@
     }
   }
 
-  /* Parse M3U text into backend-safe metadata. Logo URLs can reveal the
-     provider/CDN host, so only logoPathTemplate (path, no host) is
-     uploaded; full logo URLs are returned separately as localLogos and
-     must stay on this TV (never uploaded). */
+  /* Parse M3U text into local metadata + path templates. Logo URLs can
+     reveal the provider/CDN host, so rows keep only logoPathTemplate
+     (path, no host); full logo URLs are returned separately as
+     localLogos and must stay on this TV (never uploaded). */
   function parseToMetadata(text, knownUser, knownPass) {
     var lines = String(text || '').split(/\r?\n/), out = [], pending = null, group = '', localLogos = {};
     parseToMetadata.lastLocalLogos = localLogos;

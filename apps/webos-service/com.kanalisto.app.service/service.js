@@ -1,8 +1,8 @@
 'use strict';
 /* Kanalisto webOS JS service (Node, Luna bus).
    The TV does the heavy lifting: native playlist download (no browser
-   CORS), local parse/index/search, credentials stored TV-only, and
-   only metadata/templates/providerHash sync to the Kanalisto backend.
+   CORS), local parse/index/search, credentials + catalogue stored
+   TV-only. Nothing catalogue-shaped syncs to the backend.
    Service id must begin with the app id: com.kanalisto.app.service
    Methods: ping, loadPlaylist (subscribable progress), getStatus
    (subscribable), search, getChannels, getLocalLogos, getCredentials,
@@ -15,7 +15,7 @@ var ProviderQueue = require('./lib/provider-queue').ProviderQueue;
 var MediaSubtitles = require('./lib/media-subtitles').MediaSubtitles;
 
 var SERVICE_ID = 'com.kanalisto.app.service';
-var VERSION = '0.6.55';
+var VERSION = '0.6.56';
 
 var store = new Store();
 var job = new PlaylistJob({ store: store });

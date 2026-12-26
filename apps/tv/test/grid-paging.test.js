@@ -108,7 +108,7 @@ test('topic inference: variant groups classify combined channel', () => {
   assert.equal(topics.topicOf({ name: 'Film One', kind: 'movie' }), 'Movies');
   assert.equal(topics.topicOf({ name: 'Show One', kind: 'series' }), 'Series');
   const copies = ['apps/webos/js/topics.js', 'apps/tizen/js/topics.js',
-    'apps/pwa/js/topics.js', 'backend/src/topics.js']
+    'apps/pwa/js/topics.js']
     .map(f => fs.readFileSync(path.join(root, f), 'utf8'));
   copies.forEach(c => assert.equal(c, copies[0]));
 });
@@ -125,7 +125,7 @@ test('app wiring: paged grid/results, load more, D-pad + scroll expand', () => {
   assert.match(index, /js\/grid-paging\.js/);
   const appinfo = JSON.parse(fs.readFileSync(
     path.join(root, 'apps/webos/appinfo.json'), 'utf8'));
-  assert.equal(appinfo.version, '0.6.55');
+  assert.equal(appinfo.version, '0.6.56');
 });
 
 test('0.6.47 VOD page buffer: 24-page slide, 48-card DOM, prefetch', () => {

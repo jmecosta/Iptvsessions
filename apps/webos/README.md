@@ -90,8 +90,8 @@ Outline only — verify current terms at https://webostv.developer.lge.com:
 - Playlist download/parse/index runs in the packaged Node JS service
   (`../webos-service/com.kanalisto.app.service/`, Luna
   `com.kanalisto.app.service`): native fetch (no CORS), credentials +
-  index stored TV-only (`/media/internal/kanalisto`), only
-  metadata/templates/providerHash sync to the backend. Unverified on
+  index stored TV-only (`/media/internal/kanalisto`); zero catalogue
+  metadata syncs to the backend (encrypted snapshot/prefs only). Unverified on
   real LG hardware yet; if the service does not answer, the app falls
   back to in-browser fetch (provider CORS may block it).
 - No EPG or billing in this build; account auth lives on the phone companion.

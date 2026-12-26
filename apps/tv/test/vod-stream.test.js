@@ -72,7 +72,7 @@ test('0.6.24 proxy file: identity encoding, long inactivity, abort EOF', () => {
   assert.match(proxy, /status === 206 && upstreamHeaders\['content-range'\]/);
   assert.match(proxy, /req\.method === 'HEAD' && isFileTarget\(target\)/);
   const appinfo = JSON.parse(read('apps/webos/appinfo.json'));
-  assert.equal(appinfo.version, '0.6.55');
+  assert.equal(appinfo.version, '0.6.56');
 });
 
 test('0.6.24 country flags dropdown/chips, code badge fallback', () => {
@@ -83,8 +83,7 @@ test('0.6.24 country flags dropdown/chips, code badge fallback', () => {
   assert.equal(C.flagOrCode(null), 'ALL');
   // All shared copies verbatim.
   const copies = ['apps/webos/js/country.js', 'apps/pwa/js/country.js',
-    'apps/webos-service/com.kanalisto.app.service/lib/country.js',
-    'backend/src/country.js'].map(read);
+    'apps/webos-service/com.kanalisto.app.service/lib/country.js'].map(read);
   assert.ok(copies.every((c) => c === copies[0]));
   assert.match(copies[0], /measureText\(flag\('PT'\)\)/);
   assert.match(copies[0], /pair < single \* 1\.5/);

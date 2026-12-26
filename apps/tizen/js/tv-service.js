@@ -49,7 +49,7 @@
   }
 
   /* Load a playlist in the service. onProgress(snapshot) receives real
-     stages (downloading bytes -> parsing -> syncing -> done) via a
+     stages (downloading bytes -> parsing -> done) via a
      getStatus subscription; resolves the final snapshot + credentials. */
   function loadPlaylist(payload, onProgress) {
     var sub = bridge();
@@ -72,7 +72,7 @@
         }).catch(function () { /* service busy */ });
       }, 2000);
     }
-    /* Large playlists: download+parse+sync can take minutes. */
+    /* Large playlists: download+parse+index can take minutes. */
     return call('loadPlaylist', payload, 10 * 60 * 1000).then(function (result) {
       stopProgress();
       return result;

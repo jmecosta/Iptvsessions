@@ -6,8 +6,7 @@
   var TIMEOUTS = {
     pingMs: 4000,          /* TV service ping */
     credentialsMs: 5000,   /* TV service credentials */
-    servicePageMs: 8000,  /* one 5000-row service catalogue page */
-    backendPageMs: 8000,  /* one 5000-row backend catalogue page */
+    servicePageMs: 8000,  /* one 5000-row local service catalogue page */
     deadlineMs: 20000,     /* whole boot: splash -> Home/Pair/error */
     firstPageRows: 5000    /* open Home after page 1; rest behind */
   };

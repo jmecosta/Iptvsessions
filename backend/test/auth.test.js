@@ -3,13 +3,10 @@ const { test } = require('node:test');
 const assert = require('node:assert/strict');
 const { AuthService } = require('../src/services/auth-service');
 const { PairingService } = require('../src/services/pairing-service');
-const { CatalogueService } = require('../src/services/catalogue-service');
 const { InMemoryUserRepository } = require('../src/repositories/in-memory-user-repository');
 const { InMemorySessionRepository } = require('../src/repositories/in-memory-session-repository');
 const { InMemoryDeviceRepository } = require('../src/repositories/in-memory-device-repository');
-const { InMemoryCatalogueRepository } = require('../src/repositories/in-memory-catalogue-repository');
 const { hashPassword, verifyPassword } = require('../src/passwords');
-const { providerHash } = require('../src/parser');
 const { buildServer } = require('../server');
 const { enableTotp } = require('./totp-helper');
 
@@ -21,16 +18,12 @@ function buildAuth(opts = {}) {
   const sessionRepository = new InMemorySessionRepository();
   const deviceRepository = new InMemoryDeviceRepository();
   const pairing = new PairingService({ deviceRepository, now: opts.now });
-  const catalogues = new CatalogueService({ catalogueRepository: new InMemoryCatalogueRepository() });
   const auth = new AuthService({
     userRepository, sessionRepository,
     now: opts.now, sessionTtlMs: opts.sessionTtlMs, passwordParams: FAST,
-    onDeleteAccount: (userId) => {
-      pairing.deleteDevicesForUser(userId);
-      catalogues.deleteForUser(userId);
-    },
+    onDeleteAccount: (userId) => { pairing.deleteDevicesForUser(userId); },
   });
-  return { auth, pairing, catalogues, userRepository, sessionRepository, deviceRepository };
+  return { auth, pairing, userRepository, sessionRepository, deviceRepository };
 }
 
 test('password hashing: scrypt, salted, timing-safe verify, no plaintext', () => {
@@ -148,42 +141,32 @@ test('device owned by another account cannot be re-claimed', async () => {
   assert.ok(pairing.isOwner(tv.deviceId, alice.user.id));
 });
 
-test('private catalogues: owner-only, demo public, no enumeration', async () => {
-  const { auth, catalogues } = buildAuth();
-  const alice = await auth.register({ email: 'alice@example.fi', password: 'long-enough-1' });
-  const bob = await auth.register({ email: 'bob@example.fi', password: 'long-enough-1' });
-  const priv = catalogues.addFromMetadata('Alice list', [
-    { name: 'Sports One', group: 'Sports', streamUrlTemplate: '/live/{username}/{password}/1.m3u8' },
-  ], providerHash('provider.example'), alice.user.id);
-  catalogues.addFromM3U('Sample (fake data)',
-    '#EXTM3U\n#EXTINF:-1 group-title="Sports",Sports One\nhttps://example.com/live/{username}/{password}/s.m3u8\n',
-    'sample');
-
-  assert.equal(priv.summary().visibility, 'private');
-  assert.ok(catalogues.getForUser(priv.id, alice.user.id));
-  assert.equal(catalogues.getForUser(priv.id, bob.user.id), null);
-  assert.equal(catalogues.getForUser(priv.id, null), null);
-  assert.ok(catalogues.getForUser('sample', null));
-  assert.deepEqual(catalogues.listSummaries(null).map((c) => c.id), ['sample']);
-  assert.equal(catalogues.listSummaries(alice.user.id).length, 2);
-  assert.equal(catalogues.listSummaries(bob.user.id).length, 1);
-});
-
-test('delete account cascades devices + private catalogues, kills sessions', async () => {
-  const { auth, pairing, catalogues } = buildAuth();
+test('delete account cascades devices, kills sessions', async () => {
+  const { auth, pairing } = buildAuth();
   const alice = await auth.register({ email: 'alice@example.fi', password: 'long-enough-1' });
   const tv = pairing.createPairing({});
   pairing.claimPairing(tv.pairingCode, { userId: alice.user.id });
-  const priv = catalogues.addFromMetadata('Alice list', [
-    { name: 'Sports One', group: 'Sports', streamUrlTemplate: '/live/{username}/{password}/1.m3u8' },
-  ], providerHash('provider.example'), alice.user.id);
 
   assert.throws(() => auth.deleteAccount(alice.user.id, 'wrong-password'), /Invalid/);
   assert.deepEqual(auth.deleteAccount(alice.user.id, 'long-enough-1'), { deleted: true });
   assert.equal(auth.authenticate(alice.token), null);
   assert.ok(!pairing.deviceExists(tv.deviceId));
-  assert.equal(catalogues.getForUser(priv.id, alice.user.id), null);
   assert.throws(() => auth.login({ email: 'alice@example.fi', password: 'long-enough-1' }), /Invalid/);
+});
+
+test('trending consent + phone key default off/null, settable', async () => {
+  const { auth } = buildAuth();
+  const alice = await auth.register({ email: 'alice@example.fi', password: 'long-enough-1' });
+  assert.equal(alice.user.shareTrending, false);
+  assert.equal(alice.user.hasPhoneKey, false);
+  assert.deepEqual(auth.setTrendingConsent(alice.user.id, true), { shareTrending: true });
+  assert.equal(auth.authenticate(alice.token).shareTrending, true);
+  assert.throws(() => auth.setTrendingConsent(alice.user.id, 'yes'), /boolean/);
+  const jwk = { kty: 'EC', crv: 'P-256', x: 'AAAA', y: 'BBBB' };
+  assert.equal(auth.setPhonePublicKey(alice.user.id, jwk).publicKeyJwk.x, 'AAAA');
+  assert.equal(auth.getPhonePublicKey(alice.user.id).y, 'BBBB');
+  assert.throws(() => auth.setPhonePublicKey(alice.user.id, { ...jwk, d: 'secret' }),
+    /private key/);
 });
 
 test('password reset request is generic (stub mailer sends nothing)', async () => {
@@ -213,16 +196,18 @@ async function call(base, method, path, { token, body, headers = {} } = {}) {
   return { status: res.status, headers: res.headers, json: await res.json().catch(() => ({})) };
 }
 
-test('HTTP: health + demo search public; claim/commands/ingest require auth; cross-user denied', async () => {
+test('HTTP: health public, catalogues 410; claim/commands require auth; cross-user denied', async () => {
   await withServer({}, async (base) => {
-    assert.equal((await call(base, 'GET', '/health')).status, 200);
-    const demo = await call(base, 'GET', '/catalogues/sample/search?q=sports');
-    assert.equal(demo.status, 200);
-    assert.ok(demo.json.count > 0);
+    const health = await call(base, 'GET', '/health');
+    assert.equal(health.status, 200);
+    assert.equal(health.json.catalogues, 0);
+    // Zero backend catalogue metadata: retired surface is 410 for everyone.
+    assert.equal((await call(base, 'GET', '/catalogues/sample/search?q=sports')).status, 410);
+    assert.equal((await call(base, 'GET', '/catalogues')).status, 410);
 
-    // Unauthenticated: claim, ingest, devices all 401.
+    // Unauthenticated: claim, devices all 401.
     assert.equal((await call(base, 'POST', '/pairing/claim', { body: { code: 'ABC123' } })).status, 401);
-    assert.equal((await call(base, 'POST', '/catalogues/metadata', { body: { name: 'x', channels: [] } })).status, 401);
+    assert.equal((await call(base, 'POST', '/catalogues/metadata', { body: { name: 'x', channels: [] } })).status, 410);
     assert.equal((await call(base, 'GET', '/devices')).status, 401);
     assert.equal((await call(base, 'GET', '/auth/me')).status, 401);
 
@@ -241,9 +226,13 @@ test('HTTP: health + demo search public; claim/commands/ingest require auth; cro
       { token: alice.json.token, body: { code: tv.json.pairingCode } });
     assert.equal(claim.status, 200);
 
-    const play = { type: 'play', channel: { name: 'Sports One', streamUrlTemplate: '/live/{username}/{password}/1.m3u8' } };
+    const play = { encryptedCommand: { algorithm: 'RSA-OAEP-256+A256GCM',
+      wrappedKey: 'AAAA', iv: 'AAAA', ciphertext: 'Q0lQSEVSVEVYVA' } };
     assert.equal((await call(base, 'POST', `/devices/${tv.json.deviceId}/commands`,
       { token: alice.json.token, body: play })).status, 201);
+    // Plaintext play/channel metadata is rejected outright.
+    assert.equal((await call(base, 'POST', `/devices/${tv.json.deviceId}/commands`,
+      { token: alice.json.token, body: { type: 'play', channel: { name: 'Sports One' } } })).status, 400);
     assert.equal((await call(base, 'POST', `/devices/${tv.json.deviceId}/commands`,
       { token: bob.json.token, body: play })).status, 404);
     // Controller token alone no longer authorizes commands (session required).
@@ -256,20 +245,11 @@ test('HTTP: health + demo search public; claim/commands/ingest require auth; cro
     assert.equal(poll.status, 200);
     assert.equal(poll.json.commands.length, 1);
 
-    // Private catalogue ingest + cross-user read denial.
-    const cat = await call(base, 'POST', '/catalogues/metadata', {
-      token: alice.json.token,
-      body: {
-        name: 'Alice list', providerHash: providerHash('provider.example'),
-        channels: [{ name: 'Sports One', group: 'Sports', streamUrlTemplate: '/live/{username}/{password}/1.m3u8' }],
-      },
-    });
-    assert.equal(cat.status, 201);
-    assert.equal((await call(base, 'GET', `/catalogues/${cat.json.id}/search?q=sports`,
-      { token: alice.json.token })).status, 200);
-    assert.equal((await call(base, 'GET', `/catalogues/${cat.json.id}/search?q=sports`,
-      { token: bob.json.token })).status, 404);
-    assert.equal((await call(base, 'GET', `/catalogues/${cat.json.id}/search?q=sports`)).status, 404);
+    // Device catalogue + backend playlist fetch are gone (410).
+    assert.equal((await call(base, 'GET', `/devices/${tv.json.deviceId}/catalogue`,
+      { token: tv.json.deviceToken })).status, 410);
+    assert.equal((await call(base, 'POST', `/devices/${tv.json.deviceId}/playlist/fetch`,
+      { token: alice.json.token, body: { playlistUrl: 'https://provider.invalid/x' } })).status, 410);
 
     // Devices list/revoke + logout revokes session.
     const devices = await call(base, 'GET', '/devices', { token: alice.json.token });

@@ -32,7 +32,7 @@ var cache={kindCounts:null,countryList:null,groups:{},filtered:{},
 function invalidateCaches(){cache={kindCounts:null,countryList:null,
  groups:{},filtered:{},byKey:null,sectionToken:cache.sectionToken};
  if(catalogueIndex)catalogueIndex.invalidateFiltered();}
-/* Phone customization (synced via backend preferences): visible
+/* Phone customization (encrypted preferences relay): visible
    countries/groups, order, hide-other, default country, favourites. */
 var prefs={visibleCountries:null,countryOrder:[],hiddenGroups:[],groupOrder:[],
  hideOtherCountries:false,defaultCountry:null,favourites:[]};
@@ -888,21 +888,20 @@ function favouriteItems(){
 function renderHome(){
  $('results').classList.add('hidden');$('home').classList.remove('hidden');
  $('hero').classList.add('hidden');$('hero').innerHTML='';
+ /* Blinded trending: backend sent only epoch tokens + counts;
+    fetchTrending mapped them to local rows on this TV. Only titles
+    in this catalogue can render; demo/sample never shows trending. */
  var seenTrend={},trendItems=[];
  if(source.indexOf('Demo')===0||source.indexOf('Sample')===0)trending=[];
  trending.forEach(function(t){
-  var c=findChannel(t.title,t.group);
-  /* Combined key: RTP 1 HD / RTP1 / PT RTP 1 are one card, plays sum. */
-  var clean=window.KanalistoDisplay
-   ?KanalistoDisplay.cleanName(t.title):t.title;
-  var key=fold(clean).replace(/[^a-z0-9]+/g,'');
+  if(!t.channel)return;
+  var key=recentKey(t.channel);
   if(seenTrend[key]){
    var prev=seenTrend[key];prev.plays=(prev.plays||0)+(t.plays||0);
    prev.badge=KanalistoPoster.formatPlays(prev.plays)+' plays';
-   if(!prev.found&&c){prev.channel=c;prev.found=true;}
    return;}
-  var item={channel:c||{name:clean,group:t.group},meta:t.group,
-   plays:t.plays||0,found:!!c,
+  var item={channel:t.channel,meta:cardMeta(t.channel),
+   plays:t.plays||0,found:true,
    badge:KanalistoPoster.formatPlays(t.plays)+' plays'};
   seenTrend[key]=item;trendItems.push(item);});
  trendItems=trendItems.slice(0,20);
@@ -911,7 +910,7 @@ function renderHome(){
    ['Recent',recentItems('live')],
    ['Favourites',favouriteItems()],
    ['Continue watching',recentItems('vod')],
-   ['Trending',trendItems.slice(0,20)]];
+   ['Popular in your list',trendItems.slice(0,20)]];
   var homeHtml='',homeRow=0;
   homeRails.forEach(function(def){
    if(def[1].length)
@@ -987,7 +986,9 @@ function renderHome(){
  var erb=$('emptyRefreshBtn');if(erb)erb.onclick=function(){refreshPlaylist();};}
 function toggleFavourite(c){var key=channelKey(c),at=favourites.indexOf(key);
  if(at>=0)favourites.splice(at,1);else favourites.push(key);
- localStorage.setItem('kanalisto.favourites',JSON.stringify(favourites));
+ if(window.KanalistoSecureStore)
+  KanalistoSecureStore.set('favourites',favourites);
+ try{localStorage.removeItem('kanalisto.favourites');}catch(e){}
  reportState(current?'playing':'idle');}
 function renderResults(){var box=$('results'),win=gridWindow();
  var empty=!filtered.length;
@@ -1113,7 +1114,7 @@ function openEpisodePicker(c){
    escHtml(e.message||'error')+'</p>';});}
 /* Browser Xtream fallback (Tizen parity): Samsung has no native
    JS service, so the TV web app itself calls player_api.php
-   (credentials TV-only, metadata/templates synced, same shape as
+   (credentials TV-only, catalogue stays on this TV, same shape as
    the LG service). Also covers webOS packages without service. */
 function tvCreds(){return {providerBase:providerBase,
  username:tvUsername,password:tvPassword};}
@@ -1125,13 +1126,7 @@ function browserXtreamLoad(creds,onStage){
  return KanalistoXtream.loadCatalogue(creds,{onStage:onStage})
  .then(function(result){
   if(result.localLogos)mergeLogos(result.localLogos);
-  var host='';try{host=new URL(creds.providerBase).host;}catch(e){}
-  return KanalistoPlaylistFetch.providerHashHex(host)
-   .then(function(providerHash){
-    return apiRetry('/devices/'+deviceId+'/catalogue',
-     {method:'POST',body:JSON.stringify({name:'My playlist',
-      providerHash:providerHash,channels:result.channels})})
-     .then(function(){return result;});});});}
+  return result;});}
 /* Refresh playlist with credentials stored on the TV (loads
    movies/series if the first load missed them). */
 function refreshPlaylist(){
@@ -1147,32 +1142,32 @@ function refreshPlaylist(){
     :stage==='xtream_live'?'Loading live channels…':'Refreshing…';
    if(status)status.textContent=msg;$('stats').textContent=msg;})
   .then(function(result){
-   return fetchCataloguePages(0,[]).then(function(rows){
-    setCatalogue(rows,'Your catalogue');
-    var kc=kindCounts();
-    var msg='Ready — '+kc.live+' live · '+kc.movies+' movies · '+kc.series+' series';
-    if(result&&result.errors&&(result.errors.vod||result.errors.series))
-     msg+=' — provider '+(result.errors.vod?'movies':'series')+
-      ' error: '+(result.errors.vod||result.errors.series)+'.';
-    if(status)status.textContent=msg;$('stats').textContent=msg;
-    showView('browse',homeFocusId());});})
+   setCatalogue(result.channels,'Your catalogue');
+   localStorage.setItem('kanalisto.ready','1');
+   scheduleSnapshotUpload();fetchTrending();
+   var kc=kindCounts();
+   var msg='Ready — '+kc.live+' live · '+kc.movies+' movies · '+kc.series+' series';
+   if(result&&result.errors&&(result.errors.vod||result.errors.series))
+    msg+=' — provider '+(result.errors.vod?'movies':'series')+
+     ' error: '+(result.errors.vod||result.errors.series)+'.';
+   if(status)status.textContent=msg;$('stats').textContent=msg;
+   showView('browse',homeFocusId());})
   .catch(function(e){
    var msg='Refresh failed: '+e.message+(e.code?' (code: '+e.code+')':'');
    if(status)status.textContent=msg;$('stats').textContent=msg;});
   return;}
  if(status)status.textContent='Refreshing playlist on this TV…';
  $('stats').textContent='Refreshing playlist…';
- KanalistoTvService.refreshPlaylist({
-  apiBase:apiBase(),deviceId:deviceId,deviceToken:deviceToken
- },function(st){
+ KanalistoTvService.refreshPlaylist({},function(st){
   var msg=st.stage==='xtream_vod'?'Loading movies… '+st.channels+' so far'
    :st.stage==='xtream_series'?'Loading series… '+st.channels+' so far'
-   :st.stage==='xtream_live'?'Loading live channels…'
-   :st.stage==='syncing'?'Syncing '+st.channels+' channels…':'Refreshing…';
+   :st.stage==='xtream_live'?'Loading live channels…':'Refreshing…';
   if(status)status.textContent=msg;$('stats').textContent=msg;
  }).then(function(result){
   return fetchServiceCataloguePages(0,[]).then(function(rows){
    setCatalogue(rows,'Your catalogue');
+   localStorage.setItem('kanalisto.ready','1');
+   scheduleSnapshotUpload();fetchTrending();
    var kc=kindCounts();
    var msg='Ready — '+kc.live+' live · '+kc.movies+' movies · '+kc.series+' series';
    if(result&&result.errors&&(result.errors.vod||result.errors.series))
@@ -1202,9 +1197,8 @@ function play(c,explicitQuality,focusId,opts){opts=opts||{};
  recentMigratedVersion=catalogueIndex.version();
  localStorage.setItem('kanalisto.recent',JSON.stringify(recent));
  persistStartCacheSoon();
- if(shareTrending&&deviceId&&url.indexOf('example.com')===-1){
-  api('/devices/'+deviceId+'/trending/play',{method:'POST',
-   body:JSON.stringify({title:c.name,group:c.group||'Other'})}).catch(function(){});}
+ if(shareTrending&&deviceId&&url.indexOf('example.com')===-1)
+  reportTrendingPlay(recentChannel);
  $('player').classList.remove('hidden');$('playNote').textContent='Loading…';$('nowPlaying').textContent=(c.displayName||c.name)+(c.qualityLabel?' · '+c.qualityLabel:'');
  if(url.indexOf('example.com')>-1){
   $('playNote').textContent='Sample stream (example.com) — add your playlist on your phone for real playback.';}
@@ -2840,7 +2834,7 @@ function api(path,opts){opts=opts||{};opts.headers={'Content-Type':'application/
 /* Backend is in-memory (free tier): a restart wipes this TV's device
    record, so polling returns 401/404 forever. Recover by re-registering
    and showing a fresh pairing code + QR instead of getting stuck.
-   Local catalogue/credentials stay on the TV; phone re-pairs + re-syncs. */
+   Local catalogue/credentials stay on the TV; phone re-pairs. */
 function isLostDevice(e){return e&&(e.status===401||e.status===404);}
 function hasRealCatalogue(){
  return catalogue.length>250||localStorage.getItem('kanalisto.ready')==='1';}
@@ -2862,14 +2856,26 @@ function recoverLostDevice(){
  createPairing().then(function(){recovering=false;},
   function(){recovering=false;});
 }
+/* State is status ONLY: now-playing titles and favourites are
+   catalogue metadata and never leave this TV in plaintext. */
 function reportState(status){if(!deviceId)return;
- api('/devices/'+deviceId+'/state',{method:'POST',body:JSON.stringify({status:status,
-  nowPlaying:current?{id:current.id||'',name:current.name,group:current.group||''}:null,
-  favourites:favourites})}).catch(function(){});}
+ api('/devices/'+deviceId+'/state',{method:'POST',
+  body:JSON.stringify({status:status})}).catch(function(){});}
+function findCommandChannel(channel){
+ var found=null;
+ catalogue.forEach(function(c){
+  if((channel.id&&(String(c.id||'')===String(channel.id)||
+    String(c.refId||'')===String(channel.id)||
+    c.displayKey===channel.id))||
+   fold(c.displayName||c.name)===fold(channel.name))found=c;});
+ return found;}
 function executeCommand(cmd){var v=$('video');
- if(cmd.type==='play'&&cmd.channel){var found=null;
-  catalogue.forEach(function(c){if((c.id&&c.id===cmd.channel.id)||fold(c.name)===fold(cmd.channel.name))found=c;});
-  play(found||{name:cmd.channel.name,group:cmd.channel.group,streamUrlTemplate:cmd.channel.streamUrlTemplate});}
+ if(!cmd||!cmd.type)return;
+ if(cmd.type==='request_snapshot'){uploadSnapshotNow();return;}
+ if(cmd.type==='play'&&cmd.channel){
+  play(findCommandChannel(cmd.channel)||
+   {name:cmd.channel.name,group:cmd.channel.group,
+    streamUrlTemplate:cmd.channel.streamUrlTemplate});}
  else if(cmd.type==='pause'){userPaused=true;v.pause();reportState('paused');
   if(playerOpen())showPlayerOverlay();}
  else if(cmd.type==='resume'){userPaused=false;v.play();reportState('playing');
@@ -2878,12 +2884,26 @@ function executeCommand(cmd){var v=$('video');
  else if(cmd.type==='channel_up')zapChannel(1);
  else if(cmd.type==='channel_down')zapChannel(-1);
  else if(cmd.type==='favourite'&&cmd.channel){
-  toggleFavourite({id:cmd.channel.id,name:cmd.channel.name,group:cmd.channel.group});
+  toggleFavourite(findCommandChannel(cmd.channel)||
+   {id:cmd.channel.id,name:cmd.channel.name,group:cmd.channel.group});
   if(playerOpen())renderPlayerOverlay();}}
+/* Commands: plaintext is control-only (pause/resume/stop/zap/
+   request_snapshot); anything carrying a channel arrives as
+   encryptedCommand ciphertext and is decrypted on this TV. */
+function handleCommand(cmd){
+ var ack=function(){
+  if(cmd&&cmd.id)api('/devices/'+deviceId+'/commands/'+cmd.id+'/ack',
+   {method:'POST',body:'{}'}).catch(function(){});};
+ if(cmd&&cmd.encryptedCommand){
+  return KanalistoCrypto.decryptRelay(cmd.encryptedCommand)
+   .then(function(payload){executeCommand(payload);})
+   .catch(function(){/* undecryptable: ack so it cannot poison-loop */})
+   .then(ack);}
+ executeCommand(cmd);ack();
+ return Promise.resolve();}
 function pollCommands(){if(polling||!deviceId)return;polling=true;
  api('/devices/'+deviceId+'/commands?wait=10000').then(function(data){
-  (data.commands||[]).forEach(function(cmd){executeCommand(cmd);
-   api('/devices/'+deviceId+'/commands/'+cmd.id+'/ack',{method:'POST',body:'{}'}).catch(function(){});});
+  return Promise.all((data.commands||[]).map(handleCommand));
  }).catch(function(e){if(isLostDevice(e))recoverLostDevice();})
  .then(function(){polling=false;setTimeout(pollCommands,2000);});}
 /* ---- phone-first onboarding: pair -> phone adds playlist -> ready ---- */
@@ -2900,8 +2920,9 @@ function adoptPendingPairing(){
   localStorage.removeItem('kanalisto.pendingPairing');}catch(e){}
  setPairStatus('Paired. Playlist and settings preserved.');
  pollCommands();pollOnboarding();pollPreferences();
- /* Sync the TV-local playlist/catalogue to the new device record;
-    account prefs arrive via pollPreferences. */
+ /* Catalogue stays on this TV; processPlaylist marks the new device
+    ready from the local catalogue and snapshots it (encrypted) to
+    the newly paired phone. Prefs arrive encrypted via pollPreferences. */
  if(hasRealCatalogue()||tvUsername)processPlaylist();}
 function pollPendingPairing(){
  if(!pendingPairing||pendingPairingPolling)return;
@@ -2958,21 +2979,6 @@ $('pairBtn').onclick=createPairing;
    even while 40k rows stream in behind Home. */
 function yieldPage(next){return new Promise(function(r){
  setTimeout(r,0);}).then(next);}
-function fetchCataloguePages(offset,acc,opts){
- opts=opts||{};
- var path='/devices/'+deviceId+'/catalogue?offset='+offset+'&limit=5000';
- /* Boot restore must not retry for a minute behind the splash:
-    single attempt per page, time-boxed; onboarding keeps apiRetry. */
- var req=opts.boot?KanalistoBoot.withTimeout(api(path),
-   KanalistoBoot.TIMEOUTS.backendPageMs,'Server catalogue'):apiRetry(path);
- return req.then(function(page){
-  var batch=page.channels||[];var rows=acc.concat(batch);
-  var pg=KanalistoBoot.paging(offset,batch.length,5000,page.total,rows.length);
-  if(opts.onProgress)opts.onProgress(rows.length,pg.total,rows);
-  if(!pg.done)return yieldPage(function(){
-   return fetchCataloguePages(pg.nextOffset,rows,opts);});
-  return rows;});
-}
 function storeCredentials(base,user,pass){
  providerBase=base||'';tvUsername=user||'';tvPassword=pass||'';
  /* Encrypted at rest (secure-store vault); plaintext legacy keys
@@ -3009,7 +3015,7 @@ function mergeLogos(logos){
  rebuildLogoIndex();persistLocalLogos();persistStartCacheSoon();
  preloadRelevantIconsSoon();return true;}
 /* Thumbnails: full logo URLs live only in the TV service store.
-   Boot restore never fetched them (only playlist sync did), and
+   Boot restore never fetched them (only playlist load did), and
    localStorage drops >3000 entries, so after reinstall/boot every
    card fell back to initials. Load behind Home, merge, re-render. */
 function refreshLogoView(){
@@ -3063,97 +3069,151 @@ function persistLocalLogos(){
  try{if(Object.keys(localLogos).length<=3000)
   localStorage.setItem('kanalisto.localLogos',JSON.stringify(localLogos));
   else localStorage.removeItem('kanalisto.localLogos');}catch(e){}}
+/* Relay purposes (all end-to-end encrypted, backend sees ciphertext):
+   tv-fetch {playlistUrl,providerBase,username,password} — TV downloads
+   from the provider itself; credentials {providerBase,username,
+   password} — TV loads locally from those credentials; encrypted-
+   import {channels,credentials} — phone-parsed catalogue, set local.
+   In every case the catalogue ends up ONLY on this TV. */
+function playlistUrlForCreds(creds){
+ if(creds.playlistUrl)return creds.playlistUrl;
+ if(creds.providerBase&&creds.username&&creds.password)
+  return String(creds.providerBase).replace(/\/+$/,'')+
+   '/get.php?username='+encodeURIComponent(creds.username)+
+   '&password='+encodeURIComponent(creds.password)+
+   '&type=m3u_plus&output=ts';
+ return '';}
+function fetchServiceRowsEarly(){
+ var openedSync=false;
+ return fetchServiceCataloguePages(0,[],function(n,total,rows){
+  if(!openedSync&&rows.length>250){openedSync=true;
+   setCatalogue(rows.slice(),'Your catalogue');
+   localStorage.setItem('kanalisto.ready','1');}});}
+function loadPlaylistLocally(payload){
+ var creds={providerBase:payload.providerBase||'',
+  username:payload.username||'',password:payload.password||''};
+ var playlistUrl=playlistUrlForCreds(
+  {playlistUrl:payload.playlistUrl,providerBase:creds.providerBase,
+   username:creds.username,password:creds.password});
+ if(!playlistUrl&&!creds.username)
+  return Promise.reject(new Error('No playlist URL or credentials received.'));
+ /* TV does the heavy lifting: the packaged Node JS service downloads
+    natively (no browser CORS), parses/indexes locally, stores
+    credentials + catalogue TV-only. Fall back to in-browser fetch
+    only if the service is unavailable (older package / non-webOS). */
+ setPairStatus('Downloading playlist on this TV…');
+ var serviceLoad=(window.KanalistoTvService&&KanalistoTvService.available())
+  ?KanalistoTvService.ping().then(function(pong){
+     if(!pong)throw new Error('TV service unavailable');
+     return KanalistoTvService.loadPlaylist({
+      playlistUrl:playlistUrl,providerBase:creds.providerBase,
+      username:creds.username,password:creds.password
+     },function(st){
+      if(st.stage==='xtream_auth')setPairStatus('Signing in to provider (Xtream)…');
+      else if(st.stage==='xtream_live')setPairStatus('Loading live channels (Xtream)…');
+      else if(st.stage==='xtream_vod')setPairStatus('Loading movies… '+st.channels+' so far');
+      else if(st.stage==='xtream_series')setPairStatus('Loading series… '+st.channels+' so far');
+      else if(st.stage==='downloading')setPairStatus('Downloading playlist on this TV… '+
+       Math.round((st.bytes||0)/1048576*10)/10+' MB');
+      else if(st.stage==='parsing')setPairStatus('Reading channels on this TV…');
+     }).then(function(result){
+      var got=result.credentials||creds;
+      storeCredentials(got.providerBase,got.username,got.password);
+      return fetchServiceLogos(0,{}).then(function(logos){
+       mergeLogos(logos);
+       return fetchServiceRowsEarly();});
+     });
+   })
+  :Promise.reject(new Error('TV service unavailable'));
+ return serviceLoad.catch(function(serviceError){
+  if(serviceError&&serviceError.code&&serviceError.code!=='')
+   throw serviceError;
+  setPairStatus('Downloading playlist on this TV…');
+  /* No native service (Samsung): Xtream API from the TV web
+     app first (live+movies+series), M3U download as fallback.
+     Rows stay local; nothing is uploaded to the backend. */
+  var xtreamLoad=(window.KanalistoXtream&&creds.username)?
+   browserXtreamLoad(creds,function(stage,n){
+    setPairStatus(stage==='xtream_vod'?'Loading movies… '+n+' so far'
+     :stage==='xtream_series'?'Loading series… '+n+' so far'
+     :stage==='xtream_live'?'Loading live channels (Xtream)…'
+     :'Signing in to provider (Xtream)…');})
+    .then(function(result){return result.channels;})
+   :Promise.reject(new Error('no xtream login'));
+  return xtreamLoad.catch(function(){
+   return KanalistoPlaylistFetch.fetchAndParse(
+    {playlistUrl:playlistUrl,providerBase:creds.providerBase,
+     username:creds.username,password:creds.password})
+   .then(function(result){
+    storeCredentials(result.providerBase,result.username,result.password);
+    if(result.localLogos)mergeLogos(result.localLogos);
+    return result.channels;});});
+ });}
+/* No relay waiting: ready comes from the local catalogue only —
+   service store first, then the in-memory/secure-store catalogue,
+   then a local provider reload from TV-stored credentials. */
+function localCatalogueRows(){
+ if(window.KanalistoTvService&&KanalistoTvService.available()){
+  return KanalistoTvService.ping().then(function(pong){
+   if(pong&&pong.channels>0)return fetchServiceRowsEarly();
+   if(pong&&pong.hasCredentials&&catalogue.length<=250)
+    return KanalistoTvService.refreshPlaylist({}).then(function(result){
+     var creds=result&&result.credentials;
+     if(creds)storeCredentials(creds.providerBase,creds.username,
+      creds.password);
+     return fetchServiceRowsEarly();});
+   if(catalogue.length>250&&!/^(Demo|Sample)/.test(source))
+    return catalogue;
+   if(tvUsername)return loadPlaylistLocally(tvCreds());
+   return null;}).catch(function(){
+   if(catalogue.length>250&&!/^(Demo|Sample)/.test(source))
+    return catalogue;
+   if(tvUsername)return loadPlaylistLocally(tvCreds());
+   return null;});}
+ if(catalogue.length>250&&!/^(Demo|Sample)/.test(source))
+  return Promise.resolve(catalogue);
+ if(tvUsername)return loadPlaylistLocally(tvCreds());
+ return Promise.resolve(null);}
 function processPlaylist(){
  if(onboardingBusy)return;onboardingBusy=true;
  setPairStatus('Playlist received — loading catalogue…');
  var tvFetch=false;
  apiRetry('/devices/'+deviceId+'/credential-relay').then(function(relay){
-  tvFetch=relay.purpose==='tv-fetch';
+  var purpose=relay.purpose||'';
   return KanalistoCrypto.decryptRelay(relay).then(function(payload){
-   storeCredentials(payload.providerBase,payload.username,payload.password);
+   var creds=payload.credentials||payload;
+   storeCredentials(creds.providerBase||payload.providerBase,
+    creds.username||payload.username,creds.password||payload.password);
    return apiRetry('/devices/'+deviceId+'/credential-relay/ack',
     {method:'POST',body:JSON.stringify({relayId:relay.relayId})}).catch(function(){})
    .then(function(){
-    if(!payload.playlistUrl)return null;
+    if(purpose==='encrypted-import'||Array.isArray(payload.channels)){
+     if(payload.localLogos)mergeLogos(payload.localLogos);
+     return payload.channels||[];}
+    /* tv-fetch and credentials both load on this TV; credentials
+       simply has no playlistUrl, so one is built from the login. */
     tvFetch=true;
-    /* TV does the heavy lifting: the packaged Node JS service downloads
-       natively (no browser CORS), parses/indexes locally, stores
-       credentials TV-only, syncs metadata/templates to the backend.
-       Fall back to in-browser fetch only if the service is unavailable
-       (older package / non-webOS). */
-    setPairStatus('Downloading playlist on this TV…');
-    var serviceLoad=(window.KanalistoTvService&&KanalistoTvService.available())
-      ?KanalistoTvService.ping().then(function(pong){
-         if(!pong)throw new Error('TV service unavailable');
-         return KanalistoTvService.loadPlaylist({
-          playlistUrl:payload.playlistUrl,providerBase:payload.providerBase,
-          username:payload.username,password:payload.password,
-          apiBase:apiBase(),deviceId:deviceId,deviceToken:deviceToken
-         },function(st){
-          if(st.stage==='xtream_auth')setPairStatus('Signing in to provider (Xtream)…');
-          else if(st.stage==='xtream_live')setPairStatus('Loading live channels (Xtream)…');
-          else if(st.stage==='xtream_vod')setPairStatus('Loading movies… '+st.channels+' so far');
-          else if(st.stage==='xtream_series')setPairStatus('Loading series… '+st.channels+' so far');
-          else if(st.stage==='downloading')setPairStatus('Downloading playlist on this TV… '+
-           Math.round((st.bytes||0)/1048576*10)/10+' MB');
-          else if(st.stage==='parsing')setPairStatus('Reading channels on this TV…');
-          else if(st.stage==='syncing')setPairStatus('Syncing '+st.channels+' channels…');
-         }).then(function(result){
-          var creds=result.credentials||payload;
-          storeCredentials(creds.providerBase,creds.username,creds.password);
-          return fetchServiceLogos(0,{}).then(function(logos){
-           mergeLogos(logos);
-           return null; /* catalogue already synced by the service */
-          });
-         });
-       })
-      :Promise.reject(new Error('TV service unavailable'));
-    return serviceLoad.catch(function(serviceError){
-     if(serviceError&&serviceError.code&&serviceError.code!=='')throw serviceError;
-     setPairStatus('Downloading playlist on this TV…');
-     /* No native service (Samsung): Xtream API from the TV web
-        app first (live+movies+series), M3U download as fallback. */
-     var xtreamLoad=(window.KanalistoXtream&&payload.username)?
-      browserXtreamLoad({providerBase:payload.providerBase,
-       username:payload.username,password:payload.password},
-       function(stage,n){
-        setPairStatus(stage==='xtream_vod'?'Loading movies… '+n+' so far'
-         :stage==='xtream_series'?'Loading series… '+n+' so far'
-         :stage==='xtream_live'?'Loading live channels (Xtream)…'
-         :'Signing in to provider (Xtream)…');})
-       .then(function(){return null;})
-      :Promise.reject(new Error('no xtream login'));
-     return xtreamLoad.catch(function(){
-     return KanalistoPlaylistFetch.fetchAndParse(payload).then(function(result){
-     storeCredentials(result.providerBase,result.username,result.password);
-     if(result.localLogos)mergeLogos(result.localLogos);
-     setPairStatus('Sending '+result.channels.length+' channels to catalogue…');
-     return apiRetry('/devices/'+deviceId+'/catalogue',{method:'POST',body:JSON.stringify({
-      name:'My playlist',providerHash:result.providerHash,channels:result.channels})});
-     });});
-    });
+    return loadPlaylistLocally({
+     playlistUrl:payload.playlistUrl||creds.playlistUrl,
+     providerBase:creds.providerBase||payload.providerBase,
+     username:creds.username||payload.username,
+     password:creds.password||payload.password});
    });
   });
  }).catch(function(e){
-  if(/No credential relay|already delivered/.test(e.message))return null;
+  if(/No credential relay|already delivered/.test(e.message))
+   return localCatalogueRows();
   throw e;
- }).then(function(){
-  if(window.KanalistoTvService&&KanalistoTvService.available()){
-   return KanalistoTvService.ping().then(function(pong){
-    if(pong&&pong.channels>0){var openedSync=false;
-     return fetchServiceCataloguePages(0,[],function(n,total,rows){
-      if(!openedSync&&rows.length>250){openedSync=true;
-       setCatalogue(rows.slice(),'Your catalogue');
-       localStorage.setItem('kanalisto.ready','1');}});}
-    return fetchCataloguePages(0,[]);}).catch(function(){return fetchCataloguePages(0,[]);});
-  }
-  return fetchCataloguePages(0,[]);})
- .then(function(rows){
+ }).then(function(rows){
+  if(!rows||!rows.length){
+   setPairStatus('Phone paired. Add your playlist on the phone: Remote → Add playlist.');
+   return null;}
   if(catalogue.length>250&&rows.length>=catalogueIndex.rawCount())
    mergeCatalogueBehind(rows);
   else setCatalogue(rows,'Your catalogue');
   localStorage.setItem('kanalisto.ready','1');
-  setPairStatus('Ready — '+rows.length+' channels.');
+  setPairStatus('Ready — '+catalogue.length+' channels.');
+  scheduleSnapshotUpload();fetchTrending();
   return apiRetry('/devices/'+deviceId+'/onboarding/ready',{method:'POST',body:'{}'}).catch(function(){});
  }).catch(function(e){
   if(isLostDevice(e)){recoverLostDevice();return;}
@@ -3186,21 +3246,24 @@ function prefsDiagLine(){
   ' \u00b7 visible '+((prefs.visibleCountries||[]).join(',')||'all')+
   ' \u00b7 hideOther '+(prefs.hideOtherCountries?'yes':'no')+
   ' \u00b7 showing '+country+' \u00b7 device '+
-  String(prefsDiag.deviceId||deviceId||'none').slice(-6)+
-  ' \u00b7 owner '+(prefsDiag.ownerKnown?'yes':'NO')+
+  String(deviceId||'none').slice(-6)+
   ' \u00b7 applied '+prefsDiag.applied+
   ' \u00b7 last poll '+(prefsDiag.lastPollAt||'never')+
   (prefsDiag.lastError?' \u00b7 error '+prefsDiag.lastError:'');}
 function applyPreferences(next,updatedAt,source){
  prefsDiag.updatedAt=updatedAt||prefsDiag.updatedAt;
- prefsDiag.source=source||'server';prefsDiag.applied++;
+ prefsDiag.source=source||'encrypted';prefsDiag.applied++;
  var prevDefault=prefs.defaultCountry||null;
  prefsVersion++;invalidateCaches();prefs=next;prefsUpdatedAt=updatedAt||prefsUpdatedAt;
- try{localStorage.setItem('kanalisto.prefs',JSON.stringify(prefs));
+ try{localStorage.removeItem('kanalisto.prefs');
   localStorage.setItem('kanalisto.prefsUpdatedAt',prefsUpdatedAt);}catch(e){}
- if(prefs.favourites&&prefs.favourites.length){
+ if(window.KanalistoSecureStore)
+  KanalistoSecureStore.set('prefs',{prefs:prefs,updatedAt:prefsUpdatedAt});
+ if(Array.isArray(prefs.favourites)){
   favourites=prefs.favourites.slice();
-  try{localStorage.setItem('kanalisto.favourites',JSON.stringify(favourites));}catch(e){}}
+  if(window.KanalistoSecureStore)
+   KanalistoSecureStore.set('favourites',favourites);
+  try{localStorage.removeItem('kanalisto.favourites');}catch(e){}}
  /* Browser config must visibly propagate: saving Portugal-only /
     default PT switches the TV to PT even if it was on All, and a
     now-hidden current country falls back to the default. */
@@ -3211,24 +3274,30 @@ function applyPreferences(next,updatedAt,source){
  renderCountries();renderGroups();search();
  persistStartCacheSoon();preloadRelevantIconsSoon();
  var keep=nav.currentId();if(keep)refreshNav(keep);}
-var prefsPolling=false;
+var prefsPolling=false,lastPrefsCiphertext='';
 function pollPreferences(){
  if(!deviceId||prefsPolling)return;prefsPolling=true;
  (function tick(){
   api('/devices/'+deviceId+'/preferences').then(function(data){
    prefsDiag.lastPollAt=new Date().toISOString();
    prefsDiag.lastError=null;
-   if(!data.preferences)return;
-   /* Content OR version change applies: same updatedAt with
-      different local prefs (stale localStorage) must not strand
-      the TV on All counters forever. */
-   var changed=data.updatedAt!==prefsUpdatedAt||
-    JSON.stringify(data.preferences)!==JSON.stringify(prefs);
-   prefsDiag.ownerKnown=data.ownerKnown;
-   prefsDiag.deviceId=data.deviceId||deviceId;
-   if(changed)applyPreferences(data.preferences,data.updatedAt,data.source);
-   else{prefsDiag.updatedAt=data.updatedAt||prefsDiag.updatedAt;
-    prefsDiag.source=data.source||prefsDiag.source;}
+   /* Encrypted only: no encryptedPreferences = keep local prefs.
+      Plaintext preferences are never read or applied. */
+   if(!data||!data.encryptedPreferences)return null;
+   var cipher=data.encryptedPreferences.ciphertext||'';
+   if(cipher&&cipher===lastPrefsCiphertext)return null;
+   return KanalistoCrypto.decryptRelay(data.encryptedPreferences)
+   .then(function(next){
+    lastPrefsCiphertext=cipher;
+    if(!next||typeof next!=='object')return;
+    /* Content OR version change applies: same updatedAt with
+       different local prefs (stale cache) must not strand the TV. */
+    var changed=data.updatedAt!==prefsUpdatedAt||
+     JSON.stringify(next)!==JSON.stringify(prefs);
+    if(changed)applyPreferences(next,data.updatedAt,'encrypted');
+    else{prefsDiag.updatedAt=data.updatedAt||prefsDiag.updatedAt;
+     prefsDiag.source='encrypted';}
+   });
   }).catch(function(e){
    prefsDiag.lastPollAt=new Date().toISOString();
    prefsDiag.lastError=(e&&e.status?e.status+' ':'')+
@@ -3254,14 +3323,102 @@ function pollOnboarding(){
   else setPairStatus('Connecting… waking server if needed.');})
  .then(function(){setTimeout(pollOnboarding,3000);});
 }
-function fetchTrending(){api('/trending?limit=20').then(function(d){
- trending=d.trending||[];if(!$('search').value&&group==='All')renderHome();
-}).catch(function(){});}
+/* ---- blinded trending + encrypted snapshot (zero metadata) ---- */
+var trendingEpoch=null; /* {epochId,epochKey,threshold} memory only */
+var trendingTokenCache=null; /* per epochId + catalogue version */
+var trendingConsentSynced='';
+var trendingRefetchTimer=null;
+function ensureTrendingConsent(enabled){
+ if(!deviceId||!deviceToken)return Promise.resolve(false);
+ var key=deviceId+':'+(enabled?'1':'0');
+ if(trendingConsentSynced===key)return Promise.resolve(true);
+ return api('/devices/'+deviceId+'/trending-consent',
+  {method:'PUT',body:JSON.stringify({enabled:!!enabled})})
+  .then(function(){trendingConsentSynced=key;return true;})
+  .catch(function(){return false;});}
+function fetchTrending(){
+ if(!deviceId||!deviceToken||!window.KanalistoTrending)
+  return Promise.resolve();
+ return api('/trending').then(function(d){
+  if(!d||!d.epochId||!d.epochKey)return null;
+  trendingEpoch={epochId:d.epochId,epochKey:d.epochKey,
+   threshold:d.threshold||0};
+  var epochId=d.epochId,version=catalogueIndex.version();
+  var cached=trendingTokenCache;
+  var tokensP=(cached&&cached.epochId===epochId&&
+   cached.catalogueVersion===version)?Promise.resolve(cached)
+   :KanalistoTrending.computeTokens(catalogue,d.epochKey,{
+     isStale:function(){return !trendingEpoch||
+      trendingEpoch.epochId!==epochId||
+      catalogueIndex.version()!==version;}})
+    .then(function(res){
+     if(res.stale)return null;
+     trendingTokenCache={epochId:epochId,catalogueVersion:version,
+      tokenToRow:res.tokenToRow,rowKeyToToken:res.rowKeyToToken};
+     return trendingTokenCache;});
+  return tokensP.then(function(cache){
+   if(!cache){scheduleTrendingRefresh();return;}
+   trending=KanalistoTrending.mapTrending(d.trending||[],
+    cache.tokenToRow,{threshold:trendingEpoch.threshold,limit:20});
+   if(section==='home'&&!$('search').value&&group==='All'&&
+    document.querySelector('#view-browse.active'))renderHome();});
+ }).catch(function(){});}
+function scheduleTrendingRefresh(){
+ if(trendingRefetchTimer)return;
+ trendingRefetchTimer=setTimeout(function(){
+  trendingRefetchTimer=null;fetchTrending();},3000);}
+/* Consented play event: PUT consent first, then POST {epochId,token}
+   only. No title/group ever leaves this TV. */
+function reportTrendingPlay(c){
+ if(!shareTrending||!deviceId||!window.KanalistoTrending)return;
+ ensureTrendingConsent(true).then(function(ok){
+  if(!ok||!shareTrending)return null;
+  var epochP=trendingEpoch?Promise.resolve(trendingEpoch)
+   :fetchTrending().then(function(){return trendingEpoch;});
+  return epochP.then(function(epoch){
+   if(!epoch)return null;
+   var cache=trendingTokenCache;
+   var token=cache&&cache.epochId===epoch.epochId&&
+    cache.rowKeyToToken[KanalistoTrending.rowKey(c)];
+   var tokenP=token?Promise.resolve(token)
+    :KanalistoTrending.tokenForTitle(epoch.epochKey,
+      c.displayName||c.name);
+   return tokenP.then(function(tok){
+    if(!tok)return null;
+    return api('/devices/'+deviceId+'/trending/play',
+     {method:'POST',body:JSON.stringify(
+      {epochId:epoch.epochId,token:tok})}).catch(function(){});});
+  });}).catch(function(){});}
 function renderTrendingToggle(){$('trendingToggle').textContent=
- 'Share trending: '+(shareTrending?'on':'off');}
+ 'Share anonymous popularity: '+(shareTrending?'on':'off');}
 $('trendingToggle').onclick=function(){shareTrending=!shareTrending;
  localStorage.setItem('kanalisto.shareTrending',shareTrending?'1':'0');
+ if(deviceId)ensureTrendingConsent(shareTrending);
  renderTrendingToggle();};
+/* Encrypted catalogue snapshot for the phone: slim rows, gzip when
+   available, encrypted to the phone public key, ciphertext chunked
+   at 300k and posted sequentially. No phone key = no upload. */
+var snapshotUploader=window.KanalistoSnapshot?
+ KanalistoSnapshot.createUploader({
+  getPhoneKey:function(){
+   if(!deviceId||!deviceToken)return Promise.resolve(null);
+   return api('/devices/'+deviceId+'/phone-key')
+    .catch(function(){return null;});},
+  encrypt:function(publicKeyJwk,payload){
+   return KanalistoCrypto.encryptForPublicKey(publicKeyJwk,payload);},
+  postChunk:function(body){
+   return api('/devices/'+deviceId+'/snapshot/chunks',
+    {method:'POST',body:JSON.stringify(body)});},
+  getRows:function(){
+   if(/^(Demo|Sample)/.test(source))return [];
+   return KanalistoSnapshot.slimRows(catalogue,{
+    yearOf:function(c){return window.KanalistoDisplay?
+     KanalistoDisplay.vodYear(c.displayName||c.name):0;}});},
+  debounceMs:4000}):null;
+function scheduleSnapshotUpload(){
+ if(snapshotUploader&&deviceId)snapshotUploader.schedule();}
+function uploadSnapshotNow(){
+ if(snapshotUploader&&deviceId)snapshotUploader.uploadNow();}
 function renderDiagnosticsToggle(){var b=$('diagnosticsToggle');
  if(b)b.textContent='Diagnostics: '+(showDiagnostics?'on':'off');}
 var diagnosticsToggle=$('diagnosticsToggle');
@@ -3273,7 +3430,7 @@ if(diagnosticsToggle)diagnosticsToggle.onclick=function(){
 renderDiagnosticsToggle();
 /* Settings > Account: paired account email, device, catalogue, versions,
    storage mode. No credentials are ever shown. */
-var APP_VERSION='0.6.55';
+var APP_VERSION='0.6.56';
 /* Installed version visible everywhere: header (home/browse), side rail,
    pairing screen, settings About. Service version appended when it answers. */
 function renderVersionBadges(serviceVersion){
@@ -3306,9 +3463,8 @@ function loadAccountInfo(){
   lines.push('Account: '+((info.account&&info.account.email)||'not paired to an account'));
   lines.push('Device: '+(info.device.deviceName||'TV')+' · '+info.device.platform+
    ' · id '+String(info.device.deviceId).slice(0,8)+'…');
-  lines.push(info.catalogue
-   ?'Catalogue: '+info.catalogue.channelCount.toLocaleString()+' channels · last sync '+fmtDate(info.catalogue.lastSyncAt)
-   :'Catalogue: none synced yet');
+  lines.push('Catalogue: '+catalogue.length.toLocaleString()+
+   ' channels on this TV only (never synced to the server)');
   lines.push(prefsDiagLine());
   lines.push(startCacheDiagLine());
   lines.push(logoDiagnostics());
@@ -3570,12 +3726,13 @@ pollPendingPairing();
 annotateAll();
 enforceCountrySelection(true);
 updateBrowseChrome();renderCountries();renderGroups();search();fetchTrending();setInterval(fetchTrending,5*60*1000);
-/* Restore first, pair only if truly unpaired: TV service store ->
-   backend catalogue cache -> pairing screen. */
+/* Restore first, pair only if truly unpaired: secure-store/start
+   cache -> TV service local store -> pairing screen. The backend
+   holds no catalogue to restore from. */
 /* Configured = paired/ready/credentials/catalogue count on this TV.
    A configured TV must NEVER land on the boot error splash: partial
    or demo Home + background re-pair/refresh instead. (0.6.13: these
-   helpers were called but never defined, so backendOrPair threw
+   helpers were called but never defined, so localOrPair threw
    ReferenceError and the deadline showed the error splash.) */
 var lastBootReason='';
 function hasLocalConfig(){
@@ -3607,6 +3764,7 @@ function bootPairing(){
 function bootBrowse(rows){
  loadLogosBehind();
  setCatalogue(rows,'Your catalogue');
+ fetchTrending();
  localStorage.setItem('kanalisto.ready','1');
  showView('browse',homeFocusId());
  if(deviceId){pollCommands();pollOnboarding();pollPreferences();}
@@ -3633,12 +3791,14 @@ function mergeCatalogueBehind(rows){
  try{localStorage.setItem('kanalisto.catalogueCount',String(rows.length));}
  catch(e){}
  persistStartCacheSoon();preloadRelevantIconsSoon();
+ if(snapshotUploader)snapshotUploader.noteCatalogueMerge();
+ scheduleTrendingRefresh();
  if(playerOpen()||!browseActive)return;
  renderCountries();renderGroups();search();
  if(keepFocus)refreshNav(keepFocus);}
 /* ---- Boot splash: staged, time-boxed, never infinite (0.6.13) ----
    Full-screen splash first; main UI hidden until boot settles at
-   Home (cached/service/backend catalogue), Pair (truly unpaired),
+   Home (cached/service local catalogue), Pair (truly unpaired),
    or an error state with Retry / Open Home. Hard deadline +
    generation token: late restore results cannot yank the user. */
 var bootGen=0,bootSettled=false,bootPartialRows=[],bootDeadlineTimer=null,bootWatchdog=null;
@@ -3681,6 +3841,7 @@ function bootRestore(){
  if(instantStart&&catalogue.length){
   finishBoot();showView('browse',homeFocusId());
   if(deviceId){pollCommands();pollOnboarding();pollPreferences();}
+  fetchTrending();
   preloadRelevantIcons();refreshCatalogueBehind();loadLogosBehind();return;}
  document.body.classList.add('booting');
  $('bootSplash').classList.remove('hidden');
@@ -3713,29 +3874,12 @@ function bootRestore(){
   if(gen!==bootGen||!rows||!rows.length)return;
   bootPartialRows=rows;
   setTimeout(function(){if(gen===bootGen)mergeCatalogueBehind(rows);},0);}
- function backendOrPair(){
+ function localOrPair(){
   if(!alive())return;
-  if(hasRealCatalogue()&&deviceId){
-   bootStage('Loading catalogue from server…',55);
-   fetchCataloguePages(0,[],{boot:true,onProgress:function(n,total,rows){
-     bootPartialRows=rows;
-     if(openFirstPage(rows,total))return;
-     if(alive())bootStage('Loading catalogue from server… '+n+' / '+total,
-      KanalistoBoot.percent(n,total,55,95));}})
-   .then(function(rows){
-     if(opened){mergedBehind(rows);return;}
-     if(!alive())return;
-     bootPartialRows=rows;
-     if(rows.length)done(rows);
-     else if(hasLocalConfig()){finishBoot();bootHomeUnavailable();}
-     else{finishBoot();bootPairing();}
-    }).catch(function(){
-     if(opened)return; /* Home already open on first page */
-     if(!alive())return;
-     if(catalogue.length>250)done(catalogue);
-     else if(hasLocalConfig()){finishBoot();bootHomeUnavailable();}
-     else{finishBoot();bootPairing();}});
-  }else if(catalogue.length>250)done(catalogue);
+  /* Local only: secure-store/start-cache rows already in memory,
+     else Home-unavailable (background local refresh), else Pair.
+     There is no backend catalogue fetch anymore. */
+  if(catalogue.length>250)done(catalogue);
   else if(hasLocalConfig()){finishBoot();bootHomeUnavailable();}
   else{finishBoot();bootPairing();}}
  if(catalogue.length>250){
@@ -3748,7 +3892,7 @@ function bootRestore(){
      .then(function(pong){
       if(pong&&pong.channels)return pong;
       /* Service restoring a 57k local index blocks ping: wait for
-         it instead of falling back to the 57k backend catalogue. */
+         it instead of giving up on the local catalogue. */
       if(attempt<4&&alive()){bootStage('Restoring catalogue from this TV…',18+attempt*2);
        return new Promise(function(r){setTimeout(r,1500);})
         .then(function(){return pingRetry(attempt+1);});}
@@ -3770,14 +3914,28 @@ function bootRestore(){
    if(opened){mergedBehind(rows);return;}
    if(!alive())return;
    if(rows&&rows.length){bootPartialRows=rows;done(rows);}
-   else backendOrPair();
-  }).catch(function(){if(!opened&&alive())backendOrPair();});
- }else backendOrPair();
+   else localOrPair();
+  }).catch(function(){if(!opened&&alive())localOrPair();});
+ }else localOrPair();
 }
 /* Background refresh after cached Home: update rows in place only,
    never switch views or steal focus from what the user opened. */
+var browserRefreshBehind=false;
 function refreshCatalogueBehind(){
- if(!window.KanalistoTvService||!KanalistoTvService.available())return;
+ if(!window.KanalistoTvService||!KanalistoTvService.available()){
+  /* No native service (Samsung): if the encrypted local catalogue
+     did not survive (quota) but credentials did, reload from the
+     provider behind Home. Never from the backend. */
+  if(browserRefreshBehind||!tvUsername||catalogue.length>250)return;
+  browserRefreshBehind=true;
+  loadPlaylistLocally(tvCreds()).then(function(rows){
+   if(rows&&rows.length){
+    if(catalogue.length)mergeCatalogueBehind(rows);
+    else setCatalogue(rows,'Your catalogue');
+    localStorage.setItem('kanalisto.ready','1');
+    scheduleSnapshotUpload();fetchTrending();}
+  }).catch(function(){}).then(function(){browserRefreshBehind=false;});
+  return;}
  (function retry(attempt){
    return KanalistoTvService.ping(KanalistoBoot.TIMEOUTS.pingMs)
     .then(function(pong){
@@ -3796,10 +3954,36 @@ function refreshCatalogueBehind(){
 function initSecureStorage(){
  if(!window.KanalistoSecureStore)return Promise.resolve();
  return KanalistoSecureStore.init().then(function(){
-  providerBase=KanalistoSecureStore.get('providerBase')||providerBase;
-  tvUsername=KanalistoSecureStore.get('username')||tvUsername;
-  tvPassword=KanalistoSecureStore.get('password')||tvPassword;
-  deviceToken=KanalistoSecureStore.get('deviceToken')||deviceToken;
+  /* Vault get() is async — awaiting it is what restores the token/
+     credentials (a sync read assigned Promises and broke polling). */
+  return Promise.all([
+   KanalistoSecureStore.get('providerBase'),
+   KanalistoSecureStore.get('username'),
+   KanalistoSecureStore.get('password'),
+   KanalistoSecureStore.get('deviceToken'),
+   KanalistoSecureStore.get('prefs'),
+   KanalistoSecureStore.get('favourites')]);
+ }).then(function(vals){
+  providerBase=vals[0]||providerBase;
+  tvUsername=vals[1]||tvUsername;
+  tvPassword=vals[2]||tvPassword;
+  deviceToken=vals[3]||deviceToken;
+  var savedVaultPrefs=vals[4];
+  if(savedVaultPrefs&&savedVaultPrefs.prefs&&
+   (savedVaultPrefs.updatedAt||'')>=prefsUpdatedAt){
+   prefs=savedVaultPrefs.prefs;
+   prefsUpdatedAt=savedVaultPrefs.updatedAt||prefsUpdatedAt;
+   if(Array.isArray(prefs.favourites))
+    favourites=prefs.favourites.slice();}
+  else if(savedPrefs){
+   /* Migrate legacy plaintext prefs into the encrypted vault. */
+   KanalistoSecureStore.set('prefs',
+    {prefs:prefs,updatedAt:prefsUpdatedAt});}
+  try{localStorage.removeItem('kanalisto.prefs');}catch(e){}
+  if(Array.isArray(vals[5]))favourites=vals[5];
+  else if(favourites&&favourites.length)
+   KanalistoSecureStore.set('favourites',favourites);
+  try{localStorage.removeItem('kanalisto.favourites');}catch(e){}
   return KanalistoSecureStore.migratePlain('startCache',
    window.KanalistoStartCache?KanalistoStartCache.KEY:'kanalisto.startCache.v2')
   .then(function(text){

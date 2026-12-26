@@ -2,14 +2,14 @@
 // Composition root only: build repositories -> services -> router, listen.
 // All business logic lives in src/services/*, storage behind
 // src/repositories/* interfaces, HTTP in src/http/routes.js.
-// Credential-free: backend stores catalogue metadata + path templates and
-// hashed provider identity only; Kanalisto account passwords are scrypt
-// hashes, session/device tokens are hash-only. See docs/ARCHITECTURE.md.
+// Zero backend catalogue metadata: catalogue/preferences/remote payloads
+// are end-to-end ciphertext relay only, trending is blinded epoch tokens.
+// Kanalisto account passwords are scrypt hashes, session/device tokens
+// are hash-only. See docs/ARCHITECTURE.md.
 const http = require('node:http');
 const fs = require('node:fs');
 const path = require('node:path');
 const { InMemoryDeviceRepository } = require('./src/repositories/in-memory-device-repository');
-const { InMemoryCatalogueRepository } = require('./src/repositories/in-memory-catalogue-repository');
 const { InMemoryUserRepository } = require('./src/repositories/in-memory-user-repository');
 const { InMemorySessionRepository } = require('./src/repositories/in-memory-session-repository');
 const { AuthService } = require('./src/services/auth-service');
@@ -18,14 +18,13 @@ const { GoogleOAuthProvider, FacebookOAuthProvider } = require('./src/services/o
 const { InMemoryIdentityRepository } = require('./src/repositories/in-memory-identity-repository');
 const { PairingService } = require('./src/services/pairing-service');
 const { RemoteService } = require('./src/services/remote-service');
-const { CatalogueService } = require('./src/services/catalogue-service');
 const { CredentialRelayService } = require('./src/services/credential-relay-service');
 const { OnboardingService } = require('./src/services/onboarding-service');
 const { InMemoryRelayRepository } = require('./src/repositories/in-memory-relay-repository');
 const { InMemoryTrendingRepository } = require('./src/repositories/in-memory-trending-repository');
 const { TrendingService } = require('./src/services/trending-service');
-const { PreferencesService } = require('./src/services/preferences-service');
-const { InMemoryPreferencesRepository } = require('./src/repositories/in-memory-preferences-repository');
+const { EncryptedBlobService } = require('./src/services/encrypted-blob-service');
+const { InMemoryEncryptedBlobRepository } = require('./src/repositories/in-memory-encrypted-blob-repository');
 const { createRouter } = require('./src/http/routes');
 const { DataProtector } = require('./src/data-protection');
 const { AuditLogger } = require('./src/audit-log');
@@ -48,32 +47,29 @@ function buildServer(opts = {}) {
   const deviceRepository = repos.deviceRepository || new InMemoryDeviceRepository();
   const userRepository = repos.userRepository || new InMemoryUserRepository();
   const sessionRepository = repos.sessionRepository || new InMemorySessionRepository();
-  const catalogueService = new CatalogueService({
-    catalogueRepository: repos.catalogueRepository || new InMemoryCatalogueRepository(),
-  });
   const relayRepository = repos.relayRepository || new InMemoryRelayRepository();
   const credentialRelayService = new CredentialRelayService({
     relayRepository, deviceRepository, now: opts.now,
   });
-  let preferencesService; // assigned below; revoke cascade references lazily
+  const blobRepository = repos.blobRepository || new InMemoryEncryptedBlobRepository();
+  const encryptedBlobService = new EncryptedBlobService({ blobRepository, now: opts.now });
   const pairingService = new PairingService({
     deviceRepository, now: opts.now, protector,
     onRevokeDevice: (deviceId) => {
       credentialRelayService.deleteForDevice(deviceId);
-      if (preferencesService) preferencesService.deleteForDevice(deviceId);
+      encryptedBlobService.deleteForDevice(deviceId);
     },
   });
   const onboardingService = new OnboardingService({
-    deviceRepository, catalogueService, credentialRelayService, now: opts.now,
-    playlistFetcher: opts.playlistFetcher,
-    credentialEncryptor: opts.credentialEncryptor,
-    fetchRateLimiter: opts.fetchRateLimiter,
+    deviceRepository, credentialRelayService, now: opts.now,
   });
   const remoteService = new RemoteService({ deviceRepository, now: opts.now });
   const trendingRepository = repos.trendingRepository || new InMemoryTrendingRepository();
-  const trendingService = new TrendingService({ trendingRepository, now: opts.now });
-  preferencesService = new PreferencesService({
-    preferencesRepository: repos.preferencesRepository || new InMemoryPreferencesRepository(), now: opts.now });
+  const env = opts.env || process.env;
+  const trendingService = new TrendingService({
+    trendingRepository, now: opts.now,
+    secret: opts.trendingSecret || env.TRENDING_SECRET || env.DATA_PEPPER || undefined,
+  });
   const identityRepository = repos.identityRepository || new InMemoryIdentityRepository();
   let oauthService; // assigned below; delete cascade references it lazily
   const authService = new AuthService({
@@ -88,10 +84,11 @@ function buildServer(opts = {}) {
     publicBaseUrl: opts.publicBaseUrl
       ?? (opts.env || process.env).OAUTH_FRONTEND_URL
       ?? (opts.env || process.env).PUBLIC_BASE_URL ?? '',
-    // GDPR erasure cascade: own devices + private catalogues go with account.
+    // GDPR erasure cascade: own devices (with relays/blobs) + any
+    // remaining encrypted blobs go with the account.
     onDeleteAccount: (userId) => {
       pairingService.deleteDevicesForUser(userId);
-      catalogueService.deleteForUser(userId);
+      encryptedBlobService.deleteForOwner(userId);
       if (oauthService) oauthService.deleteForUser(userId);
     },
   });
@@ -119,10 +116,10 @@ function buildServer(opts = {}) {
     protector, audit,
   });
   const dataExportService = new DataExportService({
-    authService, oauthService, pairingService, catalogueService, preferencesService, now: opts.now,
+    authService, oauthService, pairingService, encryptedBlobService, now: opts.now,
   });
   const adminService = new AdminService({
-    authService, pairingService, catalogueService, oauthService, protector, audit,
+    authService, pairingService, oauthService, protector, audit,
   });
   // Billing: 7-day trial + Paddle hosted checkout (sandbox default).
   // Env-only config (docs/PAYMENTS.md); gating enforces only when
@@ -135,13 +132,10 @@ function buildServer(opts = {}) {
       ?? (/^(1|true)$/i.test(String((opts.env || process.env).BILLING_ENFORCED || '')) ? true : null),
   });
   const retentionService = new RetentionService({
-    sessionRepository, deviceRepository, relayRepository, trendingService, now: opts.now,
+    sessionRepository, deviceRepository, relayRepository, trendingService,
+    encryptedBlobService, now: opts.now,
   });
   retentionService.prune(); // boot-time retention sweep
-  try {
-    const sample = fs.readFileSync(path.join(__dirname, 'sample.m3u'), 'utf8');
-    if (!catalogueService.get('sample')) catalogueService.addFromM3U('Sample (fake data)', sample, 'sample');
-  } catch { /* sample.m3u missing: run node generate-sample.js */ }
   // Same-origin phone flow: GET / serves the PWA (sign in, pair, add
   // playlist, remote), /landing the marketing page, API paths stay API.
   // Render builds from the repo root (see render.yaml) so apps/pwa and
@@ -158,22 +152,23 @@ function buildServer(opts = {}) {
     fileSystem: fs.promises,
   });
   const handle = createRouter({
-    authService, oauthService, pairingService, remoteService, catalogueService,
-    onboardingService, credentialRelayService, trendingService, preferencesService, staticFileService,
+    authService, oauthService, pairingService, remoteService,
+    onboardingService, credentialRelayService, trendingService, encryptedBlobService, staticFileService,
     dataExportService, adminService, audit, billingService,
     allowedOrigins: opts.allowedOrigins ?? process.env.ALLOWED_ORIGINS,
     storageMode: opts.storageMode || (opts.repositories ? 'postgres' : 'memory'),
   });
   return {
     server: http.createServer(handle),
-    authService, oauthService, pairingService, remoteService, catalogueService,
-    onboardingService, credentialRelayService, trendingService, preferencesService, trendingRepository, relayRepository,
+    authService, oauthService, pairingService, remoteService,
+    onboardingService, credentialRelayService, trendingService, encryptedBlobService,
+    trendingRepository, relayRepository, blobRepository,
     userRepository, sessionRepository, deviceRepository, identityRepository, staticFileService,
     protector, audit, retentionService, dataExportService, adminService, billingService,
   };
 }
 
-/* With DATABASE_URL set, accounts/devices/catalogues/preferences/
+/* With DATABASE_URL set, accounts/devices/encrypted blobs/blinded
    trending/oauth identities persist in Postgres across restarts
    (free Neon setup: docs/PERSISTENCE.md). Without it, everything is
    in-memory and resets on restart (local dev default). */

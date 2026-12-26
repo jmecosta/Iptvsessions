@@ -1,12 +1,11 @@
 {
-  "description": "Kanalisto cloud-cached IPTV catalogue — huge playlist in, fast search, tiny filtered playlist out. Bring-your-own-playlist; no channels included.",
+  "description": "Kanalisto backend \u2014 zero catalogue metadata: encrypted phone<->TV relay, blinded trending. Bring-your-own-playlist; no channels included.",
   "engines": {
     "node": ">=18"
   },
   "name": "kanalisto-prototype",
   "private": true,
   "scripts": {
-    "sample": "node generate-sample.js",
     "start": "node server.js",
     "test": "node --test"
   },

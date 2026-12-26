@@ -47,6 +47,8 @@ test('email/subject stored hashed+encrypted only; export + delete cascade', asyn
     assert.equal(exp.json.account.email, 'person@example.fi');
     assert.ok(!JSON.stringify(exp.json).includes('passwordHash'));
     assert.ok(!JSON.stringify(exp.json).includes('emailHash'));
+    assert.equal(exp.json.account.shareTrending, false); // consent in export
+    assert.equal(exp.json.catalogues, undefined); // zero catalogue metadata
     const del = await call(app.base, '/auth/me', {
       method: 'DELETE', token, body: { password: 'long-password-1' },
     });
@@ -262,8 +264,8 @@ test('2FA mandatory for all: pair/playlist/admin blocked until setup, no disable
     const ingest = await call(app.base, '/catalogues/metadata', {
       method: 'POST', token: reg.json.token, body: { name: 'x', channels: [] },
     });
-    assert.equal(ingest.status, 403);
-    assert.equal(ingest.json.errorCode, 'totp_setup_required');
+    assert.equal(ingest.status, 410); // catalogue storage removed entirely
+    assert.equal(ingest.json.errorCode, 'catalogue_gone');
     // Setup: otpauth URL carries no email and fits the on-device QR.
     const setup = await call(app.base, '/auth/totp/setup', {
       method: 'POST', token: reg.json.token, body: {},
@@ -328,7 +330,9 @@ test('admin area: search/detail/reveal/reset-2fa/verify/resend/audit', async () 
     const target = search.json.users.find((u) => !u.isAdmin);
     const detail = await call(app.base, `/admin/users/${target.id}`, { token: tok });
     assert.equal(detail.status, 200);
-    assert.ok(Array.isArray(detail.json.devices) && Array.isArray(detail.json.catalogues));
+    assert.ok(Array.isArray(detail.json.devices));
+    assert.equal(detail.json.catalogues, undefined); // admin: no catalogues
+    assert.equal(detail.json.user.catalogues, undefined);
     const reveal = await call(app.base, `/admin/users/${target.id}/reveal-email`,
       { method: 'POST', token: tok, body: {} });
     assert.equal(reveal.json.email, 'person@example.fi');

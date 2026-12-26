@@ -12,7 +12,7 @@ test("stages advance by elapsed time with honest estimated percent", () => {
   assert.equal(progress.progressForElapsed(0).label, "Sending link to TV");
   assert.equal(progress.progressForElapsed(10).label, "TV downloading playlist");
   assert.equal(progress.progressForElapsed(40).label, "TV reading channels");
-  assert.equal(progress.progressForElapsed(90).label, "Syncing catalogue");
+  assert.equal(progress.progressForElapsed(90).label, "TV preparing snapshot");
   for (const s of [0, 10, 40, 90, 300, 3600]) {
     const p = progress.progressForElapsed(s);
     assert.equal(p.estimated, true);
@@ -40,11 +40,11 @@ test("PWA shows spinner, bar, stages, timer, cancel; success count", () => {
   assert.match(html, /class="spinner"/);
   assert.match(html, /@keyframes kanalistoSpin/);
   assert.match(html, /role="progressbar"/);
-  for (const label of ["Sending link to TV", "TV downloading playlist", "TV reading channels", "Syncing catalogue"])
+  for (const label of ["Sending link to TV", "TV downloading playlist", "TV reading channels", "TV preparing snapshot"])
     assert.ok(html.includes(label), label);
   assert.match(html, /Large lists can take 1–2 minutes\. Keep this page open\. Stages are estimated/);
   assert.match(html, /src="js\/playlist-progress\.js\?v=/);
-  assert.match(html, /finishAddProgress\(added\.catalogue\.channelCount\)/);
+  assert.match(html, /finishAddProgress\(channelsMeta\.length\)/);
 });
 
 test("cancel aborts the request and is never retried or shown as failure", () => {
@@ -70,7 +70,7 @@ test("cancel aborts the request and is never retried or shown as failure", () =>
 
 test("build bumped and progress module in SW shell", () => {
   const build = html.match(/name="kanalisto-build" content="([^"]+)"/)[1];
-  assert.equal(build, "2026.12.25.40");
+  assert.equal(build, "2026.12.26.41");
   const sw = fs.readFileSync(path.join(root, "sw.js"), "utf8");
   assert.ok(sw.includes(`BUILD_VERSION = "${build}"`));
   assert.ok(sw.includes('versioned("./js/playlist-progress.js")'));

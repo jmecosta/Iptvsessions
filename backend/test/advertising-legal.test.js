@@ -47,8 +47,9 @@ test('tester advertising drafts contain no real brands or provider claims', () =
 });
 
 test('all bundled sample catalogues are generic example.com data', () => {
+  // Zero backend catalogue metadata: no sample catalogue on the server.
+  assert.equal(fs.existsSync(path.join(root, 'backend/sample.m3u')), false);
   for (const rel of [
-    'backend/sample.m3u',
     'apps/webos/js/sample-data.js',
     'apps/tizen/js/sample-data.js',
   ]) {

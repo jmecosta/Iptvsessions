@@ -1,22 +1,27 @@
 # Persistence — accounts & data survive restarts (Postgres)
 
 Without a database the backend is **in-memory**: every Render restart/sleep
-wipes accounts, sessions, paired TVs, catalogues, preferences and trending,
+wipes accounts, sessions, paired TVs, encrypted blobs and trending tokens,
 so users keep having to create a new account and re-pair. Setting
 `DATABASE_URL` switches storage to Postgres behind the same repository
 interfaces; nothing else changes.
 
 What is stored: Kanalisto users (scrypt password hashes), session token
-hashes, devices + pairing codes, catalogue metadata + stream path
-templates, per-TV preferences, anonymous trending aggregates, OAuth
-identities, and encrypted credential relays (ciphertext only). Playlist
-credentials and provider hostnames are **never** stored (see
-`docs/ARCHITECTURE.md` credential-free rule).
+hashes, devices + pairing codes, OAuth identities, encrypted credential
+relays, encrypted preference/snapshot blobs (ciphertext only, snapshot
+TTL 24h), and blinded trending tokens (token + day counts, weekly epoch,
+threshold >=5). **Zero catalogue metadata:** playlist credentials,
+provider hostnames, channel/movie/series names/groups/logos/templates,
+provider hashes, favourites, now-playing and plaintext preferences are
+**never** stored (see `docs/ARCHITECTURE.md`). Legacy `catalogues`,
+plaintext `preferences` and title-based `trending` rows are deleted on
+first boot of the zero-metadata build.
 
 Tables are created automatically at boot (`CREATE TABLE IF NOT EXISTS`):
 `users`, `sessions`, `devices`, `pairing_codes`, `claim_failures`,
-`catalogues`, `preferences`, `trending`, `oauth_identities`,
-`credential_relays`. Check it worked: `GET /health` returns
+`preferences` (ciphertext), `trending` (blinded tokens),
+`oauth_identities`, `credential_relays`, `encrypted_blobs`. Legacy
+`catalogues` rows are deleted by migration. Check it worked: `GET /health` returns
 `"storage": "postgres"` (vs `"memory"`).
 
 ## Free setup: Neon Postgres + Render (5 minutes, $0)
@@ -43,8 +48,8 @@ syncs never overwrite or expose it.
 ## Notes
 
 - Neon free tier: 0.5 GB storage, compute sleeps when idle and wakes on
-  first query (a second or two). Catalogue JSON for a 38k-channel list is
-  a few MB, so the free tier holds many users.
+  first query (a second or two). No catalogues are stored; only transient
+  encrypted snapshot chunks (deleted on ack / 24h TTL) use space.
 - If `DATABASE_URL` is set but unreachable, the server exits with a clear
   log line instead of silently falling back to memory (which would lose
   new accounts). Fix the URL in Render and redeploy.
@@ -79,9 +84,10 @@ several). Rows decrypt with either and re-encrypt with the new key on
 write/load-migration; remove the previous key after a full rewrite
 (e.g. after all rows have been touched or a maintenance re-save).
 
-**Migration:** pre-hardening plaintext rows (email/subject/catalogues)
-are transformed and re-encrypted automatically on first boot with the
-keys set. Legacy accounts are grandfathered as email-verified.
+**Migration:** pre-hardening plaintext email/subject rows are transformed
+and re-encrypted on first boot; legacy catalogues/plaintext preferences/
+title trending are deleted. Legacy accounts are grandfathered as
+email-verified.
 
 **EU region:** create Neon + Render in EU/Frankfurt. Keep the
 database and app in the EEA; document any change in PRIVACY.md.

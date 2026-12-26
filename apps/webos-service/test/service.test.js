@@ -1,6 +1,6 @@
 'use strict';
 /* TV JS-service tests: native fetch (no CORS), parse/index locally,
-   credentials TV-only, metadata-only sync. Fake provider only. */
+   credentials + catalogue TV-only, zero backend sync. Fake provider. */
 const test = require('node:test');
 const assert = require('node:assert');
 const http = require('node:http');
@@ -89,33 +89,26 @@ test('native fetch error codes are safe (no URL/host/password)', async () => {
   } finally { server.close(); }
 });
 
-test('job: fetch -> parse/index -> sync metadata only, credentials TV-only', async () => {
+test('job: fetch -> parse/index locally, no backend sync, credentials TV-only', async () => {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'kanalisto-svc-'));
   process.env.KANALISTO_SERVICE_DATA = dir;
-  let synced = null;
   const stages = [];
   const job = new PlaylistJob({
     store: new Store(),
     fetchXtream: async () => { const e = new Error('no'); e.code = 'network'; throw e; },
-    fetchText: async (url, opts) => { opts.onProgress(1234); return M3U; },
-    syncCatalogue: async (apiBase, deviceId, token, name, hash, channels) => {
-      synced = { apiBase, deviceId, name, hash, channels };
-      return { catalogue: { channelCount: channels.length } };
-    }
+    fetchText: async (url, opts) => { opts.onProgress(1234); return M3U; }
   });
   job.onProgress((s) => stages.push(s.stage));
   const done = await job.load({
-    playlistUrl: 'http://provider.example/get.php?username=demo-user&password=demo-pass',
-    apiBase: 'https://kanalisto.example', deviceId: 'dev1', deviceToken: 'tok'
+    playlistUrl: 'http://provider.example/get.php?username=demo-user&password=demo-pass'
   });
   assert.equal(done.status, 'done');
   assert.equal(done.channels, 3);
   assert.deepEqual(stages.filter((v, i) => stages.indexOf(v) === i),
-    ['downloading', 'parsing', 'syncing', 'done']);
-  const syncedJson = JSON.stringify(synced);
-  assert.ok(!syncedJson.includes('demo-user') && !syncedJson.includes('demo-pass'));
-  assert.ok(!syncedJson.includes('provider.example'));
-  assert.ok(synced.hash.length === 64);
+    ['downloading', 'parsing', 'done']);
+  assert.equal(job.syncCatalogue, undefined);
+  assert.ok(!fs.existsSync(path.join(svcRoot, 'lib', 'sync.js')),
+    'backend catalogue sync module removed');
   // Credentials persisted TV-only and encrypted at rest (AES-256-GCM
   // envelope, no plaintext on disk), catalogue restore + search work.
   const credsRaw = fs.readFileSync(path.join(dir, 'credentials.json'), 'utf8');
@@ -143,7 +136,7 @@ test('packaging files: service id begins with app id, commands match', () => {
   assert.equal(pkg.main, 'service.js');
   assert.equal(services.id, pkg.name);
   assert.ok(pkg.name.startsWith(appinfo.id + '.'));
-  assert.equal(appinfo.version, '0.6.55');
+  assert.equal(appinfo.version, '0.6.56');
   const names = services.services[0].commands.map((c) => c.name);
   for (const n of ['ping', 'loadPlaylist', 'getStatus', 'search', 'getChannels', 'clear'])
     assert.ok(names.includes(n), n);
@@ -210,7 +203,6 @@ test('xtream auth rejection + http error carry exact safe codes', async () => {
 });
 
 test('job: xtream success skips M3U; both failing surfaces both codes', async () => {
-  let synced = null;
   const job = new PlaylistJob({
     fetchXtream: async (creds, opts) => {
       opts.onStage('xtream_live', 1);
@@ -218,14 +210,12 @@ test('job: xtream success skips M3U; both failing surfaces both codes', async ()
         streamUrlTemplate: '/live/{username}/{password}/101.ts', logoPathTemplate: '' }],
         localLogos: {}, counts: { live: 1, vod: 0, series: 0 } };
     },
-    fetchText: async () => { throw new Error('M3U must not be fetched'); },
-    syncCatalogue: async (a, d, t, n, hash, channels) => { synced = channels; }
+    fetchText: async () => { throw new Error('M3U must not be fetched'); }
   });
   const done = await job.load({
-    playlistUrl: 'http://provider.example/get.php?username=demo-user&password=demo-pass',
-    apiBase: 'https://kanalisto.example', deviceId: 'dev1', deviceToken: 'tok' });
+    playlistUrl: 'http://provider.example/get.php?username=demo-user&password=demo-pass' });
   assert.equal(done.channels, 1);
-  assert.ok(!JSON.stringify(synced).includes('demo-pass'));
+  assert.equal(done.stage, 'done');
 
   const failing = new PlaylistJob({
     fetchXtream: async () => { const e = new Error('x'); e.code = 'timeout'; throw e; },

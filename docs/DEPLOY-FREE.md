@@ -126,4 +126,4 @@ billing (no monthly fee, % per sale).
 
 Sell speed, not content. No channels included, bring your own playlist,
 no stream proxying, no shared accounts. Video streams provider → TV
-directly; Kanalisto only caches/indexes catalogue metadata.
+directly; Kanalisto caches/indexes catalogues only on user devices, zero backend catalogue metadata.

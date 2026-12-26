@@ -5,7 +5,10 @@ const test = require('node:test');
 const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const path = require('node:path');
-const { providerHash } = require('../src/parser');
+const crypto = require('node:crypto');
+// TV-local provider hash convention: sha256(':' + host). Never sent to
+// the backend (zero catalogue metadata); computed here independently.
+const providerHash = (host) => crypto.createHash('sha256').update(`:${host}`).digest('hex');
 
 const webosPath = path.join(__dirname, '..', '..', 'apps', 'webos', 'js', 'playlist-fetch.js');
 const tizenPath = path.join(__dirname, '..', '..', 'apps', 'tizen', 'js', 'playlist-fetch.js');

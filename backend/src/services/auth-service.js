@@ -14,6 +14,7 @@ const { hashPassword, verifyPassword, MIN_PASSWORD_LENGTH, MAX_PASSWORD_LENGTH }
 const { InMemoryRateLimiter } = require('../rate-limiter');
 const { NoopMailer } = require('./mailer');
 const totp = require('../totp');
+const { validatePublicKeyJwk } = require('../encrypted-payload');
 const VERIFY_TTL_MS = 24 * 60 * 60 * 1000;
 const TOTP_RESET_EMAIL_TTL_MS = 30 * 60 * 1000; // single-use email link
 
@@ -36,6 +37,9 @@ function publicUser(user, displayEmail = null) {
     // is confirmed the session may only complete setup / account basics,
     // and pair/playlist/admin routes answer 403 totp_setup_required.
     totpSetupRequired: !user.totpEnabled,
+    // Blinded trending is opt-in, default off (server-enforced consent).
+    shareTrending: user.shareTrending === true,
+    hasPhoneKey: !!user.phonePublicKeyJwk,
   };
 }
 
@@ -50,7 +54,7 @@ class AuthService {
     registerRateLimiter,
     totpResetEmailRateLimiter,
     mailer = new NoopMailer(),
-    onDeleteAccount = () => {}, // cascade: devices + private catalogues
+    onDeleteAccount = () => {}, // cascade: devices + encrypted blobs
     protector = null, // DataProtector: email HMAC + encrypted display copy
     audit = null,
     adminEmails = [], // ADMIN_EMAILS allowlist (hashed immediately, not stored)
@@ -104,14 +108,17 @@ class AuthService {
     if (!this.users.listUsers) return 0;
     let migrated = 0;
     for (const user of this.users.listUsers()) {
+      let changed = false;
       if (user.email && !user.emailHash) {
         user.emailVerified = true; // grandfather pre-confirmation accounts
         user.emailHash = this.protector.emailHash(user.email);
         user.emailEnc = this.protector.encryptString(normalizeEmail(user.email));
         delete user.email;
-        this.users.saveUser(user);
-        migrated++;
+        changed = true;
       }
+      if (typeof user.shareTrending !== 'boolean') { user.shareTrending = false; changed = true; }
+      if (user.phonePublicKeyJwk === undefined) { user.phonePublicKeyJwk = null; changed = true; }
+      if (changed) { this.users.saveUser(user); migrated++; }
     }
     return migrated;
   }
@@ -148,6 +155,7 @@ class AuthService {
       plan: 'trial', disabled: false, lastLoginAt: null,
       billing: { trialEndsAt: new Date(this.now() + 7 * 24 * 60 * 60 * 1000).toISOString() },
       totpEnabled: false, totpSecretEnc: null, recoveryCodeHashes: [],
+      shareTrending: false, phonePublicKeyJwk: null,
       createdAt: new Date(this.now()).toISOString(),
     });
     await this._sendVerification(user, normalized);
@@ -198,8 +206,8 @@ class AuthService {
     return this.sessions.deleteSessionByTokenHash(sha256(token));
   }
 
-  // GDPR erasure: password-confirmed, cascades to devices + private
-  // catalogues via the injected callback, then removes sessions + user.
+  // GDPR erasure: password-confirmed, cascades to devices + encrypted
+  // blobs via the injected callback, then removes sessions + user.
   deleteAccount(userId, password) {
     const user = this.users.getUserById(userId);
     if (!user) throw httpError(404, 'Account not found');
@@ -491,6 +499,30 @@ class AuthService {
     this.users.deleteUser(user.id);
     return { deleted: true };
   }
+  // Blinded-trending consent (opt-in, default off) for session plays.
+  setTrendingConsent(userId, enabled) {
+    const user = this.users.getUserById(userId);
+    if (!user) throw httpError(404, 'Account not found');
+    if (typeof enabled !== 'boolean') throw httpError(400, 'enabled must be a boolean');
+    user.shareTrending = enabled;
+    this.users.saveUser(user);
+    return { shareTrending: user.shareTrending };
+  }
+  // Phone public key: TVs encrypt catalogue snapshots to it. Public
+  // material only — private components are rejected by the validator.
+  setPhonePublicKey(userId, publicKeyJwk) {
+    const user = this.users.getUserById(userId);
+    if (!user) throw httpError(404, 'Account not found');
+    const validated = validatePublicKeyJwk(publicKeyJwk);
+    if (!validated) throw httpError(400, 'publicKeyJwk required');
+    user.phonePublicKeyJwk = validated;
+    this.users.saveUser(user);
+    return { publicKeyJwk: validated };
+  }
+  getPhonePublicKey(userId) {
+    const user = userId ? this.users.getUserById(userId) : null;
+    return (user && user.phonePublicKeyJwk) || null;
+  }
   getAccountByEmail(email) {
     return this.users.getUserByEmailHash(this.protector.emailHash(normalizeEmail(email)));
   }
@@ -514,6 +546,7 @@ class AuthService {
       plan: 'trial', disabled: false, lastLoginAt: null,
       billing: { trialEndsAt: new Date(this.now() + 7 * 24 * 60 * 60 * 1000).toISOString() },
       totpEnabled: false, totpSecretEnc: null, recoveryCodeHashes: [],
+      shareTrending: false, phonePublicKeyJwk: null,
       createdAt: new Date(this.now()).toISOString(),
     });
   }

@@ -1,99 +1,128 @@
 'use strict';
+// Blinded trending: server stores {epochId, token, days, total} only.
+// Titles/groups never reach the backend; consent is server-enforced.
 const test = require('node:test');
 const assert = require('node:assert/strict');
-const { TrendingService, normalizeTitle, trendingKey } = require('../src/services/trending-service');
+const crypto = require('node:crypto');
+const { TrendingService, EPOCH_MS } = require('../src/services/trending-service');
 const { InMemoryTrendingRepository } = require('../src/repositories/in-memory-trending-repository');
-const { Catalogue } = require('../src/catalogue');
 const { buildServer } = require('../server');
 
+const SECRET = 'test-trending-secret';
 function makeService(nowRef) {
   const repo = new InMemoryTrendingRepository();
-  const svc = new TrendingService({ trendingRepository: repo, now: () => nowRef.t });
+  const svc = new TrendingService({
+    trendingRepository: repo, now: () => nowRef.t, secret: SECRET,
+  });
   return { repo, svc };
 }
+// Client-side tokenization (mirrors the client protocol).
+function tokenFor(svc, normalizedTitle) {
+  return crypto.createHash('sha256')
+    .update(svc.epochKey() + normalizedTitle).digest('hex');
+}
 
-test('normalizeTitle folds quality tags and punctuation', () => {
-  assert.equal(normalizeTitle('Finland One HD'), 'finland one');
-  assert.equal(normalizeTitle('FINLAND ONE [FHD]'), 'finland one');
-  assert.equal(normalizeTitle('Movie: Part 2 (2024) 4K'), 'movie part 2');
+test('epoch + epochKey: weekly epoch, HMAC of secret', () => {
+  const nowRef = { t: Date.parse('2026-12-25T12:00:00Z') };
+  const { svc } = makeService(nowRef);
+  assert.equal(svc.epochId(), Math.floor(nowRef.t / EPOCH_MS));
+  const expected = crypto.createHmac('sha256', SECRET)
+    .update(`kanalisto-trending:${svc.epochId()}`).digest('hex');
+  assert.equal(svc.epochKey(), expected);
+  const out = svc.trending(10);
+  assert.deepEqual(Object.keys(out).sort(),
+    ['epochId', 'epochKey', 'threshold', 'trending']);
+  assert.equal(out.threshold, 5);
+  assert.deepEqual(out.trending, []);
 });
 
-test('aggregation: variants merge, counts shared, no identity stored', () => {
+test('consent required: default off is 403, title/group rejected', () => {
+  const nowRef = { t: Date.parse('2026-12-25T12:00:00Z') };
+  const { svc } = makeService(nowRef);
+  const token = tokenFor(svc, 'finland one');
+  assert.throws(() => svc.recordPlay({ epochId: svc.epochId(), token }, 'u1'),
+    (e) => e.status === 403 && e.code === 'trending_consent_required');
+  assert.throws(() => svc.recordPlay(
+    { epochId: svc.epochId(), token, title: 'Finland One' }, 'u1', { consent: true }),
+    /blinded token only/);
+  assert.throws(() => svc.recordPlay(
+    { epochId: svc.epochId(), token, group: 'Finland' }, 'u1', { consent: true }),
+    /blinded token only/);
+  assert.throws(() => svc.recordPlay(
+    { epochId: svc.epochId(), token: 'not-hex' }, 'u1', { consent: true }),
+    /64 hex/);
+  assert.throws(() => svc.recordPlay(
+    { epochId: svc.epochId() - 1, token }, 'u1', { consent: true }),
+    /current trending epoch/);
+  assert.throws(() => svc.recordPlay(
+    { epochId: svc.epochId(), token, password: 'x' }, 'u1', { consent: true }),
+    /blinded token only/);
+});
+
+test('threshold: only total>=5 published, no title/group/lastPlayedAt', () => {
   const nowRef = { t: Date.parse('2026-12-25T12:00:00Z') };
   const { repo, svc } = makeService(nowRef);
-  svc.recordPlay({ title: 'Finland One HD', group: 'Finland' }, 'user:alice-secret-id');
-  svc.recordPlay({ title: 'finland one', group: 'Finland' }, 'device:tv-secret-id');
-  svc.recordPlay({ title: 'Sports One', group: 'Sports' }, 'user:alice-secret-id');
-  const list = svc.trending(10);
-  assert.equal(list.length, 2);
-  assert.equal(list[0].group, 'Finland');
-  assert.equal(list[0].totalPlays, 2);
+  const hit = tokenFor(svc, 'finland one');
+  const miss = tokenFor(svc, 'sports one');
+  for (let i = 0; i < 5; i++) {
+    assert.equal(svc.recordPlay({ epochId: svc.epochId(), token: hit },
+      `user:actor-${i}`, { consent: true }).counted, true);
+  }
+  for (let i = 0; i < 4; i++) {
+    svc.recordPlay({ epochId: svc.epochId(), token: miss },
+      `user:actor-${i}`, { consent: true });
+  }
+  const out = svc.trending(10);
+  assert.equal(out.trending.length, 1);
+  assert.deepEqual(out.trending[0], { token: hit, plays: 5, totalPlays: 5 });
   const stored = JSON.stringify(repo.snapshot());
-  for (const secret of ['alice-secret-id', 'tv-secret-id', 'user:', 'device:']) {
-    assert.ok(!stored.includes(secret), `aggregate leaked ${secret}`);
+  for (const banned of ['finland', 'sports', 'title', 'group', 'lastPlayedAt',
+    'actor-', 'user:']) {
+    assert.ok(!stored.includes(banned), `aggregate leaked ${banned}`);
+  }
+  for (const entry of repo.snapshot()) {
+    assert.deepEqual(Object.keys(entry).sort(), ['days', 'epochId', 'token', 'total']);
   }
 });
 
-test('privacy: credential fields and URL-shaped titles rejected', () => {
-  const { svc } = makeService({ t: Date.now() });
-  assert.throws(() => svc.recordPlay({ title: 'X', group: 'G', password: 'p' }, 'u1'), /Credential field/);
-  assert.throws(() => svc.recordPlay({ title: 'https://provider.invalid/live/u/p/1.m3u8', group: 'G' }, 'u1'), /plain label/);
-  assert.throws(() => svc.recordPlay({ title: 'X', group: 'www.provider.invalid' }, 'u1'), /plain label/);
-  assert.throws(() => svc.recordPlay({ title: '  ', group: 'G' }, 'u1'), /needs a title/);
-});
-
-test('rate limit: same actor+title once per 10 min; hourly cap 429', () => {
+test('rate limit: same actor+token once per 10 min; hourly cap 429', () => {
   const nowRef = { t: Date.parse('2026-12-25T12:00:00Z') };
   const { svc } = makeService(nowRef);
-  assert.equal(svc.recordPlay({ title: 'A', group: 'G' }, 'u1').counted, true);
-  assert.equal(svc.recordPlay({ title: 'A HD', group: 'G' }, 'u1').counted, false);
+  const token = tokenFor(svc, 'a');
+  const play = (tok, actor = 'u1') => svc.recordPlay(
+    { epochId: svc.epochId(), token: tok }, actor, { consent: true });
+  assert.equal(play(token).counted, true);
+  assert.equal(play(token).counted, false);
   nowRef.t += 11 * 60 * 1000;
-  assert.equal(svc.recordPlay({ title: 'A', group: 'G' }, 'u1').counted, true);
-  for (let i = 0; i < 118; i++) svc.recordPlay({ title: `T${i}`, group: 'G' }, 'u1');
-  assert.throws(() => svc.recordPlay({ title: 'overflow', group: 'G' }, 'u1'),
-    (e) => e.status === 429);
+  assert.equal(play(token).counted, true);
+  for (let i = 0; i < 118; i++) play(tokenFor(svc, `t${i}`));
+  assert.throws(() => play(tokenFor(svc, 'overflow')), (e) => e.status === 429);
 });
 
-test('decay + window: old plays expire after 7 days', () => {
-  const nowRef = { t: Date.parse('2026-12-25T12:00:00Z') };
-  const { svc } = makeService(nowRef);
-  svc.recordPlay({ title: 'Old Hit', group: 'Movies' }, 'u1');
-  nowRef.t += 3 * 24 * 3600 * 1000;
-  const decayed = svc.trending(10)[0];
-  assert.ok(decayed.plays < 1 && decayed.plays > 0.5, `decayed score ${decayed.plays}`);
-  nowRef.t += 5 * 24 * 3600 * 1000;
-  assert.equal(svc.trending(10).length, 0);
-});
-
-test('logo: only path template stored, host dropped, reconstructable', () => {
-  const cat = Catalogue.fromMetadata('c1', 'Mine', [{
-    name: 'Finland One', group: 'Finland', tvgId: 'fi1',
-    streamUrlTemplate: '/live/{username}/{password}/1.m3u8',
-    logoPathTemplate: '/logos/fi1.png',
-  }], '', 'user1');
-  const page = cat.listChannels({});
-  assert.equal(page.channels[0].logoPathTemplate, '/logos/fi1.png');
-  assert.ok(!JSON.stringify(page).includes('provider'));
-  // Raw M3U ingest: full logo URL reduced to path template, host gone.
-  const raw = Catalogue.fromM3U('c2', 'Raw',
-    '#EXTM3U\n#EXTINF:-1 tvg-logo="https://provider.invalid/logos/a.png" group-title="Finland",Finland One\nhttps://provider.invalid/live/fake-user/fake-pass/1.m3u8\n');
-  const stored = JSON.stringify(raw.listChannels({}));
-  assert.ok(stored.includes('/logos/a.png'));
-  for (const secret of ['provider.invalid', 'fake-user', 'fake-pass']) {
-    assert.ok(!stored.includes(secret), `catalogue leaked ${secret}`);
+test('decay within epoch + prune other epochs', () => {
+  // Start at an epoch boundary so day indexes are deterministic.
+  const epochStart = Math.floor(Date.parse('2026-12-25T12:00:00Z') / EPOCH_MS) * EPOCH_MS;
+  const nowRef = { t: epochStart + 3600 * 1000 };
+  const { repo, svc } = makeService(nowRef);
+  const token = tokenFor(svc, 'old hit');
+  for (let i = 0; i < 5; i++) {
+    svc.recordPlay({ epochId: svc.epochId(), token }, `u${i}`, { consent: true });
   }
-  // Host-bearing logo template rejected.
-  assert.throws(() => Catalogue.fromMetadata('c3', 'Bad', [{
-    name: 'X', group: 'G', streamUrlTemplate: '/live/{username}/{password}/1.m3u8',
-    logoPathTemplate: 'https://provider.invalid/logo.png',
-  }], '', 'user1'), /path template/);
+  nowRef.t += 3 * 24 * 3600 * 1000; // 3 days later, same epoch
+  const decayed = svc.trending(10).trending[0];
+  assert.equal(decayed.totalPlays, 5);
+  assert.ok(Math.abs(decayed.plays - 5 * Math.pow(0.85, 3)) < 0.01,
+    `decayed score ${decayed.plays}`);
+  nowRef.t = epochStart + EPOCH_MS + 3600 * 1000; // next epoch
+  assert.deepEqual(svc.trending(10).trending, []);
+  assert.equal(repo.snapshot().length, 0); // other epoch pruned
 });
 
-test('HTTP: trending write needs auth, read is aggregate-only', async (t) => {
-  const { server, trendingRepository } = buildServer();
-  await new Promise((r) => server.listen(0, '127.0.0.1', r));
-  t.after(() => server.close());
-  const base = `http://127.0.0.1:${server.address().port}`;
+test('HTTP: trending read needs session/device token; consent gates writes', async (t) => {
+  const app = buildServer({ trendingSecret: SECRET });
+  await new Promise((r) => app.server.listen(0, '127.0.0.1', r));
+  t.after(() => app.server.close());
+  const base = `http://127.0.0.1:${app.server.address().port}`;
   const call = async (method, path, body, token) => {
     const res = await fetch(base + path, {
       method,
@@ -102,35 +131,50 @@ test('HTTP: trending write needs auth, read is aggregate-only', async (t) => {
     });
     return { status: res.status, json: await res.json().catch(() => ({})) };
   };
-  assert.equal((await call('POST', '/trending/play', { title: 'A', group: 'G' })).status, 401);
-  const reg = await call('POST', '/auth/register', { email: 'trend@example.fi', password: 'long-password-1' });
+  assert.equal((await call('GET', '/trending')).status, 401);
+  assert.equal((await call('GET', '/trending', null, 'bogus')).status, 401);
+  const reg = await call('POST', '/auth/register',
+    { email: 'trend@example.fi', password: 'long-password-1' });
   await require('./totp-helper').enableTotp(base, reg.json.token);
-  const play = await call('POST', '/trending/play', { title: 'Finland One HD', group: 'Finland' }, reg.json.token);
+  const read = await call('GET', '/trending?limit=5', null, reg.json.token);
+  assert.equal(read.status, 200);
+  assert.equal(read.json.threshold, 5);
+  assert.match(read.json.epochKey, /^[0-9a-f]{64}$/);
+  const token = crypto.createHash('sha256')
+    .update(read.json.epochKey + 'finland one').digest('hex');
+  const body = { epochId: read.json.epochId, token };
+  // Consent default off: session play is 403 until opted in.
+  const denied = await call('POST', '/trending/play', body, reg.json.token);
+  assert.equal(denied.status, 403);
+  assert.equal(denied.json.errorCode, 'trending_consent_required');
+  assert.equal((await call('PUT', '/auth/me/trending-consent',
+    { enabled: true }, reg.json.token)).json.shareTrending, true);
+  const play = await call('POST', '/trending/play', body, reg.json.token);
   assert.equal(play.status, 201);
   assert.equal(play.json.counted, true);
-  const pair = await call('POST', '/pairing', { deviceName: 'LG TV', platform: 'webos' });
-  const tvPlay = await call('POST', `/devices/${pair.json.deviceId}/trending/play`,
-    { title: 'finland one', group: 'Finland' }, pair.json.deviceToken);
-  assert.equal(tvPlay.status, 201);
-  const list = await call('GET', '/trending?limit=5');
-  assert.equal(list.status, 200);
-  assert.equal(list.json.trending[0].totalPlays, 2);
-  const stored = JSON.stringify(trendingRepository.snapshot());
-  assert.ok(!stored.includes('trend@example.fi') && !stored.includes(pair.json.deviceId));
-});
+  // Title-shaped play is rejected even with consent.
+  assert.equal((await call('POST', '/trending/play',
+    { ...body, title: 'Finland One' }, reg.json.token)).status, 400);
 
-test('RTP 1 HD + RTP1 across groups combine into one trending entry', () => {
-  assert.equal(trendingKey('RTP 1 HD'), trendingKey('RTP1'));
-  assert.equal(trendingKey('PT: RTP 1 FHD'), 'rtp1');
-  assert.equal(trendingKey('DAZN HD 1'), trendingKey('DAZN 1'));
-  assert.equal(trendingKey('DAZN RAW 1'), trendingKey('DAZN 1'));
-  const nowRef = { t: Date.parse('2026-12-25T12:00:00Z') };
-  const { svc } = makeService(nowRef);
-  svc.recordPlay({ title: 'RTP 1 HD', group: 'PT Portugal' }, 'u1');
-  svc.recordPlay({ title: 'RTP1', group: 'Vodafone' }, 'u2');
-  svc.recordPlay({ title: 'RTP 1', group: 'Generalistas' }, 'u3');
-  const list = svc.trending(10);
-  assert.equal(list.length, 1);
-  assert.equal(list[0].totalPlays, 3);
-  assert.equal(list[0].title, 'RTP 1');
+  // Device token: read works for any device; play needs device consent.
+  const pair = await call('POST', '/pairing', { deviceName: 'LG TV', platform: 'webos' });
+  assert.equal((await call('GET', '/trending', null, pair.json.deviceToken)).status, 200);
+  const tvDenied = await call('POST', `/devices/${pair.json.deviceId}/trending/play`,
+    body, pair.json.deviceToken);
+  assert.equal(tvDenied.status, 403);
+  assert.equal((await call('PUT', `/devices/${pair.json.deviceId}/trending-consent`,
+    { enabled: true }, pair.json.deviceToken)).json.shareTrending, true);
+  const tvPlay = await call('POST', `/devices/${pair.json.deviceId}/trending/play`,
+    body, pair.json.deviceToken);
+  assert.equal(tvPlay.status, 201);
+  // Below threshold: nothing published yet.
+  const list = await call('GET', '/trending', null, reg.json.token);
+  assert.deepEqual(list.json.trending, []);
+  const stored = JSON.stringify(app.trendingRepository.snapshot());
+  assert.ok(!stored.includes('trend@example.fi') && !stored.includes(pair.json.deviceId)
+    && !stored.includes('finland'));
+  // Export includes consent.
+  const exp = await call('GET', '/auth/me/export', null, reg.json.token);
+  assert.equal(exp.json.account.shareTrending, true);
+  assert.equal(exp.json.catalogues, undefined);
 });

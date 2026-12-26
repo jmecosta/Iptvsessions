@@ -3,9 +3,7 @@ const { test } = require('node:test');
 const assert = require('node:assert/strict');
 const { PairingService } = require('../src/services/pairing-service');
 const { RemoteService } = require('../src/services/remote-service');
-const { CatalogueService } = require('../src/services/catalogue-service');
 const { InMemoryDeviceRepository } = require('../src/repositories/in-memory-device-repository');
-const { InMemoryCatalogueRepository } = require('../src/repositories/in-memory-catalogue-repository');
 
 // Composition helper: services wired with in-memory repositories (DI).
 function buildServices(opts = {}) {
@@ -16,8 +14,6 @@ function buildServices(opts = {}) {
     remote: new RemoteService({ deviceRepository, now: opts.now }),
   };
 }
-const { Catalogue } = require('../src/catalogue');
-const { providerHash } = require('../src/parser');
 
 function pairedStore(opts) {
   const { pairing: pairingSvc, remote, deviceRepository } = buildServices(opts);
@@ -62,60 +58,79 @@ test('device and controller tokens have separate roles; only hashes stored', () 
   assert.ok(!stored.includes(claim.controllerToken), 'raw controller token must not be stored');
 });
 
-test('command queue: enqueue, poll, ack removes from pending', async () => {
+test('command queue: encrypted + plaintext transport, poll, ack', async () => {
   const { remote: store, pairing } = pairedStore();
-  const cmd = store.enqueueCommand(pairing.deviceId, {
-    type: 'play',
-    channel: { id: 'abc123', name: 'Sports One', group: 'Sports', streamUrlTemplate: '/live/{username}/{password}/42.m3u8' },
-  });
+  const encryptedCommand = {
+    algorithm: 'ECDH-ES+A256GCM',
+    ephemeralPublicKeyJwk: { kty: 'EC', crv: 'P-256', x: 'AAAA', y: 'BBBB' },
+    iv: 'AAAA', ciphertext: 'Q0lQSEVSVEVYVA',
+  };
+  const cmd = store.enqueueCommand(pairing.deviceId, { encryptedCommand });
   store.enqueueCommand(pairing.deviceId, { type: 'pause' });
+  store.enqueueCommand(pairing.deviceId, { type: 'request_snapshot' });
   const pending = store.pendingCommands(pairing.deviceId);
-  assert.equal(pending.length, 2);
-  assert.equal(pending[0].channel.streamUrlTemplate, '/live/{username}/{password}/42.m3u8');
+  assert.equal(pending.length, 3);
+  // TV poll returns commands exactly as stored: ciphertext only.
+  assert.deepEqual(pending[0].encryptedCommand.ciphertext, 'Q0lQSEVSVEVYVA');
+  assert.equal(pending[0].type, undefined);
+  assert.ok(!JSON.stringify(pending).includes('Sports One'));
   assert.ok(store.ackCommand(pairing.deviceId, cmd.id));
-  assert.deepEqual(store.pendingCommands(pairing.deviceId).map((c) => c.type), ['pause']);
+  assert.deepEqual(store.pendingCommands(pairing.deviceId).map((c) => c.type),
+    ['pause', 'request_snapshot']);
   // Long-poll resolves immediately when commands are already pending.
   await store.waitForCommands(pairing.deviceId, 1000);
 });
 
-test('commands reject credentials and credentialed/host templates', () => {
+test('commands reject plaintext play/favourite/channel/title metadata', () => {
   const { remote: store, pairing } = pairedStore();
+  for (const bad of [
+    { type: 'play', channel: { name: 'Sports One' } },
+    { type: 'play' },
+    { type: 'favourite', channel: { id: 'x' } },
+    { type: 'pause', title: 'Sports One' },
+    { type: 'pause', favourite: 'x' },
+    { type: 'volume_up' },
+    { encryptedCommand: { algorithm: 'ECDH-ES+A256GCM', iv: 'AAAA', ciphertext: 'AAAA' } },
+    { type: 'pause', encryptedCommand: { algorithm: 'RSA-OAEP-256+A256GCM', wrappedKey: 'AAAA', iv: 'AAAA', ciphertext: 'AAAA' } },
+    { encryptedCommand: { algorithm: 'RSA-OAEP-256+A256GCM', wrappedKey: 'AAAA', iv: 'AAAA', ciphertext: 'AAAA', title: 'X' } },
+  ]) {
+    assert.throws(() => store.enqueueCommand(pairing.deviceId, bad),
+      /not allowed|not accepted|either|ephemeral|Unknown|must be/, JSON.stringify(bad));
+  }
   assert.throws(() => store.enqueueCommand(pairing.deviceId,
-    { type: 'play', channel: { name: 'X', password: 'secret' } }), /Credential field/);
-  assert.throws(() => store.enqueueCommand(pairing.deviceId,
-    { type: 'play', channel: { name: 'X', streamUrlTemplate: 'https://provider.example/live/u/p/1.m3u8' } }), /path template/);
-  assert.throws(() => store.enqueueCommand(pairing.deviceId,
-    { type: 'play', channel: { name: 'X', streamUrlTemplate: '/live/realuser/realpass/1.m3u8' } }), /non-placeholder/);
-  assert.throws(() => store.enqueueCommand(pairing.deviceId, { type: 'volume_up' }), /Unknown command/);
+    { type: 'pause', password: 'secret' }), /Credential field/);
+  assert.equal(store.pendingCommands(pairing.deviceId).length, 0);
 });
 
-test('device state report: now playing + favourites, no credentials', () => {
-  const { remote: store, pairing } = pairedStore();
-  const state = store.reportState(pairing.deviceId, {
-    status: 'playing',
-    nowPlaying: { id: 'abc123', name: 'Sports One', group: 'Sports' },
-    favourites: ['abc123'],
-  });
+test('device state report: status only, nowPlaying/favourites rejected', () => {
+  const { remote: store, pairing, deviceRepository } = pairedStore();
+  const state = store.reportState(pairing.deviceId, { status: 'playing' });
   assert.equal(state.status, 'playing');
-  assert.equal(state.nowPlaying.name, 'Sports One');
-  assert.deepEqual(state.favourites, ['abc123']);
-  assert.throws(() => store.reportState(pairing.deviceId, { status: 'playing', username: 'alice' }), /Credential field/);
+  assert.equal(state.nowPlaying, undefined);
+  assert.equal(state.favourites, undefined);
+  assert.throws(() => store.reportState(pairing.deviceId,
+    { status: 'playing', nowPlaying: { name: 'Sports One' } }), /status only/);
+  assert.throws(() => store.reportState(pairing.deviceId,
+    { status: 'playing', favourites: ['abc'] }), /status only/);
+  assert.throws(() => store.reportState(pairing.deviceId,
+    { status: 'bogus' }), /status must be/);
+  assert.throws(() => store.reportState(pairing.deviceId,
+    { status: 'playing', username: 'alice' }), /Credential field/);
+  const stored = JSON.stringify([...deviceRepository.devices.values()]);
+  for (const banned of ['nowPlaying', 'favourites', 'catalogueId', 'Sports One']) {
+    assert.ok(!stored.includes(banned), `device storage leaked ${banned}`);
+  }
 });
 
-test('credential-free catalogue: metadata ingest stores no host/credentials', () => {
-  const hash = providerHash('https://provider.example:8080/get.php?username=alice&password=secret');
-  assert.match(hash, /^[a-f0-9]{64}$/);
-  assert.equal(hash, providerHash('provider.example:8080')); // stable, host-only
-  const cat = Catalogue.fromMetadata('m', 'Meta', [
-    { name: 'Sports One', group: 'Sports', tvgId: 's1', streamUrlTemplate: '/live/{username}/{password}/42.m3u8' },
-  ], hash);
-  const stored = JSON.stringify(cat.channels) + cat.providerHash;
-  assert.ok(!stored.includes('provider.example'));
-  assert.ok(!stored.includes('alice') && !stored.includes('secret'));
-  assert.equal(cat.search({ q: 'sports' })[0].streamUrlTemplate, '/live/{username}/{password}/42.m3u8');
-  assert.throws(() => Catalogue.fromMetadata('m2', 'Bad', [
-    { name: 'X', group: 'G', streamUrlTemplate: 'https://provider.example/live/alice/secret/1.m3u8' },
-  ], hash), /path template/);
+test('authenticateAny + device trending consent default off', () => {
+  const { store, pairing } = pairedStore();
+  assert.equal(store.authenticateAny(pairing.deviceToken).id, pairing.deviceId);
+  assert.equal(store.authenticateAny('wrong'), null);
+  assert.equal(store.getShareTrending(pairing.deviceId), false);
+  assert.deepEqual(store.setShareTrending(pairing.deviceId, true),
+    { deviceId: pairing.deviceId, shareTrending: true });
+  assert.equal(store.getShareTrending(pairing.deviceId), true);
+  assert.throws(() => store.setShareTrending(pairing.deviceId, 'yes'), /boolean/);
 });
 
 test('services depend on repository interface, not concrete storage (DI)', () => {
@@ -143,15 +158,4 @@ test('services depend on repository interface, not concrete storage (DI)', () =>
   assert.equal(remote.pendingCommands(p.deviceId).length, 1);
   assert.throws(() => new PairingService({}), /requires a deviceRepository/);
   assert.throws(() => new RemoteService({}), /requires a deviceRepository/);
-});
-
-test('CatalogueService ingests/searches via injected repository', () => {
-  const svc = new CatalogueService({ catalogueRepository: new InMemoryCatalogueRepository() });
-  const cat = svc.addFromMetadata('Meta', [
-    { name: 'Sports One', group: 'Sports', streamUrlTemplate: '/live/{username}/{password}/1.m3u8' },
-  ], providerHash('provider.example'));
-  assert.equal(svc.count(), 1);
-  assert.equal(svc.get(cat.id).search({ q: 'sports' })[0].name, 'Sports One');
-  assert.equal(svc.listSummaries()[0].channelCount, 1);
-  assert.throws(() => new CatalogueService({}), /requires a catalogueRepository/);
 });

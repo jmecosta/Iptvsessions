@@ -3,6 +3,14 @@
 > Internal notes, **not legal advice**. Get a Finnish lawyer to review before
 > charging money, submitting to app stores, or signing payment-processor terms.
 
+## Reviewer / payment-provider notes
+
+See `docs/REVIEWER-NOTES.md` for LG/Samsung reviewer architecture
+notes, the Paddle compliance explanation (software functionality
+only, no content/access sold), the DSA notice-contact placeholder,
+and the synthetic reviewer playlist (`docs/test-playlist.m3u`,
+invented names, `example.com`, non-playing).
+
 ## Positioning (the shield)
 
 Kanalisto is a **bring-your-own-playlist speed tool**:
@@ -12,15 +20,15 @@ Kanalisto is a **bring-your-own-playlist speed tool**:
   user's playlist source to the user's TV/device; a TV-local helper may
   fetch on the TV itself, but Kanalisto does not host or rebroadcast video.
 - It **never shares playlists or accounts between users**. Imported
-  catalogues are private to the account; only invented generic sample data
-  is shared as a demo.
-- Playlist credentials and provider hostnames are **not stored by the
-  backend**: the backend stores channel metadata, stream path templates,
-  and a hashed provider identity, and rejects credential-bearing catalogue
-  payloads. Credentials live on the user's TV and are injected locally at
-  play time. The documented fallback for TVs without a native service may
-  receive a playlist URL transiently to encrypt credentials to the TV; it
-  must discard plaintext and never log or store it (see `AGENTS.md`).
+  catalogues stay on the user's TV/phone only; only invented generic
+  sample data is shared as a demo.
+- Playlist credentials, provider hostnames **and all catalogue metadata**
+  are **not stored by the backend**: no names/groups/logos/templates/
+  provider hashes/favourites/now-playing/plaintext preferences. Phone<->TV
+  catalogue snapshots, preferences and play commands are end-to-end
+  ciphertext relay only; trending is blinded epoch tokens with a >=5
+  threshold. Credentials live on the user's TV and are injected locally
+  at play time. There is no backend playlist fetch (see `AGENTS.md`).
 - Marketing must never suggest Kanalisto gives access to content, recommend
   a playlist provider, help users find pirate providers, or target
   pirate/reseller communities.
@@ -55,13 +63,13 @@ not verify the source of user playlists and must not encourage infringing use.
 ## Privacy / GDPR notes
 
 - Account emails are personal data: collect the minimum, state the purpose,
-  allow deletion (`DELETE /auth/me` cascades devices + private catalogues),
+  allow deletion (`DELETE /auth/me` cascades devices + encrypted blobs),
   and don't sell/share them. Passwords stored only as scrypt hashes,
   session/device tokens only as hashes; never log either.
 - Kanalisto account password ≠ playlist password: the latter never reaches
   the backend. Keep that distinction explicit in user-facing copy.
-- Playlist metadata can reveal viewing interests; treat imported catalogues
-  as private user data with access control and deletion.
+- Playlist metadata can reveal viewing interests; therefore it is kept
+  device-local / end-to-end encrypted, never server-readable.
 - Credentials: never store, never log. See `SECURITY.md` and `PRIVACY.md`.
 - Before launch: identify the data controller, lawful basis, retention
   periods, processors/sub-processors (hosting, email, payments), and data

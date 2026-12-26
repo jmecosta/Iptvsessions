@@ -61,6 +61,6 @@ test('0.6.13 flat combined grid, no group/provider rails', () => {
   assert.match(app, /renderPool\(gridPool,win\)/);
   assert.match(app, /esc\(cardMeta\(c\)\)/);
   // Home is rails only (0.6.36): Recent/Favourites/Continue/Trending.
-  assert.match(app, /\['Trending',trendItems\.slice\(0,20\)\]/);
+  assert.match(app, /\['Popular in your list',trendItems\.slice\(0,20\)\]/);
   assert.match(app, /'Continue watching'/);
 });

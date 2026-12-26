@@ -8,7 +8,9 @@
 // scoped device token.
 const crypto = require('node:crypto');
 const { sha256, newToken, timingSafeEqualHex } = require('../tokens');
-const { validatePublicKeyJwk } = require('./credential-relay-service');
+const { validatePublicKeyJwk } = require('../encrypted-payload');
+const { cleanDevice } = require('../device-cleanup');
+const { badRequest } = require('../validation');
 
 const CODE_ALPHABET = 'ABCDEFGHJKMNPQRSTUVWXYZ23456789'; // no 0/O/1/I/L lookalikes
 const DEFAULT_CODE_TTL_MS = 5 * 60 * 1000;
@@ -40,13 +42,12 @@ class PairingService {
       deviceTokenHash: sha256(deviceToken),
       ownerUserId: null, // set when an authenticated user claims the code
       publicKeyJwk: validatePublicKeyJwk(publicKeyJwk),
-      catalogueId: null,
       onboardingStatus: 'waiting_pair',
       onboardingUpdatedAt: new Date(this.now()).toISOString(),
       controllerTokenHashes: [],
       commands: [],
-      favourites: [],
-      state: { status: 'idle', nowPlaying: null, updatedAt: null },
+      shareTrending: false, // blinded trending is opt-in, default off
+      state: { status: 'idle', updatedAt: null },
     });
     const pairingCode = this._issueCode(device.id);
     return {
@@ -97,7 +98,10 @@ class PairingService {
     this.devices.deleteCode(this._codeKey(normalized)); // single-use
     const controllerToken = newToken();
     device.ownerUserId = userId;
-    if (!device.catalogueId) device.onboardingStatus = 'paired_waiting_playlist';
+    cleanDevice(device);
+    if (!['ready', 'loading_playlist'].includes(device.onboardingStatus)) {
+      device.onboardingStatus = 'paired_waiting_playlist';
+    }
     device.onboardingUpdatedAt = new Date(this.now()).toISOString();
     device.controllerTokenHashes.push({
       hash: sha256(controllerToken), name: String(controllerName).slice(0, 80), userId,
@@ -108,7 +112,6 @@ class PairingService {
       // Phone encrypts playlist credentials to this key; null on old TV apps.
       publicKeyJwk: device.publicKeyJwk || null,
       onboardingStatus: device.onboardingStatus,
-      catalogueId: device.catalogueId || null,
     };
   }
 
@@ -122,7 +125,37 @@ class PairingService {
     return null;
   }
 
+  // Any valid device token (for account-less reads like blinded
+  // trending): returns the device record or null. Device role only —
+  // controller tokens do not qualify.
+  authenticateAny(token) {
+    if (!token || !this.devices.listDevices) return null;
+    const hash = sha256(token);
+    for (const device of this.devices.listDevices()) {
+      if (device.deviceTokenHash && timingSafeEqualHex(hash, device.deviceTokenHash)) {
+        cleanDevice(device);
+        return device;
+      }
+    }
+    return null;
+  }
+
   deviceExists(deviceId) { return !!this.devices.getDevice(deviceId); }
+
+  // Blinded-trending consent for this TV (opt-in, default off).
+  getShareTrending(deviceId) {
+    const device = this.devices.getDevice(deviceId);
+    return !!device && device.shareTrending === true;
+  }
+  setShareTrending(deviceId, enabled) {
+    const device = this.devices.getDevice(deviceId);
+    if (!device) throw Object.assign(new Error('Device not found'), { status: 404 });
+    if (typeof enabled !== 'boolean') throw badRequest('enabled must be a boolean');
+    cleanDevice(device);
+    device.shareTrending = enabled;
+    this.devices.saveDevice(device);
+    return { deviceId, shareTrending: device.shareTrending };
+  }
 
   // TV (device token, enforced by caller) registers/rotates its public key.
   registerPublicKey(deviceId, publicKeyJwk) {
@@ -139,11 +172,12 @@ class PairingService {
   getDeviceForOwner(deviceId, userId) {
     const device = this.devices.getDevice(deviceId);
     if (!device || !userId || device.ownerUserId !== userId) return null;
+    cleanDevice(device);
     return {
       deviceId: device.id, deviceName: device.name, platform: device.platform,
       createdAt: device.createdAt, lastSeenAt: device.lastSeenAt,
       onboardingStatus: device.onboardingStatus || 'paired_waiting_playlist',
-      catalogueId: device.catalogueId || null,
+      shareTrending: device.shareTrending === true,
       publicKeyJwk: device.publicKeyJwk || null,
     };
   }
@@ -155,11 +189,12 @@ class PairingService {
   infoForDevice(deviceId) {
     const device = this.devices.getDevice(deviceId);
     if (!device) return null;
+    cleanDevice(device);
     return {
       deviceId: device.id, deviceName: device.name, platform: device.platform,
       createdAt: device.createdAt, lastSeenAt: device.lastSeenAt,
       onboardingStatus: device.onboardingStatus || 'waiting_pair',
-      catalogueId: device.catalogueId || null,
+      shareTrending: device.shareTrending === true,
       lastSyncAt: device.onboardingUpdatedAt || null,
       ownerUserId: device.ownerUserId || null,
     };
@@ -172,15 +207,17 @@ class PairingService {
   }
 
   listDevicesForUser(userId) {
-    return this.devices.listDevicesByOwner(userId).map((d) => ({
-      deviceId: d.id, deviceName: d.name, platform: d.platform,
-      createdAt: d.createdAt, lastSeenAt: d.lastSeenAt,
-      status: d.state.status,
-      onboardingStatus: d.onboardingStatus || 'paired_waiting_playlist',
-      catalogueId: d.catalogueId || null,
-      hasPublicKey: !!d.publicKeyJwk,
-      nowPlaying: d.state.nowPlaying ? { name: d.state.nowPlaying.name } : null,
-    }));
+    return this.devices.listDevicesByOwner(userId).map((d) => {
+      cleanDevice(d);
+      return {
+        deviceId: d.id, deviceName: d.name, platform: d.platform,
+        createdAt: d.createdAt, lastSeenAt: d.lastSeenAt,
+        status: d.state.status,
+        onboardingStatus: d.onboardingStatus || 'paired_waiting_playlist',
+        shareTrending: d.shareTrending === true,
+        hasPublicKey: !!d.publicKeyJwk,
+      };
+    });
   }
 
   // Revoke = delete device, its tokens, and any pending pairing codes.

@@ -1,11 +1,13 @@
 'use strict';
 /* Postgres storage engine for the repository adapters.
    One table per collection (users, sessions, devices, pairing_codes,
-   claim_failures, catalogues, preferences, trending, oauth_identities,
-   credential_relays), each row = primary key + JSONB document. The
-   documents are exactly the objects the in-memory repositories hold
-   (password hashes, token hashes, catalogue metadata/templates,
-   ciphertext relays) — never playlist credentials or provider hosts.
+   claim_failures, trending, oauth_identities, credential_relays,
+   encrypted_blobs; legacy catalogues/preferences tables are kept only
+   so the boot migration can delete their rows), each row = primary key
+   + JSONB document. The documents are exactly the objects the in-memory
+   repositories hold (password hashes, token hashes, ciphertext relays
+   and blobs, blinded trending tokens) — never playlist credentials,
+   provider hosts, or catalogue metadata.
    Migrations are idempotent CREATE TABLE IF NOT EXISTS, run at boot.
    Writes go through a serialized queue (write-through cache pattern:
    services keep their synchronous repository interfaces, reads are
@@ -15,8 +17,10 @@
 
 const TABLES = [
   'users', 'sessions', 'devices', 'pairing_codes', 'claim_failures',
-  'catalogues', 'preferences', 'trending', 'oauth_identities',
-  'credential_relays',
+  'trending', 'oauth_identities', 'credential_relays', 'encrypted_blobs',
+  // Legacy collections: created if missing only so createPostgresRepositories
+  // can load + delete every row (zero-metadata migration). Never written.
+  'catalogues', 'preferences',
 ];
 
 const { DataProtector } = require('../data-protection');
@@ -31,7 +35,7 @@ class PostgresStore {
     this.queue = Promise.resolve();
     this.lastError = null;
     // App-level AES-256-GCM encryption of every document at rest
-    // (catalogues, preferences, device names, accounts...). A DB dump
+    // (device names, accounts, ciphertext blobs...). A DB dump
     // without DATA_ENCRYPTION_KEY is ciphertext. See data-protection.js.
     this.protector = protector;
   }
@@ -48,7 +52,7 @@ class PostgresStore {
     await this.pool.query(
       "CREATE INDEX IF NOT EXISTS devices_owner_idx ON devices ((data->>'ownerUserId'))");
     await this.pool.query(
-      "CREATE INDEX IF NOT EXISTS catalogues_owner_idx ON catalogues ((data->>'ownerUserId'))");
+      "CREATE INDEX IF NOT EXISTS encrypted_blobs_device_idx ON encrypted_blobs ((data->>'deviceId'))");
   }
 
   async loadAll(table) {

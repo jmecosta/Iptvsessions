@@ -31,16 +31,13 @@ in an HTTP route/UI handler, stop and refactor instead.
 ## Credential-free rule — non-negotiable
 
 - Backend **never stores or logs** playlist credentials, provider
-  hostnames, raw M3U playlists, or video, and never proxies video. Only
-  channel metadata, stream path templates
-  (`/live/{username}/{password}/…`), and hashed provider identity
-  (`providerHash`) may be stored server-side. Sole exception (fallback for TVs
-  without a native service, e.g. Tizen; default is TV-service fetch
-  where the backend never sees the URL): `POST /devices/:id/playlist/fetch`
-  may receive a playlist URL and fetch it transiently in memory
-  (SSRF-hardened, rate limited, auth required), then must encrypt
-  credentials to the TV and discard all plaintext; upload/paste remains
-  the zero-see path. Any other plaintext credential path is forbidden.
+  hostnames, raw M3U playlists, or video, and never proxies video. **Zero backend catalogue metadata:** no channel/movie/series names,
+  groups, tvg-ids, logos, stream templates, provider hashes, favourites,
+  now-playing titles, or plaintext preferences may be stored or logged
+  server-side. Catalogue/preferences/remote play payloads travel only as
+  end-to-end ciphertext relay (phone<->TV public keys, TTL, ack-delete)
+  or stay on the user's devices. No backend playlist fetch. Trending is
+  blinded epoch tokens only (below).
 - Credentials + provider base URL live **only on the user's TV/device** and
   are injected locally at play time. Clients strip credentials/hostname
   before any upload; backend validation rejects credential fields, absolute
@@ -56,7 +53,10 @@ in an HTTP route/UI handler, stop and refactor instead.
   documents are AES-256-GCM encrypted at rest (`DATA_ENCRYPTION_KEY`).
   Production refuses to boot without both. Never log PII; audit logs
   carry event + peppered actor hash only.
-- Trending sharing is opt-in, default off, anonymous aggregates only.
+- Trending sharing is opt-in, default off, server-enforced consent;
+  clients send only blinded epoch tokens (SHA-256 of epoch key +
+  normalized title), server stores token/day-counts only, threshold >=5,
+  weekly epoch rotation, no title/group/timestamp/identity in aggregate.
 - Payment card data must never reach Kanalisto: hosted checkout only
   (Stripe/Paddle), store only customer/subscription IDs (docs/PAYMENTS.md).
 - TOTP 2FA is mandatory for **every** account (email + Google):

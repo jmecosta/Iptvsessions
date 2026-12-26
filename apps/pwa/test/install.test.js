@@ -98,7 +98,7 @@ test("service worker caches shell allowlist only, never auth/API", () => {
   const sw = fs.readFileSync(path.join(root, "sw.js"), "utf8");
   for (const shell of ["./index.html", "./install.js", "./manifest.webmanifest", "./icon-192.png", "./icon-512.png"])
     assert.ok(sw.includes(shell), shell);
-  assert.match(sw, /NEVER_CACHE.*auth\|devices\|pairing\|catalogues\|health/);
+  assert.match(sw, /NEVER_CACHE.*auth\|devices\|pairing\|health\|trending/);
   assert.match(sw, /authorization/);
   assert.match(sw, /method !== "GET"/);
   assert.ok(!/cache\.put\(req/.test(sw.replace(/isShellRequest[\s\S]*?cache\.put\(req/, "")) || sw.includes("isShellRequest"));
@@ -149,6 +149,7 @@ test("Add playlist uses encrypted TV-fetch first; backend never sees URL", () =>
   assert.ok(handler.indexOf('mode: "tv-fetch"') < handler.indexOf("file.text()"), "TV fetch before file parsing");
   assert.ok(!/\/playlist\/fetch/.test(html), "no backend playlist fetch from phone");
   assert.match(handler, /encryptForTv/);
+  assert.ok(handler.includes('mode: "encrypted-import", encryptedCredentials'));
   // Safe diagnostic code from the backend is shown to the user.
   assert.match(html, /err\.errorCode = data\.errorCode/);
   assert.match(handler, /\(code: " \+ e\.errorCode \+ "\)/);

@@ -3,14 +3,10 @@ const test=require('node:test');const assert=require('node:assert/strict');
 const fs=require('node:fs');const path=require('node:path');
 const app=fs.readFileSync(path.join(__dirname,'../../webos/js/app.js'),'utf8');
 const pwa=fs.readFileSync(path.join(__dirname,'../../pwa/index.html'),'utf8');
-const {sanitize}=require('../../../backend/src/services/preferences-service');
-test('0.6.24 Portugal-only sanitize is consistent',()=>{
- assert.deepEqual(sanitize({visibleCountries:['PT','FI'],hideOtherCountries:true,defaultCountry:'PT'}),
-  {...sanitize({}),visibleCountries:['PT'],hideOtherCountries:true,defaultCountry:'PT'});
- const single=sanitize({visibleCountries:['pt'],defaultCountry:'FI'});
- assert.equal(single.defaultCountry,'PT');assert.equal(single.hideOtherCountries,true);
- const multi=sanitize({visibleCountries:['PT','ES'],defaultCountry:'FI'});
- assert.equal(multi.defaultCountry,'PT');assert.equal(multi.hideOtherCountries,false);
+test('encrypted preferences only: decrypt relay, none keeps local',()=>{
+ assert.match(app,/data\.encryptedPreferences/);
+ assert.match(app,/decryptRelay\(data\.encryptedPreferences\)/);
+ assert.doesNotMatch(app,/data\.preferences/);
 });
 test('0.6.24 TV enforces default/restricted country on merge+apply',()=>{
  for(const n of ['enforceCountrySelection','preferredCountry','countryRestricted',
@@ -20,12 +16,6 @@ test('0.6.24 TV enforces default/restricted country on merge+apply',()=>{
  assert.match(app,/applyPreferences[\s\S]*enforceCountrySelection\(\)/);
  assert.ok(app.includes("'Country config: '"));
 });
-test('0.6.24 PWA save re-resolves TV and verifies response',()=>{
- assert.ok(pwa.includes('Re-resolve the account'));
- assert.ok(pwa.includes('customPrefs=saved.preferences'));
- assert.ok(pwa.includes('customPrefs.visibleCountries=[customPrefs.defaultCountry]'));
-});
-
 test('0.6.24 no Finland override: PT enforced before rows merge, label never list[0]',()=>{
  assert.ok(app.includes("defaultCountry:null"));
  assert.ok(!app.includes("defaultCountry:'FI'"));

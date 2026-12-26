@@ -8,13 +8,13 @@
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
 <meta name="apple-mobile-web-app-title" content="Kanalisto">
-<meta name="description" content="Kanalisto — bring-your-own-playlist IPTV catalogue accelerator. No channels included.">
-<meta name="kanalisto-build" content="2026.12.25.40">
+<meta name="description" content="Kanalisto — bring-your-own-playlist IPTV player. No channels included; your list stays on your TV and phone.">
+<meta name="kanalisto-build" content="2026.12.26.41">
 <title>Kanalisto</title>
-<link rel="manifest" href="manifest.webmanifest?v=2026.12.25.40">
-<link rel="icon" type="image/png" sizes="32x32" href="favicon-32.png?v=2026.12.25.40">
-<link rel="icon" type="image/png" sizes="16x16" href="favicon-16.png?v=2026.12.25.40">
-<link rel="apple-touch-icon" sizes="180x180" href="apple-touch-icon.png?v=2026.12.25.40">
+<link rel="manifest" href="manifest.webmanifest?v=2026.12.26.41">
+<link rel="icon" type="image/png" sizes="32x32" href="favicon-32.png?v=2026.12.26.41">
+<link rel="icon" type="image/png" sizes="16x16" href="favicon-16.png?v=2026.12.26.41">
+<link rel="apple-touch-icon" sizes="180x180" href="apple-touch-icon.png?v=2026.12.26.41">
 <style>
 :root{--bg:#070b14;--card:#141b24;--card2:#1a2431;--text:#f2f6fb;--muted:#9fb0c3;--accent:#e50914;--accent2:#ff4d4d;--line:#263244;--danger:#f87171}
 *{box-sizing:border-box}html,body{margin:0;background:var(--bg);color:var(--text);font-family:system-ui,-apple-system,Segoe UI,Roboto,Helvetica,Arial,sans-serif}
@@ -190,6 +190,7 @@ nav button.on{color:#ff4d4d}
       <div id="topicChips" class="chips" role="tablist" aria-label="Topics"></div>
       <div id="chips" class="chips" role="tablist" aria-label="Groups"></div>
       <div id="meta" class="meta"></div>
+      <div id="snapshotStatus" class="meta" role="status"></div>
       <div id="home"><div id="hero" class="hero"></div><div id="rails"></div></div>
       <div id="list" class="posterGrid hidden"></div>
       <button class="btn secondary hidden" id="loadMoreBtn">Load more channels</button>
@@ -213,8 +214,10 @@ nav button.on{color:#ff4d4d}
       <p>Paste your M3U URL and tap Add — your TV does the heavy lifting.
       The link is encrypted to your TV (our server never sees it, never stored or logged);
       the TV downloads, reads and indexes the playlist itself, keeps your provider login
-      on the TV only, and syncs just channel names + templates. No typing on the TV.
-      Upload/paste the .m3u also works: then this phone parses it instead.</p>
+      on the TV only, and sends this phone an encrypted snapshot of channel names.
+      No typing on the TV.
+      Upload/paste the .m3u also works: then this phone parses it locally and sends it
+      to the TV encrypted.</p>
       <label for="tvM3uUrl">M3U URL</label>
       <input id="tvM3uUrl" type="url" placeholder="https://playlist.example/playlist.m3u" autocomplete="off">
       <label for="tvM3uFile">…or upload .m3u file</label>
@@ -233,7 +236,7 @@ nav button.on{color:#ff4d4d}
           <li data-stage="0"><span class="mark">○</span>Sending link to TV</li>
           <li data-stage="1"><span class="mark">○</span>TV downloading playlist</li>
           <li data-stage="2"><span class="mark">○</span>TV reading channels</li>
-          <li data-stage="3"><span class="mark">○</span>Syncing catalogue</li>
+          <li data-stage="3"><span class="mark">○</span>TV preparing snapshot</li>
         </ol>
         <p class="addProgressNote" id="addProgressNote">Large lists can take 1–2 minutes. Keep this page open. Stages are estimated until your TV confirms.</p>
         <button type="button" class="btn secondary" id="cancelAddBtn">Cancel</button>
@@ -264,8 +267,8 @@ nav button.on{color:#ff4d4d}
       <p>Server is built in — nothing to set up. Override below is for development only; leave empty.</p>
       <label for="apiBase">Backend API override (optional, saved on this device)</label>
       <input id="apiBase" type="url" placeholder="Built-in server" autocomplete="off">
-      <button class="btn secondary" id="trendingToggle">Share trending: off</button>
-      <p style="font-size:13px">Trending shares only anonymous counts (title + group) so everyone sees what's popular. No account, credentials, provider or stream address is sent.</p>
+      <button class="btn secondary" id="trendingToggle">Share anonymous popularity: off</button>
+      <p style="font-size:13px">Optional and off by default. If you turn it on, only a blinded weekly token is sent — never a title, group, credentials, provider or stream address. “Popular in your list” only ever shows titles already in your own playlist.</p>
       <button class="btn" id="saveApiBtn">Save</button>
       <button class="btn secondary" id="pingBtn">Ping /health</button>
       <div id="apiStatus" class="status" role="status"></div>
@@ -308,7 +311,7 @@ nav button.on{color:#ff4d4d}
     <div class="card hidden" id="customizeCard">
       <h2>Customize TV</h2>
       <p class="meta">Countries and topics sync to your TV and phone. Movies/series always show.</p>
-      <div id="customizeLoadStatus" class="status" role="status">Loading your TV catalogue…</div>
+      <div id="customizeLoadStatus" class="status" role="status">Loading your TV snapshot…</div>
       <button class="btn secondary hidden" id="customizeRetryBtn">Retry loading countries &amp; topics</button>
       <label class="checkRow">Default country
         <select id="defaultCountry"><option value="">Loading…</option></select></label>
@@ -425,17 +428,17 @@ nav button.on{color:#ff4d4d}
       <div id="billingStatus" class="status" role="status"></div>
     </div>
     <div class="grid">
-      <div class="card"><div class="price">€1<small>/mo</small></div><p>Monthly. Fast cached catalogue, instant search, phone remote.</p><button class="btn" data-checkout="monthly">Subscribe monthly</button></div>
+      <div class="card"><div class="price">€1<small>/mo</small></div><p>Monthly. Fast local snapshot, instant search, phone remote.</p><button class="btn" data-checkout="monthly">Subscribe monthly</button></div>
       <div class="card"><div class="price">€10<small>/yr</small></div><p>Yearly — about €0.83/mo. Same features, one payment.</p><button class="btn" data-checkout="yearly">Subscribe yearly</button></div>
     </div>
     <div class="card"><h2>FAQ</h2>
       <details><summary>Does Kanalisto include channels?</summary><p>No. It's a bring-your-own-playlist accelerator. Sample channels here are invented generic placeholders on example.com; no real channel names, logos, artwork, or playlist sources are shown.</p></details>
-      <details><summary>Do you proxy or host video?</summary><p>No. Video goes from your playlist source to your device, not through the Kanalisto backend. We index catalogue metadata so search is fast.</p></details>
-      <details><summary>Are my credentials stored?</summary><p>Playlist username/password fields in this PWA are never stored or sent to Kanalisto. Your Kanalisto account password is hashed on the backend; stream URLs are templatized to {username}/{password} placeholders.</p></details>
-      <details><summary>Why is my TV app search slow?</summary><p>Huge playlists are downloaded and searched locally on weak TV hardware. Kanalisto loads once, shares the catalogue cache, and sends only the channels you ask for.</p></details>
+      <details><summary>Do you proxy or host video?</summary><p>No. Video goes from your playlist source to your TV, not through the Kanalisto backend. Your channel list lives on your TV, with an encrypted snapshot on your phone — the server never sees it.</p></details>
+      <details><summary>Are my credentials stored?</summary><p>Playlist username/password fields in this PWA are never stored or sent in plaintext — they travel encrypted to your TV only. Your Kanalisto account password is hashed on the backend.</p></details>
+      <details><summary>Why is my TV app search slow?</summary><p>Huge playlists are downloaded and searched locally on weak TV hardware. Kanalisto's TV app indexes your list once on the TV and sends your phone an encrypted snapshot, so search is instant on both.</p></details>
     </div>
   </section>
-  <footer class="buildFooter">Kanalisto build 2026.12.25.40</footer>
+  <footer class="buildFooter">Kanalisto build 2026.12.26.41</footer>
 </main>
 
 <div id="totpEmailResetLanding" class="totpGate hidden" role="dialog" aria-modal="true" aria-labelledby="totpEmailResetTitle">
@@ -488,16 +491,17 @@ nav button.on{color:#ff4d4d}
   <button data-tab="pricing"><span>€</span>Pricing</button>
 </nav>
 
-<script src="js/config.js?v=2026.12.25.40"></script>
-<script src="js/crypto-relay.js?v=2026.12.25.40"></script>
-<script src="js/country.js?v=2026.12.25.40"></script>
-<script src="js/topics.js?v=2026.12.25.40"></script>
-<script src="js/channel-display.js?v=2026.12.25.40"></script>
-<script src="js/poster.js?v=2026.12.25.40"></script>
-<script src="js/qr.js?v=2026.12.25.40"></script>
-<script src="js/pairing-state.js?v=2026.12.25.40"></script>
-<script src="js/playlist-progress.js?v=2026.12.25.40"></script>
-<script src="js/history-nav.js?v=2026.12.25.40"></script>
+<script src="js/config.js?v=2026.12.26.41"></script>
+<script src="js/phone-store.js?v=2026.12.26.41"></script>
+<script src="js/crypto-relay.js?v=2026.12.26.41"></script>
+<script src="js/country.js?v=2026.12.26.41"></script>
+<script src="js/topics.js?v=2026.12.26.41"></script>
+<script src="js/channel-display.js?v=2026.12.26.41"></script>
+<script src="js/poster.js?v=2026.12.26.41"></script>
+<script src="js/qr.js?v=2026.12.26.41"></script>
+<script src="js/pairing-state.js?v=2026.12.26.41"></script>
+<script src="js/playlist-progress.js?v=2026.12.26.41"></script>
+<script src="js/history-nav.js?v=2026.12.26.41"></script>
 <script>
 "use strict";
 const BASES = {
@@ -520,59 +524,104 @@ function sampleChannels(){
   return out; // 5 groups x 10 bases x 4 variants = 200
 }
 function setChannels(list){list.forEach(c=>KanalistoCountry.annotate(c));
-  return KanalistoDisplay.dedupe(list);}
+  const out=KanalistoDisplay.dedupe(list);
+  out.forEach(c=>{ c._kind=KanalistoTopics.kindOf(c);
+    c._topic=c.topic||KanalistoTopics.topicOf(c);
+    c._search=((c.displayName||c.name)+" "+c.name+" "+(c.group||"")).toLowerCase(); });
+  return out;}
 let channels = setChannels(sampleChannels());
-/* Catalogue source: 'demo' sample only until a paired TV catalogue is
-   known; then 'paired' = server-paged browse/search of the real 38k
-   catalogue. 'local' = explicit phone import/sample override. */
+/* Browse source: 'demo' fake sample only, or 'snapshot' = the slim
+   channel list decrypted from the TV's encrypted snapshot and stored
+   encrypted on this phone. Browse/search/customize/remote are local
+   only — the backend never sees channel metadata. */
 let catalogueMode = "demo", localOverride = false;
-let pairedTotal = 0, pairedGroups = [], pairedCountries = [], pairedTopics = [], pairedKindCounts = null;
-let serverRaw = [], serverOffset = 0, serverTotal = 0, browseSeq = 0, browseLoading = false;
-let remoteChannels = [], remoteSeq = 0;
+let snapshotTotal = 0, snapshotGroups = [], snapshotCountries = [], snapshotTopics = [], snapshotKindCounts = null;
+let snapshotRaw = [], snapshotMeta = null, snapshotFor = "", localLimit = 120;
+let remoteChannels = [];
 let activeGroup = "All", activeCountry = "All", activeKind = "all", activeTopic = "All", query = "", sourceLabel = "DEMO catalogue — 200 fake sample channels (example.com). Pair your TV + add a playlist for your real channels.";
-let recent = JSON.parse(localStorage.getItem("kanalisto_recent") || "[]");
-let favourites = JSON.parse(localStorage.getItem("kanalisto_favourites") || "[]");
-let trending = [];
+let recent = [], favourites = [];
+let trending = [], trendingRows = [], trendingEpoch = null, lastTrendingFetchAt = 0; // matched local rows only
 let shareTrending = localStorage.getItem("kanalisto_share_trending") === "1"; // opt-in, default off
+let trendingConsentPending = localStorage.getItem("kanalisto_trending_consent_pending") === "1";
+let customSummary=null, customPrefs=null, customLoadedFor="", customLoading=false, customSeq=0;
+let phoneStore=null;
+function getPhoneStore(){ if(!phoneStore) phoneStore=KanalistoPhoneStore.store(); return phoneStore; }
+/* Favourites/recents are titles, so they live in the encrypted phone
+   store like the snapshot — never plaintext localStorage. */
+function persistLocalLists(){ const store=getPhoneStore();
+  store.set("recent.v1",recent).catch(()=>{});
+  store.set("favourites.v1",favourites).catch(()=>{}); }
+async function loadLocalLists(){
+  try{
+    const store=getPhoneStore();
+    const [savedRecent,savedFavourites]=await Promise.all(
+      [store.get("recent.v1"),store.get("favourites.v1")]);
+    if(Array.isArray(savedRecent)) recent=savedRecent;
+    else { try{ recent=JSON.parse(localStorage.getItem("kanalisto_recent")||"[]"); }catch(e){ recent=[]; } }
+    if(Array.isArray(savedFavourites)) favourites=savedFavourites;
+    else { try{ favourites=JSON.parse(localStorage.getItem("kanalisto_favourites")||"[]"); }catch(e){ favourites=[]; } }
+    localStorage.removeItem("kanalisto_recent");
+    localStorage.removeItem("kanalisto_favourites");
+    persistLocalLists(); render();
+  }catch(e){}
+}
+function summarizeLocal(raw){
+  const groupsMap=new Map(), kindCounts={live:0,movie:0,series:0};
+  (raw||[]).forEach(c=>{ KanalistoCountry.annotate(c);
+    const g=c.group||"Other"; groupsMap.set(g,(groupsMap.get(g)||0)+1);
+    const k=KanalistoTopics.kindOf(c); if(kindCounts[k]!==undefined) kindCounts[k]++; });
+  return { total:(raw||[]).length,
+    groups:[...groupsMap].map(([name,count])=>({name,count}))
+      .sort((a,b)=>b.count-a.count||a.name.localeCompare(b.name)),
+    countries:KanalistoCountry.summarize(raw||[]),
+    topics:(()=>{ const counts={};
+      (raw||[]).forEach(c=>{ const t=c.topic||KanalistoTopics.topicOf(c);
+        counts[t]=(counts[t]||0)+1; });
+      return Object.keys(counts).map(name=>({name,count:counts[name]}))
+        .sort((a,b)=>b.count-a.count||a.name.localeCompare(b.name)); })(),
+    kindCounts };
+}
+function applyLocalSummary(summary){
+  snapshotTotal=summary.total; snapshotGroups=summary.groups;
+  snapshotCountries=summary.countries; snapshotTopics=summary.topics;
+  snapshotKindCounts=summary.kindCounts;
+}
+applyLocalSummary(summarizeLocal(sampleChannels()));
 const $ = id => document.getElementById(id);
 const esc = s => String(s).replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
 
 function groups(){
-  if(catalogueMode==="paired") return ["All", ...pairedGroups.slice(0,40).map(g=>g.name)];
-  return ["All", ...new Set(channels.map(c=>c.group||"Other"))];
+  return ["All", ...snapshotGroups.slice(0,40).map(g=>g.name)];
 }
 function filtered(){
-  if(catalogueMode==="paired") return channels; // already server-filtered page(s)
   const q=query.trim().toLowerCase();
   return channels.filter(c=>{
-    KanalistoCountry.annotate(c);
-    const kind=KanalistoTopics.kindOf(c);
+    const kind=c._kind||KanalistoTopics.kindOf(c);
     return (activeKind==="all"||kind===activeKind)
-      &&(activeTopic==="All"||KanalistoTopics.topicOf(c)===activeTopic)
+      &&(activeTopic==="All"||(c._topic||KanalistoTopics.topicOf(c))===activeTopic)
       &&(kind!=="live"||activeCountry==="All"||(c.country||"OTHER")===activeCountry)
-      &&(activeGroup==="All"||c.group===activeGroup)
-      &&(!q||(c.displayName||c.name).toLowerCase().includes(q)||c.name.toLowerCase().includes(q)||(c.group||"").toLowerCase().includes(q));
+      &&(activeGroup==="All"||c.group===activeGroup
+        ||(c.variants&&c.variants.some(v=>v.group===activeGroup)))
+      &&(!q||(c._search||"").includes(q));
   });
 }
 function renderKindChips(){
   const kinds=[["all","All"],["live","Live"],["movie","Movies"],["series","Series"]];
-  const counts=pairedKindCounts||{};
+  const counts=snapshotKindCounts||{};
   $("kindChips").innerHTML=kinds.map(([k,label])=>{
-    const n=k==="all"?pairedTotal:(counts[k]||0);
+    const n=k==="all"?snapshotTotal:(counts[k]||0);
     return '<button class="chip'+(k===activeKind?" on":"")+'" data-kind="'+k+'">'+
-      label+(catalogueMode==="paired"&&n?" "+n.toLocaleString():"")+'</button>';}).join("");
+      label+(n?" "+n.toLocaleString():"")+'</button>';}).join("");
   document.querySelectorAll("#kindChips .chip").forEach(b=>b.onclick=()=>{
-    activeKind=b.dataset.kind;activeGroup="All";
+    activeKind=b.dataset.kind;activeGroup="All";localLimit=120;
     if(activeKind==="movie"||activeKind==="series")activeCountry="All";
-    if(catalogueMode==="paired")fetchBrowse(true);else render();});
-  const topics=catalogueMode==="paired"&&pairedTopics.length?pairedTopics
-    :KanalistoTopics.summarize(channels);
+    render();});
+  const topics=snapshotTopics;
   $("topicChips").innerHTML=[{name:"All",count:0}].concat(topics)
     .map(t=>'<button class="chip'+(t.name===activeTopic?" on":"")+'" data-topic="'+esc(t.name)+'">'+
       esc(t.name)+(t.count?" "+t.count.toLocaleString():"")+'</button>').join("");
   document.querySelectorAll("#topicChips .chip").forEach(b=>b.onclick=()=>{
-    activeTopic=b.dataset.topic;activeGroup="All";
-    if(catalogueMode==="paired")fetchBrowse(true);else render();});
+    activeTopic=b.dataset.topic;activeGroup="All";localLimit=120;render();});
 }
 function countryFlagHtml(code,flagEmoji){
   /* Flag when it renders; code badge fallback on tofu fonts. */
@@ -581,20 +630,18 @@ function countryFlagHtml(code,flagEmoji){
   return '<span class="countryBadge">'+esc(code==="All"||code==="OTHER"?"ALL":code)+'</span>';
 }
 function renderCountryChips(){
-  const list=catalogueMode==="paired" ? pairedCountries
-    : KanalistoCountry.summarize(channels);
+  const list=snapshotCountries;
   if(activeCountry!=="All"&&!list.some(c=>c.code===activeCountry))activeCountry="All";
-  $("countryChips").innerHTML=[{code:"All",name:"All",flag:"🌐",count:catalogueMode==="paired"?pairedTotal:channels.length}].concat(list)
+  $("countryChips").innerHTML=[{code:"All",name:"All",flag:"🌐",count:snapshotTotal}].concat(list)
     .map(c=>'<button class="chip'+(c.code===activeCountry?" on":"")+'" data-country="'+esc(c.code)+'">'+
       countryFlagHtml(c.code,c.flag)+" "+esc(c.name+" "+c.count)+'</button>').join("");
   document.querySelectorAll("#countryChips .chip").forEach(b=>b.onclick=()=>{
-    activeCountry=b.dataset.country;activeGroup="All";
-    if(catalogueMode==="paired") fetchBrowse(true); else render();});
+    activeCountry=b.dataset.country;activeGroup="All";localLimit=120;render();});
 }
 function renderChips(){
   $("chips").innerHTML = groups().map(g=>'<button class="chip'+(g===activeGroup?" on":"")+'" data-group="'+esc(g)+'">'+esc(g)+'</button>').join("");
   document.querySelectorAll("#chips .chip").forEach(b=>b.onclick=()=>{activeGroup=b.dataset.group;
-    if(catalogueMode==="paired") fetchBrowse(true); else render();});
+    localLimit=120;render();});
 }
 function findChannel(name, group, key){
   if(key){const byKey=channels.find(c=>c.displayKey===key);if(byKey)return byKey;}
@@ -630,33 +677,22 @@ function bindPosters(root){
   });
 }
 function toggleFavourite(c){
-  const key=c.name.toLowerCase(), at=favourites.indexOf(key);
+  const key=c.name.toLowerCase();
+  const at=favourites.findIndex(f=>String(f).toLowerCase()===key);
   if(at>=0) favourites.splice(at,1); else favourites.push(key);
-  localStorage.setItem("kanalisto_favourites", JSON.stringify(favourites));
+  persistLocalLists();
 }
 function renderHome(){
   $("list").classList.add("hidden"); $("home").classList.remove("hidden");
-  const trendByKey={}; const trendItems=[];
-  trending.forEach(t=>{
-    const clean=window.KanalistoDisplay?KanalistoDisplay.cleanName(t.title):t.title;
-    const key=clean.toLowerCase().normalize("NFD").replace(/[\u0300-\u036f]/g,"").replace(/[^a-z0-9]+/g,"");
-    const c=findChannel(t.title,t.group);
-    if(trendByKey[key]){const prev=trendByKey[key];
-      prev.plays=(prev.plays||0)+(t.plays||0);
-      prev.badge="▶ "+KanalistoPoster.formatPlays(prev.plays);
-      if(!prev.found&&c){prev.channel=c;prev.found=true;} return;}
-    const item={channel:c||{name:clean,group:t.group},meta:t.group,
-      plays:t.plays||0,found:!!c,
-      badge:"▶ "+KanalistoPoster.formatPlays(t.plays)};
-    trendByKey[key]=item; trendItems.push(item);
-  });
-  trendItems.splice(20);
-  const hero=(trending[0]&&findChannel(trending[0].title,trending[0].group))||
+  const trendItems=trending.slice(0,20).map(t=>({channel:t.channel,
+    meta:t.channel.group, plays:t.plays||0,
+    badge:"▶ "+KanalistoPoster.formatPlays(t.plays)}));
+  const hero=(trending[0]&&trending[0].channel)||
     (recent[0]&&findChannel(recent[0].name,recent[0].group))||channels[0];
   if(hero){
-    const isFav=favourites.includes(hero.name.toLowerCase());
+    const isFav=favourites.some(f=>String(f).toLowerCase()===hero.name.toLowerCase());
     $("hero").innerHTML=KanalistoPoster.artHtml(hero,{})+'<div class="heroShade"></div><div class="heroBody">'+
-      '<div class="heroKicker">'+(trending.length?"#1 Trending":"Featured")+'</div>'+
+      '<div class="heroKicker">'+(trending.length?"Popular in your list":"Featured")+'</div>'+
       '<div class="heroTitle">'+esc(hero.displayName||hero.name)+'</div>'+
       '<div class="heroMeta">'+esc(hero.group||"")+(trending[0]?" · ▶ "+KanalistoPoster.formatPlays(trending[0].plays)+" plays":"")+'</div>'+
       '<div class="heroBtns"><button id="heroPlay" class="heroPlay">▶ Play</button>'+
@@ -664,15 +700,16 @@ function renderHome(){
     $("heroPlay").onclick=()=>openPlayer(hero);
     $("heroFav").onclick=()=>{toggleFavourite(hero);renderHome();};
   }
-  let rails=railHtml("Trending now", trendItems);
+  let rails=railHtml("Popular in your list", trendItems);
   rails+=railHtml("Continue watching", recent.map(r=>{const c=findChannel(r.name,r.group);
     return c?{channel:c,meta:c.group}:null;}).filter(Boolean).slice(0,20));
-  rails+=railHtml("My List", channels.filter(c=>favourites.includes(c.name.toLowerCase()))
+  const favSet=new Set(favourites.map(f=>String(f).toLowerCase()));
+  rails+=railHtml("My List", channels.filter(c=>favSet.has(c.name.toLowerCase()))
     .map(c=>({channel:c,meta:c.group})).slice(0,20));
   const byCountry={}; channels.forEach(c=>{KanalistoCountry.annotate(c);
     if(activeCountry!=="All"&&(c.country||"OTHER")!==activeCountry)return;
     (byCountry[c.country||"OTHER"]=byCountry[c.country||"OTHER"]||[]).push(c);});
-  KanalistoCountry.summarize(channels).slice(0,8).forEach(c=>{
+  snapshotCountries.slice(0,8).forEach(c=>{
     const items=(byCountry[c.code]||[]).slice(0,20);
     if(items.length)rails+=railHtml(KanalistoCountry.flagOrCode(c.code)+" "+c.name,items.map(ch=>({channel:ch,meta:ch.group})));});
   const byGroup={}; channels.forEach(c=>{(byGroup[c.group||"Other"]=byGroup[c.group||"Other"]||[]).push(c);});
@@ -686,23 +723,22 @@ function render(){
   if(!query.trim() && activeGroup==="All" && activeKind==="all" && activeTopic==="All"){ renderHome(); }
   else{
     $("home").classList.add("hidden"); $("list").classList.remove("hidden");
-    $("list").innerHTML = rows.slice(0,catalogueMode==="paired"?600:120).map(c=>KanalistoPoster.cardHtml(c,{meta:(c.group||"Other")+(c.variants&&c.variants.length>1?" · "+c.variants.length+" qualities":"")})).join("")
+    $("list").innerHTML = rows.slice(0,localLimit).map(c=>KanalistoPoster.cardHtml(c,{meta:(c.group||"Other")+(c.variants&&c.variants.length>1?" · "+c.variants.length+" qualities":"")})).join("")
       || '<p class="meta">No channels match.</p>';
     bindPosters($("list"));
   }
   const ms=performance.now()-t0;
   $("timing").textContent=ms.toFixed(1)+" ms";
-  $("meta").textContent = catalogueMode==="paired"
-    ? "Your TV catalogue — "+pairedTotal.toLocaleString()+" channels"+(pairedKindCounts?" · "+pairedKindCounts.live.toLocaleString()+" live · "+pairedKindCounts.movie.toLocaleString()+" movies · "+pairedKindCounts.series.toLocaleString()+" series":"")
-      +" · "+channels.length+" shown · "+serverTotal.toLocaleString()+" matching · tap = play on TV"
+  $("meta").textContent = catalogueMode==="snapshot"
+    ? "Your TV snapshot — "+snapshotTotal.toLocaleString()+" channels"+(snapshotKindCounts?" · "+snapshotKindCounts.live.toLocaleString()+" live · "+snapshotKindCounts.movie.toLocaleString()+" movies · "+snapshotKindCounts.series.toLocaleString()+" series":"")
+      +" · "+rows.length.toLocaleString()+" matching · tap = play on TV"
     : rows.length+" of "+channels.length+" · "+sourceLabel;
-  $("loadMoreBtn").classList.toggle("hidden",
-    !(catalogueMode==="paired" && serverOffset<serverTotal));
+  $("loadMoreBtn").classList.toggle("hidden", rows.length<=localLimit);
   renderKindChips(); renderCountryChips(); renderChips();
 }
 function fillCreds(url){
   const u=$("username").value.trim(), p=$("password").value;
-  let out=url;
+  let out=url||"";
   if(u) out=out.split("{username}").join(encodeURIComponent(u));
   if(p) out=out.split("{password}").join(encodeURIComponent(p));
   return out;
@@ -711,34 +747,31 @@ function openPlayer(c){
   if(!c) return;
   recent=[{name:c.name,group:c.group||"",at:Date.now()}]
     .concat(recent.filter(r=>r.name.toLowerCase()!==c.name.toLowerCase())).slice(0,20);
-  localStorage.setItem("kanalisto_recent", JSON.stringify(recent));
-  if(shareTrending && !c.sample && typeof session!=="undefined" && session)
-    apiCall("/trending/play",{method:"POST",body:JSON.stringify({title:c.name,group:c.group||"Other"})}).catch(()=>{});
+  persistLocalLists();
+  reportTrendingPlay(c);
   $("browse").classList.add("hidden"); $("player").classList.remove("hidden");
   if(historyNav) historyNav.openSheet("player");
   $("playerTitle").textContent=(c.displayName||c.name)+(c.qualityLabel?" · "+c.qualityLabel:"");
   $("playerGroup").textContent=(c.group||"Other")+(c.sample?" · fake sample":"");
   const url=fillCreds(c.url);
-  $("playerUrl").textContent=c.url; // show templatized, never filled credentials
+  $("playerUrl").textContent=c.url||""; // demo template only; snapshot rows carry no stream URL
   $("playerNote").textContent = c.sample
     ? "Sample streams point to example.com and won't play — they're fake placeholders to show search speed and layout. Add a playlist you have rights to use in the Playlist tab."
     : "Playing from your playlist source (not through the Kanalisto backend). If it doesn't start, your browser may not support this stream format, or the source blocks browser playback.";
   const v=$("video"); v.pause(); v.removeAttribute("src"); v.load();
-  if(catalogueMode==="paired" && typeof paired!=="undefined" && paired){
+  if(catalogueMode==="snapshot" && typeof paired!=="undefined" && paired){
     $("playerNote").textContent="Playing on your TV — credentials stay on the TV.";
-    sendCommand("play",{id:c.id||"",name:c.name,group:c.group||"",
-      streamUrlTemplate:channelTemplate(c),logoPathTemplate:logoTemplate(c)});
-  } else if(!c.sample && !url.includes("{username}") && !url.includes("{password}")){ v.src=url; v.play().catch(()=>{}); }
+    sendCommand("play",c);
+  } else if(!c.sample && url && !url.includes("{username}") && !url.includes("{password}")){ v.src=url; v.play().catch(()=>{}); }
   window.scrollTo(0,0);
 }
 function closePlayer(){const v=$("video");v.pause();v.removeAttribute("src");v.load();
   $("player").classList.add("hidden");$("browse").classList.remove("hidden");}
 $("backBtn").onclick=()=>{ if(historyNav) historyNav.closeSheet("player"); else closePlayer(); };
 let searchTimer=null;
-$("search").addEventListener("input",e=>{query=e.target.value;
-  if(catalogueMode!=="paired"){render();return;}
-  clearTimeout(searchTimer); searchTimer=setTimeout(()=>fetchBrowse(true),300);});
-$("loadMoreBtn").onclick=()=>fetchBrowse(false);
+$("search").addEventListener("input",e=>{query=e.target.value;localLimit=120;
+  clearTimeout(searchTimer); searchTimer=setTimeout(render,100);});
+$("loadMoreBtn").onclick=()=>{localLimit+=240;render();};
 
 // Tabs + Android back: history stack root App -> tab -> sheet, so back
 // closes a sheet, then returns to App, and only exits at the root.
@@ -801,12 +834,14 @@ function parseM3U(text, knownUser, knownPass){
   }
   return out;
 }
-$("sampleBtn").onclick=()=>{catalogueMode="demo";localOverride=true;channels=setChannels(sampleChannels());activeGroup="All";query="";$("search").value="";
-  sourceLabel="DEMO catalogue — 200 fake sample channels (example.com). Pair your TV + add a playlist for your real channels.";render();
+$("sampleBtn").onclick=()=>{localOverride=true;activeGroup="All";query="";$("search").value="";
+  useDemo();
   $("importStatus").className="status";$("importStatus").textContent="Back to sample channels.";};
 
 function generateM3U(){
-  const rows=filtered();
+  /* Snapshot rows are slim (no stream URLs by design), so only demo
+     rows can be exported here. */
+  const rows=filtered().filter(c=>c.url);
   const lines=["#EXTM3U"];
   for(const c of rows){
     const attrs=[c.tvgId?'tvg-id="'+c.tvgId+'"':"",c.logo?'tvg-logo="'+c.logo+'"':"",'group-title="'+(c.group||"Other")+'"'].filter(Boolean).join(" ");
@@ -889,8 +924,40 @@ async function apiCall(path, opts = {}, token = session && session.token, attemp
 // ---- Account auth (Kanalisto account only; playlist credentials never sent) ----
 function clearSession(){
   session = null; localStorage.removeItem("kanalisto_session");
+  trending=[]; trendingRows=[]; trendingEpoch=null;
+  if(catalogueMode==="snapshot") useDemo();
   closeTotpGate();
   showAuth(); showRemote();
+}
+/* Phone keypair: private JWK stays in the encrypted phone store; only
+   the public JWK is registered so the TV can encrypt snapshots to it.
+   Registered after login/pairing (showAuth/showRemote cover both, plus
+   existing sessions); a fingerprint marker avoids repeat PUTs. */
+let phoneKeyRegisteredFor="";
+async function registerPhoneKey(force){
+  if(!session) return null;
+  const record=await KanalistoCrypto.ensurePhoneKeyPair(getPhoneStore());
+  const fingerprint=await KanalistoCrypto.sha256Hex(JSON.stringify(record.publicJwk));
+  const marker=(session.email||"")+"|"+fingerprint;
+  if(!force && (phoneKeyRegisteredFor===marker ||
+      localStorage.getItem("kanalisto_phone_key_registered")===marker)){
+    phoneKeyRegisteredFor=marker; return record;
+  }
+  await apiCall("/auth/me/phone-key",{method:"PUT",
+    body:JSON.stringify({publicKeyJwk:record.publicJwk})});
+  phoneKeyRegisteredFor=marker;
+  localStorage.setItem("kanalisto_phone_key_registered",marker);
+  return record;
+}
+function registerPhoneKeySoon(){ if(session) registerPhoneKey(false).catch(()=>{}); }
+/* Trending consent is server-enforced: the toggle PUTs it, and a
+   toggle made signed-out is synced after the next login. */
+async function syncTrendingConsent(){
+  if(!session||!trendingConsentPending) return;
+  await apiCall("/auth/me/trending-consent",{method:"PUT",
+    body:JSON.stringify({enabled:shareTrending})});
+  trendingConsentPending=false;
+  localStorage.removeItem("kanalisto_trending_consent_pending");
 }
 // ---- Billing: 7-day trial + Paddle hosted checkout (no card data here) ----
 async function refreshBilling(){
@@ -952,7 +1019,8 @@ async function refreshProfile(){
 function showAuth(){
   $("authLoggedOut").classList.toggle("hidden", !!session);
   $("authLoggedIn").classList.toggle("hidden", !session);
-  if(session){ $("authWho").textContent = session.email; refreshProfile(); refreshMyDevices(); refreshLinkedProviders(); refreshAdminButton(); }
+  if(session){ $("authWho").textContent = session.email; refreshProfile(); refreshMyDevices(); refreshLinkedProviders(); refreshAdminButton();
+    registerPhoneKeySoon(); syncTrendingConsent().catch(()=>{}); fetchTrending(); }
   else { const b=$("adminTabBtn"); if(b) b.classList.add("hidden");
     if(sessionExpiredReason){ $("authStatus").className="status err";
       $("authStatus").textContent=sessionExpiredReason; } }
@@ -1063,8 +1131,8 @@ $("totpGateLogoutBtn").onclick = async () => {
   clearSession();
 };
 function bestAccountDevice(devices){
-  const score=d=>(d.catalogueId?4:0)+(d.onboardingStatus==="ready"?2:0)+
-    (d.status&&d.status!=="stopped"?1:0);
+  const score=d=>(d.onboardingStatus==="ready"?2:0)+
+    ((d.publicKeyJwk||d.hasPublicKey)?1:0)+(d.status&&d.status!=="stopped"?1:0);
   return (devices||[]).slice().sort((a,b)=>score(b)-score(a)||
     String(b.lastSeenAt||"").localeCompare(String(a.lastSeenAt||"")))[0]||null;
 }
@@ -1078,14 +1146,19 @@ async function refreshMyDevices(){
       : "No TVs paired yet.";
     if(paired && !data.devices.some(d => d.deviceId === paired.deviceId))
       resetPaired("That TV pairing expired (server restarted). Enter the new code from your TV.");
-    // Adopt the account TV that actually has a catalogue (a stale/empty
-    // pairing first in the list used to leave Customize blank).
+    // Adopt the account's ready TV (a stale/empty pairing first in the
+    // list used to leave Customize blank).
     const best=bestAccountDevice(data.devices);
     const current=data.devices.find(d=>paired&&d.deviceId===paired.deviceId);
+    if(current && current.publicKeyJwk && paired && !paired.publicKeyJwk){
+      paired.publicKeyJwk=current.publicKeyJwk;
+      localStorage.setItem("kanalisto_paired",JSON.stringify(paired));
+    }
     // After TV reinstall/re-pair the account holds a stale duplicate;
     // Customize must target the newest ready TV, not the old pairing.
     if(best && (!paired || best.deviceId!==paired.deviceId)){
-      paired={deviceId:best.deviceId,deviceName:best.deviceName,platform:best.platform};
+      paired={deviceId:best.deviceId,deviceName:best.deviceName,platform:best.platform,
+        publicKeyJwk:best.publicKeyJwk};
       localStorage.setItem("kanalisto_paired",JSON.stringify(paired));
       if(typeof customLoadedFor!=="undefined") customLoadedFor="";
       showRemote();
@@ -1100,8 +1173,8 @@ async function refreshMyDevices(){
     });
   } catch(e){ $("myDevices").textContent = "Could not load TVs: " + e.message; refreshAccountInfo([]); }
 }
-/* Account page details: paired TV, catalogue count/last sync, storage
-   mode, app build. No credentials shown. */
+/* Account page details: paired TV, local snapshot, storage mode.
+   Channel data is never fetched from the backend. */
 async function refreshAccountInfo(devices){
   const box = $("accountInfo"); if(!box) return;
   const lines = [];
@@ -1114,13 +1187,11 @@ async function refreshAccountInfo(devices){
   if(!tv) lines.push("TV: none paired — pair one on the Remote tab.");
   if(tv){
     lines.push("TV: " + tv.deviceName + " · " + tv.platform + " · id " + String(tv.deviceId).slice(0,8) + "…");
-    try {
-      const info = await apiCall("/devices/" + tv.deviceId + "/info");
-      if(info.catalogue) lines.push("Catalogue: " + info.catalogue.channelCount.toLocaleString() +
-        " channels · last sync " + (info.catalogue.lastSyncAt
-          ? new Date(info.catalogue.lastSyncAt).toLocaleString() : "—"));
-      else lines.push("Catalogue: none synced yet");
-    } catch(e) {}
+    if(catalogueMode==="snapshot" && snapshotFor===tv.deviceId)
+      lines.push("TV snapshot on this phone: " + snapshotTotal.toLocaleString() +
+        " channels" + (snapshotMeta && snapshotMeta.receivedAt
+          ? " · updated " + new Date(snapshotMeta.receivedAt).toLocaleString() : ""));
+    else lines.push("TV snapshot: none on this phone yet — it syncs encrypted from your TV.");
   }
   box.innerHTML = lines.map(esc).join("<br>");
 }
@@ -1361,7 +1432,7 @@ async function loadAdminUsers(){
   $("adminUsers").innerHTML = data.users.map(u =>
     '<button class="adminRow" data-admin-user="'+esc(u.id)+'"><b>'+esc(u.emailMasked)+
     (u.isAdmin?" · ADMIN":"")+'</b><small>'+esc(u.status)+' · '+(u.emailVerified?"verified":"unverified")+
-    ' · 2FA '+(u.totpEnabled?"on":"off")+' · devices '+u.devices+' · catalogues '+u.catalogues+
+    ' · 2FA '+(u.totpEnabled?"on":"off")+' · devices '+u.devices+
     ' · last login '+esc(u.lastLoginAt||"—")+'</small></button>').join("") || '<p class="meta">No accounts match.</p>';
   document.querySelectorAll("[data-admin-user]").forEach(b =>
     b.onclick = () => loadAdminDetail(b.dataset.adminUser));
@@ -1384,8 +1455,7 @@ async function loadAdminDetail(id){
       '<p class="meta"><b>Devices ('+d.devices.length+')</b><br>'+
       (d.devices.map(x=>esc(x.deviceName||x.platform||"TV")+" · "+esc(x.onboardingStatus)+
         " · last seen "+esc(x.lastSeenAt||"—")).join("<br>")||"None")+'</p>'+
-      '<p class="meta"><b>Catalogues ('+d.catalogues.length+')</b><br>'+
-      (d.catalogues.map(c=>esc(c.name)+" · "+c.channelCount+" channels").join("<br>")||"None")+'</p>'+
+
       '<div class="adminActions">'+
       '<button class="btn secondary" data-admin-act="reveal">Reveal email</button>'+
       (u.emailVerified?"":'<button class="btn secondary" data-admin-act="resend-confirmation">Resend confirmation</button>'+
@@ -1456,7 +1526,7 @@ async function handleVerifyCallback(){
   } catch(e){ $("authStatus").className = "status err"; $("authStatus").textContent = e.message; }
 }
 $("deleteAccountBtn").onclick = async () => {
-  const password = prompt("Delete account, TVs and private catalogues? Enter password to confirm:");
+  const password = prompt("Delete account and TVs? Enter password to confirm:");
   if(!password) return;
   try {
     await apiCall("/auth/me", { method: "DELETE", body: JSON.stringify({ password }) });
@@ -1471,131 +1541,209 @@ function logoTemplate(c){
   try { const u = new URL(url); url = u.pathname + u.search; } catch(e) { if(!url.startsWith("/")) url=""; }
   return url.replace(/%7Busername%7D/gi,"{username}").replace(/%7Bpassword%7D/gi,"{password}");
 }
-function channelTemplate(c){
-  // Strip host + credentials client-side; send path template only.
-  let url = stripCredentials(c.url || c.streamUrlTemplate || "", $("username").value.trim(), $("password").value);
-  try { const u = new URL(url); url = u.pathname + u.search; } catch(e) {}
-  return url;
-}
+let nowPlayingName=""; // local only — titles never go to the backend
 async function sendCommand(type, channel){
-  if(!paired) return;
+  if(!paired) return false;
   try {
+    let body;
+    if(channel && (type==="play" || type==="favourite")){
+      /* Channel identity travels encrypted to the TV key only. */
+      const encryptedCommand = await KanalistoCrypto.encryptForTv(
+        await tvPublicKey(),
+        { type, channel: { id: channel.id || "", name: channel.name,
+          group: channel.group || "", kind: KanalistoTopics.kindOf(channel) } });
+      body = { encryptedCommand };
+    } else {
+      body = { type }; // pause/resume/stop/channel_up/down/request_snapshot
+    }
     await apiCall(`/devices/${paired.deviceId}/commands`, { method: "POST",
-      body: JSON.stringify(channel ? { type, channel } : { type }) });
+      body: JSON.stringify(body) });
+    if(type==="play" && channel) nowPlayingName = channel.displayName || channel.name;
+    if(type==="stop") nowPlayingName = "";
     $("remoteStatus").textContent = "";
     setTimeout(refreshTvState, 1200);
+    return true;
   } catch(e){
     if(KanalistoPairing.isStaleDeviceError(e, !!session)) resetPaired("TV pairing expired (server restarted). Enter the new code from your TV.");
     else { $("remoteStatus").textContent = e.message; $("remoteStatus").className = "status err"; }
+    return false;
   }
 }
 
-/* ---- Paired TV catalogue (real channels) ----
-   After login + pairing the phone must show the TV's catalogue, not
-   the demo. Summary gives total/groups/countries; browse/search is
-   server-paged (limit/offset) and combined client-side into one card
-   per channel with quality variants. Demo only when no paired
-   catalogue exists, and always labelled DEMO. */
-function toPhoneChannel(c){
-  return { id:c.id, name:c.name, group:c.group||"Other", tvgId:c.tvgId||"",
-    country:c.country, countryName:c.countryName, flag:c.flag,
-    logo:"", logoPathTemplate:c.logoPathTemplate||"",
-    kind:c.kind||"live", topic:c.topic||"",
-    url:c.streamUrlTemplate||"", streamUrlTemplate:c.streamUrlTemplate||"",
-    sample:false };
+/* ---- Encrypted TV snapshot (real channels, local only) ----
+   The TV encrypts slim rows (id/name/group/tvg-id/kind/country — no
+   stream templates, logos or credentials) to this phone's public key
+   and relays ciphertext chunks via the backend (TTL, ack-delete).
+   The phone decrypts, stores the slim list encrypted at rest, and
+   browses/searches/customizes/remotes from it locally. Demo is fake
+   sample data only, shown until a snapshot exists. */
+function slimChannel(c){
+  if(!c || typeof c!=="object") return null;
+  const name=String(c.name||c.title||"").trim();
+  if(!name) return null;
+  let country=String(c.country||"").toUpperCase();
+  if(country==="UK") country="GB";
+  if(country==="USA") country="US";
+  const rawKind=c.kind||c.type;
+  const out={ id:c.id!==undefined?c.id:"", name,
+    group:String(c.group||c.groupTitle||"Other"),
+    tvgId:String(c.tvgId||c.tvg_id||""), sample:false };
+  if(["live","movie","series"].includes(rawKind)) out.kind=rawKind;
+  if(country && country!=="OTHER") out.country=country;
+  if(c.topic) out.topic=String(c.topic);
+  if(Number(c.year)>0) out.year=Number(c.year);
+  return out;
 }
-function useDemoCatalogue(label){
-  if(catalogueMode==="paired"){ catalogueMode="demo"; serverRaw=[]; }
-  if(label) sourceLabel=label;
-  if(catalogueMode==="demo" && !localOverride){
-    channels=setChannels(sampleChannels());
-    $("search").placeholder="Search 200 demo channels…";
+function snapshotRowsFromPayload(payload){
+  let rows=[];
+  if(Array.isArray(payload)) rows=payload;
+  else if(payload && typeof payload==="object"){
+    rows=payload.channels||payload.rows||payload.items||
+      (payload.snapshot&&payload.snapshot.channels)||
+      (payload.catalogue&&payload.catalogue.channels)||
+      (payload.data&&payload.data.channels)||[];
   }
-  render(); renderRemote();
+  return (Array.isArray(rows)?rows:[]).map(slimChannel).filter(Boolean);
 }
-async function fetchBrowse(reset){
-  if(catalogueMode!=="paired" || !paired || browseLoading && !reset) return;
-  const seq=++browseSeq; browseLoading=true;
-  if(reset){ serverRaw=[]; serverOffset=0; serverTotal=0; }
-  $("meta").textContent="Loading your channels…";
+function setSnapshotStatus(msg,isErr){
+  const el=$("snapshotStatus"); if(!el) return;
+  el.textContent=msg||"";
+  el.className=isErr?"status err":"meta";
+}
+function applySnapshot(raw,meta){
+  snapshotRaw=raw; snapshotMeta=meta||{};
+  snapshotFor=(meta&&meta.deviceId)||(paired&&paired.deviceId)||"";
+  catalogueMode="snapshot"; localOverride=false; localLimit=120;
+  applyLocalSummary(summarizeLocal(raw));
+  channels=setChannels(raw.map(c=>({...c})));
+  sourceLabel="Your TV snapshot (stored encrypted on this phone).";
+  $("search").placeholder="Search "+snapshotTotal.toLocaleString()+" channels…";
+  playlistReady=true; localStorage.setItem("kanalisto_playlist_ready","1");
+  renderSetup();
+  setSnapshotStatus("TV snapshot on this phone · "+snapshotTotal.toLocaleString()+" channels"+
+    (snapshotMeta.receivedAt?" · updated "+new Date(snapshotMeta.receivedAt).toLocaleString():"")+
+    (getPhoneStore().backend()!=="indexeddb-aes-gcm"
+      ?" · browser storage fallback (not encrypted at rest)":""));
+  render(); renderRemote(); rematchTrending();
+  if(session && !$("customizeCard").classList.contains("hidden") &&
+      (customLoadedFor!==snapshotFor || !customSummary)) loadCustomize(true);
+}
+function useDemo(label){
+  catalogueMode="demo"; snapshotRaw=[]; snapshotMeta=null; snapshotFor="";
+  const raw=sampleChannels();
+  applyLocalSummary(summarizeLocal(raw));
+  channels=setChannels(raw);
+  sourceLabel=label||"DEMO catalogue — 200 fake sample channels (example.com). Pair your TV + add a playlist for your real channels.";
+  $("search").placeholder="Search 200 demo channels…";
+  setSnapshotStatus("");
+  render(); renderRemote(); rematchTrending();
+}
+async function loadLocalSnapshot(){
+  if(!paired) return false;
+  if(catalogueMode==="snapshot" && snapshotFor===paired.deviceId && snapshotRaw.length)
+    return true;
   try{
-    const params=new URLSearchParams({ q:query.trim(), limit:"300",
-      offset:String(serverOffset) });
-    if(activeKind!=="all") params.set("kind",activeKind);
-    if(activeTopic!=="All") params.set("topic",activeTopic);
-    if(activeCountry!=="All"&&activeKind!=="movie"&&activeKind!=="series")
-      params.set("country",activeCountry);
-    if(activeGroup!=="All") params.set("group",activeGroup);
-    const data=await apiCall("/devices/"+paired.deviceId+
-      "/catalogue/search?"+params.toString());
-    if(seq!==browseSeq) return;
-    serverTotal=data.total||0;
-    serverRaw=serverRaw.concat((data.results||[]).map(toPhoneChannel));
-    serverOffset+= (data.results||[]).length;
-    channels=setChannels(serverRaw); // combined: one card, quality variants
-    sourceLabel="Your TV catalogue";
-    $("search").placeholder="Search "+pairedTotal.toLocaleString()+" channels…";
-    render();
-  }catch(e){
-    if(seq===browseSeq) $("meta").textContent="Could not load your catalogue: "+e.message;
-  }finally{ if(seq===browseSeq) browseLoading=false; }
-}
-let pairedCatalogueFor="", pairedCatalogueLoading=false;
-async function loadPairedCatalogue(force){
-  if(!session || !paired) return;
-  if(pairedCatalogueLoading) return;
-  if(!force && pairedCatalogueFor===paired.deviceId && catalogueMode==="paired") return;
-  if(localOverride && !force) return;
-  pairedCatalogueLoading=true;
-  try{
-    const summary=await apiCall("/devices/"+paired.deviceId+"/catalogue/summary");
-    pairedTotal=summary.catalogue.channelCount;
-    pairedGroups=summary.groups||[]; pairedCountries=summary.countries||[];
-    pairedTopics=summary.topics||[];
-    pairedKindCounts=(summary.catalogue&&summary.catalogue.kindCounts)||null;
-    catalogueMode="paired"; localOverride=false;
-    pairedCatalogueFor=paired.deviceId;
-    playlistReady=true; localStorage.setItem("kanalisto_playlist_ready","1");
-    renderSetup();
-    await fetchBrowse(true);
-    renderRemote();
-  }catch(e){
-    if(e.status===404)
-      useDemoCatalogue("DEMO catalogue — your TV is paired but has no playlist yet. Add your playlist in Remote; demo channels below are fake.");
-    /* other errors (incl. 2FA gate): keep current view, retry on next show */
-  }finally{ pairedCatalogueLoading=false; }
-}
-async function renderRemote(keepRows){
-  const q = $("remoteSearch").value.trim();
-  let rows, total=keepRows?keepRows.total:null;
-  if(keepRows){ rows=remoteChannels; } else
-  if(catalogueMode==="paired" && paired){
-    const seq=++remoteSeq;
-    $("remoteMeta").textContent="Loading your channels…";
-    try{
-      const params=new URLSearchParams({ q, limit:"200", offset:"0" });
-      if(activeKind!=="all") params.set("kind",activeKind);
-      if(activeTopic!=="All") params.set("topic",activeTopic);
-      if(!q && activeCountry!=="All"&&activeKind!=="movie"&&activeKind!=="series") params.set("country",activeCountry);
-      const data=await apiCall("/devices/"+paired.deviceId+
-        "/catalogue/search?"+params.toString());
-      if(seq!==remoteSeq) return;
-      total=data.total||0;
-      remoteChannels=setChannels((data.results||[]).map(toPhoneChannel));
-    }catch(e){
-      if(seq!==remoteSeq) return;
-      $("remoteMeta").textContent="Could not load your catalogue: "+e.message;
-      return;
+    const saved=await getPhoneStore().get("snapshot:"+paired.deviceId);
+    if(saved && Array.isArray(saved.channels) && saved.channels.length){
+      const raw=saved.channels.map(slimChannel).filter(Boolean);
+      if(raw.length){
+        applySnapshot(raw,{deviceId:paired.deviceId,
+          snapshotId:saved.snapshotId||"",receivedAt:saved.receivedAt||0});
+        return true;
+      }
     }
-    rows=remoteChannels;
-  } else {
-    const ql=q.toLowerCase();
-    rows = channels.filter(c => !ql || c.name.toLowerCase().includes(ql) || (c.group||"").toLowerCase().includes(ql)).slice(0, 100);
-    remoteChannels=rows;
+  }catch(e){}
+  return false;
+}
+let snapshotSyncPromise=null, snapshotLastAttemptAt=0;
+let snapshotSyncAfterId=null, snapshotQueuedForce=null;
+const SNAPSHOT_STALE_MS=6*60*60*1000;
+async function ensureSnapshot(opts={}){
+  if(!session || !paired) return false;
+  if(localOverride && !opts.force) return false;
+  if(snapshotSyncPromise){
+    if(opts.force && opts.afterSnapshotId!==snapshotSyncAfterId)
+      snapshotQueuedForce=opts;
+    return snapshotSyncPromise;
   }
-  $("remoteMeta").textContent = catalogueMode==="paired"
-    ? rows.length+" shown (combined) · "+(total||0).toLocaleString()+" matching of "+
-      pairedTotal.toLocaleString()+" on your TV · tap = play on TV"
+  snapshotSyncAfterId=opts.afterSnapshotId||null;
+  const deviceId=paired.deviceId;
+  snapshotSyncPromise=(async()=>{
+    const haveLocal=await loadLocalSnapshot();
+    if(!haveLocal && catalogueMode==="snapshot" && snapshotFor!==deviceId)
+      useDemo("DEMO catalogue — waiting for this TV's snapshot. Demo channels below are fake.");
+    const stale=!snapshotMeta || !snapshotMeta.receivedAt ||
+      Date.now()-snapshotMeta.receivedAt>SNAPSHOT_STALE_MS;
+    if(haveLocal && !stale && !opts.force) return true;
+    if(!opts.force && Date.now()-snapshotLastAttemptAt<60000) return haveLocal;
+    snapshotLastAttemptAt=Date.now();
+    try{
+      setSnapshotStatus(haveLocal?"Refreshing TV snapshot…":"Waiting for your TV snapshot…");
+      await registerPhoneKey(false);
+      if(!await sendCommand("request_snapshot"))
+        throw new Error("Could not ask your TV for a snapshot.");
+      const deadline=Date.now()+2*60*1000, startedAt=Date.now();
+      while(Date.now()<deadline){
+        await new Promise(r=>setTimeout(r,2500));
+        if(!paired || paired.deviceId!==deviceId) return false;
+        let data;
+        try{ data=await apiCall("/devices/"+deviceId+"/snapshot"); }
+        catch(e){ if(e.status===404) continue; throw e; }
+        const normalized=KanalistoCrypto.normalizeSnapshotResponse(data);
+        if(!normalized.chunks.length){
+          setSnapshotStatus("Waiting for your TV snapshot… "+
+            Math.round((Date.now()-startedAt)/1000)+"s");
+          continue;
+        }
+        if(opts.afterSnapshotId && normalized.snapshotId &&
+            normalized.snapshotId===opts.afterSnapshotId) continue;
+        const total=Number(normalized.manifest.totalChunks||
+          normalized.chunks[0].totalChunks||normalized.chunks.length);
+        if(normalized.chunks.length<total ||
+            normalized.manifest.complete===false){
+          setSnapshotStatus("Downloading TV snapshot · "+
+            normalized.chunks.length+"/"+total+" chunks…");
+          continue; // TV still uploading chunks
+        }
+        setSnapshotStatus("Downloading TV snapshot · "+
+          normalized.chunks.length+"/"+total+" chunks…");
+        const record=await KanalistoCrypto.ensurePhoneKeyPair(getPhoneStore());
+        setSnapshotStatus("Decrypting TV snapshot…");
+        const decrypted=await KanalistoCrypto.decryptSnapshotResponse(data,record.privateJwk);
+        const raw=snapshotRowsFromPayload(decrypted.payload);
+        if(!raw.length) throw new Error("TV snapshot had no channels.");
+        const meta={deviceId,snapshotId:decrypted.snapshotId||normalized.snapshotId||"",
+          receivedAt:Date.now()};
+        await getPhoneStore().set("snapshot:"+deviceId,{...meta,channels:raw});
+        applySnapshot(raw,meta);
+        /* Ack-delete the relayed ciphertext (retry once). */
+        try{ await apiCall("/devices/"+deviceId+"/snapshot",{method:"DELETE"}); }
+        catch(e){ try{ await apiCall("/devices/"+deviceId+"/snapshot",{method:"DELETE"}); }catch(e2){} }
+        return true;
+      }
+      throw new Error("TV snapshot timed out. Check the TV is on and Kanalisto is open.");
+    }catch(e){
+      setSnapshotStatus((haveLocal?"Using saved TV snapshot. ":"No TV snapshot yet. ")+e.message,!haveLocal);
+      if(!haveLocal && catalogueMode!=="snapshot")
+        useDemo("DEMO catalogue — your TV is paired but no snapshot has arrived yet. Demo channels below are fake.");
+      return haveLocal;
+    }
+  })();
+  try{ return await snapshotSyncPromise; }
+  finally{
+    snapshotSyncPromise=null; snapshotSyncAfterId=null;
+    if(snapshotQueuedForce){
+      const queued=snapshotQueuedForce; snapshotQueuedForce=null;
+      ensureSnapshot(queued);
+    }
+  }
+}
+function renderRemote(){
+  const q=$("remoteSearch").value.trim().toLowerCase();
+  const rows=(q?channels.filter(c=>(c._search||"").includes(q)):channels).slice(0,100);
+  remoteChannels=rows;
+  $("remoteMeta").textContent = catalogueMode==="snapshot"
+    ? rows.length+" shown · "+snapshotTotal.toLocaleString()+" on your TV · tap = play on TV"
     : "DEMO channels (fake) — pair your TV + add a playlist for your real channels · "+
       rows.length+" shown";
   $("remoteList").innerHTML = rows.map((c,i) =>
@@ -1609,33 +1757,33 @@ async function renderRemote(keepRows){
     '<button class="favBtn" data-fav="'+i+'" aria-label="Favourite">☆</button><span class="play">▶</span></div>').join("");
   document.querySelectorAll("#remoteList .chan").forEach(el => el.onclick = () => {
     const c = remoteChannels[+el.dataset.idx];
-    if(c){ sendCommand("play", { id: c.id || "", name: c.name, group: c.group || "", streamUrlTemplate: channelTemplate(c), logoPathTemplate: logoTemplate(c) });
-      if(shareTrending && !c.sample) apiCall("/trending/play",{method:"POST",body:JSON.stringify({title:c.name,group:c.group||"Other"})}).catch(()=>{}); }
+    if(c){ sendCommand("play", c); reportTrendingPlay(c); }
   });
   document.querySelectorAll("#remoteList [data-quality]").forEach(b => b.onclick = e => {
     e.stopPropagation();
     const c = remoteChannels[+b.dataset.quality];
     if(!c || !c.variants) return;
-    const labels=c.variants.map((v,i)=>(i+1)+": "+v.qualityLabel+" ("+(v.group||"")+ ")").join(", ");
+    const labels=c.variants.map((v,i)=>(i+1)+": "+v.qualityLabel+" ("+(v.group||"")+")").join(", ");
     const pick=prompt((c.displayName||c.name)+" quality\n"+labels,(c.variantIndex||0)+1);
     const idx=parseInt(pick,10)-1;
     if(idx>=0&&idx<c.variants.length){
-      KanalistoDisplay.selectVariant(c,idx); renderRemoteKeep(); }
+      KanalistoDisplay.selectVariant(c,idx);
+      c._search=((c.displayName||c.name)+" "+c.name+" "+(c.group||"")).toLowerCase();
+      renderRemote(); }
   });
   document.querySelectorAll("#remoteList .favBtn[data-fav]").forEach(b => b.onclick = e => {
     e.stopPropagation();
     const c = remoteChannels[+b.dataset.fav];
-    if(c) sendCommand("favourite", { id: c.id || "", name: c.name, group: c.group || "" });
+    if(c) sendCommand("favourite", c);
   });
 }
-function renderRemoteKeep(total){ renderRemote({total:total||0}); }
 async function refreshTvState(){
   if(!paired) return;
   try {
     const st = await apiCall(`/devices/${paired.deviceId}/state`);
-    $("nowPlaying").textContent = st.nowPlaying ? st.nowPlaying.name : "TV idle";
-    $("tvState").textContent = (paired.deviceName || "TV") + " · " + st.status +
-      (st.favourites && st.favourites.length ? " · ★ " + st.favourites.length : "");
+    /* Status only from the backend; now-playing title is local. */
+    $("nowPlaying").textContent = nowPlayingName || "TV idle";
+    $("tvState").textContent = (paired.deviceName || "TV") + " · " + (st.status || "");
   } catch(e){
     if(KanalistoPairing.isStaleDeviceError(e, !!session)) resetPaired("TV pairing expired (server restarted). Enter the new code from your TV.");
     else $("tvState").textContent = e.message;
@@ -1644,8 +1792,13 @@ async function refreshTvState(){
 let playlistReady = localStorage.getItem("kanalisto_playlist_ready") === "1";
 let pendingPairCode = null, verifyingPaired = false, lastVerifiedAt = 0;
 function resetPaired(message){
-  paired = null; playlistReady = false; pairedCatalogueFor = "";
-  if(typeof customLoadedFor!=="undefined"){ customLoadedFor=""; customSummary=null; customPrefs=null; }
+  const deviceId = paired && paired.deviceId;
+  paired = null; playlistReady = false; nowPlayingName="";
+  customLoadedFor=""; customSummary=null; customPrefs=null;
+  if(deviceId){ const store=getPhoneStore();
+    store.remove("snapshot:"+deviceId).catch(()=>{});
+    store.remove("preferences:"+deviceId).catch(()=>{}); }
+  if(catalogueMode==="snapshot") useDemo();
   localStorage.removeItem("kanalisto_paired");
   localStorage.removeItem("kanalisto_playlist_ready");
   if(message){ $("pairStatus").textContent = message; $("pairStatus").className = "status err"; }
@@ -1671,8 +1824,9 @@ function renderSetup(){
 function showRemote(forceVerify){
   renderSetup();
   $("remoteCard").classList.toggle("hidden", !session || !paired);
-  if(session && paired){ loadPairedCatalogue(); refreshTvState(); verifyPaired(forceVerify); loadCustomize(); }
-  else if(catalogueMode==="paired") useDemoCatalogue();
+  if(session && paired){ registerPhoneKeySoon(); ensureSnapshot({});
+    refreshTvState(); verifyPaired(forceVerify); loadCustomize(); }
+  else if(catalogueMode==="snapshot") useDemo();
 }
 async function verifyPaired(force){
   if(!session || !paired || verifyingPaired) return;
@@ -1684,7 +1838,7 @@ async function verifyPaired(force){
     if(st.onboardingStatus === "ready"){
       if(!playlistReady){ playlistReady = true;
         localStorage.setItem("kanalisto_playlist_ready", "1"); renderSetup(); }
-      loadPairedCatalogue();
+      ensureSnapshot({});
     }
   } catch(e) {
     if(KanalistoPairing.isStaleDeviceError(e, !!session))
@@ -1707,11 +1861,16 @@ async function pairWithCode(code){
   try {
     paired = await apiCall("/pairing/claim", { method: "POST",
       body: JSON.stringify({ code, controllerName: "Phone" }) });
+    /* Claim response carries the TV public key when available;
+       tvPublicKey() falls back to fetching device info. */
     localStorage.setItem("kanalisto_paired", JSON.stringify(paired));
     playlistReady = false; localStorage.removeItem("kanalisto_playlist_ready");
+    customLoadedFor=""; localOverride=false;
     lastVerifiedAt = Date.now();
     $("pairStatus").textContent = "";
+    await registerPhoneKey(false).catch(()=>{});
     showRemote();
+    ensureSnapshot({force:true});
     $("addToTvStatus").textContent = "TV paired. Now add / sync your playlist below.";
     document.querySelector('nav button[data-tab="playlist"]').click();
   } catch(e){ $("pairStatus").className = "status err"; $("pairStatus").textContent = e.message; }
@@ -1826,19 +1985,105 @@ if(!$("totpGate").classList.contains("hidden")) historyNav.openSheet("totpGate")
 else if(!$("totpEmailResetLanding").classList.contains("hidden")) historyNav.openSheet("totpEmailReset");
 showAuth();
 showRemote();
-async function fetchTrending(){
-  try{ const d=await apiCall("/trending?limit=20",{},null); trending=d.trending||[]; render(); }
-  catch(e){}
+loadLocalLists();
+
+/* ---- Blinded trending ----
+   GET /trending (session) -> {epochId, epochKey, threshold,
+   trending:[{token,plays,totalPlays}]}. Tokens are matched against
+   the local snapshot/demo titles on this phone; only matched local
+   rows render, so titles outside your list never show. Play events
+   send {epochId, token} only, and only with consent on. */
+async function matchTrendingTokens(rows,epoch){
+  if(!rows.length || !epoch || !epoch.epochKey) return [];
+  const wanted=new Map(rows.map(t=>[String(t.token).toLowerCase(),t]));
+  const matched=new Map();
+  /* Dedupe by normalized title first so a 38k snapshot hashes each
+     distinct title once, in yielding batches. */
+  const byNormalized=new Map();
+  channels.forEach(c=>{
+    [c.displayName||c.name,c.name].forEach(title=>{
+      const normalized=KanalistoCrypto.normalizeTrendingTitle(title);
+      if(normalized && !byNormalized.has(normalized)) byNormalized.set(normalized,c);
+    });
+  });
+  const entries=[...byNormalized.entries()];
+  for(let i=0;i<entries.length && matched.size<rows.length;i+=256){
+    const batch=entries.slice(i,i+256);
+    const candidates=await Promise.all(batch.map(async ([normalized,channel])=>{
+      const forms=[...new Set([normalized.replace(/\s+/g,""),normalized])];
+      const tokens=await Promise.all(forms.map(form=>
+        KanalistoCrypto.sha256Hex(epoch.epochKey+":"+form).catch(()=>"")));
+      return {channel,tokens};
+    }));
+    candidates.forEach(({channel,tokens})=>{
+      for(const token of tokens){
+        const row=wanted.get(token);
+        if(row && !matched.has(token))
+          matched.set(token,{channel,plays:row.plays||0,totalPlays:row.totalPlays||0});
+      }
+    });
+    if(i+256<entries.length) await new Promise(r=>setTimeout(r,0)); // stay responsive
+  }
+  return rows.map(t=>matched.get(String(t.token).toLowerCase())).filter(Boolean);
 }
-function renderTrendingToggle(){ $("trendingToggle").textContent="Share trending: "+(shareTrending?"on":"off"); }
-$("trendingToggle").onclick=()=>{ shareTrending=!shareTrending;
-  localStorage.setItem("kanalisto_share_trending", shareTrending?"1":"0"); renderTrendingToggle(); };
+async function rematchTrending(){
+  // Neutral, own-list only: never render popularity against demo data.
+  trending=catalogueMode==="snapshot"
+    ? await matchTrendingTokens(trendingRows,trendingEpoch) : [];
+  render();
+}
+async function fetchTrending(force){
+  if(!session){ trending=[]; trendingRows=[]; trendingEpoch=null; return; }
+  if(!force && Date.now()-lastTrendingFetchAt<60000) return;
+  lastTrendingFetchAt=Date.now();
+  try{
+    const d=await apiCall("/trending?limit=20");
+    trendingEpoch={epochId:d.epochId,epochKey:d.epochKey,threshold:d.threshold};
+    const threshold=Number(d.threshold)||0;
+    trendingRows=(d.trending||[]).filter(t=>t && t.token &&
+      (!threshold || Math.max(t.plays||0,t.totalPlays||0)>=threshold));
+    await rematchTrending();
+  }catch(e){}
+}
+async function reportTrendingPlay(c){
+  if(!shareTrending || !session || !c || c.sample) return;
+  try{
+    if(!trendingEpoch || !trendingEpoch.epochKey) await fetchTrending(true);
+    if(!trendingEpoch || !trendingEpoch.epochId) return;
+    const token=await KanalistoCrypto.trendingToken(
+      trendingEpoch.epochKey,c.displayName||c.name);
+    await apiCall("/trending/play",{method:"POST",
+      body:JSON.stringify({epochId:trendingEpoch.epochId,token})});
+  }catch(e){}
+}
+function renderTrendingToggle(){ $("trendingToggle").textContent="Share anonymous popularity: "+(shareTrending?"on":"off"); }
+$("trendingToggle").onclick=async()=>{
+  const next=!shareTrending;
+  shareTrending=next;
+  localStorage.setItem("kanalisto_share_trending", next?"1":"0");
+  renderTrendingToggle();
+  trendingConsentPending=true;
+  localStorage.setItem("kanalisto_trending_consent_pending","1");
+  if(session){
+    try{ await syncTrendingConsent(); }
+    catch(e){
+      shareTrending=!next;
+      localStorage.setItem("kanalisto_share_trending", shareTrending?"1":"0");
+      renderTrendingToggle();
+      $("apiStatus").className="status err";
+      $("apiStatus").textContent="Could not save trending consent: "+e.message;
+    }
+  }
+};
 renderTrendingToggle();
-fetchTrending(); setInterval(fetchTrending, 5*60*1000);
+fetchTrending(); setInterval(()=>fetchTrending(true), 5*60*1000);
 
 
 // ---- Add playlist to TV (phone-first onboarding) ----
-// Parse locally, upload metadata/templates only, encrypt credentials to TV.
+// URL mode: tv-fetch only (link encrypted to the TV; backend never
+// fetches or sees it). Upload/paste: parse locally on this phone, then
+// send channels+credentials as one encrypted-import relay to the TV.
+// No channel metadata or credentials ever reach the backend plaintext.
 function extractProviderAndCredentials(m3uUrl, parsed){
   let providerBase = "", username = $("username").value.trim(), password = $("password").value;
   const fromUrl = (raw) => {
@@ -1863,18 +2108,16 @@ function extractProviderAndCredentials(m3uUrl, parsed){
   }
   return { providerBase, username, password };
 }
-async function sha256Hex(text){
-  const digest = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(":" + text.toLowerCase()));
-  return [...new Uint8Array(digest)].map(b => b.toString(16).padStart(2, "0")).join("");
-}
-
 async function tvPublicKey(){
-  let publicKeyJwk = paired.publicKeyJwk;
+  let publicKeyJwk = paired && paired.publicKeyJwk;
   if(!publicKeyJwk){
     const device = await apiCall("/devices/" + paired.deviceId);
-    publicKeyJwk = device.publicKeyJwk;
-    paired.publicKeyJwk = publicKeyJwk;
-    localStorage.setItem("kanalisto_paired", JSON.stringify(paired));
+    publicKeyJwk = device.publicKeyJwk ||
+      (device.device && device.device.publicKeyJwk);
+    if(publicKeyJwk){
+      paired.publicKeyJwk = publicKeyJwk;
+      localStorage.setItem("kanalisto_paired", JSON.stringify(paired));
+    }
   }
   return publicKeyJwk;
 }
@@ -1960,7 +2203,8 @@ $("addToTvBtn").onclick = async () => {
       // and relayed as ciphertext (backend never sees the URL or
       // password). The TV service downloads/parses/indexes natively
       // (no CORS), stores credentials TV-only, syncs metadata back.
-      // We poll onboarding status until the TV confirms ready/error.
+      // We poll onboarding status until the TV confirms ready/error,
+      // then request the encrypted snapshot for this phone.
       try {
         setAddStage(0, "Sending link to TV", 10);
         const creds = extractProviderAndCredentials(m3uUrl, []);
@@ -1980,7 +2224,8 @@ $("addToTvBtn").onclick = async () => {
           const st2 = await apiCall("/devices/" + paired.deviceId + "/onboarding", { signal });
           if(st2.onboardingStatus === "ready"){
             playlistReady = true; localStorage.setItem("kanalisto_playlist_ready", "1"); renderSetup();
-            loadPairedCatalogue(true);
+            ensureSnapshot({force:true,
+              afterSnapshotId:snapshotMeta && snapshotMeta.snapshotId});
             st.textContent = finishAddProgress(st2.channelCount || "your");
             return;
           }
@@ -2000,7 +2245,7 @@ $("addToTvBtn").onclick = async () => {
         throw fetchError;
       }
     }
-    setAddStage(2, "Reading channels", 55);
+    setAddStage(2, "Reading channels on this phone", 55);
     if(file){ text = await file.text(); $("tvM3uText").value = text; }
     if(!text) throw new Error("Paste an M3U URL, upload a file, or paste M3U text.");
     const creds = extractProviderAndCredentials(m3uUrl, []);
@@ -2012,28 +2257,25 @@ $("addToTvBtn").onclick = async () => {
       let tpl = stripCredentials(c.url || "", full.username, full.password);
       try { const u = new URL(tpl); tpl = u.pathname + u.search; } catch(e) {}
       tpl = tpl.replace(/%7Busername%7D/gi, "{username}").replace(/%7Bpassword%7D/gi, "{password}");
-      return { name: c.name, group: c.group || "Other", tvgId: c.tvgId || "", streamUrlTemplate: tpl, logoPathTemplate: logoTemplate(c) };
+      return { name: c.name, group: c.group || "Other", tvgId: c.tvgId || "",
+        kind: KanalistoTopics.kindOf(c),
+        streamUrlTemplate: tpl, logoPathTemplate: logoTemplate(c) };
     }).filter(c => c.streamUrlTemplate.startsWith("/"));
     if(!channelsMeta.length) throw new Error("No usable channel URLs in that playlist.");
-    setAddStage(3, "Sending to TV", 80);
-    const encryptedCredentials = await KanalistoCrypto.encryptForTv(await tvPublicKey(), full);
-    const host = new URL(full.providerBase).host;
-    setAddStage(3, "Sending " + channelsMeta.length + " channels to TV", 88);
-    const added = await apiCall("/devices/" + paired.deviceId + "/playlist", {
+    setAddStage(3, "Encrypting for your TV", 80);
+    const encryptedCredentials = await KanalistoCrypto.encryptForTv(
+      await tvPublicKey(), { channels: channelsMeta, credentials: full });
+    setAddStage(3, "Sending encrypted import to TV", 88);
+    await apiCall("/devices/" + paired.deviceId + "/playlist", {
       method: "POST", signal,
-      body: JSON.stringify({
-        name: "My playlist",
-        providerHash: await sha256Hex(host),
-        channels: channelsMeta,
-        encryptedCredentials
-      })
+      body: JSON.stringify({ mode: "encrypted-import", encryptedCredentials })
     });
-    // Phone now browses the paired catalogue server-side (paged).
     activeGroup = "All"; query = ""; $("search").value = "";
-    loadPairedCatalogue(true);
     $("tvM3uUrl").value = ""; $("tvM3uText").value = ""; $("tvM3uFile").value = "";
     playlistReady = true; localStorage.setItem("kanalisto_playlist_ready", "1"); renderSetup();
-    st.textContent = finishAddProgress(added.catalogue.channelCount);
+    ensureSnapshot({force:true,
+      afterSnapshotId:snapshotMeta && snapshotMeta.snapshotId});
+    st.textContent = finishAddProgress(channelsMeta.length);
   } catch(e) {
     stopAddProgress();
     if(e.name === "AbortError"){
@@ -2052,9 +2294,9 @@ $("addToTvBtn").onclick = async () => {
 };
 
 
-/* ---- Customize TV: countries/groups/order/favourites -> backend
-   preferences -> TV polls and applies. ---- */
-let customSummary=null, customPrefs=null, customLoadedFor="", customLoading=false, customSeq=0;
+/* ---- Customize TV: countries/groups/order/favourites derived from
+   the local snapshot; preferences are encrypted to the TV and kept
+   plaintext only in this phone's encrypted store. ---- */
 function setCustomizeLoading(msg){
   const st=$("customizeLoadStatus");
   st.className="status"; st.textContent=msg;
@@ -2083,7 +2325,8 @@ async function loadCustomize(force){
     const data=await apiCall("/devices");
     const best=bestAccountDevice(data.devices);
     if(best&&(!paired||best.deviceId!==paired.deviceId)){
-      paired={deviceId:best.deviceId,deviceName:best.deviceName,platform:best.platform};
+      paired={deviceId:best.deviceId,deviceName:best.deviceName,platform:best.platform,
+        publicKeyJwk:best.publicKeyJwk};
       localStorage.setItem("kanalisto_paired",JSON.stringify(paired));
       customLoadedFor="";
     }
@@ -2101,33 +2344,36 @@ async function loadCustomize(force){
   if(customLoading&&!force) return;
   const seq=++customSeq, deviceId=paired.deviceId;
   customLoading=true;
-  setCustomizeLoading("Loading countries & topics from your TV catalogue…");
+  setCustomizeLoading("Loading countries & topics from your TV snapshot…");
   try{
-    const [summary,prefs]=await Promise.all([
-      apiCall("/devices/"+deviceId+"/catalogue/summary"),
-      apiCall("/devices/"+deviceId+"/preferences")]);
-    if(seq!==customSeq||!paired||paired.deviceId!==deviceId) return;
-    summary.countries=summary.countries||[]; summary.topics=summary.topics||[];
-    summary.groups=summary.groups||[];
-    customSummary=summary; customPrefs=prefs.preferences||{}; customLoadedFor=deviceId;
-    if(customPrefs.defaultCountry)activeCountry=customPrefs.defaultCountry;
-    // Keep phone browse chips in sync with the same summary.
-    pairedTotal=(summary.catalogue&&summary.catalogue.channelCount)||pairedTotal;
-    pairedCountries=summary.countries; pairedTopics=summary.topics;
-    pairedGroups=summary.groups;
-    pairedKindCounts=(summary.catalogue&&summary.catalogue.kindCounts)||pairedKindCounts;
+    const haveSnapshot=await loadLocalSnapshot();
+    if(seq!==customSeq || !paired || paired.deviceId!==deviceId) return;
+    if(!haveSnapshot){
+      ensureSnapshot({force:!!force});
+      const err=new Error("Waiting for your TV snapshot — check the TV is on and Kanalisto is open, then retry.");
+      err.snapshotPending=true; throw err;
+    }
+    ensureSnapshot({}); // background refresh when stale
+    customSummary={countries:snapshotCountries,topics:snapshotTopics,groups:snapshotGroups};
+    let savedPrefs=null;
+    try{ savedPrefs=await getPhoneStore().get("preferences:"+deviceId); }catch(e){}
+    customPrefs=(savedPrefs && typeof savedPrefs==="object")
+      ? savedPrefs : {favourites:favourites.slice()};
+    if(!Array.isArray(customPrefs.favourites))
+      customPrefs.favourites=favourites.slice();
+    customLoadedFor=deviceId;
+    if(customPrefs.defaultCountry) activeCountry=customPrefs.defaultCountry;
     renderCustomize();
-    const total=pairedTotal?pairedTotal.toLocaleString()+" channels · ":"";
     $("customizeLoadStatus").className="status";
-    $("customizeLoadStatus").textContent=total+summary.countries.length+
-      " countries · "+summary.topics.length+" topics loaded.";
+    $("customizeLoadStatus").textContent=snapshotTotal.toLocaleString()+" channels · "+
+      customSummary.countries.length+" countries · "+
+      customSummary.topics.length+" topics loaded from your TV snapshot.";
     $("customizeRetryBtn").classList.add("hidden");
     $("saveCustomizeBtn").disabled=false;
   }catch(e){
     if(seq!==customSeq) return;
     customLoadedFor="";
-    if(e.status===404)
-      setCustomizeError("Your TV has no synced playlist yet. Add / refresh the playlist above, then retry.");
+    if(e.snapshotPending) setCustomizeError(e.message);
     else if(e.errorCode==="totp_setup_required")
       setCustomizeError("Finish two-factor setup first, then retry.");
     else setCustomizeError("Could not load countries & topics: "+e.message);
@@ -2148,7 +2394,7 @@ function renderCustomize(){
     .map(c=>'<option value="'+esc(c.code)+'"'+
       (c.code===customPrefs.defaultCountry?" selected":"")+'>'+
       esc(KanalistoCountry.flagOrCode(c.code)+" "+c.name+" ("+c.code+") · "+c.count.toLocaleString())+'</option>').join("")
-    :'<option value="">No countries in catalogue</option>';
+    :'<option value="">No countries in snapshot</option>';
   dc.onchange=()=>{customPrefs.defaultCountry=dc.value;if(customPrefs.hideOtherCountries){customPrefs.visibleCountries=[dc.value];renderCustomize();}};
   const order=customPrefs.countryOrder&&customPrefs.countryOrder.length
     ?customPrefs.countryOrder:customSummary.countries.map(c=>c.code);
@@ -2167,7 +2413,7 @@ function renderCustomize(){
         esc((KanalistoCountry.supportsFlagEmoji()?c.flag+" ":"")+c.name+" · "+c.count.toLocaleString())+'</span>'+
       '<button data-country-up="'+i+'" aria-label="Move up">↑</button>'+
       '<button data-country-down="'+i+'" aria-label="Move down">↓</button></div>';
-  }).join("")||'<p class="meta">No countries in catalogue.</p>';
+  }).join("")||'<p class="meta">No countries in snapshot.</p>';
   document.querySelectorAll("[data-country-visible]").forEach(box=>box.onchange=()=>{
     const all=customSummary.countries.map(c=>c.code);
     let visible=customPrefs.visibleCountries?customPrefs.visibleCountries.slice():all.slice();
@@ -2238,32 +2484,30 @@ $("customGroupSearch").addEventListener("input",renderCustomGroups);
 let favSearchTimer=null;
 $("customFavSearch").addEventListener("input",()=>{
   clearTimeout(favSearchTimer);
-  favSearchTimer=setTimeout(async()=>{
-    const q=$("customFavSearch").value.trim();
-    if(!q||!paired){$("customFavResults").innerHTML="";return;}
-    try{
-      const data=await apiCall("/devices/"+paired.deviceId+"/catalogue/search?q="+encodeURIComponent(q)+"&limit=30");
-      $("customFavResults").innerHTML=(data.results||[]).map(c=>
-        '<div class="customRow"><span class="grow">'+esc((c.flag||"")+" "+c.name)+
-        '<small> '+esc(c.group||"")+'</small></span>'+
-        '<button data-fav-add="'+esc(c.name)+'">★ Add</button></div>').join("");
-      document.querySelectorAll("[data-fav-add]").forEach(b=>b.onclick=()=>{
-        customPrefs.favourites=customPrefs.favourites||[];
-        if(!customPrefs.favourites.includes(b.dataset.favAdd))customPrefs.favourites.push(b.dataset.favAdd);
-        renderCustomFavs();
-      });
-    }catch(e){$("customizeStatus").textContent=e.message;}
-  },300);
+  favSearchTimer=setTimeout(()=>{
+    const q=$("customFavSearch").value.trim().toLowerCase();
+    if(!q || !customPrefs){ $("customFavResults").innerHTML=""; return; }
+    const results=channels.filter(c=>(c._search||"").includes(q)).slice(0,30);
+    $("customFavResults").innerHTML=results.map(c=>
+      '<div class="customRow"><span class="grow">'+esc((c.flag||"")+" "+c.name)+
+      '<small> '+esc(c.group||"")+'</small></span>'+
+      '<button data-fav-add="'+esc(c.name)+'">★ Add</button></div>').join("");
+    document.querySelectorAll("[data-fav-add]").forEach(b=>b.onclick=()=>{
+      customPrefs.favourites=customPrefs.favourites||[];
+      if(!customPrefs.favourites.includes(b.dataset.favAdd))customPrefs.favourites.push(b.dataset.favAdd);
+      renderCustomFavs();
+    });
+  },200);
 });
 $("customCountrySearch").addEventListener("input",renderCustomize);
 $("customTopicSearch").addEventListener("input",renderCustomTopics);
-$("countrySelectAll").onclick=()=>{customPrefs.visibleCountries=null;renderCustomize();};
-$("countrySelectNone").onclick=()=>{customPrefs.visibleCountries=[];renderCustomize();};
-$("topicSelectAll").onclick=()=>{customPrefs.hiddenTopics=[];renderCustomTopics();};
-$("topicSelectNone").onclick=()=>{
+$("countrySelectAll").onclick=()=>{if(!customPrefs)return;customPrefs.visibleCountries=null;renderCustomize();};
+$("countrySelectNone").onclick=()=>{if(!customPrefs)return;customPrefs.visibleCountries=[];renderCustomize();};
+$("topicSelectAll").onclick=()=>{if(!customPrefs)return;customPrefs.hiddenTopics=[];renderCustomTopics();};
+$("topicSelectNone").onclick=()=>{if(!customPrefs||!customSummary)return;
   customPrefs.hiddenTopics=(customSummary.topics||[]).map(t=>t.name);renderCustomTopics();};
-$("groupSelectAll").onclick=()=>{customPrefs.hiddenGroups=[];renderCustomGroups();};
-$("groupSelectNone").onclick=()=>{
+$("groupSelectAll").onclick=()=>{if(!customPrefs)return;customPrefs.hiddenGroups=[];renderCustomGroups();};
+$("groupSelectNone").onclick=()=>{if(!customPrefs||!customSummary)return;
   customPrefs.hiddenGroups=(customSummary.groups||[]).map(g=>g.name);renderCustomGroups();};
 $("saveCustomizeBtn").onclick=async()=>{
   if(!paired||!customPrefs)return;
@@ -2278,7 +2522,8 @@ $("saveCustomizeBtn").onclick=async()=>{
     const data=await apiCall("/devices");
     const best=bestAccountDevice(data.devices);
     if(best&&best.deviceId!==paired.deviceId){
-      paired={deviceId:best.deviceId,deviceName:best.deviceName,platform:best.platform};
+      paired={deviceId:best.deviceId,deviceName:best.deviceName,platform:best.platform,
+        publicKeyJwk:best.publicKeyJwk};
       localStorage.setItem("kanalisto_paired",JSON.stringify(paired));
       customLoadedFor="";
       await loadCustomize(true);
@@ -2287,20 +2532,25 @@ $("saveCustomizeBtn").onclick=async()=>{
         "Your TV pairing changed — settings reloaded for the current TV. Check and save again.";
       return;
     }
-    const saved=await apiCall("/devices/"+paired.deviceId+"/preferences",{
-      method:"PUT",body:JSON.stringify({preferences:customPrefs})});
-    if(saved&&saved.preferences){
-      customPrefs=saved.preferences; if(customPrefs.defaultCountry)activeCountry=customPrefs.defaultCountry; renderCustomize();
-    }
-    favourites=(customPrefs.favourites||[]).slice();
-    localStorage.setItem("kanalisto_favourites",JSON.stringify(favourites));
+    /* Plaintext preferences stay only in this phone's encrypted
+       store; the backend relays ciphertext to the TV. Payload carries
+       the prefs at top level (TV applies the decrypted object) and
+       under .preferences. */
+    const encryptedPreferences=await KanalistoCrypto.encryptForTv(
+      await tvPublicKey(),{...customPrefs,preferences:customPrefs});
+    await apiCall("/devices/"+paired.deviceId+"/preferences",{
+      method:"PUT",body:JSON.stringify({encryptedPreferences})});
+    await getPhoneStore().set("preferences:"+paired.deviceId,customPrefs);
+    if(customPrefs.defaultCountry) activeCountry=customPrefs.defaultCountry;
+    renderCustomize(); render();
+    favourites=(customPrefs.favourites||[]).map(f=>String(f).toLowerCase());
+    persistLocalLists();
     $("customizeStatus").className="status";
-    $("customizeStatus").textContent="Saved "+
+    $("customizeStatus").textContent="Saved encrypted to your TV "+
       (customPrefs.hideOtherCountries
-        ?customPrefs.defaultCountry+" only"
-        :"default "+(customPrefs.defaultCountry||"All"))+
-      " ("+((saved&&saved.source)||"?")+" v"+((saved&&saved.version)||"?")+
-      ") — your TV applies this within seconds.";
+        ?"("+customPrefs.defaultCountry+" only)"
+        :"(default "+(customPrefs.defaultCountry||"All")+")")+
+      " — your TV applies this within seconds.";
   }catch(e){
     $("customizeStatus").className="status err";
     $("customizeStatus").textContent=e.message;
@@ -2315,7 +2565,7 @@ $("saveCustomizeBtn").onclick=async()=>{
 <script>
 (function registerKanalistoServiceWorker(){
   if(!("serviceWorker" in navigator)) return;
-  var build = "2026.12.25.40";
+  var build = "2026.12.26.41";
   var hadController = !!navigator.serviceWorker.controller;
   var reloadKey = "kanalisto_sw_reloaded_" + build;
   navigator.serviceWorker.addEventListener("controllerchange", function() {
@@ -2334,6 +2584,6 @@ $("saveCustomizeBtn").onclick=async()=>{
     .catch(function() {});
 })();
 </script>
-<script src="install.js?v=2026.12.25.40" defer></script>
+<script src="install.js?v=2026.12.26.41" defer></script>
 </body>
 </html>
