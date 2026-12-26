@@ -16,11 +16,10 @@ test('demo catalogue: 32 invented cards, unique image per card, all sources', ()
   const urls = sample.map((c) => poster.demoArtUrl(c));
   assert.ok(urls.every((u) => /^data:image\/jpeg;base64,/.test(u)));
   assert.equal(new Set(urls).size, 32, 'no duplicated demo image anywhere');
-  const groups = [...new Set(sample.map((c) => c.group))];
-  for (const g of ['Your playlist · example', 'YouTube · example',
-    'Twitch · example', 'Plex · example', 'Jellyfin · example',
-    'FAST · example', 'RSS · example', 'DLNA / NAS · example'])
-    assert.ok(groups.includes(g), 'demo group ' + g);
+  const srcs = [...new Set(sample.map((c) => c.sourceType))];
+  for (const t of ['playlist', 'youtube', 'twitch', 'plex',
+    'jellyfin', 'fast', 'rss', 'dlna'])
+    assert.ok(srcs.includes(t), 'demo source ' + t);
   for (const c of sample) {
     assert.equal(c.sample, true);
     assert.match(c.tvgId, /\.fake$/);
@@ -47,7 +46,7 @@ test('demo artwork scenes are embedded JPEGs, all distinct', () => {
   }
 });
 
-test('demo reaches PWA, landing and both TV apps at 0.6.62', () => {
+test('demo reaches PWA, landing and both TV apps at 0.6.63', () => {
   for (const rel of ['apps/pwa/js/poster.js', 'apps/webos/js/poster.js', 'apps/tizen/js/poster.js']) {
     assert.match(read(rel), /Real-image demo artwork/);
     assert.match(read(rel), /demoArtUrl/);
@@ -78,12 +77,12 @@ test('demo reaches PWA, landing and both TV apps at 0.6.62', () => {
   const landingScenes = [...landing.matchAll(/data-scene="([a-z]+)"/g)].map((m) => m[1]);
   assert.equal(landingScenes.length, 8);
   assert.equal(new Set(landingScenes).size, 8, 'landing demo images unique');
-  for (const label of ['YouTube · example', 'Twitch · example', 'Plex · example',
-    'Jellyfin · example', 'FAST · example', 'RSS · example', 'DLNA / NAS · example'])
+  for (const label of ['Videos · YouTube', 'Live · Twitch', 'Movies · Plex',
+    'Series · Jellyfin', 'Live · FAST', 'Videos · RSS', 'Videos · DLNA / NAS'])
     assert.ok(landing.includes(label), 'landing shows ' + label);
   for (const rel of ['apps/webos/js/app.js', 'apps/tizen/js/app.js']) {
     assert.match(read(rel), /KanalistoPoster\.demoArtUrl\(c,opts\)/);
-    assert.match(read(rel), /one rail per example source/);
+    assert.match(read(rel), /mixedCategoryItems/);
   }
-  assert.equal(JSON.parse(read('apps/webos/appinfo.json')).version, '0.6.62');
+  assert.equal(JSON.parse(read('apps/webos/appinfo.json')).version, '0.6.63');
 });

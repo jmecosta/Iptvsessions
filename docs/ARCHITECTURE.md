@@ -283,7 +283,7 @@ credentials stay on the TV.
   proxy attempt results across prepares — safe fields only, never
   URL/host/credentials.
 
-## Bring-your-own sources (0.6.62)
+## Bring-your-own sources (0.6.63)
 
 Beyond M3U/Xtream, the phone can add Plex, Jellyfin/Emby, YouTube
 (channel/playlist RSS, embed playback), Twitch (embed), legal FAST
@@ -292,7 +292,13 @@ HLS/M3U, RSS/podcast feeds and DLNA/NAS ContentDirectory. Configs
 the existing relay and live only in the TV encrypted vault; rows
 carry `{sourceToken}` placeholders injected at play time. The TV
 fetches each source directly and merges titles into the unified
-catalogue (Home rail per source, unified search, encrypted phone
-snapshot). Backend stores no source metadata, hosts or credentials.
+catalogue. Unified UX (0.6.63): every source is categorized into
+Live / Movies / Series / Videos (playlist+FAST+Twitch live,
+playlist+Plex/Jellyfin movies/series, YouTube/RSS/DLNA videos)
+and mixed round-robin across sources in one Home (Live now /
+Movies / Series / Videos rails) and one search; provenance is a
+small source badge on the card, never a per-source section/rail.
+Encrypted phone snapshot carries kind + source type inside the
+ciphertext for the same badge/categories on the phone. Backend stores no source metadata, hosts or credentials.
 Netflix/HBO-style services have no public API/DRM playback and are
 not integrated.

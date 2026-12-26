@@ -35,7 +35,7 @@ test('snapshot sync: phone key, request command, poll, ack-delete', () => {
   // showRemote (login/pair path) triggers the sync; account TV adopted.
   assert.ok(html.includes('ensureSnapshot({})'));
   assert.ok(html.includes('bestAccountDevice(data.devices)'));
-  assert.ok(html.includes('js/phone-store.js?v=2026.12.26.48'));
+  assert.ok(html.includes('js/phone-store.js?v=2026.12.26.49'));
   assert.ok(sw.includes('phone-store.js'));
 });
 
@@ -59,8 +59,8 @@ test('browse/search/customize/remote are local-snapshot only', () => {
 test('demo only unpaired + labelled; paired waits, never fake cards', () => {
   assert.ok(html.includes('DEMO catalogue'));
   assert.ok(html.includes('sampleChannels()'));
-  assert.ok(html.includes('id="demoBanner"'));
-  assert.ok(html.includes('DEMO — fake sample channels'));
+  assert.ok(!html.includes('demoBanner'), 'no yellow demo banner');
+  assert.ok(html.includes('.posterArt.demoArt::after'), 'DEMO badge on artwork');
   assert.ok(html.includes('function useWaiting(label)'));
   assert.ok(html.includes('no demo channels while a TV is paired'));
   assert.ok(html.includes('if(typeof paired!=="undefined" && paired){ useWaiting(); return; }'));
@@ -198,7 +198,7 @@ test('phone store: non-extractable AES key, ciphertext at rest', async () => {
 });
 
 test('PWA build bumped for demo/thumbnail fix', () => {
-  assert.ok(html.includes('Kanalisto build 2026.12.26.48'));
+  assert.ok(html.includes('Kanalisto build 2026.12.26.49'));
 });
 
 test('email UI hidden until mailer configured', () => {

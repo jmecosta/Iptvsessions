@@ -136,7 +136,8 @@
   }
   function isLiveLogoCard(channel, opts) {
     if (opts && opts.portrait) return false;
-    if (channel && (channel.kind === 'movie' || channel.kind === 'series'))
+    if (channel && (channel.kind === 'movie' || channel.kind === 'series' ||
+        channel.kind === 'video'))
       return false;
     var t = String((channel &&
       (channel.streamUrlTemplate || channel.url)) || '');
@@ -183,8 +184,17 @@
       esc(initials(displayName(channel))) + '</span>' + img + '</span>';
   }
   /* Full poster card button. extra: small badge text (e.g. "▶ 1.2k"). */
+  /* Source badge (0.6.63): provenance only — YouTube/Plex/etc.
+     titles sit mixed into Live/Movies/Series/Videos, the badge
+     says where a card came from. Playlist is the default, no badge. */
+  function sourceLabel(channel) {
+    if (global.KanalistoTopics && KanalistoTopics.sourceLabel)
+      return KanalistoTopics.sourceLabel(channel);
+    return '';
+  }
   function cardHtml(channel, opts) {
     opts = opts || {};
+    var src = sourceLabel(channel);
     var quality = channel.qualityLabel ||
       (global.KanalistoDisplay ? global.KanalistoDisplay.qualityOf(channel.name).label : '');
     return '<button class="poster focusable' + (opts.portrait ? ' posterPortrait' : '') + '" data-name="' + esc(displayName(channel)) +
@@ -199,6 +209,7 @@
       (channel.variants && channel.variants.length > 1
         ? ' <span class="variantCount">' + channel.variants.length + ' ' + esc(opts.variantLabel || 'qualities') + '</span>' : '') +
       (opts.cc ? ' <b class="ccBadge" title="Subtitles available">CC</b>' : '') +
+      (src ? ' <b class="sourceBadge">' + esc(src) + '</b>' : '') +
       (opts.badge ? ' <b class="posterBadge">' + esc(opts.badge) + '</b>' : '') + '</span></button>';
   }
   function formatPlays(n) {
@@ -207,7 +218,8 @@
     return String(Math.round(n));
   }
   var api = { palette: palette, initials: initials, logoUrl: logoUrl,
-    artHtml: artHtml, cardHtml: cardHtml, isDemo: isDemo, demoArtUrl: demoArtUrl, demoSceneName: demoSceneName, isLiveLogoCard: isLiveLogoCard, displayName: displayName, formatPlays: formatPlays, esc: esc };
+    artHtml: artHtml, cardHtml: cardHtml, isDemo: isDemo, demoArtUrl: demoArtUrl, demoSceneName: demoSceneName, isLiveLogoCard: isLiveLogoCard, displayName: displayName, formatPlays: formatPlays, esc: esc,
+    sourceLabel: sourceLabel };
   global.KanalistoPoster = api;
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
 })(typeof window !== 'undefined' ? window : globalThis);

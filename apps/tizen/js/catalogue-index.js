@@ -22,6 +22,7 @@
   function kindOf(c) {
     if (c.kind === 'movie') return 'movies';
     if (c.kind === 'series') return 'series';
+    if (c.kind === 'video') return 'videos';
     if (c.kind === 'live') return 'live';
     var t = c.streamUrlTemplate || c.url || '';
     if (t.indexOf('/movie/') >= 0) return 'movies';
@@ -104,7 +105,7 @@
     var rawCount = 0;
     var version = 0;
     var byName = {};       /* fold(displayName) -> [displays] */
-    var kindCounts = { live: 0, movies: 0, series: 0 };
+    var kindCounts = { live: 0, movies: 0, series: 0, videos: 0 };
     var countryCounts = {}; /* code -> {code,name,count} live only */
     var tokens = {};        /* token -> [displays] */
     var vocab = [];         /* token list, sorted lazily for prefix ranges */
@@ -114,7 +115,7 @@
     /* Kind/country pools (0.6.25): Home "All" for Portugal must scan
        the ~450 PT live displays, not all ~28k combined rows (movies/
        series included) on every filter/render. */
-    var byKind = { live: [], movies: [], series: [] };
+    var byKind = { live: [], movies: [], series: [], videos: [] };
     var liveByCountry = {}; /* code -> [live displays] */
 
     function indexDisplay(c) {

@@ -22,7 +22,7 @@
     return s.toLowerCase();
   }
   function kindOf(channel) {
-    if (channel && ['live', 'movie', 'series'].indexOf(channel.kind) >= 0) return channel.kind;
+    if (channel && ['live', 'movie', 'series', 'video'].indexOf(channel.kind) >= 0) return channel.kind;
     var t = String((channel && (channel.streamUrlTemplate || channel.url)) || '');
     if (t.indexOf('/movie/') >= 0) return 'movie';
     if (t.indexOf('/series/') >= 0) return 'series';
@@ -32,6 +32,7 @@
     var kind = kindOf(channel);
     if (kind === 'movie') return 'Movies';
     if (kind === 'series') return 'Series';
+    if (kind === 'video') return 'Videos';
     /* Combined channels carry variants from several provider groups;
        any variant's group counts (a sports-group variant makes the
        combined card Sports even if the picked variant is General). */
@@ -55,7 +56,39 @@
     return TOPICS.filter(function (t) { return counts[t]; })
       .map(function (t) { return { name: t, count: counts[t] }; });
   }
-  var api = { TOPICS: TOPICS, topicOf: topicOf, summarize: summarize, kindOf: kindOf };
+  /* Unified UX (0.6.63): every source (playlist, Plex, Jellyfin,
+     YouTube, Twitch, FAST, RSS, DLNA) is categorized into ONE of
+     Live / Movies / Series / Videos and mixed in Home + search.
+     Provenance is a small source badge on the card, never a
+     separate section or rail. */
+  var CATEGORIES = [
+    { id: 'live', kind: 'live', label: 'Live' },
+    { id: 'movies', kind: 'movie', label: 'Movies' },
+    { id: 'series', kind: 'series', label: 'Series' },
+    { id: 'videos', kind: 'video', label: 'Videos' }
+  ];
+  function categoryOf(channel) {
+    var k = kindOf(channel);
+    return k === 'movie' ? 'movies' : k === 'series' ? 'series'
+      : k === 'video' ? 'videos' : 'live';
+  }
+  var SOURCE_LABELS = { playlist: 'Playlist', plex: 'Plex',
+    jellyfin: 'Jellyfin', emby: 'Emby', youtube: 'YouTube',
+    twitch: 'Twitch', fast: 'FAST', rss: 'RSS', dlna: 'DLNA / NAS' };
+  function sourceLabel(channel) {
+    if (!channel) return '';
+    var t = String(channel.sourceType || '').toLowerCase();
+    if (t && t !== 'playlist') return SOURCE_LABELS[t] || '';
+    var vars = channel.variants || [];
+    for (var i = 0; i < vars.length; i++) {
+      var vt = String(vars[i].sourceType || '').toLowerCase();
+      if (vt && vt !== 'playlist') return SOURCE_LABELS[vt] || '';
+    }
+    return '';
+  }
+  var api = { TOPICS: TOPICS, topicOf: topicOf, summarize: summarize,
+    kindOf: kindOf, CATEGORIES: CATEGORIES, categoryOf: categoryOf,
+    sourceLabel: sourceLabel, SOURCE_LABELS: SOURCE_LABELS };
   global.KanalistoTopics = api;
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
 })(typeof window !== 'undefined' ? window : globalThis);

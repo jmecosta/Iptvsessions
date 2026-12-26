@@ -90,7 +90,7 @@
         .replace(/[\u0300-\u036f]/g, '') : String(s || '').toLowerCase();
   }
   function kindOf(channel) {
-    if (channel && ['live', 'movie', 'series'].indexOf(channel.kind) >= 0) return channel.kind;
+    if (channel && ['live', 'movie', 'series', 'video'].indexOf(channel.kind) >= 0) return channel.kind;
     var t = String((channel && (channel.streamUrlTemplate || channel.url)) || '');
     if (t.indexOf('/movie/') >= 0) return 'movie';
     if (t.indexOf('/series/') >= 0) return 'series';
@@ -249,9 +249,10 @@
         { qualityLabel: q.label || 'SD', qualityRank: q.rank,
           playbackRank: q.playbackRank, codec: q.codec, hevc: q.hevc });
       if (!existing) {
-        var yr = kindOf(c) !== 'live' ? (vodYear(c.name) || '') : '';
+        var yr = (kindOf(c) === 'movie' || kindOf(c) === 'series')
+          ? (vodYear(c.name) || '') : '';
         var display = Object.assign({}, c, {
-          displayName: kindOf(c) !== 'live'
+          displayName: (kindOf(c) === 'movie' || kindOf(c) === 'series')
             ? vodTitle(c.name) + (yr ? ' (' + yr + ')' : '')
             : cleanName(c.name),
           displayKey: key,

@@ -87,12 +87,12 @@ test('0.6.39 Live default order untouched by latest sort', () => {
     { kind: 'live', country: 'PT' });
   assert.deepEqual(names(out), ['News One', 'Sport One']);
   const app = read('apps/webos/js/app.js');
-  assert.match(app, /isVodSection\(\)\?\{kind:section\}/);
+  assert.match(app, /isVodSection\(\)\|\|section==='videos'\)\?\{kind:section\}/);
   assert.match(app, /sortRecentFirst\(filtered\.slice\(\)\)/);
 });
 
 test('version 0.6.52', () => {
-  assert.equal(JSON.parse(read('apps/webos/appinfo.json')).version, '0.6.62');
+  assert.equal(JSON.parse(read('apps/webos/appinfo.json')).version, '0.6.63');
 });
 
 test('0.6.43 future years never categorise as latest', () => {

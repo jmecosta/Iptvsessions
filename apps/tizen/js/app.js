@@ -248,10 +248,11 @@ function channelGenres(c){var seen={},out=[];
  return out;}
 function cardMeta(c){if(c._cardMeta)return c._cardMeta;
  c._cardMeta=channelKind(c)==='live'?topicOf(c):
- (channelGenres(c)[0]||(channelKind(c)==='movies'?'Movie':'Series'));
+ (channelGenres(c)[0]||(channelKind(c)==='movies'?'Movie':
+  channelKind(c)==='series'?'Series':'Video'));
  return c._cardMeta;}
 function updateBrowseChrome(){
- var vod=isVodSection(),home=section==='home';
+ var vod=isVodSection()||section==='videos',home=section==='home';
  $('countryBtn').classList.toggle('hidden',vod);
  if(vod||home)$('countryRow').classList.add('hidden');
  /* Hard-hide Home chrome in JS too (0.6.36): CSS-only hiding let
@@ -305,6 +306,7 @@ function kindCounts(){return catalogueIndex.kindCounts();}
 function channelKind(c){
  if(c.kind==='movie')return 'movies';
  if(c.kind==='series')return 'series';
+ if(c.kind==='video')return 'videos';
  if(c.kind==='live')return 'live';
  var t=c.streamUrlTemplate||c.url||'';
  if(t.indexOf('/movie/')>=0)return 'movies';
@@ -392,7 +394,7 @@ function search(){enforceCountrySelection();
  /* Home "All" is the flat live-channel list for the chosen country
     (Portugal: ~450, not 27,949 with every movie/series mixed in);
     movies/series live in their sections, typed search spans kinds. */
- var hint=q?null:isVodSection()?{kind:section}
+ var hint=q?null:(isVodSection()||section==='videos')?{kind:section}
   :{kind:'live',country:country!=='All'?country:null};
  filtered=catalogueIndex.query(fkey+'|'+prefsVersion,q,function(c){
   if(!visibleChannel(c)||!inSection(c))return false;
@@ -412,7 +414,8 @@ function search(){enforceCountrySelection();
     catalogue (PT-only showing "27,949 channels" read as All). */
  $('stats').textContent=filtered.length.toLocaleString()+' shown \u00b7 '+
   kc.live.toLocaleString()+' live \u00b7 '+kc.movies.toLocaleString()+
-  ' movies \u00b7 '+kc.series.toLocaleString()+' series';
+  ' movies \u00b7 '+kc.series.toLocaleString()+
+  ' series \u00b7 '+(kc.videos||0).toLocaleString()+' videos';
  if(section==='home'||(!q&&group==='All')){renderHome();}
  else{$('home').classList.add('hidden');$('results').classList.remove('hidden');renderResults();}
  refreshNav();}
@@ -608,13 +611,14 @@ function preloadRelevantIconsSoon(){
  relevantIconsTimer=setTimeout(function(){relevantIconsTimer=null;
   preloadRelevantIcons();},300);}
 function logoDiagnostics(){
- var byKind={live:0,movies:0,series:0},withTpl=0;
+ var byKind={live:0,movies:0,series:0,videos:0},withTpl=0;
  catalogue.forEach(function(c){
   if(c.logoPathTemplate||(c.variants&&c.variants.some(function(v){
    return v.logoPathTemplate;}))){withTpl++;byKind[channelKind(c)]++;}});
  return 'Logos: '+Object.keys(localLogos||{}).length+' on TV · '+
   withTpl+'/'+catalogue.length+' with artwork (live '+byKind.live+
-  ' · movies '+byKind.movies+' · series '+byKind.series+') · img errors '+
+  ' · movies '+byKind.movies+' · series '+byKind.series+
+  ' · videos '+byKind.videos+') · img errors '+
   logoImgErrors+' · proxy retries '+logoImgRetries+
   ' · icons cached '+artStats.done+'/'+artStats.total+
   ' ('+artStats.cached+' disk)';}
@@ -631,10 +635,11 @@ function railHtml(title,items,row,compact,portrait){
  return '<section class="rail'+(compact?' railCompact':'')+'"><h2 class="railTitle">'+KanalistoPoster.esc(title)+'</h2><div class="railRow">'+
   items.map(function(it,i){
    /* Home rails are compact for live logos, but movies/series
-      must never shrink into landscape thumbs (0.6.62 screenshot):
+      must never shrink into landscape thumbs (0.6.63 screenshot):
       VOD always gets the full portrait poster, even in Continue
       watching / Popular. Mixed rails align at the top. */
-   var itemPortrait=!!portrait||channelKind(it.channel)!=='live';
+   var itemPortrait=!!portrait||channelKind(it.channel)==='movies'||
+    channelKind(it.channel)==='series';
    return KanalistoPoster.cardHtml(it.channel,
    posterOpts({meta:it.meta,badge:it.badge,portrait:itemPortrait,
     cc:hasKnownSubtitles(it.channel),
@@ -684,7 +689,7 @@ function gridRowPitch(){return isVodSection()?466:234;}
 var gridPool=null,resultsPool=null;
 function poolBind(prefix,rowPrefix){
  return function(slot,c,gi){
-  var portrait=channelKind(c)!=='live';
+  var portrait=channelKind(c)==='movies'||channelKind(c)==='series';
   var opts=posterOpts({portrait:portrait});
   var name=KanalistoPoster.displayName(c);
   var demoUrl=KanalistoPoster.demoArtUrl(c,opts);
@@ -719,7 +724,10 @@ function poolBind(prefix,rowPrefix){
     ?' <span class="variantCount">'+c.variants.length+' '+
      (portrait?'sources':'qualities')+'</span>':'')+
    (hasKnownSubtitles(c)
-    ?' <b class="ccBadge" title="Subtitles available">CC</b>':'');
+    ?' <b class="ccBadge" title="Subtitles available">CC</b>':'')+
+   (KanalistoPoster.sourceLabel&&KanalistoPoster.sourceLabel(c)
+    ?' <b class="sourceBadge">'+
+     KanalistoPoster.esc(KanalistoPoster.sourceLabel(c))+'</b>':'');
   return {src:displayUrl,cached:cached};};}
 function ensurePools(){
  if(!window.KanalistoGridPool)return false;
@@ -889,6 +897,34 @@ function favouriteItems(){
   if(c&&!seen[recentKey(c)]){seen[recentKey(c)]=1;
    out.push({channel:c,meta:cardMeta(c)});}});
  return out.slice(0,20);}
+/* Mixed category rail: round-robin across sources so a Plex movie
+   sits between playlist movies, a YouTube video between RSS/DLNA
+   videos, Twitch/FAST between playlist channels. Cached per
+   catalogue/prefs version — Home re-renders often, catalogue is 50k+. */
+var mixedRailCache={key:'',rails:{}};
+function mixedCategoryItems(kind,limit){
+ var key=catalogue.length+'|'+prefsVersion+'|'+country;
+ if(mixedRailCache.key!==key)mixedRailCache={key:key,rails:{}};
+ if(mixedRailCache.rails[kind])return mixedRailCache.rails[kind];
+ var bySource={},order=[];
+ catalogue.forEach(function(c){
+  if(channelKind(c)!==kind||!visibleChannel(c))return;
+  if(kind==='live'&&country!=='All'&&!c.sourceType&&
+   (c.country||'OTHER')!==country)return;
+  var src=c.sourceType||'playlist';
+  if(!bySource[src]){bySource[src]=[];order.push(src);}
+  if(bySource[src].length<limit)bySource[src].push(c);});
+ var out=[],round=0;
+ while(out.length<limit){
+  var added=false;
+  for(var i=0;i<order.length&&out.length<limit;i++){
+   var list=bySource[order[i]];
+   if(round<list.length){out.push({channel:list[round],
+    meta:cardMeta(list[round])});added=true;}}
+  if(!added)break;
+  round++;}
+ mixedRailCache.rails[kind]=out;
+ return out;}
 /* Home (0.6.35) is rails only: Recent, Favourites, Continue
    Watching, Trending. No country/search/chips/grid on Home —
    browsing the full list lives in Live/Movies/Series/Search.
@@ -918,23 +954,15 @@ function renderHome(){
    ['Recent',recentItems('live')],
    ['Favourites',favouriteItems()],
    ['Continue watching',recentItems('vod')]];
-  /* Bring-your-own sources (0.6.62): one rail per source, titles
-     matched locally; unified search spans them via the catalogue. */
-  (sourceConfigs||[]).forEach(function(cfg){
-   var items=catalogue.filter(function(c){
-    return c.sourceId===cfg.id;}).slice(0,20)
-    .map(function(c){return {channel:c,meta:cardMeta(c)};});
-   if(items.length)homeRails.push([cfg.name,items]);});
-  /* Bundled demo: one rail per example source (playlist, YouTube,
-     Twitch, Plex, Jellyfin, FAST, RSS, DLNA/NAS), unique art each. */
-  if(/^(Demo|Sample)/.test(source)){
-   var demoGroups=[],demoByGroup={};
-   catalogue.forEach(function(c){
-    var g=c.group||'Demo';
-    if(!demoByGroup[g]){demoByGroup[g]=[];demoGroups.push(g);}
-    demoByGroup[g].push({channel:c,meta:cardMeta(c)});});
-   demoGroups.forEach(function(g){
-    homeRails.push([g,demoByGroup[g].slice(0,20)]);});}
+  /* Unified UX (0.6.63): ONE Home, categories mixed across every
+     source — playlist + Plex/Jellyfin/YouTube/Twitch/FAST/RSS/DLNA
+     interleaved round-robin into Live / Movies / Series / Videos
+     rails. Provenance is the card source badge only; there are no
+     per-source rails or sections. Demo follows the same rails. */
+  [['Live now','live'],['Movies','movies'],['Series','series'],
+   ['Videos','videos']].forEach(function(def){
+   var items=mixedCategoryItems(def[1],20);
+   if(items.length)homeRails.push([def[0],items]);});
   homeRails.push(['Popular in your list',trendItems.slice(0,20)]);
   var homeHtml='',homeRow=0;
   homeRails.forEach(function(def){
@@ -962,7 +990,7 @@ function renderHome(){
  var win=gridWindow(),grid=filtered.slice(win.start,win.rendered);
  $('homeRails').innerHTML='';
  var emptyHtml='';
- if(isVodSection()){
+ if(isVodSection()||section==='videos'){
   /* Recent rail cached across page shifts (0.6.47) and kept in
      its own persistent container (0.6.54): a shift touches
      neither it nor the overlapping pool cards. */
@@ -971,7 +999,7 @@ function renderHome(){
   if(recentRailCache.key!==recentKey2){
    var recentVod=recentItems(section);
    recentRailCache={key:recentKey2,
-    html:recentVod.length?railHtml('Recent',recentVod,0,false,true):''};
+    html:recentVod.length?railHtml('Recent',recentVod,0,false,isVodSection()):''};
    $('recentRail').innerHTML=recentRailCache.html;
    if(recentVod.length)
     preloadArtwork(recentVod.map(function(it){return it.channel;}));}
@@ -986,10 +1014,10 @@ function renderHome(){
   if(Date.now()-(window.__emptyRestoreAt||0)>15000){
    window.__emptyRestoreAt=Date.now();
    setTimeout(function(){refreshCatalogueBehind();},0);}}
- if((section==='movies'||section==='series')&&kindCounts()[section]===0){
-  emptyHtml='<div class="emptyState"><h2>No '+(section==='movies'?'movies':'series')+
-   ' in this catalogue yet</h2><p>Refresh the playlist on this TV to load '+
-   'movies and series from your provider.</p>'+
+ if((isVodSection()||section==='videos')&&kindCounts()[section]===0){
+  emptyHtml='<div class="emptyState"><h2>No '+section+
+   ' in this catalogue yet</h2><p>Add a playlist or your own source '+
+   '(Plex, YouTube, RSS…) from your phone.</p>'+
    '<button id="emptyRefreshBtn" class="focusable primary" data-nav-row="hero" '+
    'data-nav-order="20" data-focus-id="emptyRefreshBtn">Refresh playlist</button></div>';}
  if(emptyHtml||!grid.length){
@@ -998,7 +1026,7 @@ function renderHome(){
  }else{
   $('gridSection').classList.remove('hidden');
   var title=(section==='live'?'Live TV':
-    section==='movies'?'Movies':'Series')+
+    section==='movies'?'Movies':section==='series'?'Series':'Videos')+
    (win.total>grid.length?' \u00b7 '+(win.start+1).toLocaleString()+'\u2013'+
     win.rendered.toLocaleString()+' of '+win.total.toLocaleString():'');
   if($('gridTitle').textContent!==title)$('gridTitle').textContent=title;
@@ -2843,7 +2871,7 @@ function showEmbed(c){
  showPlayerOverlay('closePlayer');}
 function hideEmbed(){var box=$('embedBox');
  if(box){box.innerHTML='';box.classList.add('hidden');}}
-/* Bring-your-own sources (0.6.62): configs in the encrypted vault,
+/* Bring-your-own sources (0.6.63): configs in the encrypted vault,
    rows merged into the unified catalogue (Home rails + search).
    Backend sees only the encrypted relay that delivered the config. */
 function persistSourceConfigs(){
@@ -3536,7 +3564,7 @@ if(diagnosticsToggle)diagnosticsToggle.onclick=function(){
 renderDiagnosticsToggle();
 /* Settings > Account: paired account email, device, catalogue, versions,
    storage mode. No credentials are ever shown. */
-var APP_VERSION='0.6.62';
+var APP_VERSION='0.6.63';
 /* Installed version visible everywhere: header (home/browse), side rail,
    pairing screen, settings About. Service version appended when it answers. */
 function renderVersionBadges(serviceVersion){
@@ -3558,7 +3586,8 @@ function loadAccountInfo(){
   prefsDiagLine(),startCacheDiagLine(),
   'Last boot: '+(lastBootReason||localStorage.getItem('kanalisto.lastBootReason')||'ok'),
   'Channels on this TV: '+catalogue.length+' ('+kindCounts().live+' live · '+
-   kindCounts().movies+' movies · '+kindCounts().series+' series)',
+   kindCounts().movies+' movies · '+kindCounts().series+' series · '+
+   (kindCounts().videos||0)+' videos)',
   logoDiagnostics()];
  if(!deviceId||!deviceToken){
   box.innerHTML='Not paired yet.<br>'+local.join('<br>');return;}
@@ -3623,9 +3652,9 @@ function showView(name,preferred){if(name==='settings'){try{loadAccountInfo();}c
    ?(homeFocusId())
    :name==='pair'?'pairBtn':'sampleBtn');
  refreshNav(entry);}
-/* Left icon rail: Home / Live / Movies / Series / Search / Pair / Settings. */
+/* Left icon rail: Home / Live / Movies / Series / Videos / Search / Pair / Settings. */
 var SECTION_TITLES={home:'Home',live:'Live TV',movies:'Movies',series:'Series',
- search:'Search',pair:'Pair phone',settings:'Settings'};
+ videos:'Videos',search:'Search',pair:'Pair phone',settings:'Settings'};
 function setSection(name){
  document.querySelectorAll('.sideBtn').forEach(function(b){
   b.classList.toggle('on',b.getAttribute('data-section')===name);});
@@ -3633,7 +3662,7 @@ function setSection(name){
  if(name==='pair'){showView('pair');return;}
  if(name==='settings'){showView('settings');return;}
  section=name==='search'?'live':name;group='All';updateBrowseChrome();
- if(section==='movies'||section==='series')country='All';
+ if(section==='movies'||section==='series'||section==='videos')country='All';
  /* Defer heavy render one frame so the nav pick paints first;
     stale picks are cancelled by token (rapid D-pad up/down). */
  var token=++cache.sectionToken;

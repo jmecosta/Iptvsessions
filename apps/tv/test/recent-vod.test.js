@@ -13,7 +13,7 @@ test('0.6.40 Movies/Series sections lead with a Recent rail', () => {
   assert.match(app, /if\(seen\[recentKey\(c\)\]\)return;/);
   /* Rail rendered inside each VOD section above the grid. */
   assert.match(app, /var recentVod=recentItems\(section\);/);
-  assert.match(app, /railHtml\('Recent',recentVod,0,false,true\)/);
+  assert.match(app, /railHtml\('Recent',recentVod,0,false,isVodSection\(\)\)/);
   /* Portrait poster cards with source counts, like the grid. */
   assert.match(app, /portrait:itemPortrait/);
   assert.match(app, /variantLabel:itemPortrait\?'sources':'qualities'/);
@@ -34,10 +34,10 @@ test('0.6.40 episode play records parent series in Recent', () => {
 });
 
 test('version 0.6.52', () => {
-  assert.equal(JSON.parse(read('apps/webos/appinfo.json')).version, '0.6.62');
-  assert.match(app, /APP_VERSION='0\.6\.62'/);
-  assert.match(read('apps/webos/index.html'), /v0\.6\.62/);
+  assert.equal(JSON.parse(read('apps/webos/appinfo.json')).version, '0.6.63');
+  assert.match(app, /APP_VERSION='0\.6\.63'/);
+  assert.match(read('apps/webos/index.html'), /v0\.6\.63/);
   assert.equal(JSON.parse(read(
     'apps/webos-service/com.kanalisto.app.service/package.json')).version,
-    '0.6.62');
+    '0.6.63');
 });

@@ -16,6 +16,7 @@
   function kindOf(c) {
     if (c && c.kind === 'movie') return 'movie';
     if (c && c.kind === 'series') return 'series';
+    if (c && c.kind === 'video') return 'video';
     if (c && c.kind === 'live') return 'live';
     var t = String((c && (c.streamUrlTemplate || c.url)) || '');
     if (t.indexOf('/movie/') >= 0) return 'movie';
@@ -46,6 +47,11 @@
     var topic = c.topic || c._topicCache ||
       (helpers.topicOf ? helpers.topicOf(c) : '');
     if (topic) row.topic = topic;
+    /* Source type rides inside the ciphertext so the phone shows
+       the same source badge + Videos category as the TV. */
+    var st = String(c.sourceType || '').toLowerCase();
+    if (['plex','jellyfin','emby','youtube','twitch','fast','rss',
+        'dlna'].indexOf(st) >= 0) row.sourceType = st;
     var year = Number(c.year || c.releaseYear || 0) ||
       (kind !== 'live' && helpers.yearOf ? helpers.yearOf(c) : 0);
     if (year > 0) row.year = year;

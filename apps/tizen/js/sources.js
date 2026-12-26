@@ -69,11 +69,17 @@
     return '';
   }
 
+  /* Unified category per row (0.6.63): Live / Movies / Series /
+     Videos regardless of source; group is genre/category, never
+     the source name (provenance = source badge via sourceType). */
+  var KIND_GROUP = { live: 'Live', movie: 'Movies',
+    series: 'Series', video: 'Videos' };
   function row(cfg, fields) {
+    var kind = fields.kind || 'video';
     return {
       id: cfg.id + '|' + fields.id,
       name: fields.name, displayName: fields.name,
-      group: cfg.name, kind: fields.kind || 'movie',
+      group: fields.group || KIND_GROUP[kind] || 'Videos', kind: kind,
       country: 'OTHER', sourceType: cfg.type, sourceId: cfg.id,
       year: fields.year || 0, logo: fields.logo || '',
       streamUrlTemplate: fields.stream || '',
@@ -105,7 +111,7 @@
       var title = xmlText(e, 'title');
       if (!vid || !title) return;
       var thumb = attr(e, 'url');
-      out.push(row(cfg, { id: vid, name: title, kind: 'movie',
+      out.push(row(cfg, { id: vid, name: title, kind: 'video',
         logo: /^https:\/\//.test(thumb) ? thumb : '',
         embed: 'https://www.youtube.com/embed/' + vid +
           '?autoplay=1&rel=0' }));
@@ -122,24 +128,25 @@
       if (!title || !isHttp(url)) return;
       var img = /<media:thumbnail[^>]*url="([^"]+)"/i.exec(it) ||
         /<itunes:image[^>]*href="([^"]+)"/i.exec(it);
-      out.push(row(cfg, { id: url, name: title, kind: 'movie',
+      out.push(row(cfg, { id: url, name: title, kind: 'video',
         logo: img ? decodeXml(img[1]) : '', stream: url }));
     });
     return out.slice(0, CAP);
   }
   function parseM3u(cfg, text) {
-    var out = [], name = '', logo = '', lines = String(text || '')
+    var out = [], name = '', logo = '', grp = '', lines = String(text || '')
       .split(/\r?\n/);
     lines.forEach(function (line) {
       line = line.trim();
       if (/^#EXTINF/i.test(line)) {
         name = line.slice(line.lastIndexOf(',') + 1).trim();
         logo = attr(line, 'tvg-logo');
+        grp = attr(line, 'group-title');
       } else if (isHttp(line)) {
         out.push(row(cfg, { id: line, name: name || cfg.name,
-          kind: 'live', logo: isHttp(logo) ? logo : '',
-          stream: line }));
-        name = ''; logo = '';
+          kind: 'live', group: grp || 'Live',
+          logo: isHttp(logo) ? logo : '', stream: line }));
+        name = ''; logo = ''; grp = '';
       }
     });
     return out.slice(0, CAP);
@@ -154,7 +161,7 @@
       if (!title || !isHttp(url)) return;
       var cls = xmlText(it, 'upnp:class');
       out.push(row(cfg, { id: url, name: title,
-        kind: /videoItem\.movie/.test(cls) ? 'movie' : 'movie',
+        kind: /videoItem\.movie/.test(cls) ? 'movie' : 'video',
         stream: url }));
     });
     return out.slice(0, CAP);
@@ -166,11 +173,12 @@
         m.Media[0].Part[0];
       if (!m || !m.title || !part || !part.key) return;
       var kind = m.type === 'episode' || m.type === 'show'
-        ? 'series' : 'movie';
+        ? 'series' : m.type === 'movie' ? 'movie' : 'video';
       var name = m.type === 'episode' && m.grandparentTitle
         ? m.grandparentTitle + ' — ' + m.title : m.title;
       out.push(row(cfg, { id: String(m.ratingKey || part.key),
         name: name, kind: kind, year: Number(m.year) || 0,
+        group: (m.Genre && m.Genre[0] && m.Genre[0].tag) || '',
         logo: m.thumb ? cfg.url + m.thumb +
           '?X-Plex-Token={sourceToken}' : '',
         stream: cfg.url + part.key +
@@ -187,7 +195,9 @@
       var name = m.Type === 'Episode' && m.SeriesName
         ? m.SeriesName + ' — ' + m.Name : m.Name;
       out.push(row(cfg, { id: String(m.Id), name: name,
-        kind: m.Type === 'Episode' ? 'series' : 'movie',
+        kind: m.Type === 'Episode' ? 'series'
+          : m.Type === 'Movie' ? 'movie' : 'video',
+        group: (m.Genres && m.Genres[0]) || '',
         year: Number(m.ProductionYear) || 0,
         logo: cfg.url + '/Items/' + m.Id +
           '/Images/Primary?api_key={sourceToken}',
@@ -265,8 +275,8 @@
         ? cfg.url + '/Users/' + session.userId + '/Items'
         : cfg.url + '/Items';
       return get(fetchImpl, itemsUrl +
-        '?Recursive=true&IncludeItemTypes=Movie,Episode' +
-        '&Limit=' + CAP + '&Fields=ProductionYear,SeriesName',
+        '?Recursive=true&IncludeItemTypes=Movie,Episode,Video' +
+        '&Limit=' + CAP + '&Fields=ProductionYear,SeriesName,Genres',
         { headers: headers })
       .then(function (r) { return r.json(); })
       .then(function (j) { return jellyfinRows(cfg, j && j.Items); });
