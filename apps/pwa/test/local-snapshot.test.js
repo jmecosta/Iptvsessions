@@ -35,17 +35,18 @@ test('snapshot sync: phone key, request command, poll, ack-delete', () => {
   // showRemote (login/pair path) triggers the sync; account TV adopted.
   assert.ok(html.includes('ensureSnapshot({})'));
   assert.ok(html.includes('bestAccountDevice(data.devices)'));
-  assert.ok(html.includes('js/phone-store.js?v=2026.12.26.82'));
+  assert.ok(html.includes('js/phone-store.js?v=2026.12.26.83'));
   assert.ok(sw.includes('phone-store.js'));
 });
 
-test('browse/search/customize/remote are local-snapshot only', () => {
+test('App browse/search + customize are local-snapshot only', () => {
   assert.ok(html.includes('catalogueMode="snapshot"'));
   assert.ok(html.includes('Your TV snapshot'));
   assert.ok(html.includes('channels=setChannels(raw.map(c=>({...c})))'));
   assert.ok(html.includes('summarizeLocal(raw)'));
   assert.ok(html.includes('customSummary={countries:snapshotCountries'));
-  assert.ok(html.includes('channels.filter(c=>(c._search||"").includes(q))'));
+  assert.ok(html.includes('qtoks.every(t=>(c._search||"").includes(t))'),
+    'App search filters the local snapshot');
   assert.ok(html.includes('id="loadMoreBtn"'));
   assert.ok(html.includes('localLimit+=240'));
   // Slim rows: logo URL kept for thumbnails (ciphertext/phone only);
@@ -198,7 +199,7 @@ test('phone store: non-extractable AES key, ciphertext at rest', async () => {
 });
 
 test('PWA build bumped for demo/thumbnail fix', () => {
-  assert.ok(html.includes('Kanalisto build 2026.12.26.82'));
+  assert.ok(html.includes('Kanalisto build 2026.12.26.83'));
 });
 
 test('email UI hidden until mailer configured', () => {
