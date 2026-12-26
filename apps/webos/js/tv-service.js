@@ -150,6 +150,14 @@
     return call('prepareImages', { urls: urls || [] }, 15000)
       .catch(function () { return null; });
   }
+  /* Native source-feed fetch (0.6.81): YouTube/RSS send no CORS
+     headers; the service downloads the feed text on the TV.
+     Resolves null when unavailable so browser fetch is tried. */
+  function fetchText(url) {
+    return call('fetchText', { url: url }, 30000)
+      .then(function (r) { return r && typeof r.text === 'string' ? r.text : null; })
+      .catch(function () { return null; });
+  }
   function getStreamDiagnostics() {
     return call('getStreamDiagnostics', {}, 5000)
       .catch(function () { return null; });
@@ -224,7 +232,7 @@
     getCredentials: getCredentials, clear: clear,
     prepareStream: prepareStream, probeStream: probeStream,
     getStreamDiagnostics: getStreamDiagnostics, prepareImage: prepareImage,
-    prepareImages: prepareImages,
+    prepareImages: prepareImages, fetchText: fetchText,
     refreshPlaylist: refreshPlaylist, getSeriesInfo: getSeriesInfo,
     getSubtitles: getSubtitles, getSubtitleText: getSubtitleText,
     getEmbeddedSubtitles: getEmbeddedSubtitles,

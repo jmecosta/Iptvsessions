@@ -13,9 +13,10 @@ var StreamProxy = require('./lib/stream-proxy').StreamProxy;
 var StreamProbe = require('./lib/stream-probe').StreamProbe;
 var ProviderQueue = require('./lib/provider-queue').ProviderQueue;
 var MediaSubtitles = require('./lib/media-subtitles').MediaSubtitles;
+var fetchTextNative = require('./lib/fetcher').fetchText;
 
 var SERVICE_ID = 'com.kanalisto.app.service';
-var VERSION = '0.6.80';
+var VERSION = '0.6.81';
 
 var store = new Store();
 var job = new PlaylistJob({ store: store });
@@ -200,6 +201,26 @@ function register(service) {
         returnValue: false, code: err.code || 'network',
         error: String(err && err.message || err)
       });
+    });
+  });
+
+  /* Native text fetch for source feeds (0.6.81): YouTube/RSS feeds
+     send no CORS headers, so the TV web app can never read them —
+     every feed failed silently and Videos stayed empty. The Node
+     service has no CORS. Bounded size/time; URL never logged and
+     never leaves the TV (zero backend metadata). */
+  service.register('fetchText', function (message) {
+    var p = message.payload || {};
+    fetchTextNative(p.url, { maxBytes: 4 * 1024 * 1024,
+      timeoutMs: 20000,
+      accept: 'application/atom+xml, application/rss+xml, ' +
+        'application/xml, text/xml, application/json, text/plain, */*'
+    }).then(function (text) {
+      message.respond({ returnValue: true, text: text });
+    }).catch(function (err) {
+      message.respond({ returnValue: false,
+        code: err.code || 'network',
+        error: 'Source feed could not be downloaded on the TV.' });
     });
   });
 

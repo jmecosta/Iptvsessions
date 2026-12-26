@@ -3088,6 +3088,28 @@ function renderSourceSettings(){
   return c.name+' ('+c.type+')';}).join(' \u00b7 '):
   'No extra sources yet. Add Plex, Jellyfin, YouTube, Twitch, FAST, RSS or DLNA from your phone: Playlist tab.';}
 var sourcesRefreshPending=false;
+/* Source feed fetch (0.6.81): YouTube/RSS feeds send NO CORS
+   headers (verified live), so browser fetch from the TV app origin
+   is blocked for every feed — 56 sent, Videos empty, error masked.
+   Route plain GET feeds through the native TV service (no CORS);
+   Samsung has no service but config.xml access origin=* lets its
+   browser fetch cross-origin. Header/POST sources (Plex/Jellyfin/
+   DLNA) keep browser fetch. */
+function sourceFetch(cfg){
+ var nativeOk=window.KanalistoTvService&&KanalistoTvService.available()&&
+  KanalistoTvService.fetchText&&
+  /^(youtube|rss|fast)$/.test(cfg.type);
+ return function(url,opts){
+  var browserFetch=function(){
+   return window.fetch.call(window,url,opts||{});};
+  if(!nativeOk||(opts&&opts.method&&opts.method!=='GET'))
+   return browserFetch();
+  return KanalistoTvService.fetchText(url).then(function(text){
+   if(text==null)return browserFetch();
+   return {ok:true,status:200,
+    text:function(){return Promise.resolve(text);},
+    json:function(){return Promise.resolve(JSON.parse(text));}};
+  });};}
 function refreshSources(){
  if(typeof playerOpen==='function'&&playerOpen()){
   /* Never fetch/merge/render 56 source feeds while a stream is
@@ -3104,7 +3126,7 @@ function refreshSources(){
  function worker(){
   if(next>=configs.length)return Promise.resolve();
   var i=next++,cfg=configs[i];
-  return KanalistoSources.fetchSource(cfg,null,
+  return KanalistoSources.fetchSource(cfg,sourceFetch(cfg),
    function(token,userId){cfg.token=token;cfg.userId=userId;
     persistSourceConfigs();})
   .then(function(rows){buckets[i]=rows||[];})
@@ -3609,7 +3631,7 @@ function localCatalogueRows(){
 function processPlaylist(){
  if(onboardingBusy)return;onboardingBusy=true;
  setPairStatus('Playlist received — loading catalogue…');
- var tvFetch=false;
+ var tvFetch=false,sourcePayload=false;
  apiRetry('/devices/'+deviceId+'/credential-relay').then(function(relay){
   var purpose=relay.purpose||'';
   return KanalistoCrypto.decryptRelay(relay).then(function(payload){
@@ -3626,9 +3648,10 @@ function processPlaylist(){
      sourceConfigs=sourceConfigs.filter(function(c){
       return c.id!==payload.sourceRemove;});
      persistSourceConfigs();return [];}
-    if(Array.isArray(payload.sourceConfigs))
-     return addSourceConfigs(payload.sourceConfigs);
-    if(payload.sourceConfig)return addSourceConfig(payload.sourceConfig);
+    if(Array.isArray(payload.sourceConfigs)){
+     sourcePayload=true;return addSourceConfigs(payload.sourceConfigs);}
+    if(payload.sourceConfig){
+     sourcePayload=true;return addSourceConfig(payload.sourceConfig);}
     if(purpose==='encrypted-import'||Array.isArray(payload.channels)){
      if(payload.localLogos)mergeLogos(payload.localLogos);
      return payload.channels||[];}
@@ -3661,6 +3684,13 @@ function processPlaylist(){
   return apiRetry('/devices/'+deviceId+'/onboarding/ready',{method:'POST',body:'{}'}).catch(function(){});
  }).catch(function(e){
   if(isLostDevice(e)){recoverLostDevice();return;}
+  if(sourcePayload){
+   /* Source failure must stay visible (0.6.81): success-wins masked
+      56 YouTube feeds all failing behind a healthy playlist. */
+   setPairStatus('Source failed: '+e.message,false);
+   api('/devices/'+deviceId+'/onboarding/error',{method:'POST',
+    body:JSON.stringify({message:e.message,code:e.code||null})}).catch(function(){});
+   return;}
   if(catalogue.length>250&&!/^(Demo|Sample)/.test(source)){
    /* Channels arrived despite the error: success wins, no error
       report to the phone, confirm ready so stale errors clear. */
@@ -3973,7 +4003,7 @@ if(diagnosticsToggle)diagnosticsToggle.onclick=function(){
 renderDiagnosticsToggle();
 /* Settings > Account: paired account email, device, catalogue, versions,
    storage mode. No credentials are ever shown. */
-var APP_VERSION='0.6.80';
+var APP_VERSION='0.6.81';
 /* Installed version visible everywhere: header (home/browse), side rail,
    pairing screen, settings About. Service version appended when it answers. */
 function renderVersionBadges(serviceVersion){
@@ -4050,7 +4080,7 @@ $('resetPairBtn').onclick=function(){
  invalidateCaches();source='Demo catalogue (fake channels)';
  renderGroups();search();showView('pair');createPairing();};
 
-/* Factory reset (0.6.80): full local wipe — catalogue, credentials,
+/* Factory reset (0.6.81): full local wipe — catalogue, credentials,
    sources, prefs, pairing, vault/blobs, native service data, all
    local/session storage and the secure-store IndexedDB key — then
    reload into a fresh first-run pairing. Account untouched. */
