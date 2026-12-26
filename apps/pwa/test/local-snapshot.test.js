@@ -34,14 +34,15 @@ test('snapshot sync: phone key, request command, poll, ack-delete', () => {
   assert.ok(html.includes('getPhoneStore().set("snapshot:"+deviceId'));
   // showRemote (login/pair path) triggers the sync; account TV adopted.
   assert.ok(html.includes('ensureSnapshot({})'));
-  assert.ok(html.includes('bestAccountDevice(data.devices)'));
-  assert.ok(html.includes('js/phone-store.js?v=2026.12.26.83'));
+  assert.ok(html.includes('chooseActiveDevice('));
+  assert.ok(html.includes('refreshConnectedTvs()'));
+  assert.ok(html.includes('js/phone-store.js?v=2026.12.26.84'));
   assert.ok(sw.includes('phone-store.js'));
 });
 
 test('App browse/search + customize are local-snapshot only', () => {
   assert.ok(html.includes('catalogueMode="snapshot"'));
-  assert.ok(html.includes('Your TV snapshot'));
+  assert.ok(html.includes('activeTvName()+" snapshot (stored encrypted on this phone)."'));
   assert.ok(html.includes('channels=setChannels(raw.map(c=>({...c})))'));
   assert.ok(html.includes('summarizeLocal(raw)'));
   assert.ok(html.includes('customSummary={countries:snapshotCountries'));
@@ -65,7 +66,8 @@ test('demo only unpaired + labelled; paired waits, never fake cards', () => {
   assert.ok(html.includes('function useWaiting(label)'));
   assert.ok(html.includes('no demo channels while a TV is paired'));
   assert.ok(html.includes('if(typeof paired!=="undefined" && paired){ useWaiting(); return; }'));
-  assert.ok(html.includes('if(catalogueMode==="demo") useWaiting();'));
+  assert.ok(html.includes('catalogueMode==="demo" ||'));
+  assert.ok(html.includes('snapshotFor!==paired.deviceId'));
   assert.doesNotMatch(html, /waiting for this TV's snapshot\. Demo channels/);
   /* Portugal/default country applied before snapshot render. */
   assert.ok(html.includes('snapshotPrefsFromPayload(decrypted.payload)'));
@@ -77,7 +79,7 @@ test('demo only unpaired + labelled; paired waits, never fake cards', () => {
 test('encrypted prefs and remote commands; plaintext controls only', () => {
   assert.ok(html.includes('const encryptedPreferences=await KanalistoCrypto.encryptForTv('));
   assert.ok(html.includes('body:JSON.stringify({encryptedPreferences})'));
-  assert.ok(html.includes('getPhoneStore().set("preferences:"+paired.deviceId,customPrefs)'));
+  assert.ok(html.includes('getPhoneStore().set("preferences:"+deviceId,prefs)'));
   assert.doesNotMatch(html, /body:JSON\.stringify\(\{preferences:customPrefs\}\)/);
   assert.ok(html.includes('const encryptedCommand = await KanalistoCrypto.encryptForTv('));
   assert.ok(html.includes('body = { encryptedCommand }'));
@@ -199,7 +201,7 @@ test('phone store: non-extractable AES key, ciphertext at rest', async () => {
 });
 
 test('PWA build bumped for demo/thumbnail fix', () => {
-  assert.ok(html.includes('Kanalisto build 2026.12.26.83'));
+  assert.ok(html.includes('Kanalisto build 2026.12.26.84'));
 });
 
 test('email UI hidden until mailer configured', () => {

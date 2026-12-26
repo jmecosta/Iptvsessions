@@ -9,12 +9,12 @@
 <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
 <meta name="apple-mobile-web-app-title" content="Kanalisto">
 <meta name="description" content="Kanalisto — bring-your-own-playlist IPTV player. No channels included; your list stays on your TV and phone.">
-<meta name="kanalisto-build" content="2026.12.26.83">
+<meta name="kanalisto-build" content="2026.12.26.84">
 <title>Kanalisto</title>
-<link rel="manifest" href="manifest.webmanifest?v=2026.12.26.83">
-<link rel="icon" type="image/png" sizes="32x32" href="favicon-32.png?v=2026.12.26.83">
-<link rel="icon" type="image/png" sizes="16x16" href="favicon-16.png?v=2026.12.26.83">
-<link rel="apple-touch-icon" sizes="180x180" href="apple-touch-icon.png?v=2026.12.26.83">
+<link rel="manifest" href="manifest.webmanifest?v=2026.12.26.84">
+<link rel="icon" type="image/png" sizes="32x32" href="favicon-32.png?v=2026.12.26.84">
+<link rel="icon" type="image/png" sizes="16x16" href="favicon-16.png?v=2026.12.26.84">
+<link rel="apple-touch-icon" sizes="180x180" href="apple-touch-icon.png?v=2026.12.26.84">
 <style>
 :root{--bg:#070b14;--card:#141b24;--card2:#1a2431;--text:#f2f6fb;--muted:#9fb0c3;--accent:#e50914;--accent2:#ff4d4d;--line:#263244;--danger:#f87171}
 *{box-sizing:border-box}html,body{margin:0;background:var(--bg);color:var(--text);font-family:system-ui,-apple-system,Segoe UI,Roboto,Helvetica,Arial,sans-serif}
@@ -136,6 +136,21 @@ video{width:100%;aspect-ratio:16/9;background:#000;border-radius:14px}
 .remoteBar{display:flex;gap:8px;justify-content:center;margin:14px 0}
 .remoteBar button{flex:1;background:var(--card2);color:var(--text);border:1px solid var(--line);border-radius:14px;padding:16px 4px;font-size:22px;cursor:pointer}
 .remoteBar button:active{background:var(--accent);color:#04150a}
+.connectedTvHead{display:flex;align-items:flex-start;gap:12px}.connectedTvHead>div{flex:1;min-width:0}
+.connectedTvHead .btn{margin:0;padding:9px 12px;font-size:14px;white-space:nowrap}
+.connectedTvList{display:grid;gap:8px;margin-top:12px}
+.connectedTv{width:100%;display:flex;align-items:center;gap:12px;text-align:left;background:var(--card2);color:var(--text);border:1px solid var(--line);border-radius:14px;padding:13px 14px;cursor:pointer;font-family:inherit}
+.connectedTv:active{transform:scale(.995)}
+.connectedTv.active{border-color:rgba(255,77,77,.85);box-shadow:0 0 0 1px rgba(229,9,20,.55),0 10px 24px rgba(0,0,0,.28)}
+.connectedTv:disabled{opacity:.58;cursor:default;transform:none}
+.connectedTvRadio{flex:0 0 auto;width:22px;height:22px;border:2px solid var(--muted);border-radius:50%;display:grid;place-items:center}
+.connectedTv.active .connectedTvRadio{border-color:var(--accent2)}
+.connectedTv.active .connectedTvRadio::after{content:"";width:11px;height:11px;border-radius:50%;background:var(--accent)}
+.connectedTvMain{flex:1;min-width:0}.connectedTvName{display:block;font-weight:800;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.connectedTvMeta{display:block;color:var(--muted);font-size:13px;margin-top:2px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.connectedTvBadge{flex:0 0 auto;color:#fff;background:var(--accent);border-radius:999px;padding:4px 9px;font-size:12px;font-weight:800}
+.connectedTvUse{flex:0 0 auto;color:var(--muted);font-size:13px;font-weight:700}
+@media(max-width:520px){.connectedTvUse{display:none}.connectedTvMeta{white-space:normal}}
 .nowPlaying{text-align:center;font-size:18px;font-weight:800;margin:8px 0 2px}
 .codeInput{text-transform:uppercase;letter-spacing:6px;font-size:24px;text-align:center;font-weight:800}
 .steps{display:flex;gap:8px;margin:0 0 10px}.step{flex:1;text-align:center;padding:10px 4px;border-radius:12px;border:1px solid var(--line);color:var(--muted);font-weight:700;font-size:14px}
@@ -361,6 +376,7 @@ nav button.on{color:#ff4d4d}
     <div class="card" id="addSourceCard">
       <h2>Sources</h2>
       <p>Tap a provider to set it up. Details go encrypted to your TV only — never stored on this phone or our server.</p>
+      <p class="meta" id="sourceActiveTv"></p>
       <button type="button" class="btn secondary" id="gotoCustomizeBtn">Customize what shows — all providers</button>
       <div class="sourceCards" id="sourceCards" role="listbox" aria-label="Choose a provider">
         <button type="button" class="sourceCard" data-source="playlist"><span class="sourceIcon si-playlist" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none"><path d="M8 6.5h12M8 12h12M8 17.5h7" stroke="#fff" stroke-width="2.2" stroke-linecap="round"/><path d="M3.8 5.2v2.6l2.2-1.3-2.2-1.3ZM3.8 10.7v2.6l2.2-1.3-2.2-1.3ZM3.8 16.2v2.6l2.2-1.3-2.2-1.3Z" fill="#fff"/></svg></span><b>Playlist</b><small>M3U / Xtream link</small></button>
@@ -475,8 +491,21 @@ nav button.on{color:#ff4d4d}
       <p>Pairing and playlist sync need your Kanalisto account.</p>
       <button class="btn" data-goto-tab="account">Go to Account</button>
     </div>
+    <div class="card hidden" id="connectedTvsCard">
+      <div class="connectedTvHead">
+        <div>
+          <h2>Connected TVs</h2>
+          <p class="meta" style="margin-bottom:0">Choose the active TV. App, Sources, Customize and controls use it.</p>
+        </div>
+        <button type="button" class="btn secondary" id="refreshTvsBtn">Refresh</button>
+      </div>
+      <div id="connectedTvList" class="connectedTvList" role="radiogroup" aria-label="Connected TVs">
+        <p class="meta">Loading TVs…</p>
+      </div>
+      <div id="connectedTvStatus" class="status" role="status"></div>
+    </div>
     <div class="card" id="pairCard">
-      <h2>Pair TV</h2>
+      <h2 id="pairTitle">Pair TV</h2>
       <p id="pairState">Your TV shows a code and a QR. Scan the QR with your camera, or enter the code here. Nothing to type on the TV.</p>
       <label for="pairCode">Pairing code</label>
       <input id="pairCode" class="codeInput" maxlength="6" autocomplete="off" placeholder="ABC123">
@@ -502,7 +531,7 @@ nav button.on{color:#ff4d4d}
       <div id="pairStatus" class="status" role="status"></div>
     </div>
     <div class="card hidden" id="customizeCard">
-      <h2>Customize TV</h2>
+      <h2 id="customizeTitle">Customize TV</h2>
       <p class="meta">All providers — playlist, YouTube, Twitch, Plex, Jellyfin, Emby, FAST, RSS, DLNA. Hide providers, channels, authors, groups, countries or topics. Save to TV applies it.</p>
       <div id="customizeLoadStatus" class="status" role="status">Loading your TV snapshot…</div>
       <button class="btn secondary hidden" id="customizeRetryBtn">Retry loading countries &amp; topics</button>
@@ -548,7 +577,7 @@ nav button.on{color:#ff4d4d}
       <div id="customizeStatus" class="status" role="status"></div>
     </div>
     <div class="card hidden" id="remoteCard">
-      <h2>TV controls</h2>
+      <h2 id="remoteTitle">TV controls</h2>
       <div class="nowPlaying" id="nowPlaying">TV idle</div>
       <div class="meta" style="text-align:center" id="tvState"></div>
       <div class="remoteBar">
@@ -697,7 +726,7 @@ nav button.on{color:#ff4d4d}
       </div>
     </div>
   </section>
-  <footer class="buildFooter">Kanalisto build 2026.12.26.83</footer>
+  <footer class="buildFooter">Kanalisto build 2026.12.26.84</footer>
 </main>
 
 <div id="totpEmailResetLanding" class="totpGate hidden" role="dialog" aria-modal="true" aria-labelledby="totpEmailResetTitle">
@@ -772,19 +801,19 @@ document.querySelectorAll("nav button[data-tab]").forEach(function(b){
 });
 </script>
 
-<script src="js/config.js?v=2026.12.26.83"></script>
-<script src="js/phone-store.js?v=2026.12.26.83"></script>
-<script src="js/crypto-relay.js?v=2026.12.26.83"></script>
-<script src="js/country.js?v=2026.12.26.83"></script>
-<script src="js/topics.js?v=2026.12.26.83"></script>
-<script src="js/channel-display.js?v=2026.12.26.83"></script>
-<script src="js/demo-art.js?v=2026.12.26.83"></script>
-<script src="js/poster.js?v=2026.12.26.83"></script>
-<script src="js/sample-data.js?v=2026.12.26.83"></script>
-<script src="js/qr.js?v=2026.12.26.83"></script>
-<script src="js/pairing-state.js?v=2026.12.26.83"></script>
-<script src="js/playlist-progress.js?v=2026.12.26.83"></script>
-<script src="js/history-nav.js?v=2026.12.26.83"></script>
+<script src="js/config.js?v=2026.12.26.84"></script>
+<script src="js/phone-store.js?v=2026.12.26.84"></script>
+<script src="js/crypto-relay.js?v=2026.12.26.84"></script>
+<script src="js/country.js?v=2026.12.26.84"></script>
+<script src="js/topics.js?v=2026.12.26.84"></script>
+<script src="js/channel-display.js?v=2026.12.26.84"></script>
+<script src="js/demo-art.js?v=2026.12.26.84"></script>
+<script src="js/poster.js?v=2026.12.26.84"></script>
+<script src="js/sample-data.js?v=2026.12.26.84"></script>
+<script src="js/qr.js?v=2026.12.26.84"></script>
+<script src="js/pairing-state.js?v=2026.12.26.84"></script>
+<script src="js/playlist-progress.js?v=2026.12.26.84"></script>
+<script src="js/history-nav.js?v=2026.12.26.84"></script>
 <script>
 "use strict";
 /* Bundled demo: 32 invented example cards (js/sample-data.js, shared
@@ -811,6 +840,7 @@ let trending = [], trendingRows = [], trendingEpoch = null, lastTrendingFetchAt 
 let shareTrending = localStorage.getItem("kanalisto_share_trending") === "1"; // opt-in, default off
 let trendingConsentPending = localStorage.getItem("kanalisto_trending_consent_pending") === "1";
 let customSummary=null, customPrefs=null, customLoadedFor="", customLoading=false, customSeq=0;
+let customSaving=false;
 let phoneStore=null;
 function getPhoneStore(){ if(!phoneStore) phoneStore=KanalistoPhoneStore.store(); return phoneStore; }
 /* Favourites/recents are titles, so they live in the encrypted phone
@@ -1224,7 +1254,12 @@ render();
 // Backend only ever sees channel metadata + path templates, never credentials.
 function safeStored(key){ try { return JSON.parse(localStorage.getItem(key) || "null"); }
   catch(e){ localStorage.removeItem(key); return null; } }
-let paired = safeStored("kanalisto_paired"); // {deviceId, deviceName}
+let paired = safeStored("kanalisto_paired"); // active TV {deviceId, deviceName, platform, publicKeyJwk}
+let connectedDevices = []; // every TV on the account; paired is the selected one
+let connectedDevicesLoaded = false, connectedDevicesPromise = null;
+let connectedDevicesPromiseToken = "";
+let connectedDevicesError = "";
+let selectingTvId = "", customPrefsBaseline = "";
 let session = safeStored("kanalisto_session"); // {token, email, expiresAt}
 if(session && !session.token) session = null;
 let sessionExpiredReason = "";
@@ -1265,6 +1300,7 @@ async function apiCall(path, opts = {}, token = session && session.token, attemp
 // ---- Account auth (Kanalisto account only; playlist credentials never sent) ----
 function clearSession(){
   session = null; localStorage.removeItem("kanalisto_session");
+  connectedDevices = []; connectedDevicesLoaded = false; selectingTvId = "";
   if(typeof hideLoginTotpStep==="function") hideLoginTotpStep();
   trending=[]; trendingRows=[]; trendingEpoch=null;
   if(catalogueMode==="snapshot") useDemo();
@@ -1484,75 +1520,276 @@ $("totpGateLogoutBtn").onclick = async () => {
   clearSession();
 };
 function bestAccountDevice(devices){
-  const score=d=>(d.onboardingStatus==="ready"?2:0)+
-    ((d.publicKeyJwk||d.hasPublicKey)?1:0)+(d.status&&d.status!=="stopped"?1:0);
-  return (devices||[]).slice().sort((a,b)=>score(b)-score(a)||
-    String(b.lastSeenAt||"").localeCompare(String(a.lastSeenAt||"")))[0]||null;
+  return KanalistoPairing.bestDevice(devices);
 }
-/* Resolve pairing against the account (0.6.90): keep a valid
-   current pairing, adopt the account TV when local pairing is
-   missing/stale (different email, re-pair), clear it when the
-   account owns no TV. Source syncs must never go to a dead id. */
-async function resolvePairedDevice(){
-  if(!session) return paired;
-  const data = await apiCall("/devices");
-  const devices = data.devices || [];
-  const current = devices.find(d => paired && d.deviceId === paired.deviceId);
-  if(current){
-    if(current.publicKeyJwk && !paired.publicKeyJwk){
-      paired.publicKeyJwk = current.publicKeyJwk;
-      localStorage.setItem("kanalisto_paired", JSON.stringify(paired));
+function activeTvName(){
+  return (paired && (paired.deviceName || "TV")) || "TV";
+}
+function connectedTvMeta(device){
+  const parts=[KanalistoPairing.platformLabel(device.platform),
+    KanalistoPairing.deviceStatusLabel(device)];
+  const seen=Date.parse(device.lastSeenAt || "");
+  if(Number.isFinite(seen)){
+    const age=Date.now()-seen;
+    parts.push(age<120000 ? "Seen just now" : "Last seen "+relativeAge(seen));
+  } else parts.push("Not seen yet");
+  if(device.deviceId) parts.push("ID "+String(device.deviceId).slice(0,8)+"…");
+  return parts.join(" · ");
+}
+function renderConnectedTvs(){
+  const card=$("connectedTvsCard"), list=$("connectedTvList");
+  if(!card || !list) return;
+  card.classList.toggle("hidden", !session);
+  if(!session) return;
+  const refresh=$("refreshTvsBtn");
+  if(refresh) refresh.disabled=!!connectedDevicesPromise || !!selectingTvId;
+  if(!connectedDevicesLoaded && !connectedDevices.length){
+    list.innerHTML='<p class="meta">Loading TVs…</p>';
+    return;
+  }
+  if(!connectedDevices.length){
+    list.innerHTML='<p class="meta">'+esc(connectedDevicesError ||
+      "No TVs connected yet — pair one below.")+'</p>';
+    return;
+  }
+  const busy=!!selectingTvId || pairBusyCount>0 || customLoading || customSaving;
+  list.innerHTML=KanalistoPairing
+    .sortDevices(connectedDevices, paired && paired.deviceId)
+    .map(device=>{
+      const active=!!paired && paired.deviceId===device.deviceId;
+      const selecting=selectingTvId===device.deviceId;
+      return '<button type="button" class="connectedTv'+(active?" active":"")+
+        '" role="radio" aria-checked="'+String(active)+
+        '" data-select-tv="'+esc(device.deviceId)+'"'+
+        (busy || active ? " disabled" : "")+'>'+
+        '<span class="connectedTvRadio" aria-hidden="true"></span>'+
+        '<span class="connectedTvMain"><span class="connectedTvName">'+
+          esc(device.deviceName || "TV")+'</span>'+
+          '<span class="connectedTvMeta">'+esc(connectedTvMeta(device))+'</span></span>'+
+        (active ? '<span class="connectedTvBadge">Active</span>'
+          : '<span class="connectedTvUse">'+(selecting?"Selecting…":"Use this TV")+'</span>')+
+        '</button>';
+    }).join("");
+  list.querySelectorAll("[data-select-tv]").forEach(button=>{
+    button.onclick=()=>selectConnectedTv(button.dataset.selectTv);
+  });
+}
+function forgetLocalTvData(deviceId){
+  if(!deviceId) return;
+  const store=getPhoneStore();
+  store.remove("snapshot:"+deviceId).catch(()=>{});
+  store.remove("preferences:"+deviceId).catch(()=>{});
+}
+function clearActiveTv(){
+  paired=null; playlistReady=false; nowPlayingName="";
+  customLoadedFor=""; customSummary=null; customPrefs=null;
+  customPrefsBaseline=""; customSeq++; customLoading=false;
+  hiddenItems=[]; hiddenProviders=[]; hiddenAuthors=[];
+  localStorage.removeItem("kanalisto_paired");
+  localStorage.removeItem("kanalisto_playlist_ready");
+  if(catalogueMode==="snapshot") useDemo();
+  renderConnectedTvs(); renderSetup();
+  $("remoteCard").classList.add("hidden");
+}
+/* The one place the active TV changes. Every surface (App snapshot,
+   Sources, Customize, controls) reads `paired`, so switching here
+   retargets all of them and drops the previous TV's in-memory
+   snapshot/customize state instead of mixing TV lists. */
+async function activateTv(device, opts={}){
+  if(!device || !device.deviceId) return null;
+  const previous=paired;
+  const changed=!previous || previous.deviceId!==device.deviceId;
+  paired={deviceId:device.deviceId,
+    deviceName:device.deviceName || (changed ? "TV" : previous.deviceName),
+    platform:device.platform || (changed ? "tv" : previous.platform),
+    publicKeyJwk:device.publicKeyJwk ||
+      (!changed && previous ? previous.publicKeyJwk : null) || null};
+  localStorage.setItem("kanalisto_paired", JSON.stringify(paired));
+  if(changed){
+    playlistReady=device.onboardingStatus==="ready";
+    if(playlistReady) localStorage.setItem("kanalisto_playlist_ready","1");
+    else localStorage.removeItem("kanalisto_playlist_ready");
+    nowPlayingName=""; customLoadedFor=""; customSummary=null;
+    customPrefs=null; customPrefsBaseline=""; customSeq++;
+    customLoading=false; hiddenItems=[]; hiddenProviders=[];
+    hiddenAuthors=[]; localOverride=false; lastVerifiedAt=0;
+    if(catalogueMode==="snapshot" && snapshotFor!==paired.deviceId)
+      useWaiting("Waiting for the "+activeTvName()+" snapshot — open Kanalisto on that TV.");
+    else if(catalogueMode==="demo")
+      useWaiting("Waiting for the "+activeTvName()+" snapshot — open Kanalisto on that TV.");
+  }
+  renderConnectedTvs(); renderSetup();
+  $("remoteCard").classList.toggle("hidden", !session || !paired);
+  if(session && opts.sync!==false){
+    registerPhoneKeySoon();
+    ensureSnapshot({force:changed});
+    refreshTvState();
+    loadCustomize(changed);
+  }
+  if(opts.announce){
+    const status=$("connectedTvStatus");
+    status.className="status";
+    status.textContent="Active TV: "+activeTvName()+".";
+  }
+  return paired;
+}
+/* Fetch every TV on the account and reconcile the active selection:
+   a valid selected TV is never overridden by a newer/ready one;
+   only a missing/stale selection adopts the best fallback. */
+async function refreshConnectedTvs(opts={}){
+  if(!session){
+    connectedDevices=[]; connectedDevicesLoaded=false;
+    connectedDevicesError=""; renderConnectedTvs();
+    return connectedDevices;
+  }
+  const sessionToken=session.token;
+  if(connectedDevicesPromise){
+    if(connectedDevicesPromiseToken===sessionToken)
+      return connectedDevicesPromise;
+    return connectedDevicesPromise.catch(()=>{})
+      .then(()=>refreshConnectedTvs(opts));
+  }
+  connectedDevicesPromiseToken=sessionToken;
+  renderConnectedTvs();
+  connectedDevicesPromise=(async()=>{
+    try{
+      const data=await apiCall("/devices");
+      if(!session || session.token!==sessionToken) return connectedDevices;
+      connectedDevices=Array.isArray(data.devices) ? data.devices : [];
+      connectedDevicesLoaded=true; connectedDevicesError="";
+      const chosen=KanalistoPairing.chooseActiveDevice(
+        connectedDevices, paired && paired.deviceId);
+      if(chosen && (!paired || chosen.deviceId!==paired.deviceId)){
+        await activateTv(chosen,{sync:opts.syncOnAdopt!==false});
+      } else if(chosen && paired){
+        paired={...paired,
+          deviceName:chosen.deviceName || paired.deviceName,
+          platform:chosen.platform || paired.platform,
+          publicKeyJwk:chosen.publicKeyJwk || paired.publicKeyJwk || null};
+        localStorage.setItem("kanalisto_paired", JSON.stringify(paired));
+        renderConnectedTvs(); renderSetup();
+      } else if(!chosen && paired){
+        forgetLocalTvData(paired.deviceId);
+        clearActiveTv();
+      } else {
+        renderConnectedTvs(); renderSetup();
+      }
+      return connectedDevices;
+    }catch(e){
+      if(!session || session.token!==sessionToken) return connectedDevices;
+      connectedDevicesLoaded=true;
+      connectedDevicesError="Could not load TVs: "+e.message;
+      const status=$("connectedTvStatus");
+      if(status){ status.className="status err"; status.textContent=connectedDevicesError; }
+      renderConnectedTvs();
+      throw e;
+    }finally{
+      if(connectedDevicesPromiseToken===sessionToken){
+        connectedDevicesPromise=null;
+        connectedDevicesPromiseToken="";
+      }
+      renderConnectedTvs();
     }
-    return paired;
+  })();
+  return connectedDevicesPromise;
+}
+async function selectConnectedTv(deviceId){
+  if(!session || selectingTvId || pairBusyCount>0 || customLoading || customSaving) return;
+  const device=connectedDevices.find(d=>d.deviceId===deviceId);
+  if(!device){ await refreshConnectedTvs().catch(()=>{}); return; }
+  if(paired && paired.deviceId===deviceId){
+    const status=$("connectedTvStatus");
+    status.className="status";
+    status.textContent=activeTvName()+" is already the active TV.";
+    return;
   }
-  const best = bestAccountDevice(devices);
-  if(best){
-    paired = { deviceId:best.deviceId, deviceName:best.deviceName,
-      platform:best.platform, publicKeyJwk:best.publicKeyJwk };
-    localStorage.setItem("kanalisto_paired", JSON.stringify(paired));
-    if(typeof customLoadedFor !== "undefined") customLoadedFor = "";
+  if(customPrefs && customLoadedFor && customPrefsBaseline &&
+      JSON.stringify(customPrefs)!==customPrefsBaseline &&
+      !window.confirm("Discard unsaved Customize changes for "+
+        activeTvName()+" and switch TVs?")) return;
+  const sessionToken=session.token;
+  selectingTvId=deviceId;
+  const status=$("connectedTvStatus");
+  status.className="status";
+  status.textContent="Selecting "+(device.deviceName || "TV")+"…";
+  renderConnectedTvs();
+  try{
+    let detail=null;
+    try{
+      // Owner-checked detail carries this TV's public key, so source
+      // syncs encrypt to the newly selected TV, not the previous one.
+      detail=await apiCall("/devices/"+encodeURIComponent(deviceId));
+    }catch(e){
+      if(e.status===404){
+        await refreshConnectedTvs().catch(()=>{});
+        throw new Error("That TV is no longer connected.");
+      }
+      /* Network hiccup: switch locally anyway; tvPublicKey() retries
+         the detail fetch before anything is encrypted/sent. */
+    }
+    if(!session || session.token!==sessionToken) return;
+    const merged={...device,...(detail || {}),deviceId};
+    connectedDevices=connectedDevices.map(d=>
+      d.deviceId===deviceId ? merged : d);
+    await activateTv(merged,{announce:true});
+  }catch(e){
+    status.className="status err"; status.textContent=e.message;
+  }finally{
+    selectingTvId="";
+    renderConnectedTvs();
+  }
+}
+async function revokeConnectedTv(deviceId, opts={}){
+  const device=connectedDevices.find(d=>d.deviceId===deviceId);
+  const name=(device && device.deviceName) || "this TV";
+  if(opts.confirm && !window.confirm(
+      "Unpair "+name+" from your account? Other connected TVs stay paired."))
+    return false;
+  await apiCall("/devices/"+encodeURIComponent(deviceId),{method:"DELETE"});
+  const wasActive=!!paired && paired.deviceId===deviceId;
+  connectedDevices=connectedDevices.filter(d=>d.deviceId!==deviceId);
+  connectedDevicesLoaded=true;
+  forgetLocalTvData(deviceId);
+  if(wasActive){
+    const next=bestAccountDevice(connectedDevices);
+    if(next) await activateTv(next,{announce:true});
+    else { clearActiveTv(); showRemote(); }
   } else {
-    paired = null;
-    localStorage.removeItem("kanalisto_paired");
+    renderConnectedTvs(); renderSetup();
   }
+  await refreshMyDevices().catch(()=>{});
+  return true;
+}
+/* Resolve the active TV against the account before sending anything:
+   keep the user's valid selection, adopt a fallback only when it is
+   missing/stale, clear it when the account owns no TV. */
+async function resolvePairedDevice(opts={}){
+  if(!session) return paired;
+  await refreshConnectedTvs(opts);
   return paired;
 }
 async function refreshMyDevices(){
   if(!session) return;
   try {
-    const data = await apiCall("/devices");
-    $("myDevices").innerHTML = data.devices.length
-      ? data.devices.map(d => esc(d.deviceName) + " · " + esc(d.platform) + " · " + esc(d.status) +
-          ' <button class="favBtn" data-revoke="' + esc(d.deviceId) + '" aria-label="Revoke TV">✕</button>').join("<br>")
+    const devices=await refreshConnectedTvs();
+    $("myDevices").innerHTML = devices.length
+      ? KanalistoPairing.sortDevices(devices, paired && paired.deviceId)
+          .map(d => esc(d.deviceName || "TV") + " · " +
+            esc(KanalistoPairing.platformLabel(d.platform)) + " · " +
+            esc(KanalistoPairing.deviceStatusLabel(d)) +
+            (paired && paired.deviceId===d.deviceId ? " · <b>Active</b>" : "") +
+            ' <button class="favBtn" data-revoke="' + esc(d.deviceId) +
+            '" aria-label="Revoke TV">✕</button>').join("<br>")
       : "No TVs paired yet.";
-    if(paired && !data.devices.some(d => d.deviceId === paired.deviceId))
-      resetPaired("That TV pairing expired (server restarted). Enter the new code from your TV.");
-    // Adopt the account's ready TV (a stale/empty pairing first in the
-    // list used to leave Customize blank).
-    const best=bestAccountDevice(data.devices);
-    const current=data.devices.find(d=>paired&&d.deviceId===paired.deviceId);
-    if(current && current.publicKeyJwk && paired && !paired.publicKeyJwk){
-      paired.publicKeyJwk=current.publicKeyJwk;
-      localStorage.setItem("kanalisto_paired",JSON.stringify(paired));
-    }
-    // After TV reinstall/re-pair the account holds a stale duplicate;
-    // Customize must target the newest ready TV, not the old pairing.
-    if(best && (!paired || best.deviceId!==paired.deviceId)){
-      paired={deviceId:best.deviceId,deviceName:best.deviceName,platform:best.platform,
-        publicKeyJwk:best.publicKeyJwk};
-      localStorage.setItem("kanalisto_paired",JSON.stringify(paired));
-      if(typeof customLoadedFor!=="undefined") customLoadedFor="";
-      showRemote();
-    }
-    refreshAccountInfo(data.devices);
+    refreshAccountInfo(devices);
     document.querySelectorAll("[data-revoke]").forEach(b => b.onclick = async () => {
-      try {
-        await apiCall("/devices/" + b.dataset.revoke, { method: "DELETE" });
-        if(paired && paired.deviceId === b.dataset.revoke) resetPaired("TV unpaired. Enter a code to pair again.");
-        refreshMyDevices();
-      } catch(e){ $("authStatus").textContent = e.message; $("authStatus").className = "status err"; }
+      try { await revokeConnectedTv(b.dataset.revoke); }
+      catch(e){ $("authStatus").textContent = e.message; $("authStatus").className = "status err"; }
     });
-  } catch(e){ $("myDevices").textContent = "Could not load TVs: " + e.message; refreshAccountInfo([]); }
+  } catch(e){
+    $("myDevices").textContent = "Could not load TVs: " + e.message;
+    refreshAccountInfo(connectedDevices);
+  }
 }
 /* Account page details: paired TV, local snapshot, storage mode.
    Channel data is never fetched from the backend. */
@@ -1569,7 +1806,10 @@ async function refreshAccountInfo(devices){
   const tv = (paired && devices.find(d => d.deviceId === paired.deviceId)) || devices[0];
   if(!tv) lines.push("TV: none paired — pair one on the Remote tab.");
   if(tv){
-    lines.push("TV: " + tv.deviceName + " · " + tv.platform + " · id " + String(tv.deviceId).slice(0,8) + "…");
+    lines.push("Active TV: " + (tv.deviceName || "TV") + " · " +
+      KanalistoPairing.platformLabel(tv.platform) + " · id " +
+      String(tv.deviceId).slice(0,8) + "…" +
+      (devices.length>1 ? " · "+devices.length+" TVs connected" : ""));
     if(catalogueMode==="snapshot" && snapshotFor===tv.deviceId)
       lines.push("TV snapshot on this phone: " + snapshotTotal.toLocaleString() +
         " channels" + (snapshotMeta && snapshotMeta.receivedAt
@@ -2007,6 +2247,8 @@ $("deleteAccountBtn").onclick = async () => {
   if(confirmation !== "DELETE") return;
   try {
     await apiCall("/auth/me", { method: "DELETE", body: JSON.stringify({ confirmation }) });
+    connectedDevices.forEach(d=>forgetLocalTvData(d.deviceId));
+    connectedDevices=[]; connectedDevicesLoaded=false;
     resetPaired("");
     clearSession();
     $("authStatus").textContent = "Account deleted.";
@@ -2021,28 +2263,34 @@ function logoTemplate(c){
 let nowPlayingName=""; // local only — titles never go to the backend
 async function sendCommand(type, channel){
   if(!paired) return false;
+  const deviceId=paired.deviceId;
   try {
     let body;
     if(channel && (type==="play" || type==="favourite")){
       /* Channel identity travels encrypted to the TV key only. */
       const encryptedCommand = await KanalistoCrypto.encryptForTv(
-        await tvPublicKey(),
+        await tvPublicKey(deviceId),
         { type, channel: { id: channel.id || "", name: channel.name,
           group: channel.group || "", kind: KanalistoTopics.kindOf(channel) } });
       body = { encryptedCommand };
     } else {
       body = { type }; // pause/resume/stop/channel_up/down/request_snapshot
     }
-    await apiCall(`/devices/${paired.deviceId}/commands`, { method: "POST",
+    await apiCall(`/devices/${deviceId}/commands`, { method: "POST",
       body: JSON.stringify(body) });
-    if(type==="play" && channel) nowPlayingName = channel.displayName || channel.name;
-    if(type==="stop") nowPlayingName = "";
+    if(paired && paired.deviceId===deviceId){
+      if(type==="play" && channel) nowPlayingName = channel.displayName || channel.name;
+      if(type==="stop") nowPlayingName = "";
+    }
     $("remoteStatus").textContent = "";
     window.setTimeout(refreshTvState, 1200);
     return true;
   } catch(e){
-    if(KanalistoPairing.isStaleDeviceError(e, !!session)) resetPaired("TV pairing expired (server restarted). Enter the new code from your TV.");
-    else { $("remoteStatus").textContent = e.message; $("remoteStatus").className = "status err"; }
+    if(paired && paired.deviceId===deviceId &&
+        KanalistoPairing.isStaleDeviceError(e, !!session))
+      refreshConnectedTvs().catch(()=>{});
+    else if(paired && paired.deviceId===deviceId)
+      { $("remoteStatus").textContent = e.message; $("remoteStatus").className = "status err"; }
     return false;
   }
 }
@@ -2193,18 +2441,22 @@ async function applySnapshot(raw,meta){
   if(!snapPrefs && snapshotFor){
     try{ snapPrefs=await getPhoneStore().get("preferences:"+snapshotFor); }catch(e){}
   }
+  if(paired && snapshotFor && paired.deviceId!==snapshotFor){
+    useWaiting("Waiting for the "+activeTvName()+" snapshot — open Kanalisto on that TV.");
+    return;
+  }
   if(snapPrefs && snapPrefs.defaultCountry &&
       snapshotCountries.some(c=>c.code===snapPrefs.defaultCountry))
     activeCountry=snapPrefs.defaultCountry;
   else if(activeCountry!=="All" &&
       !snapshotCountries.some(c=>c.code===activeCountry)) activeCountry="All";
   channels=setChannels(raw.map(c=>({...c})));
-  sourceLabel="Your TV snapshot (stored encrypted on this phone).";
+  sourceLabel=activeTvName()+" snapshot (stored encrypted on this phone).";
   $("search").placeholder="Search "+snapshotTotal.toLocaleString()+" channels…";
   playlistReady=true; localStorage.setItem("kanalisto_playlist_ready","1");
   renderSetup();
   if(snapshotTotal>0) markPlaylistSuccess(snapshotTotal);
-  setSnapshotStatus("TV snapshot on this phone · "+snapshotTotal.toLocaleString()+" channels"+
+  setSnapshotStatus(activeTvName()+" snapshot on this phone · "+snapshotTotal.toLocaleString()+" channels"+
     (snapshotMeta.receivedAt?" · updated "+new Date(snapshotMeta.receivedAt).toLocaleString():"")+
     (getPhoneStore().backend()!=="indexeddb-aes-gcm"
       ?" · browser storage fallback (not encrypted at rest)":""));
@@ -2234,16 +2486,18 @@ function useDemo(label){
 }
 async function loadLocalSnapshot(){
   if(!paired) return false;
-  if(catalogueMode==="snapshot" && snapshotFor===paired.deviceId && snapshotRaw.length)
+  const deviceId=paired.deviceId;
+  if(catalogueMode==="snapshot" && snapshotFor===deviceId && snapshotRaw.length)
     return true;
   try{
-    const saved=await getPhoneStore().get("snapshot:"+paired.deviceId);
+    const saved=await getPhoneStore().get("snapshot:"+deviceId);
+    if(!paired || paired.deviceId!==deviceId) return false;
     if(saved && Array.isArray(saved.channels) && saved.channels.length){
       const raw=saved.channels.map(slimChannel).filter(Boolean);
       if(raw.length){
-        await applySnapshot(raw,{deviceId:paired.deviceId,prefs:saved.prefs||null,
+        await applySnapshot(raw,{deviceId,prefs:saved.prefs||null,
           snapshotId:saved.snapshotId||"",receivedAt:saved.receivedAt||0});
-        return true;
+        return !!paired && paired.deviceId===deviceId;
       }
     }
   }catch(e){}
@@ -2251,19 +2505,25 @@ async function loadLocalSnapshot(){
 }
 let snapshotSyncPromise=null, snapshotLastAttemptAt=0, snapshotRetryTimer=null;
 let snapshotSyncAfterId=null, snapshotQueuedForce=null;
+let snapshotSyncDeviceId="";
 const SNAPSHOT_STALE_MS=6*60*60*1000;
 async function ensureSnapshot(opts={}){
   if(!session || !paired) return false;
   if(localOverride && !opts.force) return false;
   if(snapshotSyncPromise){
-    if(opts.force && opts.afterSnapshotId!==snapshotSyncAfterId)
-      snapshotQueuedForce=opts;
+    /* Switching TVs mid-sync queues a sync for the new active TV;
+       the old TV's result must never land as its catalogue. */
+    if(opts.force && (opts.afterSnapshotId!==snapshotSyncAfterId ||
+        paired.deviceId!==snapshotSyncDeviceId))
+      snapshotQueuedForce={...opts,deviceId:paired.deviceId};
     return snapshotSyncPromise;
   }
   snapshotSyncAfterId=opts.afterSnapshotId||null;
   const deviceId=paired.deviceId;
+  snapshotSyncDeviceId=deviceId;
   snapshotSyncPromise=(async()=>{
     const haveLocal=await loadLocalSnapshot();
+    if(!paired || paired.deviceId!==deviceId) return false;
     if(!haveLocal && catalogueMode!=="snapshot") useWaiting();
     /* Pre-thumbnail snapshots (logo:null rows, no prefs) refresh once
        after the TV update instead of waiting out the stale window. */
@@ -2279,6 +2539,7 @@ async function ensureSnapshot(opts={}){
       /* Phone-key registration must never block asking the TV: a
          failed PUT used to abort the whole sync before the command. */
       await registerPhoneKey(true).catch(()=>{});
+      if(!paired || paired.deviceId!==deviceId) return false;
       if(!await sendCommand("request_snapshot"))
         throw new Error("Could not ask your TV for a snapshot.");
       const deadline=Date.now()+2*60*1000, startedAt=Date.now();
@@ -2287,6 +2548,7 @@ async function ensureSnapshot(opts={}){
         await new Promise(r=>window.setTimeout(r,2500));
         /* TV may have missed the command (poll gap, playing, busy):
            re-ask periodically instead of waiting out the deadline. */
+        if(!paired || paired.deviceId!==deviceId) return false;
         if(Date.now()-lastRequestAt>30000){
           lastRequestAt=Date.now();
           await sendCommand("request_snapshot").catch(()=>false);
@@ -2328,6 +2590,7 @@ async function ensureSnapshot(opts={}){
           keyRetried=true;
           await registerPhoneKey(true).catch(()=>{});
           try{ await apiCall("/devices/"+deviceId+"/snapshot",{method:"DELETE"}); }catch(e2){}
+          if(!paired || paired.deviceId!==deviceId) return false;
           lastRequestAt=Date.now();
           await sendCommand("request_snapshot").catch(()=>false);
           setSnapshotStatus("Phone key refreshed — asking TV for a new snapshot…");
@@ -2339,7 +2602,7 @@ async function ensureSnapshot(opts={}){
           prefs:snapshotPrefsFromPayload(decrypted.payload),receivedAt:Date.now()};
         await getPhoneStore().set("snapshot:"+deviceId,{...meta,channels:raw});
         window.clearTimeout(snapshotRetryTimer);
-        await applySnapshot(raw,meta);
+        if(paired && paired.deviceId===deviceId) await applySnapshot(raw,meta);
         /* Ack-delete the relayed ciphertext (retry once). */
         try{ await apiCall("/devices/"+deviceId+"/snapshot",{method:"DELETE"}); }
         catch(e){ try{ await apiCall("/devices/"+deviceId+"/snapshot",{method:"DELETE"}); }catch(e2){} }
@@ -2347,6 +2610,7 @@ async function ensureSnapshot(opts={}){
       }
       throw new Error("TV snapshot timed out. Check the TV is on and Kanalisto is open.");
     }catch(e){
+      if(!paired || paired.deviceId!==deviceId) return false;
       setSnapshotStatus((haveLocal?"Using saved TV snapshot. ":"No TV snapshot yet. ")+e.message+
         (haveLocal?"":" Retrying automatically…"),!haveLocal);
       if(!haveLocal && catalogueMode!=="snapshot")
@@ -2365,21 +2629,27 @@ async function ensureSnapshot(opts={}){
   try{ return await snapshotSyncPromise; }
   finally{
     snapshotSyncPromise=null; snapshotSyncAfterId=null;
+    snapshotSyncDeviceId="";
     if(snapshotQueuedForce){
       const queued=snapshotQueuedForce; snapshotQueuedForce=null;
-      ensureSnapshot(queued);
+      if(paired && (!queued.deviceId || queued.deviceId===paired.deviceId))
+        ensureSnapshot(queued);
     }
   }
 }
 async function refreshTvState(){
   if(!paired) return;
+  const deviceId=paired.deviceId;
   try {
-    const st = await apiCall(`/devices/${paired.deviceId}/state`);
+    const st = await apiCall(`/devices/${deviceId}/state`);
+    if(!paired || paired.deviceId!==deviceId) return;
     /* Status only from the backend; now-playing title is local. */
     $("nowPlaying").textContent = nowPlayingName || "TV idle";
-    $("tvState").textContent = (paired.deviceName || "TV") + " · " + (st.status || "");
+    $("tvState").textContent = activeTvName() + " · " + (st.status || "");
   } catch(e){
-    if(KanalistoPairing.isStaleDeviceError(e, !!session)) resetPaired("TV pairing expired (server restarted). Enter the new code from your TV.");
+    if(!paired || paired.deviceId!==deviceId) return;
+    if(KanalistoPairing.isStaleDeviceError(e, !!session))
+      refreshConnectedTvs().catch(()=>{});
     else $("tvState").textContent = e.message;
   }
 }
@@ -2387,58 +2657,84 @@ let playlistReady = localStorage.getItem("kanalisto_playlist_ready") === "1";
 let pendingPairCode = null, verifyingPaired = false, lastVerifiedAt = 0;
 function resetPaired(message){
   const deviceId = paired && paired.deviceId;
-  paired = null; playlistReady = false; nowPlayingName="";
-  customLoadedFor=""; customSummary=null; customPrefs=null;
-  if(deviceId){ const store=getPhoneStore();
-    store.remove("snapshot:"+deviceId).catch(()=>{});
-    store.remove("preferences:"+deviceId).catch(()=>{}); }
-  if(catalogueMode==="snapshot") useDemo();
-  localStorage.removeItem("kanalisto_paired");
-  localStorage.removeItem("kanalisto_playlist_ready");
+  forgetLocalTvData(deviceId);
+  if(deviceId)
+    connectedDevices=connectedDevices.filter(d=>d.deviceId!==deviceId);
+  const next=session ? bestAccountDevice(connectedDevices) : null;
+  if(next){
+    activateTv(next,{announce:false});
+    if(message){
+      $("pairStatus").textContent=message+" Switched to "+activeTvName()+".";
+      $("pairStatus").className="status err";
+    }
+    return;
+  }
+  clearActiveTv();
   if(message){ $("pairStatus").textContent = message; $("pairStatus").className = "status err"; }
   showRemote();
   if(message) $("pairCard").scrollIntoView({ behavior: "smooth" });
 }
 function renderSetup(){
-  const state = { session: !!session, paired: !!paired, playlistReady };
+  const hasConnected=connectedDevices.length>0;
+  $("pairTitle").textContent=hasConnected || paired ? "Add another TV" : "Pair TV";
   $("pairState").textContent = paired
-    ? "Paired: " + (paired.deviceName || "TV") + ". Got a new code on the TV? Enter it here to re-pair."
+    ? "Active TV: " + activeTvName() +
+      ". Enter a code from another TV to add it — it becomes active after pairing."
     : "Your TV shows a code and a QR. Scan the QR with your camera, or enter the code here. Nothing to type on the TV.";
-  $("pairBtn").textContent = paired ? "Re-pair TV" : "Pair TV";
+  $("pairBtn").textContent = hasConnected || paired ? "Pair another TV" : "Pair TV";
+  $("customizeTitle").textContent=paired ? "Customize "+activeTvName() : "Customize TV";
+  $("remoteTitle").textContent=paired ? activeTvName()+" controls" : "TV controls";
   $("addPlaylistHint").textContent = !session ? "Sign in on the Account tab first."
     : !paired ? "Pair your TV on the Remote tab first — then this syncs your playlist to it."
-    : playlistReady ? "Playlist synced to " + (paired.deviceName || "your TV") + ". Paste a new one any time to re-sync."
-    : "TV paired — add your sources here and it syncs to the TV.";
+    : playlistReady ? "Sources synced to " + activeTvName() +
+        ". Paste a new one any time to re-sync."
+    : "Active TV: " + activeTvName() + " — add your sources here and they sync to it.";
+  $("sourceActiveTv").textContent=paired
+    ? "Active TV: "+activeTvName()+" — change it in Remote → Connected TVs."
+    : "No active TV — pair or select one in Remote.";
   $("gotoPairBtn").classList.toggle("hidden", !session || !!paired);
   $("addToTvBtn").disabled = !session || !paired;
 }
-/* Pair + Add/sync sections are ALWAYS visible; only the remote controls
-   wait for a live pairing. A saved device is verified against the backend
-   (free-tier restarts wipe it) and reset to pairing when stale. */
+/* Remote owns connected-TV selection, pairing, customize and controls.
+   App remains the only browse/play surface. Entering Remote refreshes
+   the account TV list; a valid active selection is preserved. */
 function showRemote(forceVerify){
   const promptCard=$("remoteAuthPrompt");
   if(promptCard) promptCard.classList.toggle("hidden", !!session);
+  renderConnectedTvs();
   renderSetup();
   $("remoteCard").classList.toggle("hidden", !session || !paired);
-  if(session && paired){ if(catalogueMode==="demo") useWaiting();
-    registerPhoneKeySoon(); ensureSnapshot({});
-    refreshTvState(); verifyPaired(forceVerify); loadCustomize(); }
+  if(session){
+    refreshConnectedTvs().catch(()=>{});
+    if(paired){
+      if(catalogueMode==="demo" ||
+          (catalogueMode==="snapshot" && snapshotFor!==paired.deviceId))
+        useWaiting("Waiting for the "+activeTvName()+" snapshot — open Kanalisto on that TV.");
+      registerPhoneKeySoon(); ensureSnapshot({});
+      refreshTvState(); verifyPaired(forceVerify); loadCustomize();
+    } else {
+      loadCustomize();
+    }
+  }
   else if(catalogueMode==="snapshot") useDemo();
 }
 async function verifyPaired(force){
   if(!session || !paired || verifyingPaired) return;
   if(!force && Date.now() - lastVerifiedAt < 30000) return;
+  const deviceId=paired.deviceId;
   verifyingPaired = true;
   try {
-    const st = await apiCall("/devices/" + paired.deviceId + "/onboarding");
+    const st = await apiCall("/devices/" + deviceId + "/onboarding");
+    if(!paired || paired.deviceId!==deviceId) return;
     lastVerifiedAt = Date.now();
     if(st.onboardingStatus === "ready"){
       markPlaylistSuccess();
       ensureSnapshot({});
     }
   } catch(e) {
-    if(KanalistoPairing.isStaleDeviceError(e, !!session))
-      resetPaired("TV pairing expired (server restarted). Enter the new code from your TV.");
+    if(paired && paired.deviceId===deviceId &&
+        KanalistoPairing.isStaleDeviceError(e, !!session))
+      refreshConnectedTvs().catch(()=>{});
   } finally { verifyingPaired = false; }
 }
 let pairBusyCount = 0;
@@ -2450,6 +2746,7 @@ function setPairBusy(delta, label){
   if(card){ card.classList.toggle("busy", busy); card.setAttribute("aria-busy", String(busy)); }
   $("pairBusy").classList.toggle("hidden", !busy);
   if(busy && label) $("pairBusyText").textContent = label;
+  renderConnectedTvs(); // TV switching is locked while sources sync
 }
 async function pairWithCode(code){
   code = KanalistoQr.normalizeCode(code);
@@ -2467,12 +2764,17 @@ async function pairWithCode(code){
   const previousDeviceId = paired && paired.deviceId;
   $("pairStatus").className = "status"; $("pairStatus").textContent = "Pairing…";
   try {
-    paired = await apiCall("/pairing/claim", { method: "POST",
+    const claimed = await apiCall("/pairing/claim", { method: "POST",
       body: JSON.stringify({ code, controllerName: "Phone" }) });
-    /* Claim response carries the TV public key when available;
-       tvPublicKey() falls back to fetching device info. */
-    localStorage.setItem("kanalisto_paired", JSON.stringify(paired));
-    playlistReady = false; localStorage.removeItem("kanalisto_playlist_ready");
+    /* A newly paired TV becomes active; previously connected TVs stay
+       in the list and can be selected again in Remote. Claim response
+       carries the TV public key when available; tvPublicKey() falls
+       back to fetching device info. */
+    const claimedDevice={...claimed,status:"idle"};
+    connectedDevices=[claimedDevice,
+      ...connectedDevices.filter(d=>d.deviceId!==claimed.deviceId)];
+    connectedDevicesLoaded=true;
+    await activateTv(claimedDevice,{sync:false});
     customLoadedFor=""; localOverride=false;
     lastVerifiedAt = Date.now();
     $("pairStatus").textContent = "";
@@ -2490,23 +2792,50 @@ async function pairWithCode(code){
           : null);
       if(savedPrefs && typeof savedPrefs==="object"){
         const encryptedPreferences=await KanalistoCrypto.encryptForTv(
-          await tvPublicKey(),{...savedPrefs,preferences:savedPrefs});
-        await apiCall("/devices/"+paired.deviceId+"/preferences",{
+          await tvPublicKey(claimed.deviceId),{...savedPrefs,preferences:savedPrefs});
+        await apiCall("/devices/"+claimed.deviceId+"/preferences",{
           method:"PUT",body:JSON.stringify({encryptedPreferences})});
-        await getPhoneStore().set("preferences:"+paired.deviceId,savedPrefs);
+        await getPhoneStore().set("preferences:"+claimed.deviceId,savedPrefs);
         await getPhoneStore().set("preferences:last",savedPrefs);
         if(savedPrefs.defaultCountry) activeCountry=savedPrefs.defaultCountry;
       }
     }catch(e){}
+    await refreshConnectedTvs({syncOnAdopt:false}).catch(()=>{});
     showRemote();
     ensureSnapshot({force:true});
-    $("addToTvStatus").textContent = "TV paired. Add your playlist or another provider — it syncs to the TV.";
+    $("addToTvStatus").textContent = activeTvName()+
+      " paired and active. Add your playlist or another provider — it syncs to this TV.";
     document.querySelector('nav button[data-tab="playlist"]').click();
     selectSource("playlist");
   } catch(e){ $("pairStatus").className = "status err"; $("pairStatus").textContent = e.message; }
 }
 $("pairBtn").onclick = () => pairWithCode($("pairCode").value);
-$("unpairBtn").onclick = () => resetPaired("TV unpaired. Enter a code to pair again.");
+$("refreshTvsBtn").onclick = async () => {
+  const status=$("connectedTvStatus");
+  status.className="status"; status.textContent="Refreshing TVs…";
+  try{
+    const devices=await refreshConnectedTvs();
+    status.textContent=devices.length
+      ? devices.length+" TV"+(devices.length===1?"":"s")+" connected · Active: "+activeTvName()+"."
+      : "No TVs connected yet.";
+  }catch(e){ /* refreshConnectedTvs already showed the error */ }
+};
+$("unpairBtn").onclick = async () => {
+  if(!paired) return;
+  const deviceId=paired.deviceId;
+  try{
+    if(await revokeConnectedTv(deviceId,{confirm:true})){
+      $("remoteStatus").textContent="TV unpaired.";
+      $("connectedTvStatus").className="status";
+      $("connectedTvStatus").textContent=paired
+        ? "TV unpaired. Active TV: "+activeTvName()+"."
+        : "TV unpaired. No TVs connected.";
+    }
+  }catch(e){
+    $("remoteStatus").className="status err";
+    $("remoteStatus").textContent=e.message;
+  }
+};
 /* QR: share/install code for this site + optional camera scan of the TV QR.
    Manual code entry always works when scanning is unavailable. */
 $("siteQr").innerHTML = KanalistoQr.svg(KanalistoQr.SITE_URL, { size: 120, label: "QR code to open Kanalisto" });
@@ -2735,15 +3064,26 @@ function extractProviderAndCredentials(m3uUrl, parsed){
   }
   return { providerBase, username, password };
 }
-async function tvPublicKey(){
-  let publicKeyJwk = paired && paired.publicKeyJwk;
+async function tvPublicKey(deviceId){
+  const targetId=deviceId || (paired && paired.deviceId);
+  if(!targetId) return null;
+  let publicKeyJwk = paired && paired.deviceId===targetId
+    ? paired.publicKeyJwk : null;
   if(!publicKeyJwk){
-    const device = await apiCall("/devices/" + paired.deviceId);
+    const known=connectedDevices.find(d=>d.deviceId===targetId);
+    publicKeyJwk=known && known.publicKeyJwk;
+  }
+  if(!publicKeyJwk){
+    const device = await apiCall("/devices/" + encodeURIComponent(targetId));
     publicKeyJwk = device.publicKeyJwk ||
       (device.device && device.device.publicKeyJwk);
     if(publicKeyJwk){
-      paired.publicKeyJwk = publicKeyJwk;
-      localStorage.setItem("kanalisto_paired", JSON.stringify(paired));
+      connectedDevices=connectedDevices.map(d=>
+        d.deviceId===targetId ? {...d,publicKeyJwk} : d);
+      if(paired && paired.deviceId===targetId){
+        paired.publicKeyJwk = publicKeyJwk;
+        localStorage.setItem("kanalisto_paired", JSON.stringify(paired));
+      }
     }
   }
   return publicKeyJwk;
@@ -2837,8 +3177,9 @@ $("addToTvBtn").onclick = async () => {
     st.textContent = "Paste an M3U URL, upload a file, or paste M3U text.";
     return;
   }
+  const deviceId=paired.deviceId, deviceName=activeTvName();
   $("addToTvBtn").disabled = true;
-  setPairBusy(1, "Sending playlist to TV… keep Kanalisto open on the TV.");
+  setPairBusy(1, "Sending playlist to "+deviceName+"… keep Kanalisto open on that TV.");
   const signal = startAddProgress();
   try {
     if(m3uUrl){
@@ -2852,10 +3193,10 @@ $("addToTvBtn").onclick = async () => {
         setAddStage(0, "Sending link to TV", 10);
         const creds = extractProviderAndCredentials(m3uUrl, []);
         const encryptedCredentials = await KanalistoCrypto.encryptForTv(
-          await tvPublicKey(),
+          await tvPublicKey(deviceId),
           { playlistUrl: m3uUrl, providerBase: creds.providerBase,
             username: creds.username, password: creds.password });
-        await apiCall("/devices/" + paired.deviceId + "/playlist", {
+        await apiCall("/devices/" + deviceId + "/playlist", {
           method: "POST", signal,
           body: JSON.stringify({ mode: "tv-fetch", encryptedCredentials })
         });
@@ -2865,15 +3206,17 @@ $("addToTvBtn").onclick = async () => {
         for(;;){
           if(signal.aborted){ const err = new Error("Cancelled"); err.name = "AbortError"; throw err; }
           await new Promise(r => window.setTimeout(r, 3000));
-          const st2 = await apiCall("/devices/" + paired.deviceId + "/onboarding", { signal });
+          const st2 = await apiCall("/devices/" + deviceId + "/onboarding", { signal });
           if(st2.credentialRelayPending)
             setAddStage(0, "Waiting for TV to pick up the link — keep Kanalisto open on the TV", 15);
           else if(st2.onboardingStatus === "loading_playlist")
             setAddStage(1, "TV downloading playlist", 45);
           if(st2.onboardingStatus === "ready"){
-            playlistReady = true; localStorage.setItem("kanalisto_playlist_ready", "1"); renderSetup();
-            ensureSnapshot({force:true,
-              afterSnapshotId:snapshotMeta && snapshotMeta.snapshotId});
+            if(paired && paired.deviceId===deviceId){
+              playlistReady = true; localStorage.setItem("kanalisto_playlist_ready", "1"); renderSetup();
+              ensureSnapshot({force:true,
+                afterSnapshotId:snapshotMeta && snapshotMeta.snapshotId});
+            }
             st.className = "status";
             st.textContent = finishAddProgress(st2.channelCount || "your");
             return;
@@ -2922,17 +3265,20 @@ $("addToTvBtn").onclick = async () => {
     if(!channelsMeta.length) throw new Error("No usable channel URLs in that playlist.");
     setAddStage(3, "Encrypting for your TV", 80);
     const encryptedCredentials = await KanalistoCrypto.encryptForTv(
-      await tvPublicKey(), { channels: channelsMeta, credentials: full });
+      await tvPublicKey(deviceId), { channels: channelsMeta, credentials: full });
     setAddStage(3, "Sending encrypted import to TV", 88);
-    await apiCall("/devices/" + paired.deviceId + "/playlist", {
+    await apiCall("/devices/" + deviceId + "/playlist", {
       method: "POST", signal,
       body: JSON.stringify({ mode: "encrypted-import", encryptedCredentials })
     });
     activeGroup = "All"; query = ""; $("search").value = "";
     $("tvM3uUrl").value = ""; $("tvM3uText").value = ""; $("tvM3uFile").value = "";
-    playlistReady = true; localStorage.setItem("kanalisto_playlist_ready", "1"); renderSetup();
-    ensureSnapshot({force:true,
-      afterSnapshotId:snapshotMeta && snapshotMeta.snapshotId});
+    if(paired && paired.deviceId===deviceId){
+      playlistReady = true; localStorage.setItem("kanalisto_playlist_ready", "1"); renderSetup();
+      if(paired && paired.deviceId===deviceId)
+        ensureSnapshot({force:true,
+          afterSnapshotId:snapshotMeta && snapshotMeta.snapshotId});
+    }
     st.textContent = finishAddProgress(channelsMeta.length);
   } catch(e) {
     stopAddProgress();
@@ -3107,22 +3453,23 @@ async function sendSourceConfigs(configs, opts){
 }
 async function sendSourceConfigsNow(configs, opts){
   const st = $("addSourceStatus");
-  /* Resolve the account's current TV first (0.6.90): a stale
-     pairing (re-pair, different email account) sent Twitch to a
-     dead/other device and nothing ever showed on this TV.
-     resolvePairedDevice adopts the account's ready TV or clears a
-     pairing the account no longer owns. */
-  if(session) await resolvePairedDevice().catch(() => {});
+  /* Resolve the active TV first: a stale pairing (re-pair, different
+     email account) sent Twitch to a dead/other device. A valid
+     user-selected TV is preserved; only stale/missing selections
+     adopt another connected TV. */
+  if(session) await resolvePairedDevice({syncOnAdopt:false}).catch(() => {});
   if(!session || !paired)
     throw new Error("Sign in with the account paired to this TV, " +
       "pair the TV, then try again.");
-  const key = await tvPublicKey();
+  const deviceId=paired.deviceId, deviceName=activeTvName();
+  const key = await tvPublicKey(deviceId);
   /* ONE encrypted relay for the whole batch: the backend relay is
      single-slot, so sending 56 YouTube subscriptions one by one
      overwrote all but the last before the TV polled (0.6.73).
      Single config keeps the singular shape for older TVs. */
   st.textContent = configs.length > 1
-    ? "Adding " + configs.length + " to your TV…" : "Adding…";
+    ? "Adding " + configs.length + " to " + deviceName + "…"
+    : "Adding to " + deviceName + "…";
   /* Authoritative Connect sync (YouTube/Twitch) carries
      replaceSourceTypes so the TV prunes unsubscribed/unfollowed
      channels; empty list is valid there (prune all). */
@@ -3132,14 +3479,14 @@ async function sendSourceConfigsNow(configs, opts){
     : { sourceConfig: configs[0] };
   const encryptedCredentials = await KanalistoCrypto.encryptForTv(
     key, payload);
-  await apiCall("/devices/" + paired.deviceId + "/playlist", {
+  await apiCall("/devices/" + deviceId + "/playlist", {
     method: "POST",
     body: JSON.stringify({ mode: "tv-fetch", encryptedCredentials }) });
   $("sourcePass").value = ""; $("sourceUser").value = "";
   $("sourceLines").value = ""; $("sourceFile").value = "";
   st.textContent = configs.length > 1
-    ? configs.length + " sent — your TV is loading them now."
-    : "Added — it will appear in Home.";
+    ? configs.length + " sent — " + deviceName + " is loading them now."
+    : "Added to " + deviceName + " — it will appear in Home.";
   /* Wait for the TV verdict (0.6.82): "sent" used to be the end of
      the story while every YouTube feed failed on the TV. Relay
      upload set loading_playlist, so ready/error here is this batch. */
@@ -3147,7 +3494,7 @@ async function sendSourceConfigsNow(configs, opts){
   while(Date.now() < deadline){
     await new Promise(r => window.setTimeout(r, 3000));
     let ob = null;
-    try { ob = await apiCall("/devices/" + paired.deviceId + "/onboarding"); }
+    try { ob = await apiCall("/devices/" + deviceId + "/onboarding"); }
     catch(e) { continue; }
     if(ob.onboardingError){
       st.className = "status err";
@@ -3155,22 +3502,24 @@ async function sendSourceConfigsNow(configs, opts){
         (/illegal invocation/i.test(String(ob.onboardingError))
           ? "TV browser blocked the request (source_unreachable). Update the TV app, then try again."
           : ob.onboardingError);
-      ensureSnapshot({force:true,
-        afterSnapshotId:snapshotMeta && snapshotMeta.snapshotId});
+      if(paired && paired.deviceId===deviceId)
+        ensureSnapshot({force:true,
+          afterSnapshotId:snapshotMeta && snapshotMeta.snapshotId});
       return { error:true, message:st.textContent };
     }
     if(ob.onboardingStatus === "ready"){
       st.textContent = configs.length > 1
-        ? "Done — " + configs.length + " sources loaded on your TV."
-        : "Done — loaded on your TV.";
-      ensureSnapshot({force:true,
-        afterSnapshotId:snapshotMeta && snapshotMeta.snapshotId});
+        ? "Done — " + configs.length + " sources loaded on " + deviceName + "."
+        : "Done — loaded on " + deviceName + ".";
+      if(paired && paired.deviceId===deviceId)
+        ensureSnapshot({force:true,
+          afterSnapshotId:snapshotMeta && snapshotMeta.snapshotId});
       return { error:false, message:st.textContent };
     }
   }
   st.textContent = (configs.length > 1
     ? configs.length + " sent" : "Sent") +
-    " — TV has not confirmed yet. Check Live on your TV; " +
+    " — " + deviceName + " has not confirmed yet. Check Live on that TV; " +
     "it keeps loading in the background.";
   ensureSnapshot({force:true,
     afterSnapshotId:snapshotMeta && snapshotMeta.snapshotId});
@@ -3443,9 +3792,9 @@ async function handleTwitchCallback(){
     return;
   }
   showVerdict("Twitch signed in — reading channels you follow…", false, true);
-  /* Always resolve the account's current TV: a stale local pairing
-     (different email / re-paired TV) used to swallow the sync. */
-  if(session) await resolvePairedDevice().catch(() => {});
+  /* Always resolve the active TV: a stale local pairing (different
+     email / re-paired TV) used to swallow the sync. */
+  if(session) await resolvePairedDevice({syncOnAdopt:false}).catch(() => {});
   if(!session || !paired){
     fail("Sign in and pair your TV first, then Connect Twitch again.");
     return;
@@ -3640,17 +3989,8 @@ async function handlePlexCallback(){
     if(tab) tab.click();
     selectSource("plex");
   }
-  if(session && !paired){
-    try {
-      const data = await apiCall("/devices");
-      const best = bestAccountDevice(data.devices);
-      if(best){
-        paired = { deviceId:best.deviceId, deviceName:best.deviceName,
-          platform:best.platform, publicKeyJwk:best.publicKeyJwk };
-        localStorage.setItem("kanalisto_paired", JSON.stringify(paired));
-      }
-    } catch(e){}
-  }
+  if(session && !paired)
+    await resolvePairedDevice({syncOnAdopt:false}).catch(()=>{});
   if(!session || !paired){
     try { localStorage.removeItem("kanalisto_plex_pin"); } catch(e){}
     connectStatus("Sign in and pair your TV first, then Connect Plex again.", true);
@@ -3794,19 +4134,14 @@ async function loadCustomize(force){
   const card=$("customizeCard");
   if(!session){card.classList.add("hidden");return;}
   card.classList.remove("hidden");
-  // Always resolve the account's current TV first: a stale pairing
-  // (TV reinstalled/re-paired) would save prefs to a dead device id
-  // and the real TV would never see the configuration.
-  try{
-    const data=await apiCall("/devices");
-    const best=bestAccountDevice(data.devices);
-    if(best&&(!paired||best.deviceId!==paired.deviceId)){
-      paired={deviceId:best.deviceId,deviceName:best.deviceName,platform:best.platform,
-        publicKeyJwk:best.publicKeyJwk};
-      localStorage.setItem("kanalisto_paired",JSON.stringify(paired));
-      customLoadedFor="";
-    }
-  }catch(e){ if(!paired){ setCustomizeError("Could not find your TV: "+e.message); return; } }
+  renderSetup();
+  /* Customize targets the selected active TV. Only resolve/adopt
+     when none is selected; Remote refresh validates a stale active
+     TV without overriding a valid user choice. */
+  if(!paired){
+    try{ await resolvePairedDevice({syncOnAdopt:false}); }
+    catch(e){ setCustomizeError("Could not find your TV: "+e.message); return; }
+  }
   if(!paired){
     setCustomizeError("Pair your TV first, then countries and topics appear here.");
     return;
@@ -3819,8 +4154,8 @@ async function loadCustomize(force){
   }
   if(customLoading&&!force) return;
   const seq=++customSeq, deviceId=paired.deviceId;
-  customLoading=true;
-  setCustomizeLoading("Loading countries & topics from your TV snapshot…");
+  customLoading=true; renderConnectedTvs();
+  setCustomizeLoading("Loading countries & topics from the "+activeTvName()+" snapshot…");
   try{
     const haveSnapshot=await loadLocalSnapshot();
     if(seq!==customSeq || !paired || paired.deviceId!==deviceId) return;
@@ -3832,6 +4167,7 @@ async function loadCustomize(force){
     ensureSnapshot({}); // background refresh when stale
     customSummary={countries:snapshotCountries,topics:snapshotTopics,groups:snapshotGroups};
     await pullSyncPreferences();
+    if(seq!==customSeq || !paired || paired.deviceId!==deviceId) return;
     let savedPrefs=null;
     try{ savedPrefs=await getPhoneStore().get("preferences:"+deviceId)
       || await getPhoneStore().get("preferences:last"); }catch(e){}
@@ -3842,14 +4178,16 @@ async function loadCustomize(force){
     if(!Array.isArray(customPrefs.hiddenItems))customPrefs.hiddenItems=[];
     if(!Array.isArray(customPrefs.hiddenProviders))customPrefs.hiddenProviders=[];
     if(!Array.isArray(customPrefs.hiddenAuthors))customPrefs.hiddenAuthors=[];
+    favourites=customPrefs.favourites.map(f=>String(f).toLowerCase());
     syncHiddenGlobals();
     customLoadedFor=deviceId;
+    customPrefsBaseline=JSON.stringify(customPrefs);
     if(customPrefs.defaultCountry) activeCountry=customPrefs.defaultCountry;
     renderCustomize(); render();
     $("customizeLoadStatus").className="status";
     $("customizeLoadStatus").textContent=snapshotTotal.toLocaleString()+" channels · "+
       customSummary.countries.length+" countries · "+
-      customSummary.topics.length+" topics loaded from your TV snapshot.";
+      customSummary.topics.length+" topics loaded from the "+activeTvName()+" snapshot.";
     $("customizeRetryBtn").classList.add("hidden");
     $("saveCustomizeBtn").disabled=false;
   }catch(e){
@@ -3859,7 +4197,10 @@ async function loadCustomize(force){
     else if(e.errorCode==="totp_setup_required")
       setCustomizeError("Finish two-factor setup first, then retry.");
     else setCustomizeError("Could not load countries & topics: "+e.message);
-  }finally{ if(seq===customSeq) customLoading=false; }
+  }finally{
+    if(seq===customSeq) customLoading=false;
+    renderConnectedTvs();
+  }
 }
 $("customizeRetryBtn").onclick=()=>loadCustomize(true);
 const CHEV_UP='<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m6 14 6-6 6 6"/></svg>';
@@ -4152,26 +4493,29 @@ $("authorSelectNone").onclick=()=>{if(!customPrefs)return;
 $("groupSelectNone").onclick=()=>{if(!customPrefs||!customSummary)return;
   customPrefs.hiddenGroups=(customSummary.groups||[]).map(g=>g.name);renderCustomGroups();};
 $("saveCustomizeBtn").onclick=async()=>{
-  if(!paired||!customPrefs)return;
-  customPrefs.hideOtherCountries=$("hideOtherCountries").checked;
-  customPrefs.defaultCountry=$("defaultCountry").value||customPrefs.defaultCountry||null;
-  if(customPrefs.hideOtherCountries)
-    customPrefs.visibleCountries=[customPrefs.defaultCountry];
+  if(!paired||!customPrefs||customSaving)return;
+  const deviceId=paired.deviceId, deviceName=activeTvName();
+  const prefs=customPrefs;
+  prefs.hideOtherCountries=$("hideOtherCountries").checked;
+  prefs.defaultCountry=$("defaultCountry").value||prefs.defaultCountry||null;
+  if(prefs.hideOtherCountries)
+    prefs.visibleCountries=[prefs.defaultCountry];
+  customSaving=true;
+  $("saveCustomizeBtn").disabled=true;
+  renderConnectedTvs(); // switching TVs is locked while saving
   try{
-    // Re-resolve the account's current TV at save time: saving to a
-    // stale duplicate device (TV reinstalled/re-paired after this
-    // card loaded) silently never reaches the real TV.
-    const data=await apiCall("/devices");
-    const best=bestAccountDevice(data.devices);
-    if(best&&best.deviceId!==paired.deviceId){
-      paired={deviceId:best.deviceId,deviceName:best.deviceName,platform:best.platform,
-        publicKeyJwk:best.publicKeyJwk};
-      localStorage.setItem("kanalisto_paired",JSON.stringify(paired));
-      customLoadedFor="";
+    /* Validate the selected TV still exists at save time. A valid
+       selection is preserved even when another TV is newer/ready;
+       only a stale active TV adopts a fallback, and then the user
+       must review that TV's settings before saving. */
+    await refreshConnectedTvs({syncOnAdopt:false});
+    if(!paired || paired.deviceId!==deviceId){
       await loadCustomize(true);
       $("customizeStatus").className="status err";
-      $("customizeStatus").textContent=
-        "Your TV pairing changed — settings reloaded for the current TV. Check and save again.";
+      $("customizeStatus").textContent=paired
+        ? deviceName+" is no longer connected — settings reloaded for "+
+          activeTvName()+". Check and save again."
+        : deviceName+" is no longer connected — pair a TV first.";
       return;
     }
     /* Full preferences stay only in this phone's encrypted store;
@@ -4180,29 +4524,35 @@ $("saveCustomizeBtn").onclick=async()=>{
        carries the prefs at top level (TV applies the decrypted
        object) and under .preferences. */
     const encryptedPreferences=await KanalistoCrypto.encryptForTv(
-      await tvPublicKey(),{...customPrefs,preferences:customPrefs});
-    await apiCall("/devices/"+paired.deviceId+"/preferences",{
+      await tvPublicKey(deviceId),{...prefs,preferences:prefs});
+    await apiCall("/devices/"+deviceId+"/preferences",{
       method:"PUT",body:JSON.stringify({encryptedPreferences})});
-    await getPhoneStore().set("preferences:"+paired.deviceId,customPrefs);
-    await getPhoneStore().set("preferences:last",customPrefs);
+    await getPhoneStore().set("preferences:"+deviceId,prefs);
+    await getPhoneStore().set("preferences:last",prefs);
     // Duplicate the country/topic/order subset to the backend so a
     // reinstall/new TV/new phone restores it; favourites/groups in
-    // customPrefs are never sent (allowlist subset only).
-    await pushSyncPreferences(customPrefs).catch(()=>{});
-    if(customPrefs.defaultCountry) activeCountry=customPrefs.defaultCountry;
+    // prefs are never sent (allowlist subset only).
+    await pushSyncPreferences(prefs).catch(()=>{});
+    customPrefsBaseline=JSON.stringify(prefs);
+    if(prefs.defaultCountry) activeCountry=prefs.defaultCountry;
     renderCustomize(); render();
-    favourites=(customPrefs.favourites||[]).map(f=>String(f).toLowerCase());
+    favourites=(prefs.favourites||[]).map(f=>String(f).toLowerCase());
     syncHiddenGlobals();
     persistLocalLists();
     $("customizeStatus").className="status";
-    $("customizeStatus").textContent="Saved to your TV + synced country/topic choices "+
-      (customPrefs.hideOtherCountries
-        ?"("+customPrefs.defaultCountry+" only)"
-        :"(default "+(customPrefs.defaultCountry||"All")+")")+
-      " — your TV applies this within seconds.";
+    $("customizeStatus").textContent="Saved to "+deviceName+
+      " + synced country/topic choices "+
+      (prefs.hideOtherCountries
+        ? "("+prefs.defaultCountry+" only)"
+        : "(default "+(prefs.defaultCountry||"All")+")")+
+      " — that TV applies this within seconds.";
   }catch(e){
     $("customizeStatus").className="status err";
     $("customizeStatus").textContent=e.message;
+  }finally{
+    customSaving=false;
+    $("saveCustomizeBtn").disabled=!paired||!customPrefs;
+    renderConnectedTvs();
   }
 };
 
@@ -4215,7 +4565,7 @@ $("saveCustomizeBtn").onclick=async()=>{
 <script>
 (function registerKanalistoServiceWorker(){
   if(!("serviceWorker" in navigator)) return;
-  var build = "2026.12.26.83";
+  var build = "2026.12.26.84";
   var hadController = !!navigator.serviceWorker.controller;
   var reloadKey = "kanalisto_sw_reloaded_" + build;
   navigator.serviceWorker.addEventListener("controllerchange", function() {
@@ -4238,6 +4588,6 @@ $("saveCustomizeBtn").onclick=async()=>{
     .catch(function() {});
 })();
 </script>
-<script src="install.js?v=2026.12.26.83" defer></script>
+<script src="install.js?v=2026.12.26.84" defer></script>
 </body>
 </html>

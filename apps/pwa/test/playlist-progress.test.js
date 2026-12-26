@@ -52,7 +52,7 @@ test("cancel aborts the request and is never retried or shown as failure", () =>
   // TV does the heavy lifting: URL encrypted to TV, ciphertext relay,
   // phone polls onboarding. Backend never receives the playlist URL.
   assert.match(html, /mode: "tv-fetch", encryptedCredentials/);
-  assert.match(html, /encryptForTv\(\s*await tvPublicKey\(\),\s*\{ playlistUrl: m3uUrl/);
+  assert.match(html, /encryptForTv\(\s*await tvPublicKey\(deviceId\),\s*\{ playlistUrl: m3uUrl/);
   assert.match(html, /\/onboarding", \{ signal \}/);
   assert.doesNotMatch(html, /playlist\/fetch/);
   assert.doesNotMatch(html, /Server is waking up/);
@@ -70,7 +70,7 @@ test("cancel aborts the request and is never retried or shown as failure", () =>
 
 test("build bumped and progress module in SW shell", () => {
   const build = html.match(/name="kanalisto-build" content="([^"]+)"/)[1];
-  assert.equal(build, "2026.12.26.83");
+  assert.equal(build, "2026.12.26.84");
   const sw = fs.readFileSync(path.join(root, "sw.js"), "utf8");
   assert.ok(sw.includes(`BUILD_VERSION = "${build}"`));
   assert.ok(sw.includes('versioned("./js/playlist-progress.js")'));

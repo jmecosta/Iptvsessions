@@ -9,7 +9,7 @@ test('source onboarding: card per source, no dropdown', () => {
   for (const t of ['playlist','youtube','plex','jellyfin','emby','twitch','fast','rss','dlna'])
     assert.ok(html.includes(`data-source="${t}"`), t);
   assert.ok(!html.includes('id="sourceType"'));
-  assert.ok(html.includes('Kanalisto build 2026.12.26.83'));
+  assert.ok(html.includes('Kanalisto build 2026.12.26.84'));
   // Compact premium grid: 4 across, own-drawn brand-colour glyphs, no letter tiles
   assert.ok(html.includes('grid-template-columns:repeat(3,1fr)'));
   // Playlist is an equal provider card; tap opens its setup detail
@@ -119,7 +119,8 @@ test('one-click twitch/plex/jellyfin, url-only fast/rss/dlna, no backend tokens'
   // Landing callback survives dropped fragment / SW update reload:
   // stash read, paired TV resolved from account, no mid-callback reload
   assert.ok(html.includes('sessionStorage.getItem("kanalisto_twitch_callback")'));
-  assert.ok(html.includes('bestAccountDevice(data.devices)'));
+  assert.ok(html.includes('resolvePairedDevice({syncOnAdopt:false})'));
+  assert.ok(html.includes('chooseActiveDevice('));
   assert.ok(html.includes('if(window.kanalistoCallbackActive) return;'));
   // .73: state survives PWA->browser context switch (localStorage,
   // expiring nonce), verdict banner visible on any tab, Helix timeout
@@ -128,7 +129,7 @@ test('one-click twitch/plex/jellyfin, url-only fast/rss/dlna, no backend tokens'
   assert.ok(html.includes('id="verdictBanner"'));
   assert.ok(html.includes('showVerdict("Twitch signed in'));
   assert.ok(html.includes('Twitch did not answer'));
-  assert.ok(html.includes('TV has not confirmed yet'));
+  assert.ok(html.includes('has not confirmed yet. Check Live on that TV'));
   // Snapshot: auto-retry, re-request, key-mismatch recovery, forced
   // phone-key re-register once per boot
   assert.ok(html.includes('snapshotRetryTimer'));
@@ -181,7 +182,7 @@ test('source batch is ONE relay (single-slot relay must not overwrite)', () => {
   assert.ok(html.includes('replaceSourceTypes: opts.replaceTypes'));
   assert.ok(html.includes('{ sourceConfig: configs[0] }'));
   assert.ok(!html.includes('sourceConfig: configs[i]'));
-  assert.ok(html.includes('your TV is loading them now'));
+  assert.ok(html.includes('deviceName + " is loading them now."'));
 });
 
 test('verdict banner never locks the app', () => {

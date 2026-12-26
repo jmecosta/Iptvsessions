@@ -11,7 +11,7 @@ test('each tab owns one job, no duplicated cards', () => {
   const account = view('account', 'admin'), admin = view('admin', 'pricing');
   assert.ok(playlist.includes('id="addPlaylistCard"'));
   assert.ok(!remote.includes('id="addPlaylistCard"'), 'playlist adding out of Remote');
-  for (const id of ['pairCard', 'customizeCard', 'remoteCard'])
+  for (const id of ['connectedTvsCard', 'pairCard', 'customizeCard', 'remoteCard'])
     assert.ok(remote.includes('id="' + id + '"'), id + ' in Remote');
   // App is the only browse/play surface; Remote is pair + customize +
   // transport controls, with no duplicated Watch-on-TV channel list.
@@ -22,7 +22,7 @@ test('each tab owns one job, no duplicated cards', () => {
   for (const gone of ['Watch on TV', 'id="remoteSearch"', 'id="remoteMeta"',
     'id="remoteList"', 'remoteChannels', 'renderRemote'])
     assert.ok(!html.includes(gone), gone + ' removed');
-  assert.ok(remote.includes('<h2>TV controls</h2>'));
+  assert.ok(remote.includes('<h2 id="remoteTitle">TV controls</h2>'));
   for (const cmd of ['channel_down', 'pause', 'resume', 'stop', 'channel_up'])
     assert.ok(remote.includes('data-cmd="' + cmd + '"'), cmd + ' control kept');
   assert.ok(remote.includes('id="nowPlaying"') && remote.includes('id="tvState"') &&
@@ -41,7 +41,7 @@ test('account profile + admin populate with loading/error states', () => {
   for (const needle of ['renderProfile', 'refreshProfile', '"/auth/me"',
     'Loading profile', 'Could not load TVs', 'renderAdminSummary',
     'Loading accounts', 'Could not load accounts', 'adminRetryBtn',
-    'Kanalisto build 2026.12.26.83'])
+    'Kanalisto build 2026.12.26.84'])
     assert.ok(html.includes(needle), needle);
   assert.ok(!html.includes('session.totpSetupRequired){ btn.classList.add'),
     'admin probe not gated on stale local flag');
@@ -78,5 +78,5 @@ test('account session survives corrupt storage and background 401s', () => {
   assert.ok(html.includes('id="adminInfo"'), 'admin status visible on Account');
   assert.ok(html.includes('Admin: yes — use the Admin tab.'));
   const sw = fs.readFileSync(path.join(__dirname, '../sw.js'), 'utf8');
-  assert.ok(sw.includes('kanalisto-shell-v8-') && sw.includes('2026.12.26.83'), 'cache bust v8 build 23');
+  assert.ok(sw.includes('kanalisto-shell-v8-') && sw.includes('2026.12.26.84'), 'cache bust v8 build 23');
 });
