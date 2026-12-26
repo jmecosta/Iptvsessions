@@ -111,7 +111,7 @@ function bearer(req) {
   return m ? m[1].trim() : '';
 }
 
-function createRouter({ authService, oauthService, pairingService, remoteService, onboardingService, credentialRelayService, trendingService, encryptedBlobService, syncPreferencesService = null, allowedOrigins, staticFileService, storageMode = 'memory', dataExportService = null, adminService = null, audit = null, billingService = null }) {
+function createRouter({ authService, oauthService, pairingService, remoteService, onboardingService, credentialRelayService, trendingService, encryptedBlobService, syncPreferencesService = null, allowedOrigins, staticFileService, storageMode = 'memory', dataExportService = null, adminService = null, audit = null, billingService = null, sourceConnect = {} }) {
   const origins = Array.isArray(allowedOrigins) ? allowedOrigins : parseAllowedOrigins(allowedOrigins);
   function corsHeaders(req) {
     const origin = req.headers.origin;
@@ -390,7 +390,10 @@ function createRouter({ authService, oauthService, pairingService, remoteService
       if (oauthService && req.method === 'GET' && url.pathname === '/auth/providers') {
         const mailerEnabled = !!(authService.mailerConfigured && authService.mailerConfigured());
         return sendJson(req, res, 200, { providers: oauthService.listProviders(),
-          mailerEnabled, magicLinkEnabled: mailerEnabled });
+          mailerEnabled, magicLinkEnabled: mailerEnabled,
+          // Public client IDs for in-browser source connect flows
+          // (Twitch implicit OAuth). Tokens never reach this backend.
+          sourceConnect: { twitchClientId: sourceConnect.twitchClientId || '' } });
       }
       if (oauthService && req.method === 'POST' && url.pathname === '/auth/oauth/exchange') {
         const data = await readJson(req);

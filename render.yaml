@@ -53,6 +53,10 @@ services:
         sync: false
       - key: MICROSOFT_TENANT
         sync: false
+      # Public Twitch client ID for in-browser followed-channels
+      # connect (implicit OAuth, no secret; docs/AUTH-SOCIAL.md).
+      - key: TWITCH_CLIENT_ID
+        sync: false
       - key: OAUTH_REDIRECT_BASE
         sync: false
       - key: OAUTH_FRONTEND_URL

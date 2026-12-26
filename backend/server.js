@@ -174,6 +174,9 @@ function buildServer(opts = {}) {
     syncPreferencesService, staticFileService,
     dataExportService, adminService, audit, billingService,
     allowedOrigins: opts.allowedOrigins ?? process.env.ALLOWED_ORIGINS,
+    sourceConnect: opts.sourceConnect || {
+      twitchClientId: (opts.env || process.env).TWITCH_CLIENT_ID || '',
+    },
     storageMode: opts.storageMode || (opts.repositories ? 'postgres' : 'memory'),
   });
   return {

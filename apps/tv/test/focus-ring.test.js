@@ -26,7 +26,7 @@ test('0.6.64 single clean focus ring, both TVs identical', () => {
   // Quality/subtitle/episode/exit dialog rows: current choice is
   // background only, focused row gets a single INSET ring — the
   // scrolling .qualityList clipped an outer ring at its edges,
-  // leaving weird white corner fragments (0.6.70).
+  // leaving weird white corner fragments (0.6.71).
   assert.match(ring, /\.qualityOption\{border-color:transparent\}/);
   assert.match(ring, /\.qualityOption\.on\{border-color:transparent\}/);
   assert.match(ring,
@@ -54,9 +54,9 @@ test('0.6.64 single clean focus ring, both TVs identical', () => {
 });
 
 test('version 0.6.64', () => {
-  assert.equal(JSON.parse(read('apps/webos/appinfo.json')).version, '0.6.70');
-  assert.match(read('apps/tizen/config.xml'), /version="0\.6\.70"/);
+  assert.equal(JSON.parse(read('apps/webos/appinfo.json')).version, '0.6.71');
+  assert.match(read('apps/tizen/config.xml'), /version="0\.6\.71"/);
   assert.equal(JSON.parse(read(
     'apps/webos-service/com.kanalisto.app.service/package.json')).version,
-    '0.6.70');
+    '0.6.71');
 });

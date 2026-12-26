@@ -34,7 +34,8 @@
       url: cleanUrl(raw.url),
       username: String(raw.username || '').trim(),
       password: String(raw.password || ''),
-      token: String(raw.token || '').trim()
+      token: String(raw.token || '').trim(),
+      userId: String(raw.userId || '').trim()
     };
     if (type === 'twitch') {
       cfg.channel = String(raw.channel || raw.url || '').trim()

@@ -101,6 +101,28 @@ One-time Google Cloud setup for this to work:
    sensitive scope: while the consent screen is in Testing, only
    test users can grant it; public use may need Google verification.
 
+## Twitch followed channels (free, optional)
+
+Playlist tab → Twitch → **Connect Twitch** uses Twitch implicit
+OAuth in the phone browser with scope `user:read:follows`. The
+token returns in the URL fragment, is read once to list followed
+channels (`helix/channels/followed`), the fragment is cleared, and
+it is **never sent to or stored by the Kanalisto backend** (the
+backend only exposes the public client ID via `GET /auth/providers`
+→ `sourceConnect.twitchClientId`). Channels go to the TV as
+ordinary source configs, end-to-end encrypted via the relay.
+
+One-time setup: dev.twitch.tv/console → Register Your Application
+→ OAuth Redirect URL `https://kanalisto.onrender.com/` (exact,
+trailing slash; add the real domain later) → copy the **Client ID**
+(no secret needed) into Render env `TWITCH_CLIENT_ID`. Until then
+the button explains and paste-names still works.
+
+Plex (PIN/link) and Jellyfin (Quick Connect) need no Kanalisto-side
+registration at all: the phone talks to plex.tv / the user's own
+server directly, and only the resulting source config travels
+encrypted to the TV.
+
 ## Apple ($99/year Apple Developer Program required)
 
 1. developer.apple.com → Certificates, Identifiers & Profiles →

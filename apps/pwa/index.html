@@ -9,12 +9,12 @@
 <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
 <meta name="apple-mobile-web-app-title" content="Kanalisto">
 <meta name="description" content="Kanalisto — bring-your-own-playlist IPTV player. No channels included; your list stays on your TV and phone.">
-<meta name="kanalisto-build" content="2026.12.26.59">
+<meta name="kanalisto-build" content="2026.12.26.60">
 <title>Kanalisto</title>
-<link rel="manifest" href="manifest.webmanifest?v=2026.12.26.59">
-<link rel="icon" type="image/png" sizes="32x32" href="favicon-32.png?v=2026.12.26.59">
-<link rel="icon" type="image/png" sizes="16x16" href="favicon-16.png?v=2026.12.26.59">
-<link rel="apple-touch-icon" sizes="180x180" href="apple-touch-icon.png?v=2026.12.26.59">
+<link rel="manifest" href="manifest.webmanifest?v=2026.12.26.60">
+<link rel="icon" type="image/png" sizes="32x32" href="favicon-32.png?v=2026.12.26.60">
+<link rel="icon" type="image/png" sizes="16x16" href="favicon-16.png?v=2026.12.26.60">
+<link rel="apple-touch-icon" sizes="180x180" href="apple-touch-icon.png?v=2026.12.26.60">
 <style>
 :root{--bg:#070b14;--card:#141b24;--card2:#1a2431;--text:#f2f6fb;--muted:#9fb0c3;--accent:#e50914;--accent2:#ff4d4d;--line:#263244;--danger:#f87171}
 *{box-sizing:border-box}html,body{margin:0;background:var(--bg);color:var(--text);font-family:system-ui,-apple-system,Segoe UI,Roboto,Helvetica,Arial,sans-serif}
@@ -347,7 +347,8 @@ nav button.on{color:#ff4d4d}
         <div class="sourceGuide" id="sourceGuide"></div>
         <div id="youtubeConnectWrap" class="hidden">
           <button type="button" class="btn youtubeConnect" id="youtubeConnectBtn">Connect YouTube</button>
-          <div class="sourceOr">or paste links</div>
+          <div id="connectPin" class="sourceGuide hidden"></div>
+          <div class="sourceOr" id="connectOr">or paste links</div>
         </div>
         <div id="sourceLinesWrap" class="hidden">
           <label for="sourceLines" id="sourceLinesLabel">Paste links</label>
@@ -559,7 +560,7 @@ nav button.on{color:#ff4d4d}
       <details><summary>Why is my TV app search slow?</summary><p>Huge playlists are downloaded and searched locally on weak TV hardware. Kanalisto's TV app indexes your list once on the TV and sends your phone an encrypted snapshot, so search is instant on both.</p></details>
     </div>
   </section>
-  <footer class="buildFooter">Kanalisto build 2026.12.26.59</footer>
+  <footer class="buildFooter">Kanalisto build 2026.12.26.60</footer>
 </main>
 
 <div id="totpEmailResetLanding" class="totpGate hidden" role="dialog" aria-modal="true" aria-labelledby="totpEmailResetTitle">
@@ -621,19 +622,19 @@ nav button.on{color:#ff4d4d}
   <button data-tab="pricing"><span>€</span>Pricing</button>
 </nav>
 
-<script src="js/config.js?v=2026.12.26.59"></script>
-<script src="js/phone-store.js?v=2026.12.26.59"></script>
-<script src="js/crypto-relay.js?v=2026.12.26.59"></script>
-<script src="js/country.js?v=2026.12.26.59"></script>
-<script src="js/topics.js?v=2026.12.26.59"></script>
-<script src="js/channel-display.js?v=2026.12.26.59"></script>
-<script src="js/demo-art.js?v=2026.12.26.59"></script>
-<script src="js/poster.js?v=2026.12.26.59"></script>
-<script src="js/sample-data.js?v=2026.12.26.59"></script>
-<script src="js/qr.js?v=2026.12.26.59"></script>
-<script src="js/pairing-state.js?v=2026.12.26.59"></script>
-<script src="js/playlist-progress.js?v=2026.12.26.59"></script>
-<script src="js/history-nav.js?v=2026.12.26.59"></script>
+<script src="js/config.js?v=2026.12.26.60"></script>
+<script src="js/phone-store.js?v=2026.12.26.60"></script>
+<script src="js/crypto-relay.js?v=2026.12.26.60"></script>
+<script src="js/country.js?v=2026.12.26.60"></script>
+<script src="js/topics.js?v=2026.12.26.60"></script>
+<script src="js/channel-display.js?v=2026.12.26.60"></script>
+<script src="js/demo-art.js?v=2026.12.26.60"></script>
+<script src="js/poster.js?v=2026.12.26.60"></script>
+<script src="js/sample-data.js?v=2026.12.26.60"></script>
+<script src="js/qr.js?v=2026.12.26.60"></script>
+<script src="js/pairing-state.js?v=2026.12.26.60"></script>
+<script src="js/playlist-progress.js?v=2026.12.26.60"></script>
+<script src="js/history-nav.js?v=2026.12.26.60"></script>
 <script>
 "use strict";
 /* Bundled demo: 32 invented example cards (js/sample-data.js, shared
@@ -1449,6 +1450,7 @@ $("magicLinkConfirmBtn").onclick = async () => {
 // ---- Social login (Google primary, Apple, Microsoft; passwordless) ----
 let socialProviders = [];
 let googleClientId = ""; // public OAuth client ID, YouTube flow
+let twitchClientId = ""; // public client ID, Twitch followed flow
 let mailerEnabled = false;
 async function refreshSocialProviders(){
   try {
@@ -1456,6 +1458,7 @@ async function refreshSocialProviders(){
     socialProviders = data.providers || [];
     const g = socialProviders.find(p => p.name === "google");
     googleClientId = (g && g.clientId) || "";
+    twitchClientId = (data.sourceConnect && data.sourceConnect.twitchClientId) || "";
     mailerEnabled = !!data.mailerEnabled;
   } catch(e){ socialProviders = []; mailerEnabled = false; }
   /* Email confirmation / 2FA-reset-by-email UI stays hidden until a
@@ -2670,32 +2673,32 @@ $("addToTvBtn").onclick = async () => {
    configs go encrypted to the TV like every other source.
    Paste/upload remains as fallback. ---- */
 const SOURCE_UI = {
-  youtube:{label:"YouTube",lines:true,file:true,btn:"Sync",where:"Latest videos in Videos",
+  youtube:{label:"YouTube",lines:true,file:true,connect:"Connect YouTube",btn:"Sync",where:"Latest videos in Videos",
     linesLabel:"Paste channel / playlist links (one per line)",
     placeholder:"https://www.youtube.com/channel/UC…\nhttps://www.youtube.com/playlist?list=PL…",
     guide:'One click syncs your subscriptions. Read-only access, used once on this phone — the token is never stored or sent to Kanalisto.'},
-  twitch:{label:"Twitch",lines:true,btn:"Add",where:"Channels in Live",
+  twitch:{label:"Twitch",lines:true,connect:"Connect Twitch",btn:"Sync",where:"Channels in Live",
     linesLabel:"Channel names or links (one per line)",
     placeholder:"channelname\nhttps://www.twitch.tv/otherchannel",
-    guide:"Just the channel names — they show in Live when streaming."},
-  plex:{label:"Plex",url:true,pass:true,passLabel:"Plex token",btn:"Add",where:"Movies & series, mixed in",
-    urlLabel:"Plex server URL",placeholder:"http://192.168.1.10:32400",
-    guide:'Server address on your home network + your token. Token: Plex Web → any item → ⋯ → Get Info → View XML, copy <b>X-Plex-Token</b> from the address bar.'},
-  jellyfin:{label:"Jellyfin",url:true,user:true,pass:true,btn:"Add",where:"Movies & series, mixed in",
+    guide:"One click syncs channels you follow. Read-only, used once on this phone — the token is never stored or sent to Kanalisto."},
+  plex:{label:"Plex",url:true,pass:true,passLabel:"Plex token",connect:"Connect Plex",btn:"Add",where:"Movies & series, mixed in",
+    urlLabel:"Plex server URL (manual fallback)",placeholder:"http://192.168.1.10:32400",
+    guide:"One click: we show a code, you approve it at plex.tv/link, your servers are found automatically. Token goes encrypted to your TV only. Manual server + token below if needed."},
+  jellyfin:{label:"Jellyfin",url:true,user:true,pass:true,connect:"Quick Connect",btn:"Add",where:"Movies & series, mixed in",
     urlLabel:"Jellyfin server URL",placeholder:"http://192.168.1.10:8096",
-    guide:"Your Jellyfin server address and login. Login goes encrypted to the TV only."},
+    guide:"Server URL only, then Quick Connect: approve the code in Jellyfin. Username + password below as fallback. Everything goes encrypted to the TV only."},
   emby:{label:"Emby",url:true,user:true,pass:true,btn:"Add",where:"Movies & series, mixed in",
     urlLabel:"Emby server URL",placeholder:"http://192.168.1.10:8096",
-    guide:"Your Emby server address and login. Login goes encrypted to the TV only."},
+    guide:"Server URL + login — that is all Emby needs. Login goes encrypted to the TV only."},
   fast:{label:"FAST",url:true,btn:"Add",where:"Channels in Live",
     urlLabel:"Legal FAST HLS / M3U URL",placeholder:"https://example.com/channels.m3u",
-    guide:"One legal free-streaming link. Channels show in Live."},
+    guide:"Just one legal free-streaming URL. Channels show in Live."},
   rss:{label:"RSS",url:true,btn:"Add",where:"Episodes in Videos",
     urlLabel:"RSS / podcast feed URL",placeholder:"https://example.com/feed.xml",
-    guide:"Episodes with video/audio show in Videos."},
+    guide:"Just the feed URL. Episodes with video/audio show in Videos."},
   dlna:{label:"DLNA / NAS",url:true,btn:"Add",where:"Videos from your NAS",
     urlLabel:"ContentDirectory URL",placeholder:"http://192.168.1.10:8200/ctl/ContentDir",
-    guide:"Your NAS DLNA ContentDirectory address. Easier: add the same library via Plex/Jellyfin if you run one."}
+    guide:"Just the ContentDirectory URL. Easier: add the same library via Plex/Jellyfin if you run one."}
 };
 let selectedSource = "";
 function selectSource(type){
@@ -2713,7 +2716,11 @@ function selectSource(type){
   $("sourceDetailHead").innerHTML = icon + "<div><h3>" + ui.label +
     "</h3><small>" + (ui.where || "") + "</small></div>";
   $("sourceGuide").innerHTML = ui.guide;
-  $("youtubeConnectWrap").classList.toggle("hidden", type !== "youtube");
+  $("youtubeConnectWrap").classList.toggle("hidden", !ui.connect);
+  if(ui.connect){ $("youtubeConnectBtn").textContent = ui.connect;
+    $("connectOr").textContent = type === "youtube" || type === "twitch"
+      ? "or paste links" : "or add manually";
+    $("connectPin").classList.add("hidden"); $("connectPin").innerHTML = ""; }
   $("sourceLinesWrap").classList.toggle("hidden", !ui.lines);
   $("sourceFileWrap").classList.toggle("hidden", !ui.file);
   $("sourceUrlWrap").classList.toggle("hidden", !ui.url);
@@ -2777,7 +2784,9 @@ function sourceConfigs(){
     return parseTwitchInputs($("sourceLines").value)
       .map(ch => ({ type, name: ch, url: ch,
         username:"", password:"", token:"" }));
-  const url = $("sourceUrl").value.trim();
+  let url = $("sourceUrl").value.trim();
+  if(url && !/^https?:\/\//i.test(url))
+    url = (type === "dlna" || /:\d+(\/|$)/.test(url) ? "http://" : "https://") + url;
   if(!/^https?:\/\//i.test(url)) return { error:
     "Enter the " + ui.urlLabel.toLowerCase() + " (starts http:// or https://)." };
   const secret = $("sourcePass").value;
@@ -2892,9 +2901,229 @@ async function fetchYouTubeSubscriptions(accessToken){
   }
   return configs.slice(0, 200);
 }
+/* One-click provider connect (Twitch/Plex/Jellyfin): tokens are
+   obtained in this browser, used once here, and only the resulting
+   source config travels encrypted to the TV. Nothing token-shaped
+   is sent to or stored by the Kanalisto backend or this phone. */
+function connectStatus(msg, err){
+  const st = $("addSourceStatus");
+  st.className = "status" + (err ? " err" : ""); st.textContent = msg;
+}
+function showConnectPin(html){
+  const el = $("connectPin");
+  el.innerHTML = html; el.classList.remove("hidden");
+}
+function sleepMs(ms){ return new Promise(r => setTimeout(r, ms)); }
+
+/* Twitch: implicit OAuth (public client ID, user:read:follows).
+   Redirect returns here with the token in the URL fragment; it is
+   read once, the fragment is cleared, followed channels are listed
+   and sent encrypted to the TV. Paste-names remains as fallback. */
+async function connectTwitch(){
+  if(!twitchClientId) throw new Error(
+    "Twitch connect is not configured yet (TWITCH_CLIENT_ID) — paste channel names below.");
+  const state = Math.random().toString(36).slice(2) +
+    Math.random().toString(36).slice(2);
+  sessionStorage.setItem("kanalisto_twitch_state", state);
+  const redirect = location.origin + location.pathname;
+  location.href = "https://id.twitch.tv/oauth2/authorize?client_id=" +
+    encodeURIComponent(twitchClientId) +
+    "&redirect_uri=" + encodeURIComponent(redirect) +
+    "&response_type=token&scope=user%3Aread%3Afollows&state=" +
+    encodeURIComponent(state);
+}
+async function fetchTwitchFollowed(accessToken){
+  const headers = { Authorization: "Bearer " + accessToken,
+    "Client-Id": twitchClientId };
+  const meRes = await fetch("https://api.twitch.tv/helix/users",
+    { headers });
+  const me = await meRes.json().catch(() => ({}));
+  const userId = me.data && me.data[0] && me.data[0].id;
+  if(!meRes.ok || !userId)
+    throw new Error("Twitch account could not be read (" + meRes.status + ").");
+  const configs = [], seen = new Set();
+  let cursor = "";
+  while(configs.length < 200){
+    const url = "https://api.twitch.tv/helix/channels/followed" +
+      "?user_id=" + encodeURIComponent(userId) + "&first=100" +
+      (cursor ? "&after=" + encodeURIComponent(cursor) : "");
+    const res = await fetch(url, { headers });
+    const data = await res.json().catch(() => ({}));
+    if(!res.ok) throw new Error(
+      "Twitch followed channels could not be read (" + res.status + ").");
+    for(const ch of data.data || []){
+      const login = String(ch.broadcaster_login || "").trim();
+      if(!login || seen.has(login.toLowerCase())) continue;
+      seen.add(login.toLowerCase());
+      configs.push({ type:"twitch",
+        name:String(ch.broadcaster_name || login).slice(0,60),
+        url:login, username:"", password:"", token:"" });
+    }
+    cursor = data.pagination && data.pagination.cursor || "";
+    if(!cursor || !(data.data || []).length) break;
+  }
+  return configs.slice(0, 200);
+}
+async function handleTwitchCallback(){
+  if(!/[#&]access_token=/.test(location.hash)) return;
+  const params = new URLSearchParams(location.hash.slice(1));
+  const accessToken = params.get("access_token") || "";
+  const state = params.get("state") || "";
+  const expected = sessionStorage.getItem("kanalisto_twitch_state") || "";
+  sessionStorage.removeItem("kanalisto_twitch_state");
+  history.replaceState({}, "", location.pathname);
+  const tab = document.querySelector('nav button[data-tab="playlist"]');
+  if(tab) tab.click();
+  selectSource("twitch");
+  if(!accessToken || !expected || state !== expected){
+    connectStatus("Twitch connect was not approved — paste channel names below.", true);
+    return;
+  }
+  if(!session || !paired){
+    connectStatus("Sign in and pair your TV first, then Connect Twitch again.", true);
+    return;
+  }
+  try {
+    connectStatus("Reading channels you follow…");
+    const configs = await fetchTwitchFollowed(accessToken);
+    if(!configs.length)
+      throw new Error("No followed channels found on that Twitch account.");
+    await sendSourceConfigs(configs);
+  } catch(e){ connectStatus(e.message, true); }
+}
+
+/* Plex: PIN/link flow. Create a PIN, user approves the code at
+   plex.tv/link, poll for the account token, discover owned servers
+   and their best connection, send each server config encrypted to
+   the TV. Manual server URL + token remains as fallback. */
+function plexClientId(){
+  let id = localStorage.getItem("kanalisto_plex_client_id");
+  if(!id){
+    id = (crypto.randomUUID ? crypto.randomUUID()
+      : "kanalisto-" + Math.random().toString(36).slice(2));
+    localStorage.setItem("kanalisto_plex_client_id", id);
+  }
+  return id;
+}
+function plexHeaders(token){
+  const h = { Accept: "application/json",
+    "X-Plex-Product": "Kanalisto",
+    "X-Plex-Client-Identifier": plexClientId(),
+    "X-Plex-Version": "1" };
+  if(token) h["X-Plex-Token"] = token;
+  return h;
+}
+async function connectPlex(){
+  connectStatus("Creating Plex code…");
+  const pinRes = await fetch("https://plex.tv/api/v2/pins?strong=true",
+    { method:"POST", headers: plexHeaders("") });
+  const pin = await pinRes.json().catch(() => ({}));
+  if(!pinRes.ok || !pin.id || !pin.code) throw new Error(
+    "Plex code could not be created (" + pinRes.status +
+    ") — add server + token manually below.");
+  showConnectPin("Open <a href=\"https://www.plex.tv/link\" target=\"_blank\" " +
+    "rel=\"noopener\">plex.tv/link</a> and enter code <b>" +
+    esc(pin.code) + "</b>");
+  connectStatus("Waiting for you to approve the code…");
+  let authToken = "";
+  for(let i = 0; i < 150 && !authToken; i++){
+    await sleepMs(2000);
+    const r = await fetch("https://plex.tv/api/v2/pins/" + pin.id,
+      { headers: plexHeaders("") });
+    const j = await r.json().catch(() => ({}));
+    if(j.authToken) authToken = j.authToken;
+  }
+  if(!authToken) throw new Error(
+    "Plex code expired — tap Connect Plex again.");
+  connectStatus("Finding your Plex servers…");
+  const resRes = await fetch(
+    "https://plex.tv/api/v2/resources?includeHttps=1&includeRelay=0",
+    { headers: plexHeaders(authToken) });
+  const resources = await resRes.json().catch(() => []);
+  if(!resRes.ok || !Array.isArray(resources)) throw new Error(
+    "Plex servers could not be listed (" + resRes.status + ").");
+  const configs = [];
+  for(const r of resources){
+    if(!/server/.test(String(r.provides || ""))) continue;
+    const conns = (r.connections || []).filter(c => c.uri);
+    const best = conns.find(c => c.local && !c.relay) ||
+      conns.find(c => !c.relay) || conns[0];
+    if(!best) continue;
+    configs.push({ type:"plex",
+      name:String(r.name || "Plex").slice(0,60), url:best.uri,
+      username:"", password:"",
+      token:String(r.accessToken || authToken) });
+    if(configs.length >= 5) break;
+  }
+  if(!configs.length) throw new Error(
+    "No Plex server found on that account — add it manually below.");
+  $("connectPin").classList.add("hidden");
+  await sendSourceConfigs(configs);
+}
+
+/* Jellyfin Quick Connect: server URL only. Initiate, user approves
+   the code in Jellyfin, poll, exchange for a session token + user
+   id, send encrypted to the TV (no password ever typed here).
+   Username + password below remains the fallback (TV logs in). */
+async function connectJellyfin(){
+  let url = $("sourceUrl").value.trim().replace(/\/+$/, "");
+  if(url && !/^https?:\/\//i.test(url)) url = "http://" + url;
+  if(!/^https?:\/\//i.test(url))
+    throw new Error("Enter your Jellyfin server URL first.");
+  const auth = 'MediaBrowser Client="Kanalisto", Device="Phone", ' +
+    'DeviceId="kanalisto-phone", Version="1"';
+  const headers = { "Content-Type":"application/json",
+    "X-Emby-Authorization": auth, Authorization: auth };
+  connectStatus("Asking your Jellyfin server…");
+  let init;
+  try {
+    const r = await fetch(url + "/QuickConnect/Initiate",
+      { method:"POST", headers });
+    init = await r.json().catch(() => ({}));
+    if(!r.ok || !init.Code || !init.Secret) throw new Error("quick");
+  } catch(e){
+    throw new Error("Quick Connect did not answer — check the server " +
+      "URL, enable Quick Connect in Jellyfin, or use username + " +
+      "password below.");
+  }
+  showConnectPin("In Jellyfin: Settings → Quick Connect, enter code <b>" +
+    esc(init.Code) + "</b>");
+  connectStatus("Waiting for you to approve the code…");
+  let approved = false;
+  for(let i = 0; i < 150 && !approved; i++){
+    await sleepMs(2000);
+    const r = await fetch(url + "/QuickConnect/Connect?Secret=" +
+      encodeURIComponent(init.Secret), { headers });
+    const j = await r.json().catch(() => ({}));
+    if(j.Authenticated) approved = true;
+  }
+  if(!approved) throw new Error(
+    "Quick Connect code expired — tap Quick Connect again.");
+  const authRes = await fetch(url + "/Users/AuthenticateWithQuickConnect",
+    { method:"POST", headers,
+      body: JSON.stringify({ Secret: init.Secret }) });
+  const sessionData = await authRes.json().catch(() => ({}));
+  if(!authRes.ok || !sessionData.AccessToken) throw new Error(
+    "Jellyfin sign-in failed — use username + password below.");
+  $("connectPin").classList.add("hidden");
+  await sendSourceConfigs([{ type:"jellyfin", name:"Jellyfin", url,
+    username:"", password:"", token:String(sessionData.AccessToken),
+    userId:String(sessionData.User && sessionData.User.Id || "") }]);
+}
+
 $("youtubeConnectBtn").onclick = async () => {
   const st = $("addSourceStatus");
   if(!session || !paired){ st.textContent = "Sign in and pair your TV first."; st.className = "status err"; return; }
+  if(selectedSource !== "youtube"){
+    $("youtubeConnectBtn").disabled = true;
+    try {
+      if(selectedSource === "twitch") await connectTwitch();
+      else if(selectedSource === "plex") await connectPlex();
+      else if(selectedSource === "jellyfin") await connectJellyfin();
+    } catch(e){ connectStatus(e.message, true); }
+    finally { $("youtubeConnectBtn").disabled = false; }
+    return;
+  }
   if(!googleClientId){
     st.textContent = "Google is not configured yet — paste links below.";
     st.className = "status err"; return;
@@ -2920,6 +3149,8 @@ $("youtubeConnectBtn").onclick = async () => {
     st.className = "status err"; st.textContent = e.message;
   } finally { $("youtubeConnectBtn").disabled = false; }
 };
+
+handleTwitchCallback();
 
 /* ---- Customize TV: countries/groups/order/favourites derived from
    the local snapshot; full preferences are encrypted to the TV and
@@ -3201,7 +3432,7 @@ $("saveCustomizeBtn").onclick=async()=>{
 <script>
 (function registerKanalistoServiceWorker(){
   if(!("serviceWorker" in navigator)) return;
-  var build = "2026.12.26.59";
+  var build = "2026.12.26.60";
   var hadController = !!navigator.serviceWorker.controller;
   var reloadKey = "kanalisto_sw_reloaded_" + build;
   navigator.serviceWorker.addEventListener("controllerchange", function() {
@@ -3220,6 +3451,6 @@ $("saveCustomizeBtn").onclick=async()=>{
     .catch(function() {});
 })();
 </script>
-<script src="install.js?v=2026.12.26.59" defer></script>
+<script src="install.js?v=2026.12.26.60" defer></script>
 </body>
 </html>

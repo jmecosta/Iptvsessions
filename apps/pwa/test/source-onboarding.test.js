@@ -9,7 +9,7 @@ test('source onboarding: card per source, no dropdown', () => {
   for (const t of ['playlist','youtube','plex','jellyfin','emby','twitch','fast','rss','dlna'])
     assert.ok(html.includes(`data-source="${t}"`), t);
   assert.ok(!html.includes('id="sourceType"'));
-  assert.ok(html.includes('Kanalisto build 2026.12.26.59'));
+  assert.ok(html.includes('Kanalisto build 2026.12.26.60'));
   // Compact premium grid: 4 across, own-drawn brand-colour glyphs, no letter tiles
   assert.ok(html.includes('grid-template-columns:repeat(3,1fr)'));
   // Playlist is an equal provider card; tap opens its setup detail
@@ -98,4 +98,35 @@ test('one-click youtube oauth readonly, token browser-only', () => {
   // Token must never go to Kanalisto backend: no apiCall with it
   assert.ok(!/apiCall\([^)]*accessToken/.test(html));
   assert.ok(!html.includes('localStorage.setItem("kanalisto_youtube'));
+});
+
+test('one-click twitch/plex/jellyfin, url-only fast/rss/dlna, no backend tokens', () => {
+  // Twitch implicit OAuth followed channels, fragment cleared
+  assert.ok(html.includes('id.twitch.tv/oauth2/authorize'));
+  assert.ok(html.includes('response_type=token'));
+  assert.ok(html.includes('user%3Aread%3Afollows'));
+  assert.ok(html.includes('helix/channels/followed'));
+  assert.ok(html.includes('handleTwitchCallback'));
+  assert.ok(html.includes('kanalisto_twitch_state'));
+  assert.ok(!/apiCall\([^)]*accessToken/.test(html));
+  assert.ok(!html.includes('localStorage.setItem("kanalisto_twitch_token'));
+  // Plex PIN/link + server discovery, manual fallback kept
+  assert.ok(html.includes('plex.tv/api/v2/pins?strong=true'));
+  assert.ok(html.includes('www.plex.tv/link'));
+  assert.ok(html.includes('plex.tv/api/v2/resources'));
+  assert.ok(html.includes('connect:"Connect Plex"'));
+  // Jellyfin Quick Connect: URL only, code approve, token+userId to TV
+  assert.ok(html.includes('/QuickConnect/Initiate'));
+  assert.ok(html.includes('/QuickConnect/Connect?Secret='));
+  assert.ok(html.includes('/Users/AuthenticateWithQuickConnect'));
+  assert.ok(html.includes('connect:"Quick Connect"'));
+  // Emby minimal login, FAST/RSS/DLNA URL only (no user/pass fields)
+  for (const t of ['fast','rss','dlna']) {
+    const seg = html.slice(html.indexOf(t + ':{'),
+      html.indexOf('},', html.indexOf(t + ':{')));
+    assert.ok(seg.includes('url:true') && !seg.includes('user:true') &&
+      !seg.includes('pass:true') && !seg.includes('connect:'), t);
+  }
+  const emby = html.slice(html.indexOf('emby:{'), html.indexOf('fast:{'));
+  assert.ok(emby.includes('url:true') && emby.includes('user:true'));
 });

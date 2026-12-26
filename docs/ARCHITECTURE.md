@@ -298,9 +298,17 @@ credentials stay on the TV.
 ## Bring-your-own sources (0.6.64, easy onboarding PWA .54)
 
 Phone onboarding is one card per source showing only that source's
-fields (YouTube/Twitch: paste many links/names; Plex: server+token
-with token help; Jellyfin/Emby: server+login; FAST/RSS/DLNA: URL
-only; no name field — names are automatic). YouTube one-click:
+fields (no name field — names are automatic). One-click connect
+where the provider allows it, manual fields as fallback, tokens
+obtained in the phone browser and never sent to/stored by the
+backend: YouTube subscriptions (below); Twitch followed channels
+(implicit OAuth, `user:read:follows`, public `TWITCH_CLIENT_ID`);
+Plex PIN/link (code approved at plex.tv/link, owned servers +
+connections auto-discovered, server token encrypted to the TV);
+Jellyfin Quick Connect (server URL only, code approved in Jellyfin,
+session token + user id encrypted to the TV). Emby is server URL +
+login (no Quick Connect equivalent); FAST/RSS/DLNA are URL only
+(bare hostnames get a scheme added). YouTube one-click:
 Connect YouTube runs Google Identity Services in the phone browser
 with the existing Google OAuth client and `youtube.readonly` scope;
 the token is used once to list subscriptions, revoked, and never
