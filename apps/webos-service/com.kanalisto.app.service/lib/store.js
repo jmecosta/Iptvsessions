@@ -146,4 +146,17 @@ Store.prototype.remove = function (name) {
   }
 };
 
+/* Delete every file in the data dir (catalogue, credentials, logos,
+   profiles, caches, key): uninstall/reinstall + explicit reset. */
+Store.prototype.wipeAll = function () {
+  this.memory = {}; this.key = null;
+  if (!this.dir) return false;
+  try {
+    fs.readdirSync(this.dir).forEach(function (name) {
+      try { fs.unlinkSync(path.join(this.dir, name)); } catch (e) {}
+    }, this);
+    return true;
+  } catch (e) { return false; }
+};
+
 module.exports = { Store: Store, candidateDirs: candidateDirs };

@@ -15,7 +15,7 @@ var ProviderQueue = require('./lib/provider-queue').ProviderQueue;
 var MediaSubtitles = require('./lib/media-subtitles').MediaSubtitles;
 
 var SERVICE_ID = 'com.kanalisto.app.service';
-var VERSION = '0.6.65';
+var VERSION = '0.6.66';
 
 var store = new Store();
 var job = new PlaylistJob({ store: store });
@@ -41,9 +41,36 @@ function trackSubscription(message) {
   if (message.isSubscription) subscriptions[message.uniqueToken] = message;
 }
 
+/* Uninstall clearing: service data lives in /media/internal/kanalisto
+   (jailed-service writable dir), which webOS does NOT remove on app
+   uninstall. Bind it to the app installId (app localStorage, cleared
+   on uninstall): a different installId = fresh reinstall -> wipe all
+   playlist/user data before answering. Legacy unbound data is wiped
+   too when the app reports unconfigured (fresh install), adopted
+   when configured (upgrade). */
+var crypto = require('crypto');
+function installHash(id) {
+  return crypto.createHash('sha256').update(String(id)).digest('hex');
+}
+function bindInstall(payload) {
+  if (!payload.installId) return;
+  var hash = installHash(payload.installId);
+  var bound = store.readJson('install.json');
+  if (bound && bound.hash === hash) return;
+  var hasData = !!(job.credentials || (job.state && job.state.channels > 0));
+  if ((bound && bound.hash !== hash) || (!bound && hasData && !payload.configured)) {
+    job.clear();
+    try { streamProxy.imageCache.clear(); } catch (e) {}
+    try { streamProbe.clearCache(); } catch (e) {}
+    store.wipeAll();
+  }
+  store.writeJson('install.json', { hash: hash });
+}
+
 function register(service) {
   mediaSubtitles.attach(service);
   service.register('ping', function (message) {
+    bindInstall(message.payload || {});
     message.respond({
       returnValue: true, service: SERVICE_ID, version: VERSION,
       status: job.state.status, channels: job.state.channels,
@@ -293,7 +320,7 @@ function register(service) {
     streamProxy.stop();
     streamProxy.imageCache.clear();
     streamProbe.clearCache();
-    message.respond(job.clear());
+    var cleared = job.clear(); store.wipeAll(); message.respond(cleared);
   });
 }
 

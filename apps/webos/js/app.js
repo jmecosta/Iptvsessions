@@ -46,7 +46,7 @@ if(startCacheSnapshot&&startCacheSnapshot.prefs&&
  (!savedPrefs||(startCacheSnapshot.prefsUpdatedAt||'')>=prefsUpdatedAt)){
  prefs=startCacheSnapshot.prefs;
  prefsUpdatedAt=startCacheSnapshot.prefsUpdatedAt||prefsUpdatedAt;}
-/* Country-only prefs redundancy (0.6.65): codes are not catalogue
+/* Country-only prefs redundancy (0.6.66): codes are not catalogue
    metadata/secrets, so this tiny subset survives even if the
    encrypted vault is temporarily locked on an upgrade launch.
    Full prefs (favourites/groups) stay encrypted in the vault. */
@@ -3485,7 +3485,11 @@ function pollOnboarding(){
    $('pairCode').textContent='Paired';
    setPairStatus(st.onboardingError?('Playlist failed: '+st.onboardingError)
     :'Phone paired. Add your playlist on the phone: Remote → Add playlist.');
-  }else if(st.onboardingStatus==='loading_catalogue'){
+  }else if(st.onboardingStatus==='loading_playlist'||
+   st.onboardingStatus==='loading_catalogue'||st.credentialRelayPending){
+   /* Backend status is loading_playlist (0.6.66 fix: TV waited for
+      loading_catalogue forever, relay never picked up after re-pair).
+      credentialRelayPending also triggers pickup in any state. */
    processPlaylist();
   }else if(st.onboardingStatus==='ready'){
    if(localStorage.getItem('kanalisto.ready')!=='1')processPlaylist();
@@ -3607,7 +3611,7 @@ if(diagnosticsToggle)diagnosticsToggle.onclick=function(){
 renderDiagnosticsToggle();
 /* Settings > Account: paired account email, device, catalogue, versions,
    storage mode. No credentials are ever shown. */
-var APP_VERSION='0.6.65';
+var APP_VERSION='0.6.66';
 /* Installed version visible everywhere: header (home/browse), side rail,
    pairing screen, settings About. Service version appended when it answers. */
 function renderVersionBadges(serviceVersion){
@@ -3669,7 +3673,7 @@ $('saveApi').onclick=function(){
 $('resetPairBtn').onclick=function(){
  ['kanalisto.deviceId','kanalisto.deviceToken','kanalisto.ready','kanalisto.catalogue',
   'kanalisto.startCache.v1','kanalisto.startCache.v2','kanalisto.prefs','kanalisto.prefsUpdatedAt',
-  'kanalisto.providerBase','kanalisto.username','kanalisto.password','kanalisto.tvKeyJwk','kanalisto.localLogos','kanalisto.recent','kanalisto.countryPrefs','kanalisto.pendingPairing']
+  'kanalisto.providerBase','kanalisto.username','kanalisto.password','kanalisto.tvKeyJwk','kanalisto.localLogos','kanalisto.recent','kanalisto.countryPrefs','kanalisto.pendingPairing','kanalisto.installId']
   .forEach(function(k){localStorage.removeItem(k);});
  deviceId='';deviceToken='';providerBase='';tvUsername='';tvPassword='';hasPairCode=false;$('pairQr').innerHTML='';
  if(window.KanalistoSecureStore){

@@ -9,12 +9,12 @@
 <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
 <meta name="apple-mobile-web-app-title" content="Kanalisto">
 <meta name="description" content="Kanalisto — bring-your-own-playlist IPTV player. No channels included; your list stays on your TV and phone.">
-<meta name="kanalisto-build" content="2026.12.26.51">
+<meta name="kanalisto-build" content="2026.12.26.52">
 <title>Kanalisto</title>
-<link rel="manifest" href="manifest.webmanifest?v=2026.12.26.51">
-<link rel="icon" type="image/png" sizes="32x32" href="favicon-32.png?v=2026.12.26.51">
-<link rel="icon" type="image/png" sizes="16x16" href="favicon-16.png?v=2026.12.26.51">
-<link rel="apple-touch-icon" sizes="180x180" href="apple-touch-icon.png?v=2026.12.26.51">
+<link rel="manifest" href="manifest.webmanifest?v=2026.12.26.52">
+<link rel="icon" type="image/png" sizes="32x32" href="favicon-32.png?v=2026.12.26.52">
+<link rel="icon" type="image/png" sizes="16x16" href="favicon-16.png?v=2026.12.26.52">
+<link rel="apple-touch-icon" sizes="180x180" href="apple-touch-icon.png?v=2026.12.26.52">
 <style>
 :root{--bg:#070b14;--card:#141b24;--card2:#1a2431;--text:#f2f6fb;--muted:#9fb0c3;--accent:#e50914;--accent2:#ff4d4d;--line:#263244;--danger:#f87171}
 *{box-sizing:border-box}html,body{margin:0;background:var(--bg);color:var(--text);font-family:system-ui,-apple-system,Segoe UI,Roboto,Helvetica,Arial,sans-serif}
@@ -508,7 +508,7 @@ nav button.on{color:#ff4d4d}
       <details><summary>Why is my TV app search slow?</summary><p>Huge playlists are downloaded and searched locally on weak TV hardware. Kanalisto's TV app indexes your list once on the TV and sends your phone an encrypted snapshot, so search is instant on both.</p></details>
     </div>
   </section>
-  <footer class="buildFooter">Kanalisto build 2026.12.26.51</footer>
+  <footer class="buildFooter">Kanalisto build 2026.12.26.52</footer>
 </main>
 
 <div id="totpEmailResetLanding" class="totpGate hidden" role="dialog" aria-modal="true" aria-labelledby="totpEmailResetTitle">
@@ -561,19 +561,19 @@ nav button.on{color:#ff4d4d}
   <button data-tab="pricing"><span>€</span>Pricing</button>
 </nav>
 
-<script src="js/config.js?v=2026.12.26.51"></script>
-<script src="js/phone-store.js?v=2026.12.26.51"></script>
-<script src="js/crypto-relay.js?v=2026.12.26.51"></script>
-<script src="js/country.js?v=2026.12.26.51"></script>
-<script src="js/topics.js?v=2026.12.26.51"></script>
-<script src="js/channel-display.js?v=2026.12.26.51"></script>
-<script src="js/demo-art.js?v=2026.12.26.51"></script>
-<script src="js/poster.js?v=2026.12.26.51"></script>
-<script src="js/sample-data.js?v=2026.12.26.51"></script>
-<script src="js/qr.js?v=2026.12.26.51"></script>
-<script src="js/pairing-state.js?v=2026.12.26.51"></script>
-<script src="js/playlist-progress.js?v=2026.12.26.51"></script>
-<script src="js/history-nav.js?v=2026.12.26.51"></script>
+<script src="js/config.js?v=2026.12.26.52"></script>
+<script src="js/phone-store.js?v=2026.12.26.52"></script>
+<script src="js/crypto-relay.js?v=2026.12.26.52"></script>
+<script src="js/country.js?v=2026.12.26.52"></script>
+<script src="js/topics.js?v=2026.12.26.52"></script>
+<script src="js/channel-display.js?v=2026.12.26.52"></script>
+<script src="js/demo-art.js?v=2026.12.26.52"></script>
+<script src="js/poster.js?v=2026.12.26.52"></script>
+<script src="js/sample-data.js?v=2026.12.26.52"></script>
+<script src="js/qr.js?v=2026.12.26.52"></script>
+<script src="js/pairing-state.js?v=2026.12.26.52"></script>
+<script src="js/playlist-progress.js?v=2026.12.26.52"></script>
+<script src="js/history-nav.js?v=2026.12.26.52"></script>
 <script>
 "use strict";
 /* Bundled demo: 32 invented example cards (js/sample-data.js, shared
@@ -2423,6 +2423,10 @@ $("addToTvBtn").onclick = async () => {
           if(signal.aborted){ const err = new Error("Cancelled"); err.name = "AbortError"; throw err; }
           await new Promise(r => setTimeout(r, 3000));
           const st2 = await apiCall("/devices/" + paired.deviceId + "/onboarding", { signal });
+          if(st2.credentialRelayPending)
+            setAddStage(0, "Waiting for TV to pick up the link — keep Kanalisto open on the TV", 15);
+          else if(st2.onboardingStatus === "loading_playlist")
+            setAddStage(1, "TV downloading playlist", 45);
           if(st2.onboardingStatus === "ready"){
             playlistReady = true; localStorage.setItem("kanalisto_playlist_ready", "1"); renderSetup();
             ensureSnapshot({force:true,
@@ -2797,7 +2801,7 @@ $("saveCustomizeBtn").onclick=async()=>{
 <script>
 (function registerKanalistoServiceWorker(){
   if(!("serviceWorker" in navigator)) return;
-  var build = "2026.12.26.51";
+  var build = "2026.12.26.52";
   var hadController = !!navigator.serviceWorker.controller;
   var reloadKey = "kanalisto_sw_reloaded_" + build;
   navigator.serviceWorker.addEventListener("controllerchange", function() {
@@ -2816,6 +2820,6 @@ $("saveCustomizeBtn").onclick=async()=>{
     .catch(function() {});
 })();
 </script>
-<script src="install.js?v=2026.12.26.51" defer></script>
+<script src="install.js?v=2026.12.26.52" defer></script>
 </body>
 </html>

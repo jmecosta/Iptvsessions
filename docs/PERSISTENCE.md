@@ -91,3 +91,15 @@ email-verified.
 
 **EU region:** create Neon + Render in EU/Frankfurt. Keep the
 database and app in the EEA; document any change in PRIVACY.md.
+
+## Uninstall / reinstall (TV)
+
+webOS clears the app's localStorage/IndexedDB on uninstall, but the
+jailed JS service data dir (`/media/internal/kanalisto`, encrypted
+catalogue/credentials/logos) is not removed by the OS. The service
+therefore binds its data to an install ID kept in app localStorage:
+on first ping after a reinstall the ID differs and the service wipes
+all playlist/user data (catalogue, credentials, logos, profiles,
+caches, key) before answering. Upgrades keep localStorage and data.
+Settings → reset also wipes everything immediately. Samsung has no
+native service; its data is in app storage cleared on uninstall.

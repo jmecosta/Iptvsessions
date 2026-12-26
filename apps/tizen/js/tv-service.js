@@ -44,8 +44,27 @@
     });
   }
 
+  /* Install binding: installId lives in app localStorage, which the
+     TV clears on uninstall. The service data dir (/media/internal)
+     survives uninstall, so the service wipes its playlist/user data
+     when it sees a different installId (fresh reinstall). Upgrades
+     keep localStorage, so data is preserved. */
+  function installId() {
+    try {
+      var id = global.localStorage.getItem('kanalisto.installId');
+      if (!id) {
+        id = 'i' + Date.now().toString(36) + Math.random().toString(36).slice(2, 12);
+        global.localStorage.setItem('kanalisto.installId', id);
+      }
+      return id;
+    } catch (e) { return ''; }
+  }
   function ping(timeoutMs) {
-    return call('ping', {}, timeoutMs || 8000).catch(function () { return null; });
+    var configured = false;
+    try { configured = !!(global.localStorage.getItem('kanalisto.deviceId') ||
+      global.localStorage.getItem('kanalisto.ready') === '1'); } catch (e) {}
+    return call('ping', { installId: installId(), configured: configured },
+      timeoutMs || 8000).catch(function () { return null; });
   }
 
   /* Load a playlist in the service. onProgress(snapshot) receives real
