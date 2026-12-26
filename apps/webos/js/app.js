@@ -346,7 +346,11 @@ function providerOf(c){return String(c.sourceType||'playlist').toLowerCase();}
 function authorOf(c){
  if(c.author)return String(c.author);
  if(providerOf(c)==='twitch')return String(c.displayName||c.name||'');
- if(providerOf(c)==='youtube'&&c.group&&c.group!=='Videos')
+ /* Every non-playlist provider (0.6.90), matching phone Customize:
+    channel/author/group for YouTube/Plex/Jellyfin/Emby/FAST/RSS/
+    DLNA. Playlist groups have their own Customize section. */
+ if(providerOf(c)!=='playlist'&&c.group&&
+  ['Videos','Live','Movies','Series','Other'].indexOf(c.group)<0)
   return String(c.group);
  return '';}
 function isHiddenItem(c){
@@ -3141,7 +3145,7 @@ var SOURCE_LABELS={youtube:'YouTube',twitch:'Twitch',plex:'Plex',
 function renderSourceSettings(){
  var el=$('sourceList');if(!el)return;
  if(!sourceConfigs.length){
-  el.textContent='No extra sources yet. Add Plex, Jellyfin, YouTube, Twitch, FAST, RSS or DLNA from your phone: Playlist tab.';
+  el.textContent='No extra sources yet. Add Plex, Jellyfin, YouTube, Twitch, FAST, RSS or DLNA from your phone: Sources tab.';
   return;}
  var order=[],byType={};
  sourceConfigs.forEach(function(c){
@@ -3221,19 +3225,49 @@ function sourceFetch(cfg){
    /* Native verdict (timeout/tls/too_large/...): surface the
       code, never browser-fallback over it. */
    throw e;});};}
+/* Prune stale source rows from the combined catalogue (0.6.90):
+   merge only ever added, so unsubscribed YouTube channels and
+   unfollowed Twitch channels stayed visible forever. A variant is
+   stale when its config is gone (authoritative re-sync removed
+   it), or its feed refreshed successfully and no longer returns
+   that row. Failed feeds keep their rows — a transient error must
+   not delete content. Legacy merged Twitch/YouTube displays
+   (pre-0.6.90 keys) are pruned so fresh rows land as own cards. */
+function pruneStaleSourceRows(freshRows,succeeded){
+ if(!catalogueIndex||!catalogueIndex.pruneVariants)return 0;
+ var configIds={},freshIds={};
+ (sourceConfigs||[]).forEach(function(c){configIds[c.id]=1;});
+ (freshRows||[]).forEach(function(r){if(r&&r.id)freshIds[r.id]=1;});
+ var result=catalogueIndex.pruneVariants(function(v,display){
+  if(!v||!v.sourceId)return false;
+  if(!configIds[v.sourceId])return true;
+  if(succeeded&&succeeded[v.sourceId]&&!freshIds[v.id])return true;
+  if((v.sourceType==='twitch'||v.sourceType==='youtube')&&
+   window.KanalistoDisplay&&display&&
+   display.displayKey!==KanalistoDisplay.baseKey(v))return true;
+  return false;});
+ if(result.removed.length||result.changed.length){
+  invalidateCaches();persistStartCacheSoon();}
+ return result.removed.length;}
 function refreshSources(){
  if(typeof playerOpen==='function'&&playerOpen()){
   /* Never fetch/merge/render 56 source feeds while a stream is
      starting/playing (0.6.75): that background work arrived with
      YouTube and starved the TV during IPTV playback. */
   sourcesRefreshPending=true;return Promise.resolve(sourceRows||[]);}
- if(!window.KanalistoSources||!sourceConfigs.length)
-  return Promise.resolve([]);
- /* Parallel pool (0.6.73): 56 YouTube subscriptions fetched one by
-    one took minutes and looked like nothing arrived; 6 at a time,
-    config order preserved, one bad feed never blocks the rest. */
+ if(!window.KanalistoSources)return Promise.resolve([]);
+ if(!sourceConfigs.length){
+  /* Authoritative empty sync: every source row is stale. */
+  var pruned=pruneStaleSourceRows([],{});
+  sourceRows=[];
+  if(window.KanalistoSecureStore)
+   KanalistoSecureStore.encryptBlob('sourceRows','[]');
+  if(pruned&&catalogue.length&&!/^(Demo|Sample)/.test(source)){
+   renderCountries();renderGroups();search();scheduleSnapshotUpload();}
+  renderSourceSettings();
+  return Promise.resolve([]);}
  var configs=sourceConfigs.slice(),buckets=configs.map(function(){return[];});
- var next=0;
+ var succeeded={},next=0;
  function worker(){
   if(next>=configs.length)return Promise.resolve();
   var i=next++,cfg=configs[i];
@@ -3241,51 +3275,71 @@ function refreshSources(){
    return KanalistoSources.fetchSource(cfg,sourceFetch(cfg),
    function(token,userId){cfg.token=token;cfg.userId=userId;
     persistSourceConfigs();})
-  .then(function(rows){buckets[i]=rows||[];
+  .then(function(rows){buckets[i]=rows||[];succeeded[cfg.id]=1;
    delete sourceErrors[cfg.id];})
   .catch(function(e){buckets[i]=[];
    sourceErrors[cfg.id]=(e&&e.code)||'source_unreachable';})
-  /* Yield between feeds: parsing 56 RSS feeds back-to-back (6 at
-     a time) starved input/paint (0.6.76). 2 workers + yield. */
   .then(yieldUi).then(worker);});}
  var workers=[];
  for(var w=0;w<Math.min(2,configs.length);w++)workers.push(worker());
  return Promise.all(workers).then(function(){
-  return buckets.reduce(function(acc,b){return acc.concat(b);},[]);})
- .then(function(rows){
-  if(rows.length){sourceRows=rows;
-   if(window.KanalistoSecureStore)
-    KanalistoSecureStore.encryptBlob('sourceRows',JSON.stringify(rows));}
-  else if(sourceRows.length)rows=sourceRows; /* keep persisted Videos */
+  var fresh=buckets.reduce(function(acc,b){return acc.concat(b);},[]);
+  /* Rows from failed feeds survive in sourceRows (and catalogue):
+     only successful feeds and removed configs prune. */
+  var kept=(sourceRows||[]).filter(function(r){
+   return r&&r.sourceId&&!succeeded[r.sourceId]&&
+    configs.some(function(c){return c.id===r.sourceId;});});
+  var rows=fresh.concat(kept);
+  var pruned=pruneStaleSourceRows(fresh,succeeded);
+  sourceRows=rows;
+  if(window.KanalistoSecureStore)
+   KanalistoSecureStore.encryptBlob('sourceRows',JSON.stringify(rows));
   if(rows.length){
    if(catalogue.length&&!/^(Demo|Sample)/.test(source)){
-    /* Merge is chunked/async now; render when it lands so the
-       Videos empty state becomes the grid without a lock. */
     mergeCatalogueBehind(rows).then(function(){
      if(document.querySelector('#view-browse.active')&&!playerOpen())
       {renderCountries();renderGroups();search();}});}
    else setCatalogue(rows,'Your catalogue');
    scheduleSnapshotUpload();}
+  else if(pruned&&catalogue.length&&!/^(Demo|Sample)/.test(source)){
+   renderCountries();renderGroups();search();scheduleSnapshotUpload();}
   renderSourceSettings();
   return rows;});}
-function addSourceConfigs(rawList){
+function addSourceConfigs(rawList,replaceTypes){
  /* Batch (0.6.73): YouTube/Twitch sync sends every subscription in
-    ONE encrypted relay. The relay is single-slot, so one relay per
-    channel overwrote all but the last before the TV polled. */
+    ONE encrypted relay. Authoritative sync (0.6.90): Connect
+    YouTube/Twitch sends replaceTypes, so channels unsubscribed /
+    unfollowed since last sync are removed here instead of merging
+    forever. Manual paste-add sends no replaceTypes and only adds. */
  var cfgs=(rawList||[]).map(function(raw){
   return KanalistoSources.normalizeConfig(raw);});
- if(!cfgs.length)throw new Error('No sources received.');
+ var replace={};
+ (replaceTypes||[]).forEach(function(t){
+  t=String(t||'').toLowerCase();
+  if(KanalistoSources.TYPES.indexOf(t)>=0)replace[t]=1;});
+ if(!cfgs.length&&!Object.keys(replace).length)
+  throw new Error('No sources received.');
  var ids={};cfgs.forEach(function(c){ids[c.id]=1;});
+ var removed=sourceConfigs.filter(function(c){
+  return replace[c.type]&&!ids[c.id];}).length;
  sourceConfigs=sourceConfigs.filter(function(c){
-  return !ids[c.id];}).concat(cfgs);
+  return !ids[c.id]&&!replace[c.type];}).concat(cfgs);
+ Object.keys(sourceErrors).forEach(function(id){
+  if(!sourceConfigs.some(function(c){return c.id===id;}))
+   delete sourceErrors[id];});
  persistSourceConfigs();
  setPairStatus(cfgs.length>1
   ?'Loading '+cfgs.length+' sources on this TV\u2026'
-  :'Loading '+cfgs[0].name+' on this TV\u2026');
+  :cfgs.length?'Loading '+cfgs[0].name+' on this TV\u2026'
+  :'Removing stale sources on this TV\u2026');
  return refreshSources().then(function(rows){
   var mine=rows.filter(function(r){return ids[r.sourceId];});
-  if(!mine.length&&sourcesRefreshPending){
+  if(sourcesRefreshPending){
    setPairStatus('Sources saved \u2014 loading when playback closes.');
+   return mine;}
+  if(!cfgs.length){
+   setPairStatus('Ready \u2014 removed '+removed+
+    ' stale source'+(removed===1?'.':'s.'));
    return mine;}
   if(!mine.length){
    var detail=cfgs.map(function(c){
@@ -3293,7 +3347,8 @@ function addSourceConfigs(rawList){
    throw new Error('Source synced but no content loaded ('+detail+
     ').');}
   setPairStatus('Ready \u2014 '+mine.length+' titles from '+
-   cfgs.length+(cfgs.length>1?' sources.':' source.'));
+   cfgs.length+(cfgs.length>1?' sources':' source')+
+   (removed?', removed '+removed+' stale.':'.'));
   return mine;});}
 function addSourceConfig(raw){return addSourceConfigs([raw]);}
 function setCatalogue(list,label){if(!list.length)throw new Error('No channels found.');
@@ -3829,11 +3884,15 @@ function processPlaylist(){
     {method:'POST',body:JSON.stringify({relayId:relay.relayId})}).catch(function(){})
    .then(function(){
     if(payload.sourceRemove){
+     sourcePayload=true;
      sourceConfigs=sourceConfigs.filter(function(c){
       return c.id!==payload.sourceRemove;});
-     persistSourceConfigs();return [];}
+     persistSourceConfigs();
+     return refreshSources().then(function(){return [];});}
     if(Array.isArray(payload.sourceConfigs)){
-     sourcePayload=true;return addSourceConfigs(payload.sourceConfigs);}
+     sourcePayload=true;
+     return addSourceConfigs(payload.sourceConfigs,
+      payload.replaceSourceTypes);}
     if(payload.sourceConfig){
      sourcePayload=true;return addSourceConfig(payload.sourceConfig);}
     if(purpose==='encrypted-import'||Array.isArray(payload.channels)){
@@ -3855,7 +3914,13 @@ function processPlaylist(){
   throw e;
  }).then(function(rows){
   if(!rows||!rows.length){
-   setPairStatus('Phone paired. Add a provider on your phone — the Playlist tab opens automatically.');
+   if(sourcePayload){
+    /* Authoritative empty sync pruned everything: still ready. */
+    localStorage.setItem('kanalisto.ready','1');
+    scheduleSnapshotUpload();
+    return apiRetry('/devices/'+deviceId+'/onboarding/ready',
+     {method:'POST',body:'{}'}).catch(function(){});}
+   setPairStatus('Phone paired. Add a provider on your phone — the Sources tab opens automatically.');
    return null;}
   if(catalogue.length>250&&rows.length>=catalogueIndex.rawCount())
    mergeCatalogueBehind(rows);
@@ -4091,7 +4156,7 @@ function pollOnboarding(){
      safeErrorMessage(st.onboardingError),false);
    }else setPairStatus(st.onboardingError
     ?('Playlist failed: '+safeErrorMessage(st.onboardingError))
-    :'Phone paired. Add a provider on your phone — the Playlist tab opens automatically.');
+    :'Phone paired. Add a provider on your phone — the Sources tab opens automatically.');
   }else if(st.onboardingStatus==='ready'){
    if(localStorage.getItem('kanalisto.ready')!=='1')processPlaylist();
   }
@@ -4226,7 +4291,7 @@ if(diagnosticsToggle)diagnosticsToggle.onclick=function(){
 renderDiagnosticsToggle();
 /* Settings > Account: paired account email, device, catalogue, versions,
    storage mode. No credentials are ever shown. */
-var APP_VERSION='0.6.89';
+var APP_VERSION='0.6.90';
 /* Installed version visible everywhere: header (home/browse), side rail,
    pairing screen, settings About. Service version appended when it answers. */
 function renderVersionBadges(serviceVersion){

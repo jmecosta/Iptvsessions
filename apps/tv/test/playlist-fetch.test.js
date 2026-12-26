@@ -58,7 +58,7 @@ test('all TV fetch paths bind native fetch; phone shows no download fallback', (
     pwa.indexOf('TV paired. Add your playlist'));
   for (const app of ['webos', 'tizen']) {
     const tv = fs.readFileSync(path.join(root, 'apps', app, 'js', 'app.js'), 'utf8');
-    assert.match(tv, /Playlist tab opens automatically/);
+    assert.match(tv, /Sources tab opens automatically/);
     assert.doesNotMatch(tv, /Remote → Add playlist/);
   }
 });

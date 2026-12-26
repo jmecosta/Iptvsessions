@@ -28,9 +28,9 @@ test('customize card: countries/groups/favourites sync to TV preferences', () =>
   assert.ok(html.includes('channels.filter(c=>(c._search||"").includes(q))'));
   assert.ok(html.includes('/preferences'));
   assert.ok(html.includes('encryptedPreferences'));
-  assert.ok(html.includes('js/country.js?v=2026.12.26.81'));
+  assert.ok(html.includes('js/country.js?v=2026.12.26.82'));
   assert.ok(sw.includes('country.js'));
-  assert.ok(html.includes('Kanalisto build 2026.12.26.81'));
+  assert.ok(html.includes('Kanalisto build 2026.12.26.82'));
 });
 
 test('TV restore + country + overscan guards (webOS 0.6.5)', () => {
@@ -39,7 +39,7 @@ test('TV restore + country + overscan guards (webOS 0.6.5)', () => {
   const css = fs.readFileSync(path.join(tvRoot, 'css/style.css'), 'utf8');
   const index = fs.readFileSync(path.join(tvRoot, 'index.html'), 'utf8');
   const appinfo = JSON.parse(fs.readFileSync(path.join(tvRoot, 'appinfo.json'), 'utf8'));
-  assert.equal(appinfo.version, '0.6.89');
+  assert.equal(appinfo.version, '0.6.90');
   assert.ok(index.includes('id="countryBtn"'));
   assert.ok(index.includes('js/country.js'));
   // Restore from service store before pairing; backend restart keeps browse.
@@ -114,4 +114,16 @@ test('customize providers/authors bulk hide, select all/none filtered', () => {
   const tv = fs.readFileSync(path.join(root, '..', 'webos', 'js', 'app.js'), 'utf8');
   assert.ok(tv.includes('prefs.hiddenProviders'));
   assert.ok(tv.includes('prefs.hiddenAuthors'));
+  /* All feeds, reachable: Sources tab (renamed from Playlist),
+     Customize button there, providers/authors derived from the
+     full snapshot rows, author metadata preserved, every
+     non-playlist provider in Channels/authors/groups. */
+  assert.ok(html.includes('data-tab="playlist"><span>☰</span>Sources'));
+  assert.ok(html.includes('id="gotoCustomizeBtn"'));
+  assert.ok(html.includes('Customize what shows — all providers'));
+  assert.ok(html.includes('function customizeRows()'));
+  assert.ok(html.includes('out.author=String(c.author)'));
+  assert.ok(html.includes('providerOf(c)!=="playlist"'));
+  assert.ok(tv.includes("providerOf(c)!=='playlist'"));
+  assert.ok(html.includes('t0==="sources"?"playlist":t0'));
 });

@@ -127,6 +127,7 @@
     var vocab = [];         /* token list, sorted lazily for prefix ranges */
     var vocabDirty = false;
     var filteredCache = {};
+    var removedDisplays = {}; /* displayKey -> 1 (pruned stale) */
     var groupsCache = {};
     /* Kind/country pools (0.6.25): Home "All" for Portugal must scan
        the ~450 PT live displays, not all ~28k combined rows (movies/
@@ -267,6 +268,7 @@
       var scored = [];
       for (var i = 0; i < pool.length; i++) {
         var c = pool[i];
+        if (removedDisplays[c.displayKey]) continue;
         if (!predicate(c)) continue;
         var s = score(c, q);
         if (s > 0) scored.push({ c: c, s: s });
@@ -296,7 +298,8 @@
       if (hint && hint.kind === 'live' && hint.country)
         pool = livePool(hint.country);
       else if (hint && byKind[hint.kind]) pool = byKind[hint.kind];
-      var out = collect(pool);
+      var out = collect(pool.filter(function (c) {
+        return !removedDisplays[c.displayKey]; }));
       groupsCache[cacheKey] = out;
       return out;
     }
@@ -304,10 +307,11 @@
     function find(name, grp, key) {
       if (key) {
         var hit = combiner.byKey(key);
-        if (hit) return hit;
+        if (hit && !removedDisplays[hit.displayKey]) return hit;
       }
       var clean = display ? display.cleanName(name) : name;
-      var list = byName[fold(clean)] || byName[fold(name)] || [];
+      var list = (byName[fold(clean)] || byName[fold(name)] || [])
+        .filter(function (c) { return !removedDisplays[c.displayKey]; });
       if (grp) {
         for (var i = 0; i < list.length; i++)
           if (fold(list[i].group) === fold(grp)) return list[i];
@@ -349,9 +353,37 @@
       /* Home rails scan only their kind pool (live: chosen-country
          pool), never the whole 52k catalogue per rail (0.6.73). */
       pool: function (kind, country) {
-        if (kind === 'live' && country && country !== 'All')
-          return livePool(country);
-        return byKind[kind] || [];
+        var base = (kind === 'live' && country && country !== 'All')
+          ? livePool(country) : (byKind[kind] || []);
+        if (!Object.keys(removedDisplays).length) return base;
+        return base.filter(function (c) {
+          return !removedDisplays[c.displayKey]; });
+      },
+      /* Prune stale source variants/displays (0.6.90): unsubscribed
+         YouTube channels and unfollowed Twitch channels stayed in
+         the catalogue forever because merge only ever added rows.
+         Derived pools keep references, so removed displays are
+         filtered in query/groups/pool/find; counts follow now. */
+      pruneVariants: function (predicate) {
+        if (!combiner.pruneVariants) return { removed: [], changed: [] };
+        var result = combiner.pruneVariants(predicate);
+        result.removed.forEach(function (c) {
+          removedDisplays[c.displayKey] = 1;
+          if (kindCounts[c._kind] > 0) kindCounts[c._kind]--;
+          if (c._kind === 'live') {
+            var entry = countryCounts[c.country || 'OTHER'];
+            if (entry && entry.count > 0) entry.count--;
+          }
+        });
+        result.changed.forEach(function (c) {
+          delete c._cardMeta; c._gfold = fold((c.group || '') + ' ' +
+            (c.author || '') + ' ' + (c.sourceType || ''));
+          indexTokens(c);
+        });
+        if (result.removed.length || result.changed.length) {
+          version++; filteredCache = {}; groupsCache = {};
+        }
+        return result;
       },
       poolSize: function (hint) {
         if (hint && hint.kind === 'live' && hint.country)

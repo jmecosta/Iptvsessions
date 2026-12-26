@@ -165,6 +165,16 @@
   }
   function baseKey(channel) {
     var kind = kindOf(channel);
+    /* User-source live/video rows are distinct cards (0.6.90):
+       a Twitch channel sharing a playlist channel's name merged
+       into that card and looked like Twitch never arrived; two
+       YouTube authors' same-title videos merged likewise. Movies/
+       series still combine across providers below. */
+    if (channel && channel.sourceType &&
+        (kind === 'live' || kind === 'video'))
+      return 'source|' + channel.sourceType + '|' + kind + '|' +
+        fold(channel.id || channel.sourceId || channel.name)
+          .replace(/[^a-z0-9]+/g, '');
     if (kind !== 'live') {
       /* One entry per movie/series across every provider/language/
          genre list: country and provider tags never split a title.
@@ -312,6 +322,36 @@
       changed.push(existing);
     }
     return {
+      /* Remove variants matching predicate (stale sources, 0.6.90).
+         Displays left with no variants are removed entirely;
+         displays keeping other variants adopt the first remaining
+         variant's fields. Returns removed + changed displays. */
+      pruneVariants: function (predicate) {
+        var removed = [], changed = [];
+        for (var i = out.length - 1; i >= 0; i--) {
+          var display = out[i];
+          var kept = (display.variants || []).filter(function (v) {
+            return !predicate(v, display); });
+          if (kept.length === (display.variants || []).length) continue;
+          if (!kept.length) {
+            out.splice(i, 1);
+            delete byKey[display.displayKey];
+            var ck = compatKey(display.displayKey.split('|'));
+            if (byCompat[ck]) byCompat[ck] = byCompat[ck].filter(
+              function (x) { return x !== display; });
+            removed.push(display);
+          } else {
+            var keep = { displayName: display.displayName,
+              displayKey: display.displayKey, variants: kept,
+              variantIndex: 0 };
+            ['sourceType', 'sourceId', 'embedUrl', 'author'].forEach(
+              function (f) { if (!kept[0][f]) delete display[f]; });
+            Object.assign(display, kept[0], keep);
+            changed.push(display);
+          }
+        }
+        return { removed: removed, changed: changed };
+      },
       add: function (rows) {
         var added = [], changed = [], seenChanged = {};
         changedCountries = {};

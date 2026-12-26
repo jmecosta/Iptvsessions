@@ -336,7 +336,8 @@
     return out.slice(0, CAP);
   }
   function twitchRows(cfg) {
-    return [row(cfg, { id: cfg.channel, name: cfg.channel,
+    return [row(cfg, { id: cfg.channel,
+      name: cfg.name && cfg.name !== 'Twitch' ? cfg.name : cfg.channel,
       kind: 'live',
       embed: 'https://player.twitch.tv/?channel=' +
         encodeURIComponent(cfg.channel) +

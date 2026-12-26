@@ -9,12 +9,12 @@
 <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
 <meta name="apple-mobile-web-app-title" content="Kanalisto">
 <meta name="description" content="Kanalisto — bring-your-own-playlist IPTV player. No channels included; your list stays on your TV and phone.">
-<meta name="kanalisto-build" content="2026.12.26.81">
+<meta name="kanalisto-build" content="2026.12.26.82">
 <title>Kanalisto</title>
-<link rel="manifest" href="manifest.webmanifest?v=2026.12.26.81">
-<link rel="icon" type="image/png" sizes="32x32" href="favicon-32.png?v=2026.12.26.81">
-<link rel="icon" type="image/png" sizes="16x16" href="favicon-16.png?v=2026.12.26.81">
-<link rel="apple-touch-icon" sizes="180x180" href="apple-touch-icon.png?v=2026.12.26.81">
+<link rel="manifest" href="manifest.webmanifest?v=2026.12.26.82">
+<link rel="icon" type="image/png" sizes="32x32" href="favicon-32.png?v=2026.12.26.82">
+<link rel="icon" type="image/png" sizes="16x16" href="favicon-16.png?v=2026.12.26.82">
+<link rel="apple-touch-icon" sizes="180x180" href="apple-touch-icon.png?v=2026.12.26.82">
 <style>
 :root{--bg:#070b14;--card:#141b24;--card2:#1a2431;--text:#f2f6fb;--muted:#9fb0c3;--accent:#e50914;--accent2:#ff4d4d;--line:#263244;--danger:#f87171}
 *{box-sizing:border-box}html,body{margin:0;background:var(--bg);color:var(--text);font-family:system-ui,-apple-system,Segoe UI,Roboto,Helvetica,Arial,sans-serif}
@@ -359,16 +359,17 @@ nav button.on{color:#ff4d4d}
       <h2 id="playerTitle" style="margin:0 0 4px"></h2>
       <div id="playerGroup" class="meta"></div>
       <video id="video" controls playsinline></video>
-      <p class="note" id="playerNote">Sample streams point to example.com and won't play — they're fake placeholders to show search speed and layout. Add a playlist you have rights to use in the Playlist tab (playback depends on the source and browser support).</p>
+      <p class="note" id="playerNote">Sample streams point to example.com and won't play — they're fake placeholders to show search speed and layout. Add a playlist you have rights to use in the Sources tab (playback depends on the source and browser support).</p>
       <p class="mono" id="playerUrl"></p>
     </div>
   </section>
 
-  <!-- PLAYLIST -->
+  <!-- SOURCES (internal tab id stays playlist for deep links) -->
   <section id="view-playlist" class="view">
     <div class="card" id="addSourceCard">
-      <h2>Add a provider</h2>
+      <h2>Sources</h2>
       <p>Tap a provider to set it up. Details go encrypted to your TV only — never stored on this phone or our server.</p>
+      <button type="button" class="btn secondary" id="gotoCustomizeBtn">Customize what shows — all providers</button>
       <div class="sourceCards" id="sourceCards" role="listbox" aria-label="Choose a provider">
         <button type="button" class="sourceCard" data-source="playlist"><span class="sourceIcon si-playlist" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none"><path d="M8 6.5h12M8 12h12M8 17.5h7" stroke="#fff" stroke-width="2.2" stroke-linecap="round"/><path d="M3.8 5.2v2.6l2.2-1.3-2.2-1.3ZM3.8 10.7v2.6l2.2-1.3-2.2-1.3ZM3.8 16.2v2.6l2.2-1.3-2.2-1.3Z" fill="#fff"/></svg></span><b>Playlist</b><small>M3U / Xtream link</small></button>
 
@@ -510,7 +511,7 @@ nav button.on{color:#ff4d4d}
     </div>
     <div class="card hidden" id="customizeCard">
       <h2>Customize TV</h2>
-      <p class="meta">Countries and topics sync to your TV and phone. Movies/series always show.</p>
+      <p class="meta">All providers — playlist, YouTube, Twitch, Plex, Jellyfin, Emby, FAST, RSS, DLNA. Hide providers, channels, authors, groups, countries or topics. Save to TV applies it.</p>
       <div id="customizeLoadStatus" class="status" role="status">Loading your TV snapshot…</div>
       <button class="btn secondary hidden" id="customizeRetryBtn">Retry loading countries &amp; topics</button>
       <label class="checkRow">Default country
@@ -537,8 +538,8 @@ nav button.on{color:#ff4d4d}
       <button class="btn secondary small" id="providerSelectAll">Select all</button>
       <button class="btn secondary small" id="providerSelectNone">Select none</button></div>
       <div id="customProviders" class="customList"></div>
-      <h3>Channels &amp; authors</h3>
-      <p class="meta">Hide whole YouTube/Twitch channels or authors in bulk. Search, then Select none hides everything shown.</p>
+      <h3>Channels, authors &amp; groups</h3>
+      <p class="meta">Hide whole channels, authors or groups from any provider in bulk. Search, then Select none hides everything shown.</p>
       <div class="customTools"><input id="customAuthorSearch" type="search" placeholder="Search channel, author, provider…" autocomplete="off">
       <button class="btn secondary small" id="authorSelectAll">Select all</button>
       <button class="btn secondary small" id="authorSelectNone">Select none</button></div>
@@ -579,7 +580,7 @@ nav button.on{color:#ff4d4d}
       <h2>Account</h2>
       <div id="authLoggedOut">
         <div id="authSignInOptions">
-        <p>Sign in, enter the code from your TV, add your playlist here. No Kanalisto password — ever. Playlist password is encrypted to your TV only.</p>
+        <p>Sign in, enter the code from your TV, add your sources here. No Kanalisto password — ever. Playlist password is encrypted to your TV only.</p>
         <div class="authProviders">
           <button class="authBtn authGoogle" id="googleLoginBtn" disabled><svg viewBox="0 0 48 48" aria-hidden="true"><path fill="#FFC107" d="M43.6 20.1H42V20H24v8h11.3C33.7 32.7 29.2 36 24 36c-6.6 0-12-5.4-12-12s5.4-12 12-12c3.1 0 5.8 1.2 8 3l5.7-5.7C34 6.1 29.3 4 24 4 13 4 4 13 4 24s9 20 20 20 20-9 20-20c0-1.3-.1-2.6-.4-3.9z"/><path fill="#FF3D00" d="M6.3 14.7l6.6 4.8C14.7 15.1 19 12 24 12c3.1 0 5.8 1.2 8 3l5.7-5.7C34 6.1 29.3 4 24 4 16.3 4 9.7 8.3 6.3 14.7z"/><path fill="#4CAF50" d="M24 44c5.2 0 9.9-2 13.4-5.2l-6.2-5.2C29.2 35.1 26.7 36 24 36c-5.2 0-9.6-3.3-11.3-7.9l-6.5 5C9.5 39.6 16.2 44 24 44z"/><path fill="#1976D2" d="M43.6 20.1H42V20H24v8h11.3c-.8 2.3-2.3 4.3-4.1 5.6l6.2 5.2C36.9 39.2 44 34 44 24c0-1.3-.1-2.6-.4-3.9z"/></svg><span>Continue with Google</span></button>
           <button class="authBtn authApple" id="appleLoginBtn" disabled><svg viewBox="0 0 24 24" aria-hidden="true"><path fill="#fff" d="M16.7 12.9c0-2.4 2-3.6 2.1-3.7-1.1-1.7-2.9-1.9-3.5-1.9-1.5-.2-2.9.9-3.7.9-.8 0-1.9-.9-3.2-.9-1.6 0-3.1 1-4 2.4-1.7 2.9-.4 7.3 1.2 9.7.8 1.2 1.8 2.5 3 2.4 1.2 0 1.7-.8 3.1-.8s1.9.8 3.2.8c1.3 0 2.2-1.2 3-2.4.9-1.4 1.3-2.7 1.3-2.8 0 0-2.5-1-2.5-3.7zM14.2 5.6c.7-.8 1.1-1.9 1-3-1 0-2.1.6-2.8 1.4-.6.7-1.2 1.9-1 3 1 .1 2.1-.6 2.8-1.4z"/></svg><span>Continue with Apple</span></button>
@@ -706,7 +707,7 @@ nav button.on{color:#ff4d4d}
       </div>
     </div>
   </section>
-  <footer class="buildFooter">Kanalisto build 2026.12.26.81</footer>
+  <footer class="buildFooter">Kanalisto build 2026.12.26.82</footer>
 </main>
 
 <div id="totpEmailResetLanding" class="totpGate hidden" role="dialog" aria-modal="true" aria-labelledby="totpEmailResetTitle">
@@ -762,7 +763,7 @@ nav button.on{color:#ff4d4d}
 <div id="verdictBanner" class="hidden" role="status"><span id="verdictText"></span><span><button type="button" class="btn secondary" id="verdictViewBtn">View</button> <button type="button" class="btn secondary" id="verdictCloseBtn" aria-label="Dismiss">✕</button></span></div>
 <nav aria-label="Main">
   <button data-tab="app" class="on"><span>▶</span>App</button>
-  <button data-tab="playlist"><span>☰</span>Playlist</button>
+  <button data-tab="playlist"><span>☰</span>Sources</button>
   <button data-tab="remote" id="remoteTabBtn"><span><svg class="pairIcon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="2.5" y="5" width="13" height="10" rx="2"/><path d="M6.5 19h6M9.5 15v4"/><rect x="16" y="10" width="5.5" height="10" rx="1.6"/><path d="M18.2 17.6h.1"/></svg></span><span class="busyBadge" aria-hidden="true"></span>Remote</button>
   <button data-tab="account"><span>👤</span>Account</button>
   <button data-tab="admin" id="adminTabBtn" class="hidden"><span>🛡</span>Admin</button>
@@ -781,19 +782,19 @@ document.querySelectorAll("nav button[data-tab]").forEach(function(b){
 });
 </script>
 
-<script src="js/config.js?v=2026.12.26.81"></script>
-<script src="js/phone-store.js?v=2026.12.26.81"></script>
-<script src="js/crypto-relay.js?v=2026.12.26.81"></script>
-<script src="js/country.js?v=2026.12.26.81"></script>
-<script src="js/topics.js?v=2026.12.26.81"></script>
-<script src="js/channel-display.js?v=2026.12.26.81"></script>
-<script src="js/demo-art.js?v=2026.12.26.81"></script>
-<script src="js/poster.js?v=2026.12.26.81"></script>
-<script src="js/sample-data.js?v=2026.12.26.81"></script>
-<script src="js/qr.js?v=2026.12.26.81"></script>
-<script src="js/pairing-state.js?v=2026.12.26.81"></script>
-<script src="js/playlist-progress.js?v=2026.12.26.81"></script>
-<script src="js/history-nav.js?v=2026.12.26.81"></script>
+<script src="js/config.js?v=2026.12.26.82"></script>
+<script src="js/phone-store.js?v=2026.12.26.82"></script>
+<script src="js/crypto-relay.js?v=2026.12.26.82"></script>
+<script src="js/country.js?v=2026.12.26.82"></script>
+<script src="js/topics.js?v=2026.12.26.82"></script>
+<script src="js/channel-display.js?v=2026.12.26.82"></script>
+<script src="js/demo-art.js?v=2026.12.26.82"></script>
+<script src="js/poster.js?v=2026.12.26.82"></script>
+<script src="js/sample-data.js?v=2026.12.26.82"></script>
+<script src="js/qr.js?v=2026.12.26.82"></script>
+<script src="js/pairing-state.js?v=2026.12.26.82"></script>
+<script src="js/playlist-progress.js?v=2026.12.26.82"></script>
+<script src="js/history-nav.js?v=2026.12.26.82"></script>
 <script>
 "use strict";
 /* Bundled demo: 32 invented example cards (js/sample-data.js, shared
@@ -879,7 +880,11 @@ function providerOf(c){return String(c.sourceType||"playlist").toLowerCase();}
 function authorOf(c){
   if(c.author)return String(c.author);
   if(providerOf(c)==="twitch")return String(c.displayName||c.name||"");
-  if(providerOf(c)==="youtube"&&c.group&&c.group!=="Videos")
+  /* Every non-playlist provider (0.6.90): channel/author/group —
+     YouTube author, Plex/Jellyfin/Emby library group, FAST/RSS/
+     DLNA feed group. Playlist groups have their own section. */
+  if(providerOf(c)!=="playlist"&&c.group&&
+     !["Videos","Live","Movies","Series","Other"].includes(c.group))
     return String(c.group);
   return "";}
 function authorKey(c){
@@ -1102,7 +1107,7 @@ function openPlayer(c){
   const url=fillCreds(c.url);
   $("playerUrl").textContent=c.url||""; // demo template only; snapshot rows carry no stream URL
   $("playerNote").textContent = c.sample
-    ? "Sample streams point to example.com and won't play — they're fake placeholders to show search speed and layout. Add a playlist you have rights to use in the Playlist tab."
+    ? "Sample streams point to example.com and won't play — they're fake placeholders to show search speed and layout. Add a playlist you have rights to use in the Sources tab."
     : "Playing from your playlist source (not through the Kanalisto backend). If it doesn't start, your browser may not support this stream format, or the source blocks browser playback.";
   const v=$("video"); v.pause(); v.removeAttribute("src"); v.load();
   if(catalogueMode==="snapshot" && typeof paired!=="undefined" && paired){
@@ -1494,6 +1499,34 @@ function bestAccountDevice(devices){
     ((d.publicKeyJwk||d.hasPublicKey)?1:0)+(d.status&&d.status!=="stopped"?1:0);
   return (devices||[]).slice().sort((a,b)=>score(b)-score(a)||
     String(b.lastSeenAt||"").localeCompare(String(a.lastSeenAt||"")))[0]||null;
+}
+/* Resolve pairing against the account (0.6.90): keep a valid
+   current pairing, adopt the account TV when local pairing is
+   missing/stale (different email, re-pair), clear it when the
+   account owns no TV. Source syncs must never go to a dead id. */
+async function resolvePairedDevice(){
+  if(!session) return paired;
+  const data = await apiCall("/devices");
+  const devices = data.devices || [];
+  const current = devices.find(d => paired && d.deviceId === paired.deviceId);
+  if(current){
+    if(current.publicKeyJwk && !paired.publicKeyJwk){
+      paired.publicKeyJwk = current.publicKeyJwk;
+      localStorage.setItem("kanalisto_paired", JSON.stringify(paired));
+    }
+    return paired;
+  }
+  const best = bestAccountDevice(devices);
+  if(best){
+    paired = { deviceId:best.deviceId, deviceName:best.deviceName,
+      platform:best.platform, publicKeyJwk:best.publicKeyJwk };
+    localStorage.setItem("kanalisto_paired", JSON.stringify(paired));
+    if(typeof customLoadedFor !== "undefined") customLoadedFor = "";
+  } else {
+    paired = null;
+    localStorage.removeItem("kanalisto_paired");
+  }
+  return paired;
 }
 async function refreshMyDevices(){
   if(!session) return;
@@ -2055,6 +2088,13 @@ function slimChannel(c){
       !logo.includes("{password}")) out.logo=logo;
   if(c.topic) out.topic=String(c.topic);
   if(Number(c.year)>0) out.year=Number(c.year);
+  /* Author/video metadata (0.6.90): TV snapshot carries it inside
+     ciphertext; dropping it here broke Channels & authors
+     customize for YouTube/RSS and phone card metadata. */
+  if(c.author) out.author=String(c.author).slice(0,80);
+  if(Number(c.publishedAt)>0) out.publishedAt=Number(c.publishedAt);
+  if(Number(c.views)>0) out.views=Number(c.views);
+  if(Number(c.duration)>0) out.duration=Number(c.duration);
   return out;
 }
 function snapshotRowsFromPayload(payload){
@@ -2420,7 +2460,7 @@ function renderSetup(){
   $("addPlaylistHint").textContent = !session ? "Sign in on the Account tab first."
     : !paired ? "Pair your TV on the Remote tab first — then this syncs your playlist to it."
     : playlistReady ? "Playlist synced to " + (paired.deviceName || "your TV") + ". Paste a new one any time to re-sync."
-    : "TV paired — add your playlist here and it syncs to the TV.";
+    : "TV paired — add your sources here and it syncs to the TV.";
   $("gotoPairBtn").classList.toggle("hidden", !session || !!paired);
   $("addToTvBtn").disabled = !session || !paired;
 }
@@ -2984,11 +3024,11 @@ const SOURCE_UI = {
   youtube:{label:"YouTube",lines:true,file:true,connect:"Connect YouTube",btn:"Sync",where:"Latest videos in Videos",
     linesLabel:"Paste channel / playlist links (one per line)",
     placeholder:"https://www.youtube.com/channel/UC…\nhttps://www.youtube.com/playlist?list=PL…",
-    guide:'One click syncs your subscriptions. Read-only access, used once on this phone — the token is never stored or sent to Kanalisto.'},
+    guide:'One click syncs your subscriptions and removes channels you unsubscribed from. Read-only access, used once on this phone — the token is never stored or sent to Kanalisto.'},
   twitch:{label:"Twitch",lines:true,connect:"Connect Twitch",btn:"Sync",where:"Channels in Live",
     linesLabel:"Channel names or links (one per line)",
     placeholder:"channelname\nhttps://www.twitch.tv/otherchannel",
-    guide:"One click syncs channels you follow. Read-only, used once on this phone — the token is never stored or sent to Kanalisto."},
+    guide:"One click syncs channels you follow and removes unfollowed channels. Read-only, used once on this phone — the token is never stored or sent to Kanalisto."},
   plex:{label:"Plex",url:true,pass:true,passLabel:"Plex token",connect:"Connect Plex",btn:"Add",where:"Free live TV + movies & series, mixed in",
     urlLabel:"Plex server URL (manual fallback)",placeholder:"http://192.168.1.10:32400",
     guide:"One click: approve on Plex and it brings you back here — no code to type. Plex free Live TV + free movies/shows are added automatically, plus your own servers if you have any. Token goes encrypted to your TV only."},
@@ -3054,6 +3094,13 @@ $("sourceFile").onchange = async () => {
 };
 /* Extract YouTube channel/playlist/feed targets from pasted text,
    Takeout subscriptions.csv (Channel Id column) or OPML xmlUrl. */
+$("gotoCustomizeBtn").onclick = () => {
+  const tab = document.querySelector('nav button[data-tab="remote"]');
+  if(tab) tab.click();
+  loadCustomize(true);
+  window.setTimeout(() => $("customizeCard").scrollIntoView(
+    { behavior:"smooth", block:"start" }), 50);
+};
 function parseYouTubeInputs(text){
   const out = [], seen = new Set();
   const push = v => { if(v && !seen.has(v)){ seen.add(v); out.push(v); } };
@@ -3107,15 +3154,24 @@ function sourceConfigs(){
     password: ui.user ? secret : "",
     token: type === "plex" ? secret : "" }];
 }
-async function sendSourceConfigs(configs){
+async function sendSourceConfigs(configs, opts){
   setPairBusy(1, configs.length > 1
     ? "Sending " + configs.length + " sources to TV… keep Kanalisto open on the TV."
     : "Sending source to TV… keep Kanalisto open on the TV.");
-  try { return await sendSourceConfigsNow(configs); }
+  try { return await sendSourceConfigsNow(configs, opts || {}); }
   finally { setPairBusy(-1); }
 }
-async function sendSourceConfigsNow(configs){
+async function sendSourceConfigsNow(configs, opts){
   const st = $("addSourceStatus");
+  /* Resolve the account's current TV first (0.6.90): a stale
+     pairing (re-pair, different email account) sent Twitch to a
+     dead/other device and nothing ever showed on this TV.
+     resolvePairedDevice adopts the account's ready TV or clears a
+     pairing the account no longer owns. */
+  if(session) await resolvePairedDevice().catch(() => {});
+  if(!session || !paired)
+    throw new Error("Sign in with the account paired to this TV, " +
+      "pair the TV, then try again.");
   const key = await tvPublicKey();
   /* ONE encrypted relay for the whole batch: the backend relay is
      single-slot, so sending 56 YouTube subscriptions one by one
@@ -3123,8 +3179,13 @@ async function sendSourceConfigsNow(configs){
      Single config keeps the singular shape for older TVs. */
   st.textContent = configs.length > 1
     ? "Adding " + configs.length + " to your TV…" : "Adding…";
-  const payload = configs.length > 1
-    ? { sourceConfigs: configs } : { sourceConfig: configs[0] };
+  /* Authoritative Connect sync (YouTube/Twitch) carries
+     replaceSourceTypes so the TV prunes unsubscribed/unfollowed
+     channels; empty list is valid there (prune all). */
+  const payload = (configs.length > 1 || opts.replaceTypes)
+    ? { sourceConfigs: configs,
+        replaceSourceTypes: opts.replaceTypes || [] }
+    : { sourceConfig: configs[0] };
   const encryptedCredentials = await KanalistoCrypto.encryptForTv(
     key, payload);
   await apiCall("/devices/" + paired.deviceId + "/playlist", {
@@ -3438,20 +3499,9 @@ async function handleTwitchCallback(){
     return;
   }
   showVerdict("Twitch signed in — reading channels you follow…", false, true);
-  if(session && !paired){
-    /* Desktop/fresh browser: no local pairing stored, but the
-       account may already have a TV — resolve it instead of
-       failing the one-shot callback. */
-    try {
-      const data = await apiCall("/devices");
-      const best = bestAccountDevice(data.devices);
-      if(best){
-        paired = { deviceId:best.deviceId, deviceName:best.deviceName,
-          platform:best.platform, publicKeyJwk:best.publicKeyJwk };
-        localStorage.setItem("kanalisto_paired", JSON.stringify(paired));
-      }
-    } catch(e){}
-  }
+  /* Always resolve the account's current TV: a stale local pairing
+     (different email / re-paired TV) used to swallow the sync. */
+  if(session) await resolvePairedDevice().catch(() => {});
   if(!session || !paired){
     fail("Sign in and pair your TV first, then Connect Twitch again.");
     return;
@@ -3462,15 +3512,17 @@ async function handleTwitchCallback(){
     if(!twitchClientId) throw new Error(
       "Twitch connect is not configured yet (TWITCH_CLIENT_ID).");
     const configs = await fetchTwitchFollowed(accessToken);
-    if(!configs.length)
-      throw new Error("No followed channels found on that Twitch account.");
     connectStatus(configs.length + " followed channels — sending to your TV…");
-    showVerdict("Sending " + configs.length +
-      " Twitch channels to your TV…", false, true);
-    const verdict = await sendSourceConfigs(configs);
+    showVerdict(configs.length
+      ? "Sending " + configs.length + " Twitch channels to your TV…"
+      : "No followed channels — removing Twitch from your TV…",
+      false, true);
+    const verdict = await sendSourceConfigs(configs,
+      { replaceTypes: ["twitch"] });
     showVerdict(verdict && verdict.message
       ? verdict.message
-      : "Done — " + configs.length + " Twitch channels sent to your TV.",
+      : "Done — " + configs.length +
+        " Twitch channels on your TV (Live).",
       !!(verdict && verdict.error));
   } catch(e){ fail(e.message); }
 }
@@ -3742,8 +3794,12 @@ $("youtubeConnectBtn").onclick = async () => {
     // Revoke immediately: token was single-use, browser-only.
     try { google.accounts.oauth2.revoke(accessToken, () => {}); } catch(e){}
     accessToken = "";
-    if(!configs.length) throw new Error("No subscriptions found on that Google account.");
-    await sendSourceConfigs(configs);
+    /* Authoritative: unsubscribed channels are pruned on the TV,
+       including when the list is now empty. */
+    st.textContent = configs.length
+      ? configs.length + " subscriptions — sending to your TV…"
+      : "No subscriptions — removing YouTube from your TV…";
+    await sendSourceConfigs(configs, { replaceTypes: ["youtube"] });
   } catch(e) {
     if(accessToken){
       try { google.accounts.oauth2.revoke(accessToken, () => {}); } catch(_){}
@@ -3972,16 +4028,19 @@ function customThumb(c){
 function findByName(name){
   return channels.find(c=>c.name.toLowerCase()===String(name).toLowerCase())||null;
 }
+function customizeRows(){
+  return (catalogueMode==="snapshot"&&snapshotRaw.length)
+    ? snapshotRaw : channels;}
 function deriveProviders(){
   const counts=new Map();
-  channels.forEach(c=>{const k=providerOf(c);
+  customizeRows().forEach(c=>{const k=providerOf(c);
     counts.set(k,(counts.get(k)||0)+1);});
   return [...counts].map(([key,count])=>({key,count,
     name:PROVIDER_LABELS[key]||key}))
     .sort((a,b)=>b.count-a.count||a.name.localeCompare(b.name));}
 function deriveAuthors(){
   const map=new Map();
-  channels.forEach(c=>{const key=authorKey(c); if(!key)return;
+  customizeRows().forEach(c=>{const key=authorKey(c); if(!key)return;
     const cur=map.get(key)||{key,name:authorOf(c),provider:providerOf(c),count:0};
     cur.count++; map.set(key,cur);});
   return [...map.values()]
@@ -4205,13 +4264,14 @@ $("saveCustomizeBtn").onclick=async()=>{
 
 // Install prompt + service worker registration live in install.js.
 // Manifest shortcut deep-link: ./?tab=remote
-(function(){const t=new URLSearchParams(location.search).get("tab");
+(function(){const t0=new URLSearchParams(location.search).get("tab");
+  const t=t0==="sources"?"playlist":t0;
   if(t){const b=document.querySelector('nav button[data-tab="'+t+'"]'); if(b) b.click();}})();
 </script>
 <script>
 (function registerKanalistoServiceWorker(){
   if(!("serviceWorker" in navigator)) return;
-  var build = "2026.12.26.81";
+  var build = "2026.12.26.82";
   var hadController = !!navigator.serviceWorker.controller;
   var reloadKey = "kanalisto_sw_reloaded_" + build;
   navigator.serviceWorker.addEventListener("controllerchange", function() {
@@ -4234,6 +4294,6 @@ $("saveCustomizeBtn").onclick=async()=>{
     .catch(function() {});
 })();
 </script>
-<script src="install.js?v=2026.12.26.81" defer></script>
+<script src="install.js?v=2026.12.26.82" defer></script>
 </body>
 </html>
