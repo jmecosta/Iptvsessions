@@ -16,7 +16,7 @@ endpoints answer 410; legacy server catalogues/plaintext preferences/
 title trending are deleted on migration).
 
 Phone browse/customize/remote work from an **encrypted catalogue
-snapshot**: the TV encrypts slim rows (no templates/credentials/logos)
+snapshot**: the TV encrypts slim rows (logo/poster URLs for phone thumbnails and country prefs inside the ciphertext; no templates/credentials)
 to the phone's registered public key and uploads ciphertext chunks
 (TTL 24h, deleted on phone ack); the phone decrypts and stores them
 encrypted locally. Preferences and play/favourite commands are likewise
@@ -31,7 +31,7 @@ catalogue, no playable URLs, no logins, no provider list.
 |---|---|---|---|
 | Channel/movie/series names, groups, tvg-id | ❌ never (ciphertext snapshot chunks only, TTL/ack-delete) | encrypted local | encrypted local snapshot |
 | Stream path templates | ❌ never | ✅ local | ❌ (slim snapshot omits) |
-| Provider hostname / hash | ❌ never | ✅ local only | transient on import |
+| Provider hostname / hash | ❌ never (ciphertext only) | ✅ local only | transient on import; artwork (logo/poster) URLs in encrypted snapshot for thumbnails |
 | Playlist username/password | ❌ (ciphertext relay only, TTL + single delivery) | ✅ encrypted local | transient on add |
 | TV/phone private keys | ❌ never (public JWKs only) | ✅ encrypted local | ✅ encrypted local |
 | Raw M3U playlist | ❌ never | ❌ | transient parse on upload/paste |

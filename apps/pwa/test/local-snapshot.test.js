@@ -35,7 +35,7 @@ test('snapshot sync: phone key, request command, poll, ack-delete', () => {
   // showRemote (login/pair path) triggers the sync; account TV adopted.
   assert.ok(html.includes('ensureSnapshot({})'));
   assert.ok(html.includes('bestAccountDevice(data.devices)'));
-  assert.ok(html.includes('js/phone-store.js?v=2026.12.26.43'));
+  assert.ok(html.includes('js/phone-store.js?v=2026.12.26.44'));
   assert.ok(sw.includes('phone-store.js'));
 });
 
@@ -48,17 +48,29 @@ test('browse/search/customize/remote are local-snapshot only', () => {
   assert.ok(html.includes('channels.filter(c=>(c._search||"").includes(q))'));
   assert.ok(html.includes('id="loadMoreBtn"'));
   assert.ok(html.includes('localLimit+=240'));
-  // Slim rows: no templates/logos/credentials are kept from a snapshot.
+  // Slim rows: logo URL kept for thumbnails (ciphertext/phone only);
+  // no templates/credentials are kept from a snapshot.
   const slim = html.slice(html.indexOf('function slimChannel'),
     html.indexOf('function snapshotRowsFromPayload'));
-  assert.doesNotMatch(slim, /streamUrlTemplate|logoPathTemplate|password|providerBase/);
+  assert.ok(slim.includes('out.logo=logo'));
+  assert.doesNotMatch(slim, /streamUrlTemplate|logoPathTemplate|providerBase/);
 });
 
-test('demo only when no snapshot, clearly labelled fake', () => {
+test('demo only unpaired + labelled; paired waits, never fake cards', () => {
   assert.ok(html.includes('DEMO catalogue'));
-  assert.ok(html.includes('no snapshot has arrived yet'));
   assert.ok(html.includes('sampleChannels()'));
-  assert.ok(html.includes('id="meta"'));
+  assert.ok(html.includes('id="demoBanner"'));
+  assert.ok(html.includes('DEMO — fake sample channels'));
+  assert.ok(html.includes('function useWaiting(label)'));
+  assert.ok(html.includes('no demo channels while a TV is paired'));
+  assert.ok(html.includes('if(typeof paired!=="undefined" && paired){ useWaiting(); return; }'));
+  assert.ok(html.includes('if(catalogueMode==="demo") useWaiting();'));
+  assert.doesNotMatch(html, /waiting for this TV's snapshot\. Demo channels/);
+  /* Portugal/default country applied before snapshot render. */
+  assert.ok(html.includes('snapshotPrefsFromPayload(decrypted.payload)'));
+  assert.ok(html.includes('activeCountry=snapPrefs.defaultCountry'));
+  assert.ok(html.includes('channels.find(c=>activeCountry==="All"'));
+  assert.ok(html.includes('legacySnapshot'));
 });
 
 test('encrypted prefs and remote commands; plaintext controls only', () => {
@@ -185,8 +197,8 @@ test('phone store: non-extractable AES key, ciphertext at rest', async () => {
   assert.equal(await store.get('k'), null);
 });
 
-test('PWA build unchanged (no version bump in this change)', () => {
-  assert.ok(html.includes('Kanalisto build 2026.12.26.43'));
+test('PWA build bumped for demo/thumbnail fix', () => {
+  assert.ok(html.includes('Kanalisto build 2026.12.26.44'));
 });
 
 test('email UI hidden until mailer configured', () => {

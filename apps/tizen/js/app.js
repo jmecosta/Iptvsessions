@@ -3412,8 +3412,13 @@ var snapshotUploader=window.KanalistoSnapshot?
   getRows:function(){
    if(/^(Demo|Sample)/.test(source))return [];
    return KanalistoSnapshot.slimRows(catalogue,{
+    logoOf:function(c){return window.KanalistoPoster?
+     KanalistoPoster.logoUrl(c,{providerBase:providerBase,
+      localLogos:localLogos,localLogosByName:localLogosByName,
+      brokenLogos:brokenLogos}):'';},
     yearOf:function(c){return window.KanalistoDisplay?
      KanalistoDisplay.vodYear(c.displayName||c.name):0;}});},
+  getPrefs:function(){return prefs;},
   debounceMs:4000}):null;
 function scheduleSnapshotUpload(){
  if(snapshotUploader&&deviceId)snapshotUploader.schedule();}
@@ -3430,7 +3435,7 @@ if(diagnosticsToggle)diagnosticsToggle.onclick=function(){
 renderDiagnosticsToggle();
 /* Settings > Account: paired account email, device, catalogue, versions,
    storage mode. No credentials are ever shown. */
-var APP_VERSION='0.6.56';
+var APP_VERSION='0.6.57';
 /* Installed version visible everywhere: header (home/browse), side rail,
    pairing screen, settings About. Service version appended when it answers. */
 function renderVersionBadges(serviceVersion){

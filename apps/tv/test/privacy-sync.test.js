@@ -66,7 +66,7 @@ test('computeTokens chunks/yields, dedupes, maps aggregates to local rows', asyn
   assert.equal(stale.stale, true);
 });
 
-test('snapshot slim rows carry no templates/credentials/provider/logo URL', () => {
+test('snapshot slim rows carry logo for thumbnails, no templates/credentials', () => {
   const rows = Snapshot.slimRows([{
     id: '101', displayName: 'Example One', name: 'PT| Example One HD',
     group: 'General', country: 'PT', kind: 'live',
@@ -79,14 +79,16 @@ test('snapshot slim rows carry no templates/credentials/provider/logo URL', () =
     group: 'Drama', kind: 'movie',
     streamUrlTemplate: '/movie/{username}/{password}/202.mkv',
   }], { yearOf: () => 2024 });
+  /* Logo URL rides inside the E2E ciphertext only (phone thumbnails);
+     stream templates/credentials never do. */
   assert.deepEqual(rows[0], {
     id: '101', name: 'Example One', group: 'General', country: 'PT',
-    kind: 'live', logo: null,
+    kind: 'live', logo: 'http://provider.example/logos/example.png',
   });
   assert.equal(rows[1].year, 2024);
   assert.equal(rows[1].logo, null);
   const json = JSON.stringify(rows);
-  for (const leak of ['{username}', '{password}', 'provider.example',
+  for (const leak of ['{username}', '{password}',
     'streamUrlTemplate', 'logoPathTemplate', 'variants'])
     assert.ok(!json.includes(leak), leak);
 });
@@ -104,9 +106,19 @@ test('snapshot payload gzips with encoding inside, identity fallback plain', asy
   }
   const plainPayload = await Snapshot.buildPayload(rows, {
     CompressionStream: function () { throw new Error('no gzip'); },
+    prefs: { defaultCountry: 'pt', hideOtherCountries: true,
+      visibleCountries: ['pt'], favourites: ['Secret Title'] },
   });
   assert.equal(plainPayload.encoding, 'identity');
   assert.deepEqual(plainPayload.rows, rows);
+  /* Country prefs only — favourites/titles never ride the snapshot. */
+  assert.deepEqual(plainPayload.prefs, { defaultCountry: 'PT',
+    visibleCountries: ['PT'], hideOtherCountries: true });
+  assert.equal(Snapshot.logoOf({ logo: 'https://example.com/x.png' }), null);
+  assert.equal(Snapshot.logoOf(
+    { logo: 'http://cdn.example.org/{username}/x.png' }), null);
+  assert.equal(Snapshot.logoOf({ poster: 'https://cdn.example.org/p.jpg' }),
+    'https://cdn.example.org/p.jpg');
 });
 
 test('snapshot uploader chunks ciphertext 300k, posts sequentially, skips no-key', async () => {

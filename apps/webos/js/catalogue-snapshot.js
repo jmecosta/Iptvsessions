@@ -1,8 +1,10 @@
 /* Kanalisto encrypted catalogue snapshot (single responsibility,
    shared verbatim webOS/Tizen): the phone browses the TV catalogue
    from an end-to-end encrypted snapshot, never from backend rows.
-   This module builds slim rows (no stream templates, credentials,
-   provider host or logo URLs), gzips when CompressionStream exists,
+   This module builds slim rows (no stream templates or credentials;
+   logo/poster URLs ride inside the ciphertext so the phone can show
+   real thumbnails — the backend never sees them plaintext), gzips
+   when CompressionStream exists,
    encrypts the whole payload to the phone public key (injected),
    splits the ciphertext into 300k base64url chunks and posts them
    sequentially through injected transport. The backend only relays
@@ -21,10 +23,13 @@
     return 'live';
   }
 
-  /* Slim phone rows: {id,name,group,country,kind,topic?,year?,
-     logo:null}. Deliberately no variants/templates/credentials/
-     provider/logo URL — the phone sends play/favourite commands
-     back by id/name and the TV resolves the local row + stream. */
+  /* Slim phone rows: {id,name,group,country,kind,topic?,year?,logo}.
+     Logo is a credential-free http(s) artwork URL resolved locally
+     (helpers.logoOf) so phone cards show real thumbnails; it exists
+     only inside the end-to-end ciphertext + phone encrypted store.
+     No variants/stream templates/credentials — the phone sends
+     play/favourite commands back by id/name and the TV resolves
+     the local row + stream. */
   function slimRow(c, helpers) {
     helpers = helpers || {};
     if (!c || !(c.displayName || c.name)) return null;
@@ -36,7 +41,7 @@
       group: c.group || 'Other',
       country: c.country || 'OTHER',
       kind: kind,
-      logo: null
+      logo: logoOf(c, helpers)
     };
     var topic = c.topic || c._topicCache ||
       (helpers.topicOf ? helpers.topicOf(c) : '');
@@ -45,6 +50,18 @@
       (kind !== 'live' && helpers.yearOf ? helpers.yearOf(c) : 0);
     if (year > 0) row.year = year;
     return row;
+  }
+  function logoOf(c, helpers) {
+    var url = '';
+    try {
+      url = String((helpers && helpers.logoOf ? helpers.logoOf(c) : '') ||
+        c.logo || c.poster || c.cover || c.image || '').trim();
+    } catch (e) { url = ''; }
+    if (!/^https?:\/\//i.test(url) || url.length > 2048 ||
+        url.indexOf('example.com') >= 0 ||
+        url.indexOf('{username}') >= 0 || url.indexOf('{password}') >= 0)
+      return null;
+    return url;
   }
   function slimRows(rows, helpers) {
     var seen = {}, out = [];
@@ -93,10 +110,13 @@
   }
 
   /* Encrypted-payload object (before encryptForPublicKey):
-       gzip:     {version,encoding:'gzip',generatedAt,rowCount,
+       gzip:     {version,encoding:'gzip',generatedAt,rowCount,prefs?,
                   data:<base64url gzip of JSON {rows}>}
        identity: {version,encoding:'identity',generatedAt,rowCount,
-                  rows:[...]}
+                  prefs?,rows:[...]}
+     prefs = country prefs subset only (defaultCountry etc.) so the
+     phone opens on the TV's country (e.g. Portugal), inside the
+     ciphertext like everything else.
      The encoding field lives INSIDE the ciphertext, so the backend
      cannot even tell compressed from plain, let alone read rows. */
   function buildPayload(rows, opts) {
@@ -104,15 +124,34 @@
     var generatedAt = opts.generatedAt || new Date().toISOString();
     var inner = JSON.stringify({ rows: rows });
     return gzipB64url(inner, opts.CompressionStream).then(function (data) {
+      var prefs = countryPrefs(opts.prefs);
       if (data) {
-        return { version: 1, encoding: 'gzip', generatedAt: generatedAt,
+        var gz = { version: 1, encoding: 'gzip', generatedAt: generatedAt,
           rowCount: rows.length, data: data };
+        if (prefs) gz.prefs = prefs;
+        return gz;
       }
-      return { version: 1, encoding: 'identity',
+      var plain = { version: 1, encoding: 'identity',
         generatedAt: generatedAt, rowCount: rows.length, rows: rows };
+      if (prefs) plain.prefs = prefs;
+      return plain;
     });
   }
 
+  function countryPrefs(prefs) {
+    if (!prefs || typeof prefs !== 'object') return null;
+    var out = {};
+    if (prefs.defaultCountry)
+      out.defaultCountry = String(prefs.defaultCountry).toUpperCase();
+    if (Array.isArray(prefs.visibleCountries))
+      out.visibleCountries = prefs.visibleCountries.map(function (c) {
+        return String(c).toUpperCase(); });
+    if (Array.isArray(prefs.countryOrder))
+      out.countryOrder = prefs.countryOrder.map(function (c) {
+        return String(c).toUpperCase(); });
+    out.hideOtherCountries = !!prefs.hideOtherCountries;
+    return out.defaultCountry || out.visibleCountries ? out : null;
+  }
   function chunkCiphertext(ciphertext, size) {
     var text = String(ciphertext || '');
     var limit = Math.max(1, size || CHUNK_SIZE);
@@ -172,7 +211,9 @@
           if (!publicKeyJwk) return false;
           var rows = deps.getRows ? deps.getRows() : [];
           if (!rows || !rows.length) return false;
-          return buildPayload(rows, deps).then(function (payload) {
+          var payloadOpts = Object.assign({}, deps, {
+            prefs: deps.getPrefs ? deps.getPrefs() : deps.prefs });
+          return buildPayload(rows, payloadOpts).then(function (payload) {
             return deps.encrypt(publicKeyJwk, payload);
           }).then(function (envelope) {
             var chunks = chunkCiphertext(envelope.ciphertext,
@@ -226,6 +267,8 @@
     CHUNK_SIZE: CHUNK_SIZE,
     kindOf: kindOf,
     slimRow: slimRow,
+    logoOf: logoOf,
+    countryPrefs: countryPrefs,
     slimRows: slimRows,
     buildPayload: buildPayload,
     gzipB64url: gzipB64url,
