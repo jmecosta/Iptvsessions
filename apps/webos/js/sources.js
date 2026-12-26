@@ -346,7 +346,15 @@
   /* --- fetch adapters (fetch injected; TV talks to the user's
      own server/service directly, backend never involved) --- */
   function get(fetchImpl, url, opts) {
-    return fetchImpl(url, opts || {}).then(function (r) {
+    /* TV browsers throw "Illegal invocation" SYNCHRONOUSLY from a
+       detached/unsupported fetch (0.6.87 Plex report): that escaped
+       every per-source catch in fetchPlexSections and killed the
+       whole batch with the raw message. Sync throws are just
+       unreachable sources — map them like async failures. */
+    var pending;
+    try { pending = fetchImpl(url, opts || {}); }
+    catch (e) { throw fail('source_unreachable'); }
+    return Promise.resolve(pending).then(function (r) {
       if (!r || !r.ok) throw fail('source_http_' + (r && r.status || 0));
       return r;
     }).catch(function (e) {
@@ -363,7 +371,10 @@
   function plexJson(cfg, fetchImpl, path) {
     return get(fetchImpl, cfg.url + path,
       { headers: plexHeaders(cfg) })
-      .then(function (r) { return r.json(); });
+      .then(function (r) { return r.json(); })
+      .catch(function (e) {
+        if (e && e.code) throw e;
+        throw fail('source_unreachable'); });
   }
   function fetchPlexSections(cfg, fetchImpl, onError) {
     return plexJson(cfg, fetchImpl, '/library/sections')
@@ -377,7 +388,7 @@
         chain = chain.then(function (acc) {
           return plexJson(cfg, fetchImpl, '/library/sections/' +
             d.key + '/all?X-Plex-Container-Start=0' +
-            '&X-Plex-Container-Size=500')
+            '&X-Plex-Container-Size=250')
           .then(function (j) {
             return acc.concat(plexHubRows(cfg, j));
           }).catch(function (e) {
@@ -438,8 +449,8 @@
        free movies/shows, EPG hubs/grid = free Live TV channels.
        Same account token, region/ads decided by Plex. */
     var paths = cfg.provider === 'epg'
-      ? ['/hubs?count=100', '/livetv/epg/grid', '/grid']
-      : ['/hubs?count=50'];
+      ? ['/hubs?count=50', '/livetv/epg/grid', '/grid']
+      : ['/hubs?count=25'];
     var chain = Promise.resolve([]);
     paths.forEach(function (p) {
       chain = chain.then(function (acc) {
@@ -517,6 +528,12 @@
   function fetchSource(cfg, fetchImpl, onToken) {
     fetchImpl = fetchImpl || (global.fetch && global.fetch.bind(global));
     if (!fetchImpl) return Promise.reject(fail('source_unreachable'));
+    try { return fetchSourceInner(cfg, fetchImpl, onToken); }
+    catch (e) {
+      return Promise.reject(e && e.code ? e
+        : fail('source_unreachable')); }
+  }
+  function fetchSourceInner(cfg, fetchImpl, onToken) {
     if (cfg.type === 'twitch')
       return Promise.resolve(twitchRows(cfg));
     if (cfg.type === 'plex') return fetchPlex(cfg, fetchImpl);

@@ -16,7 +16,7 @@ var MediaSubtitles = require('./lib/media-subtitles').MediaSubtitles;
 var fetchTextNative = require('./lib/fetcher').fetchText;
 
 var SERVICE_ID = 'com.kanalisto.app.service';
-var VERSION = '0.6.86';
+var VERSION = '0.6.87';
 
 var store = new Store();
 var job = new PlaylistJob({ store: store });
@@ -218,8 +218,11 @@ function register(service) {
       if (/^(accept|x-plex-[a-z-]+)$/i.test(k))
         headers[k] = String(p.headers[k]).slice(0, 512);
     });
-    fetchTextNative(p.url, { maxBytes: 4 * 1024 * 1024,
-      timeoutMs: 20000, headers: headers,
+    /* 16 MB / 45 s (0.6.87): Plex provider hubs are metadata-rich
+       JSON; the 4 MB cap failed them natively and the browser
+       fallback masked it as "Illegal invocation". */
+    fetchTextNative(p.url, { maxBytes: 16 * 1024 * 1024,
+      timeoutMs: 45000, headers: headers,
       accept: 'application/atom+xml, application/rss+xml, ' +
         'application/xml, text/xml, application/json, text/plain, */*'
     }).then(function (text) {

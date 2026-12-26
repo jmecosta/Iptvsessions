@@ -37,5 +37,5 @@ test('pending snapshot flushes while playing; phone auto-retries',()=>{
  assert.match(pwa,/snapshotRetryTimer=setTimeout/);
  assert.match(pwa,/registerPhoneKey\(true\)\.catch/);
  assert.match(pwa,/Phone key refreshed/);
- assert.equal(JSON.parse(read('apps/webos/appinfo.json')).version,'0.6.86');
+ assert.equal(JSON.parse(read('apps/webos/appinfo.json')).version,'0.6.87');
 });

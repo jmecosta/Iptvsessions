@@ -28,9 +28,9 @@ test('customize card: countries/groups/favourites sync to TV preferences', () =>
   assert.ok(html.includes('channels.filter(c=>(c._search||"").includes(q))'));
   assert.ok(html.includes('/preferences'));
   assert.ok(html.includes('encryptedPreferences'));
-  assert.ok(html.includes('js/country.js?v=2026.12.26.78'));
+  assert.ok(html.includes('js/country.js?v=2026.12.26.79'));
   assert.ok(sw.includes('country.js'));
-  assert.ok(html.includes('Kanalisto build 2026.12.26.78'));
+  assert.ok(html.includes('Kanalisto build 2026.12.26.79'));
 });
 
 test('TV restore + country + overscan guards (webOS 0.6.5)', () => {
@@ -39,7 +39,7 @@ test('TV restore + country + overscan guards (webOS 0.6.5)', () => {
   const css = fs.readFileSync(path.join(tvRoot, 'css/style.css'), 'utf8');
   const index = fs.readFileSync(path.join(tvRoot, 'index.html'), 'utf8');
   const appinfo = JSON.parse(fs.readFileSync(path.join(tvRoot, 'appinfo.json'), 'utf8'));
-  assert.equal(appinfo.version, '0.6.86');
+  assert.equal(appinfo.version, '0.6.87');
   assert.ok(index.includes('id="countryBtn"'));
   assert.ok(index.includes('js/country.js'));
   // Restore from service store before pairing; backend restart keeps browse.
@@ -88,4 +88,30 @@ test('0.6.7 customize select all/none, search, sticky save, icon', () => {
   assert.doesNotMatch(gen, /require\('\.\/icon-source'\)/);
   assert.match(gen, /largeIcon/);
   assert.match(gen, /mipmap-xxxhdpi/);
+});
+
+test('customize providers/authors bulk hide, select all/none filtered', () => {
+  for (const id of ['customProviders', 'customAuthors',
+    'customProviderSearch', 'customAuthorSearch',
+    'providerSelectAll', 'providerSelectNone',
+    'authorSelectAll', 'authorSelectNone',
+    'topicSelectAll', 'topicSelectNone']) {
+    assert.ok(html.includes(`id="${id}"`), id);
+  }
+  assert.ok(html.includes('hiddenProviders'));
+  assert.ok(html.includes('hiddenAuthors'));
+  assert.ok(html.includes('function deriveProviders()'));
+  assert.ok(html.includes('function deriveAuthors()'));
+  assert.ok(html.includes('filteredAuthors().forEach(a=>hidden.add(a.key))'));
+  /* Author/provider names are catalogue metadata: encrypted prefs
+     relay only, never the backend sync subset. */
+  const subset = html.slice(html.indexOf('function syncPrefsSubset'),
+    html.indexOf('async function pushSyncPreferences'));
+  assert.ok(!subset.includes('hiddenAuthors'));
+  assert.ok(!subset.includes('hiddenProviders'));
+  assert.ok(!subset.includes('hiddenItems'));
+  /* TV honours the same bulk-hide prefs. */
+  const tv = fs.readFileSync(path.join(root, '..', 'webos', 'js', 'app.js'), 'utf8');
+  assert.ok(tv.includes('prefs.hiddenProviders'));
+  assert.ok(tv.includes('prefs.hiddenAuthors'));
 });

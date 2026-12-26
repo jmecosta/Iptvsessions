@@ -133,6 +133,10 @@
        series included) on every filter/render. */
     var byKind = { live: [], movies: [], series: [], videos: [] };
     var liveByCountry = {}; /* code -> [live displays] */
+    var liveSource = []; /* live displays from user sources
+      (Twitch/Plex Live/FAST): country OTHER, but explicitly added
+      by the user, so a Portugal-only live view must still include
+      them (0.6.87: Twitch synced, nothing on TV). */
 
     function indexDisplay(c) {
       c._kind = kindOf(c);
@@ -144,6 +148,7 @@
       if (c._kind === 'live') {
         var code = c.country || 'OTHER';
         (liveByCountry[code] || (liveByCountry[code] = [])).push(c);
+        if (c.sourceType) liveSource.push(c);
         var entry = countryCounts[code] || (countryCounts[code] = {
           code: code,
           name: (countryMod && countryMod.NAMES[code]) || code,
@@ -167,6 +172,10 @@
       });
     }
     function reindexChanged(c, prevCountry) {
+      /* A source row merged into an existing display copies
+         sourceType onto it after indexing (channel-display). */
+      if (c._kind === 'live' && c.sourceType &&
+          liveSource.indexOf(c) < 0) liveSource.push(c);
       /* A merged variant can upgrade OTHER -> PT and add group/name
          tokens; counts and token postings follow incrementally. */
       if (c._kind === 'live' && prevCountry &&
@@ -210,6 +219,16 @@
       return result;
     }
 
+    /* Live pool for a chosen country = that country's playlist
+       channels + every user-source live row (source rows carry
+       country OTHER; excluding them hid Twitch/Plex Live behind
+       the Portugal filter even though search exempted them). */
+    function livePool(country) {
+      var base = liveByCountry[country] || [];
+      if (!liveSource.length) return base;
+      return base.concat(liveSource.filter(function (c) {
+        return (c.country || 'OTHER') !== country; }));
+    }
     function candidatesFor(q) {
       if (!q) return null;
       var first = q.split(/[^a-z0-9]+/)[0];
@@ -242,7 +261,7 @@
       if (filteredCache[cacheKey]) return filteredCache[cacheKey];
       var pool = candidatesFor(q);
       if (!pool && hint && hint.kind === 'live' && hint.country)
-        pool = liveByCountry[hint.country] || [];
+        pool = livePool(hint.country);
       if (!pool && hint && byKind[hint.kind]) pool = byKind[hint.kind];
       if (!pool) pool = combiner.list();
       var scored = [];
@@ -275,7 +294,7 @@
       /* Scan only the section pool, never all 52k rows (0.6.76). */
       var pool = combiner.list();
       if (hint && hint.kind === 'live' && hint.country)
-        pool = liveByCountry[hint.country] || [];
+        pool = livePool(hint.country);
       else if (hint && byKind[hint.kind]) pool = byKind[hint.kind];
       var out = collect(pool);
       groupsCache[cacheKey] = out;
@@ -331,12 +350,12 @@
          pool), never the whole 52k catalogue per rail (0.6.73). */
       pool: function (kind, country) {
         if (kind === 'live' && country && country !== 'All')
-          return liveByCountry[country] || [];
+          return livePool(country);
         return byKind[kind] || [];
       },
       poolSize: function (hint) {
         if (hint && hint.kind === 'live' && hint.country)
-          return (liveByCountry[hint.country] || []).length;
+          return livePool(hint.country).length;
         if (hint && byKind[hint.kind]) return byKind[hint.kind].length;
         return combiner.size();
       },

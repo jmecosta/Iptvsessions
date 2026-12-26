@@ -154,13 +154,22 @@
      headers; the service downloads the feed text on the TV.
      Resolves null when unavailable so browser fetch is tried. */
   function fetchText(url, headers) {
-    return call('fetchText', { url: url, headers: headers || {} }, 30000)
-      .then(function (r) { return r && typeof r.text === 'string' ? r.text : null; })
+    return call('fetchText', { url: url, headers: headers || {} }, 60000)
+      .then(function (r) {
+        if (r && typeof r.text === 'string') return r.text;
+        /* Empty/truncated Luna response (oversized provider JSON):
+           a real failure, not "service unavailable" (0.6.87). */
+        var e = new Error('Source feed response was empty');
+        e.code = 'source_unreachable'; throw e; })
       .catch(function (e) {
-        /* HTTP status from the provider is a real verdict, not
-           "service unavailable": propagate it (0.6.86) instead of
-           falling back to a CORS-blocked browser fetch. */
-        if (e && /^http_status_\d+$/.test(e.code || '')) throw e;
+        /* Coded service errors (http_status_*, timeout, tls, dns,
+           too_large, network) are real verdicts, not "service
+           unavailable": propagate them (0.6.86/0.6.87) instead of
+           falling back to a CORS-blocked browser fetch that throws
+           "Illegal invocation" on webOS and masks the real cause.
+           Only an uncoded failure (no bridge / old package without
+           the method) resolves null for the browser fallback. */
+        if (e && e.code) throw e;
         return null; });
   }
   function getStreamDiagnostics() {

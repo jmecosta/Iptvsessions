@@ -342,7 +342,23 @@ function updateBrowseChrome(){
 function visibleChannel(c){
  if(c._visAt===prefsVersion)return c._visCache;
  var v=visibleChannelNow(c);c._visAt=prefsVersion;c._visCache=v;return v;}
+function providerOf(c){return String(c.sourceType||'playlist').toLowerCase();}
+function authorOf(c){
+ if(c.author)return String(c.author);
+ if(providerOf(c)==='twitch')return String(c.displayName||c.name||'');
+ if(providerOf(c)==='youtube'&&c.group&&c.group!=='Videos')
+  return String(c.group);
+ return '';}
 function isHiddenItem(c){
+ /* Bulk hide from phone Customize (0.6.87): whole provider or
+    whole channel/author, without enumerating every title into
+    hiddenItems. Author names stay in encrypted prefs only. */
+ if(prefs.hiddenProviders&&
+  prefs.hiddenProviders.indexOf(providerOf(c))>=0)return true;
+ if(prefs.hiddenAuthors&&prefs.hiddenAuthors.length){
+  var author=authorOf(c);
+  if(author&&prefs.hiddenAuthors.indexOf(
+   providerOf(c)+'|'+author.toLowerCase())>=0)return true;}
  var hidden=prefs.hiddenItems;if(!hidden||!hidden.length)return false;
  return hidden.indexOf(c.id)>=0||hidden.indexOf(fold(c.name))>=0||
   hidden.indexOf(fold(c.displayName||''))>=0;}
@@ -354,6 +370,11 @@ function visibleChannelNow(c){
  /* Country customization is for live TV: movies/series rarely carry a
     country prefix and must not vanish behind the FI default. */
  if(channelKind(c)!=='live')return true;
+ /* User-source live rows (Twitch/Plex Live/FAST) carry country
+    OTHER but were explicitly added: Portugal-only customization
+    is for playlist channels and must not hide them (0.6.87:
+    Twitch synced, nothing on TV). */
+ if(c.sourceType)return true;
  var code=c.country||'OTHER';
  if(prefs.visibleCountries&&prefs.visibleCountries.indexOf(code)<0)return false;
  if(prefs.hideOtherCountries&&code!==prefs.defaultCountry)return false;
@@ -401,7 +422,8 @@ function groups(){
  var topicMode=section==='home'||section==='live';
  list.forEach(function(c){if(!visibleChannel(c)||!inSection(c))return;
   if(topicMode&&channelKind(c)!=='live')return;
-  if(countryApplies()&&country!=='All'&&(c.country||'OTHER')!==country)return;
+  if(countryApplies()&&country!=='All'&&!c.sourceType&&
+   (c.country||'OTHER')!==country)return;
   (topicMode?[topicOf(c)]:channelGenres(c)).forEach(function(g){
    if(!seen[g]){seen[g]=1;out.push(g);}});});
  var orderList=topicMode?(prefs.topicOrder||[]):(prefs.groupOrder||[]);
@@ -3109,12 +3131,50 @@ function persistSourceConfigs(){
   KanalistoSecureStore.set('sources',sourceConfigs);
  renderSourceSettings();}
 var sourceErrors={};
+var expandedSourceGroups={};
+var SOURCE_LABELS={youtube:'YouTube',twitch:'Twitch',plex:'Plex',
+ jellyfin:'Jellyfin',emby:'Emby',fast:'FAST',rss:'RSS',dlna:'DLNA / NAS'};
+/* Grouped by provider with a count (0.6.87): enumerating 56
+   YouTube subscriptions + every Twitch channel as one wall of
+   text buried Plex and its error below the fold. One row per
+   provider, expandable to the individual sources + errors. */
 function renderSourceSettings(){
  var el=$('sourceList');if(!el)return;
- el.textContent=sourceConfigs.length?sourceConfigs.map(function(c){
-  return c.name+' ('+c.type+')'+(sourceErrors[c.id]
-   ?' \u2014 failed: '+sourceErrors[c.id]:'');}).join(' \u00b7 '):
-  'No extra sources yet. Add Plex, Jellyfin, YouTube, Twitch, FAST, RSS or DLNA from your phone: Playlist tab.';}
+ if(!sourceConfigs.length){
+  el.textContent='No extra sources yet. Add Plex, Jellyfin, YouTube, Twitch, FAST, RSS or DLNA from your phone: Playlist tab.';
+  return;}
+ var order=[],byType={};
+ sourceConfigs.forEach(function(c){
+  if(!byType[c.type]){byType[c.type]=[];order.push(c.type);}
+  byType[c.type].push(c);});
+ el.innerHTML='';
+ order.forEach(function(type){
+  var list=byType[type];
+  var failed=list.filter(function(c){return sourceErrors[c.id];});
+  var unit=(type==='youtube'||type==='twitch')?'channel':'source';
+  var label=(SOURCE_LABELS[type]||type)+' \u2014 '+list.length+' '+
+   unit+(list.length===1?'':'s')+
+   (failed.length?' \u00b7 '+failed.length+' failed: '+
+    sourceErrors[failed[0].id]:'');
+  var btn=document.createElement('button');
+  btn.className='focusable sourceGroupBtn';
+  btn.setAttribute('data-nav-row','settings-sources');
+  btn.setAttribute('data-nav-order','15');
+  btn.setAttribute('data-focus-id','sourceGroup-'+type);
+  btn.setAttribute('aria-expanded',
+   expandedSourceGroups[type]?'true':'false');
+  btn.textContent=(expandedSourceGroups[type]?'\u25be ':'\u25b8 ')+label;
+  btn.onclick=function(){
+   expandedSourceGroups[type]=!expandedSourceGroups[type];
+   renderSourceSettings();refreshNav('sourceGroup-'+type);};
+  el.appendChild(btn);
+  if(expandedSourceGroups[type]){
+   var box=document.createElement('div');
+   box.className='sourceGroupList';
+   box.textContent=list.map(function(c){
+    return c.name+(sourceErrors[c.id]
+     ?' \u2014 failed: '+sourceErrors[c.id]:'');}).join(' \u00b7 ');
+   el.appendChild(box);}});}
 var sourcesRefreshPending=false;
 /* Source feed fetch (0.6.82): YouTube/RSS feeds send NO CORS
    headers (verified live), so browser fetch from the TV app origin
@@ -3129,18 +3189,32 @@ function sourceFetch(cfg){
   /^(youtube|rss|fast|plex)$/.test(cfg.type);
  return function(url,opts){
   var browserFetch=function(){
-   return window.fetch.call(window,url,opts||{});};
+   /* webOS fetch can throw "Illegal invocation" synchronously:
+      never let a sync throw escape the per-source catch and kill
+      the whole batch with the raw message (0.6.87 Plex). */
+   try{return Promise.resolve(window.fetch.call(window,url,opts||{}));}
+   catch(e){var err=new Error('source_unreachable');
+    err.code='source_unreachable';return Promise.reject(err);}};
   if(!nativeOk||(opts&&opts.method&&opts.method!=='GET'))
    return browserFetch();
   return KanalistoTvService.fetchText(url,opts&&opts.headers).then(function(text){
-   if(text==null)return browserFetch();
+   if(text==null){
+    /* Native service unavailable/old package: browser fallback
+       only for headerless feeds. Plex carries X-Plex headers —
+       browser fetch is CORS-preflighted and throws Illegal
+       invocation on webOS, masking the real native verdict. */
+    if(cfg.type==='plex'){var err=new Error('source_unreachable');
+     err.code='source_unreachable';throw err;}
+    return browserFetch();}
    return {ok:true,status:200,
     text:function(){return Promise.resolve(text);},
     json:function(){return Promise.resolve(JSON.parse(text));}};
   },function(e){
    var m=/^http_status_(\d+)$/.exec((e&&e.code)||'');
    if(m)return {ok:false,status:Number(m[1])};
-   return browserFetch();});};}
+   /* Native verdict (timeout/tls/too_large/...): surface the
+      code, never browser-fallback over it. */
+   throw e;});};}
 function refreshSources(){
  if(typeof playerOpen==='function'&&playerOpen()){
   /* Never fetch/merge/render 56 source feeds while a stream is
@@ -3157,7 +3231,8 @@ function refreshSources(){
  function worker(){
   if(next>=configs.length)return Promise.resolve();
   var i=next++,cfg=configs[i];
-  return KanalistoSources.fetchSource(cfg,sourceFetch(cfg),
+  return Promise.resolve().then(function(){
+   return KanalistoSources.fetchSource(cfg,sourceFetch(cfg),
    function(token,userId){cfg.token=token;cfg.userId=userId;
     persistSourceConfigs();})
   .then(function(rows){buckets[i]=rows||[];
@@ -3166,7 +3241,7 @@ function refreshSources(){
    sourceErrors[cfg.id]=(e&&e.code)||'source_unreachable';})
   /* Yield between feeds: parsing 56 RSS feeds back-to-back (6 at
      a time) starved input/paint (0.6.76). 2 workers + yield. */
-  .then(yieldUi).then(worker);}
+  .then(yieldUi).then(worker);});}
  var workers=[];
  for(var w=0;w<Math.min(2,configs.length);w++)workers.push(worker());
  return Promise.all(workers).then(function(){
@@ -3273,7 +3348,10 @@ function apiRetry(path,opts,attempt){attempt=attempt||0;
 function api(path,opts){opts=opts||{};opts.headers={'Content-Type':'application/json'};
  var authToken=opts.token||deviceToken;delete opts.token;
  if(authToken)opts.headers.Authorization='Bearer '+authToken;
- return fetch(apiBase()+path,opts).then(function(r){return r.json().then(function(j){
+ var pending;
+ try{pending=window.fetch.call(window,apiBase()+path,opts);}
+ catch(e){return Promise.reject(e);}
+ return Promise.resolve(pending).then(function(r){return r.json().then(function(j){
   if(!r.ok){var e=new Error(j.error||('HTTP '+r.status));e.status=r.status;throw e;}
   return j;});});}
 /* Backend is in-memory (free tier): a restart wipes this TV's device
@@ -4048,7 +4126,7 @@ if(diagnosticsToggle)diagnosticsToggle.onclick=function(){
 renderDiagnosticsToggle();
 /* Settings > Account: paired account email, device, catalogue, versions,
    storage mode. No credentials are ever shown. */
-var APP_VERSION='0.6.86';
+var APP_VERSION='0.6.87';
 /* Installed version visible everywhere: header (home/browse), side rail,
    pairing screen, settings About. Service version appended when it answers. */
 function renderVersionBadges(serviceVersion){

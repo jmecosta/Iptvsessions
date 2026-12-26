@@ -528,3 +528,10 @@ textarea.focused,textarea:focus{
 .rail{contain:layout style}
 #view-browse.homeOnly #homeRails{min-height:60vh}
 #homeRails:empty{display:none}
+
+/* 0.6.87 My sources: one expandable row per provider with count,
+   not a wall enumerating every YouTube/Twitch channel. */
+#sourceList{display:flex;flex-direction:column;gap:10px;align-items:flex-start}
+.sourceGroupBtn{font-size:24px;text-align:left}
+.sourceGroupList{font-size:21px;line-height:1.45;color:#b9c6e4;
+ max-width:1500px;padding:2px 6px 8px}

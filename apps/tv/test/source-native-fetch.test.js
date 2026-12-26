@@ -15,8 +15,8 @@ const read = (p) => fs.readFileSync(path.join(root, p), 'utf8');
 test('native service exposes bounded fetchText', () => {
   const svc = read('apps/webos-service/com.kanalisto.app.service/service.js');
   assert.match(svc, /service\.register\('fetchText'/);
-  assert.match(svc, /maxBytes: 4 \* 1024 \* 1024/);
-  assert.match(svc, /timeoutMs: 20000/);
+  assert.match(svc, /maxBytes: 16 \* 1024 \* 1024/);
+  assert.match(svc, /timeoutMs: 45000/);
   const fetcher = require(path.join(root,
     'apps/webos-service/com.kanalisto.app.service/lib/fetcher.js'));
   assert.equal(typeof fetcher.fetchText, 'function');
