@@ -69,7 +69,7 @@ test('poster card: clean title, quality badge, contained logo CSS', () => {
   assert.match(pwa, /channel-display\.js\?v=2026\.12\.26\.\d+/);
   const appinfo = JSON.parse(fs.readFileSync(
     path.join(root, 'apps/webos/appinfo.json'), 'utf8'));
-  assert.equal(appinfo.version, '0.6.81');
+  assert.equal(appinfo.version, '0.6.82');
   /* Shared modules verbatim across clients. */
   for (const f of ['channel-display.js', 'poster.js']) {
     const webos = fs.readFileSync(path.join(root, 'apps/webos/js', f), 'utf8');

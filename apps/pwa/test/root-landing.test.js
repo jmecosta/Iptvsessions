@@ -10,4 +10,8 @@ test("root landing logged-out, app logged-in, login/buy CTAs",()=>{
   assert.match(landing,/href="\/app\?tab=account">Log in</);
   assert.match(landing,/href="\/app\?tab=pricing">Buy — €7\.99\/year</);
   assert.doesNotMatch(landing,/tester/i);
+  // Twitch fragment: stashed before forward, playlist tab, retry banner
+  assert.match(landing,/sessionStorage\.setItem\("kanalisto_twitch_callback",location\.hash\)/);
+  assert.match(landing,/tab=playlist/);
+  assert.match(landing,/Finishing Twitch sign-in/);
 });

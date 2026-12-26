@@ -23,18 +23,28 @@
    browsers and any auth/pairing callback straight into the app,
    preserving query + hash (OAuth code, magic link, Twitch fragment). */
 (function(){
-  if(location.pathname!=="/"&&location.pathname!=="/index.html")return;
+  if(["/","/index.html","/landing","/landing/"].indexOf(location.pathname)<0)return;
   var q=new URLSearchParams(location.search);
   var auth=["oauth_code","oauth_error","totp_reset_code","magic","totp_reset","verify","pair","tab"]
     .some(function(k){return q.has(k);});
   var hashAuth=/(?:^|[#&])(access_token|error)=/.test(location.hash);
+  /* Twitch implicit OAuth returns to the registered root with the
+     token in the fragment. Stash it (same-tab sessionStorage only,
+     cleared by the app) before forwarding: a service-worker update
+     reload or a dropped fragment during the replace used to lose
+     the one-shot callback and strand signed-in users on this page
+     with nothing happening (2026-12-26 report). */
+  if(hashAuth){try{sessionStorage.setItem("kanalisto_twitch_callback",location.hash);}catch(e){}}
   var signedIn=false;
   try{
     var s=JSON.parse(localStorage.getItem("kanalisto_session")||"null");
     signedIn=!!(s&&s.token&&(!s.expiresAt||Date.parse(s.expiresAt)>Date.now()));
     if(s&&!signedIn)localStorage.removeItem("kanalisto_session");
   }catch(e){}
-  if(auth||hashAuth||signedIn)location.replace("/app"+location.search+location.hash);
+  if(hashAuth){
+    var sep=location.search?(q.has("tab")?"":"&tab=playlist"):"?tab=playlist";
+    location.replace("/app"+location.search+sep+location.hash);
+  }else if(auth||signedIn)location.replace("/app"+location.search+location.hash);
 })();
 </script>
 <style>
@@ -411,6 +421,20 @@
 <script src="js/demo-art.js"></script>
 <script>
 document.querySelectorAll('img.demo-img').forEach(function(img){var src=window.KanalistoDemoArt&&KanalistoDemoArt.images[img.getAttribute('data-scene')];if(src)img.src=src;});
+/* If the head-script forward did not happen (stale cached page, SW
+   interception), never strand a Twitch callback here silently:
+   show progress, retry the forward, offer a tap-through link. */
+(function(){
+  if(!/(?:^|[#&])(access_token|error)=/.test(location.hash))return;
+  try{sessionStorage.setItem("kanalisto_twitch_callback",location.hash);}catch(e){}
+  var target="/app?tab=playlist"+location.hash;
+  var bar=document.createElement("div");
+  bar.setAttribute("role","status");
+  bar.style.cssText="position:fixed;inset:auto 16px 16px 16px;z-index:99;background:#151d2e;color:#eef2f8;border:1px solid #24314a;border-radius:14px;padding:16px 18px;font-weight:700;text-align:center;box-shadow:0 18px 42px rgba(0,0,0,.45)";
+  bar.innerHTML='Finishing Twitch sign-in… <a href="'+target.replace(/"/g,"&quot;")+'">Continue to Kanalisto</a>';
+  document.body.appendChild(bar);
+  setTimeout(function(){location.replace(target);},800);
+})();
 </script>
 </body>
 </html>

@@ -150,7 +150,7 @@
     return call('prepareImages', { urls: urls || [] }, 15000)
       .catch(function () { return null; });
   }
-  /* Native source-feed fetch (0.6.81): YouTube/RSS send no CORS
+  /* Native source-feed fetch (0.6.82): YouTube/RSS send no CORS
      headers; the service downloads the feed text on the TV.
      Resolves null when unavailable so browser fetch is tried. */
   function fetchText(url) {

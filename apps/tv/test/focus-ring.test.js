@@ -54,9 +54,9 @@ test('0.6.64 single clean focus ring, both TVs identical', () => {
 });
 
 test('version 0.6.64', () => {
-  assert.equal(JSON.parse(read('apps/webos/appinfo.json')).version, '0.6.81');
-  assert.match(read('apps/tizen/config.xml'), /version="0\.6\.81"/);
+  assert.equal(JSON.parse(read('apps/webos/appinfo.json')).version, '0.6.82');
+  assert.match(read('apps/tizen/config.xml'), /version="0\.6\.82"/);
   assert.equal(JSON.parse(read(
     'apps/webos-service/com.kanalisto.app.service/package.json')).version,
-    '0.6.81');
+    '0.6.82');
 });

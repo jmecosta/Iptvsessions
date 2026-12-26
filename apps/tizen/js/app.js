@@ -3088,7 +3088,7 @@ function renderSourceSettings(){
   return c.name+' ('+c.type+')';}).join(' \u00b7 '):
   'No extra sources yet. Add Plex, Jellyfin, YouTube, Twitch, FAST, RSS or DLNA from your phone: Playlist tab.';}
 var sourcesRefreshPending=false;
-/* Source feed fetch (0.6.81): YouTube/RSS feeds send NO CORS
+/* Source feed fetch (0.6.82): YouTube/RSS feeds send NO CORS
    headers (verified live), so browser fetch from the TV app origin
    is blocked for every feed — 56 sent, Videos empty, error masked.
    Route plain GET feeds through the native TV service (no CORS);
@@ -3685,7 +3685,7 @@ function processPlaylist(){
  }).catch(function(e){
   if(isLostDevice(e)){recoverLostDevice();return;}
   if(sourcePayload){
-   /* Source failure must stay visible (0.6.81): success-wins masked
+   /* Source failure must stay visible (0.6.82): success-wins masked
       56 YouTube feeds all failing behind a healthy playlist. */
    setPairStatus('Source failed: '+e.message,false);
    api('/devices/'+deviceId+'/onboarding/error',{method:'POST',
@@ -4003,7 +4003,7 @@ if(diagnosticsToggle)diagnosticsToggle.onclick=function(){
 renderDiagnosticsToggle();
 /* Settings > Account: paired account email, device, catalogue, versions,
    storage mode. No credentials are ever shown. */
-var APP_VERSION='0.6.81';
+var APP_VERSION='0.6.82';
 /* Installed version visible everywhere: header (home/browse), side rail,
    pairing screen, settings About. Service version appended when it answers. */
 function renderVersionBadges(serviceVersion){
@@ -4080,7 +4080,7 @@ $('resetPairBtn').onclick=function(){
  invalidateCaches();source='Demo catalogue (fake channels)';
  renderGroups();search();showView('pair');createPairing();};
 
-/* Factory reset (0.6.81): full local wipe — catalogue, credentials,
+/* Factory reset (0.6.82): full local wipe — catalogue, credentials,
    sources, prefs, pairing, vault/blobs, native service data, all
    local/session storage and the secure-store IndexedDB key — then
    reload into a fresh first-run pairing. Account untouched. */

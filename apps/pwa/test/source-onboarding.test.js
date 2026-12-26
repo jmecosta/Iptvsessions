@@ -9,7 +9,7 @@ test('source onboarding: card per source, no dropdown', () => {
   for (const t of ['playlist','youtube','plex','jellyfin','emby','twitch','fast','rss','dlna'])
     assert.ok(html.includes(`data-source="${t}"`), t);
   assert.ok(!html.includes('id="sourceType"'));
-  assert.ok(html.includes('Kanalisto build 2026.12.26.70'));
+  assert.ok(html.includes('Kanalisto build 2026.12.26.72'));
   // Compact premium grid: 4 across, own-drawn brand-colour glyphs, no letter tiles
   assert.ok(html.includes('grid-template-columns:repeat(3,1fr)'));
   // Playlist is an equal provider card; tap opens its setup detail
@@ -116,6 +116,11 @@ test('one-click twitch/plex/jellyfin, url-only fast/rss/dlna, no backend tokens'
   assert.ok(html.includes('Opening Twitch'));
   assert.ok(html.includes('if(!twitchClientId) await refreshSocialProviders();'));
   assert.ok(html.includes('Twitch said: '));
+  // Landing callback survives dropped fragment / SW update reload:
+  // stash read, paired TV resolved from account, no mid-callback reload
+  assert.ok(html.includes('sessionStorage.getItem("kanalisto_twitch_callback")'));
+  assert.ok(html.includes('bestAccountDevice(data.devices)'));
+  assert.ok(html.includes('if(window.kanalistoCallbackActive) return;'));
   assert.ok(!/apiCall\([^)]*accessToken/.test(html));
   assert.ok(!html.includes('localStorage.setItem("kanalisto_twitch_token'));
   // Plex PIN/link + server discovery, manual fallback kept

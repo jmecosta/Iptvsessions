@@ -16,7 +16,7 @@ var MediaSubtitles = require('./lib/media-subtitles').MediaSubtitles;
 var fetchTextNative = require('./lib/fetcher').fetchText;
 
 var SERVICE_ID = 'com.kanalisto.app.service';
-var VERSION = '0.6.81';
+var VERSION = '0.6.82';
 
 var store = new Store();
 var job = new PlaylistJob({ store: store });
@@ -204,7 +204,7 @@ function register(service) {
     });
   });
 
-  /* Native text fetch for source feeds (0.6.81): YouTube/RSS feeds
+  /* Native text fetch for source feeds (0.6.82): YouTube/RSS feeds
      send no CORS headers, so the TV web app can never read them —
      every feed failed silently and Videos stayed empty. The Node
      service has no CORS. Bounded size/time; URL never logged and
