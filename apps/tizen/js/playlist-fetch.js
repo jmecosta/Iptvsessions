@@ -7,7 +7,7 @@
    never leave the TV except back to the provider itself.
    NOTE: whether fetch() from a packaged webOS/Tizen app bypasses provider
    CORS depends on the TV platform/version — unverified on real hardware.
-   Failures are reported to the phone (upload/paste remains the fallback). */
+   Failures are reported to the phone as a plain retry message. */
 (function (global) {
   'use strict';
   var MAX_CHANNELS = 60000;
@@ -121,10 +121,14 @@
   }
 
   function fetchText(url, fetchImpl) {
-    var doFetch = fetchImpl || global.fetch;
+    /* Native fetch must keep its receiver: calling a detached
+       window.fetch throws "Illegal invocation" on TV browsers. */
+    var doFetch = fetchImpl || (global.fetch && global.fetch.bind(global));
     if (!doFetch) return Promise.reject(new Error('This TV cannot fetch the playlist (no fetch).'));
     var attempt = function () {
-      return doFetch(url, { credentials: 'omit', redirect: 'follow' }).then(function (res) {
+      return Promise.resolve().then(function () {
+        return doFetch(url, { credentials: 'omit', redirect: 'follow' });
+      }).then(function (res) {
         if (!res.ok) throw new Error('Provider returned HTTP ' + res.status + ' for the playlist.');
         return res.text();
       });
@@ -139,8 +143,8 @@
       if (/HTTP \d+|timed out/.test(e.message)) throw e;
       /* One retry: providers/TV networks are flaky; CORS blocks fail fast. */
       return attempt().catch(function () {
-        throw new Error('TV could not download the playlist from the provider ' +
-          '(network or CORS block). On the phone, download the .m3u file and upload/paste it instead.');
+        throw new Error('TV could not download the playlist. ' +
+          'Check the playlist link and TV connection, then tap Add playlist again.');
       });
     });
   }

@@ -3640,7 +3640,7 @@ function processPlaylist(){
   throw e;
  }).then(function(rows){
   if(!rows||!rows.length){
-   setPairStatus('Phone paired. Add your playlist on the phone: Remote → Add playlist.');
+   setPairStatus('Phone paired. Add a provider on your phone — the Playlist tab opens automatically.');
    return null;}
   if(catalogue.length>250&&rows.length>=catalogueIndex.rawCount())
    mergeCatalogueBehind(rows);
@@ -3825,7 +3825,7 @@ function pollOnboarding(){
   }else if(st.onboardingStatus==='paired_waiting_playlist'){
    $('pairCode').textContent='Paired';
    setPairStatus(st.onboardingError?('Playlist failed: '+st.onboardingError)
-    :'Phone paired. Add your playlist on the phone: Remote → Add playlist.');
+    :'Phone paired. Add a provider on your phone — the Playlist tab opens automatically.');
   }else if(st.onboardingStatus==='loading_playlist'||
    st.onboardingStatus==='loading_catalogue'||st.credentialRelayPending){
    /* Backend status is loading_playlist (0.6.70 fix: TV waited for
@@ -3957,7 +3957,7 @@ if(diagnosticsToggle)diagnosticsToggle.onclick=function(){
 renderDiagnosticsToggle();
 /* Settings > Account: paired account email, device, catalogue, versions,
    storage mode. No credentials are ever shown. */
-var APP_VERSION='0.6.78';
+var APP_VERSION='0.6.79';
 /* Installed version visible everywhere: header (home/browse), side rail,
    pairing screen, settings About. Service version appended when it answers. */
 function renderVersionBadges(serviceVersion){
@@ -4034,7 +4034,7 @@ $('resetPairBtn').onclick=function(){
  invalidateCaches();source='Demo catalogue (fake channels)';
  renderGroups();search();showView('pair');createPairing();};
 
-/* Factory reset (0.6.78): full local wipe — catalogue, credentials,
+/* Factory reset (0.6.79): full local wipe — catalogue, credentials,
    sources, prefs, pairing, vault/blobs, native service data, all
    local/session storage and the secure-store IndexedDB key — then
    reload into a fresh first-run pairing. Account untouched. */
@@ -4111,7 +4111,7 @@ function setSection(name){
  var token=++cache.sectionToken;
  $('stats').textContent='Loading '+SECTION_TITLES[name]+'…';
  showView('browse','side-'+name);
- var defer=window.requestAnimationFrame||function(fn){setTimeout(fn,16);};
+ var defer=window.requestAnimationFrame?function(fn){window.requestAnimationFrame(fn);}:function(fn){setTimeout(fn,16);};
  defer(function(){setTimeout(function(){
   if(token!==cache.sectionToken)return;
   renderCountries();renderGroups();search();

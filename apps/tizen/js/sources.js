@@ -301,7 +301,7 @@
     .then(function (t) { return parseDlna(cfg, t); });
   }
   function fetchSource(cfg, fetchImpl, onToken) {
-    fetchImpl = fetchImpl || global.fetch;
+    fetchImpl = fetchImpl || (global.fetch && global.fetch.bind(global));
     if (!fetchImpl) return Promise.reject(fail('source_unreachable'));
     if (cfg.type === 'twitch')
       return Promise.resolve(twitchRows(cfg));

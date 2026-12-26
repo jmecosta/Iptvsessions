@@ -9,12 +9,12 @@
 <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
 <meta name="apple-mobile-web-app-title" content="Kanalisto">
 <meta name="description" content="Kanalisto — bring-your-own-playlist IPTV player. No channels included; your list stays on your TV and phone.">
-<meta name="kanalisto-build" content="2026.12.26.66">
+<meta name="kanalisto-build" content="2026.12.26.67">
 <title>Kanalisto</title>
-<link rel="manifest" href="manifest.webmanifest?v=2026.12.26.66">
-<link rel="icon" type="image/png" sizes="32x32" href="favicon-32.png?v=2026.12.26.66">
-<link rel="icon" type="image/png" sizes="16x16" href="favicon-16.png?v=2026.12.26.66">
-<link rel="apple-touch-icon" sizes="180x180" href="apple-touch-icon.png?v=2026.12.26.66">
+<link rel="manifest" href="manifest.webmanifest?v=2026.12.26.67">
+<link rel="icon" type="image/png" sizes="32x32" href="favicon-32.png?v=2026.12.26.67">
+<link rel="icon" type="image/png" sizes="16x16" href="favicon-16.png?v=2026.12.26.67">
+<link rel="apple-touch-icon" sizes="180x180" href="apple-touch-icon.png?v=2026.12.26.67">
 <style>
 :root{--bg:#070b14;--card:#141b24;--card2:#1a2431;--text:#f2f6fb;--muted:#9fb0c3;--accent:#e50914;--accent2:#ff4d4d;--line:#263244;--danger:#f87171}
 *{box-sizing:border-box}html,body{margin:0;background:var(--bg);color:var(--text);font-family:system-ui,-apple-system,Segoe UI,Roboto,Helvetica,Arial,sans-serif}
@@ -376,9 +376,6 @@ nav button.on{color:#ff4d4d}
         <p class="addProgressNote" id="addProgressNote">Large lists can take 1–2 minutes. Keep this page open. Stages are estimated until your TV confirms.</p>
         <button type="button" class="btn secondary" id="cancelAddBtn">Cancel</button>
       </div>
-      <button class="btn secondary hidden" id="openM3uBtn">1 · Open playlist link to download .m3u</button>
-      <p id="m3uGuide" class="meta hidden">That link could not be downloaded. Fallback: <b>1</b> tap the button above — the .m3u file downloads.
-      <b>2</b> come back here, choose that file under “upload .m3u file” above. <b>3</b> tap Add playlist again.</p>
       <div id="addToTvStatus" class="status" role="status"></div>
       <details class="advancedTool" id="filteredPlaylistTool"><summary><b>Advanced: filtered playlist export</b></summary>
         <p>From your current App search. Optional username/password are filled into this generated text only — never stored or sent.</p>
@@ -651,7 +648,7 @@ nav button.on{color:#ff4d4d}
       </div>
     </div>
   </section>
-  <footer class="buildFooter">Kanalisto build 2026.12.26.66</footer>
+  <footer class="buildFooter">Kanalisto build 2026.12.26.67</footer>
 </main>
 
 <div id="totpEmailResetLanding" class="totpGate hidden" role="dialog" aria-modal="true" aria-labelledby="totpEmailResetTitle">
@@ -713,19 +710,19 @@ nav button.on{color:#ff4d4d}
   <button data-tab="pricing"><span>€</span>Pricing</button>
 </nav>
 
-<script src="js/config.js?v=2026.12.26.66"></script>
-<script src="js/phone-store.js?v=2026.12.26.66"></script>
-<script src="js/crypto-relay.js?v=2026.12.26.66"></script>
-<script src="js/country.js?v=2026.12.26.66"></script>
-<script src="js/topics.js?v=2026.12.26.66"></script>
-<script src="js/channel-display.js?v=2026.12.26.66"></script>
-<script src="js/demo-art.js?v=2026.12.26.66"></script>
-<script src="js/poster.js?v=2026.12.26.66"></script>
-<script src="js/sample-data.js?v=2026.12.26.66"></script>
-<script src="js/qr.js?v=2026.12.26.66"></script>
-<script src="js/pairing-state.js?v=2026.12.26.66"></script>
-<script src="js/playlist-progress.js?v=2026.12.26.66"></script>
-<script src="js/history-nav.js?v=2026.12.26.66"></script>
+<script src="js/config.js?v=2026.12.26.67"></script>
+<script src="js/phone-store.js?v=2026.12.26.67"></script>
+<script src="js/crypto-relay.js?v=2026.12.26.67"></script>
+<script src="js/country.js?v=2026.12.26.67"></script>
+<script src="js/topics.js?v=2026.12.26.67"></script>
+<script src="js/channel-display.js?v=2026.12.26.67"></script>
+<script src="js/demo-art.js?v=2026.12.26.67"></script>
+<script src="js/poster.js?v=2026.12.26.67"></script>
+<script src="js/sample-data.js?v=2026.12.26.67"></script>
+<script src="js/qr.js?v=2026.12.26.67"></script>
+<script src="js/pairing-state.js?v=2026.12.26.67"></script>
+<script src="js/playlist-progress.js?v=2026.12.26.67"></script>
+<script src="js/history-nav.js?v=2026.12.26.67"></script>
 <script>
 "use strict";
 /* Bundled demo: 32 invented example cards (js/sample-data.js, shared
@@ -2341,8 +2338,9 @@ async function pairWithCode(code){
     }catch(e){}
     showRemote();
     ensureSnapshot({force:true});
-    $("addToTvStatus").textContent = "TV paired. Now add / sync your playlist below.";
+    $("addToTvStatus").textContent = "TV paired. Add your playlist or another provider — it syncs to the TV.";
     document.querySelector('nav button[data-tab="playlist"]').click();
+    selectSource("playlist");
   } catch(e){ $("pairStatus").className = "status err"; $("pairStatus").textContent = e.message; }
 }
 $("pairBtn").onclick = () => pairWithCode($("pairCode").value);
@@ -2591,10 +2589,6 @@ async function tvPublicKey(){
   }
   return publicKeyJwk;
 }
-$("openM3uBtn").onclick = () => {
-  const url = $("tvM3uUrl").value.trim();
-  if(url) window.open(url, "_blank", "noopener");
-};
 
 /* Playlist-add progress feedback. The backend fetch is a single
    request, so stages are labelled estimates from elapsed time until
@@ -2704,10 +2698,11 @@ $("addToTvBtn").onclick = async () => {
             return;
           }
           if(st2.onboardingStatus === "paired_waiting_playlist" && st2.onboardingError){
-            const err = new Error(st2.onboardingError);
+            const rawError = String(st2.onboardingError);
+            const err = new Error(/illegal invocation/i.test(rawError)
+              ? "TV could not download the playlist. Update the TV app, then tap Add playlist again."
+              : rawError);
             if(st2.onboardingErrorCode) err.errorCode = st2.onboardingErrorCode;
-            $("openM3uBtn").classList.remove("hidden");
-            $("m3uGuide").classList.remove("hidden");
             throw err;
           }
           if(Date.now() > deadline)
@@ -3544,7 +3539,7 @@ $("saveCustomizeBtn").onclick=async()=>{
 <script>
 (function registerKanalistoServiceWorker(){
   if(!("serviceWorker" in navigator)) return;
-  var build = "2026.12.26.66";
+  var build = "2026.12.26.67";
   var hadController = !!navigator.serviceWorker.controller;
   var reloadKey = "kanalisto_sw_reloaded_" + build;
   navigator.serviceWorker.addEventListener("controllerchange", function() {
@@ -3563,6 +3558,6 @@ $("saveCustomizeBtn").onclick=async()=>{
     .catch(function() {});
 })();
 </script>
-<script src="install.js?v=2026.12.26.66" defer></script>
+<script src="install.js?v=2026.12.26.67" defer></script>
 </body>
 </html>

@@ -129,7 +129,7 @@ test("setup steps 1 Pair / 2 Add playlist / 3 Watch", () => {
   assert.match(pairing.nextActionText({ session: true, paired: true }), /add \/ sync/);
 });
 
-test("QR scanner is fullscreen with zoom/torch; playlist fallback is guided, not duplicated", () => {
+test("QR scanner is fullscreen with zoom/torch; no playlist download fallback is shown", () => {
   const html = fs.readFileSync(path.join(__dirname, "..", "index.html"), "utf8");
   assert.match(html, /id="scanModal" class="scanModal hidden"/);
   assert.match(html, /\.scanModal\{[^}]*width:100vw;height:100dvh/);
@@ -146,8 +146,7 @@ test("QR scanner is fullscreen with zoom/torch; playlist fallback is guided, not
   assert.match(html, /applyConstraints\(\{ advanced: \[\{ zoom \}\] \}\)/);
   assert.match(html, /applyConstraints\(\{ advanced: \[\{ torch: scanTorchOn \}\] \}\)/);
   assert.match(html, /new BarcodeDetector\(\{ formats: \["qr_code"\] \}\)/);
-  assert.match(html, /id="openM3uBtn"/);
-  assert.match(html, /id="m3uGuide"/);
+  assert.doesNotMatch(html, /openM3uBtn|m3uGuide|Open playlist link to download/);
   assert.doesNotMatch(html, /sendPlaylistViaTvFetch/);
   // TV does the heavy lifting: URL encrypted to the TV key, relayed as
   // ciphertext, TV service downloads natively. Backend never sees URL.

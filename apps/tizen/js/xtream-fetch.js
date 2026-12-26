@@ -236,7 +236,7 @@
      the URL/credentials). */
   function fetchText(url, options) {
     options = options || {};
-    var doFetch = options.fetchImpl || global.fetch;
+    var doFetch = options.fetchImpl || (global.fetch && global.fetch.bind(global));
     if (!doFetch)
       return Promise.reject(fail('network',
         'This TV cannot fetch from the provider (no fetch).'));
