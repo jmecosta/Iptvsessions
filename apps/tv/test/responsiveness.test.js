@@ -4,8 +4,8 @@ const fs=require('node:fs');const path=require('node:path');
 const root=path.join(__dirname,'..','..','..');
 const read=p=>fs.readFileSync(path.join(root,p),'utf8');
 const app=read('apps/webos/js/app.js');
-test('version 0.6.77',()=>{
- assert.equal(JSON.parse(read('apps/webos/appinfo.json')).version,'0.6.77');});
+test('version 0.6.78',()=>{
+ assert.equal(JSON.parse(read('apps/webos/appinfo.json')).version,'0.6.78');});
 test('chunked indexing/merge with yields, no sync full-catalogue pass',()=>{
  assert.match(app,/function indexRowsChunked/);
  assert.match(app,/function yieldUi/);

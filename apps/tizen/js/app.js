@@ -105,6 +105,8 @@ var nav=new KanalistoFocus.FocusManager({onFocus:function(el){
  if(typeof scheduleSubtitlePrefetchForElement==='function')
   scheduleSubtitlePrefetchForElement(el);},roots:function(){
  if(!$('bootSplash').classList.contains('hidden'))return [$('bootSplash')];
+ if(!$('factoryResetConfirm').classList.contains('hidden'))
+  return [$('factoryResetConfirm')];
  if(!$('exitConfirm').classList.contains('hidden'))
   return [$('exitConfirm')];
  if(!$('qualityPicker').classList.contains('hidden'))
@@ -3955,7 +3957,7 @@ if(diagnosticsToggle)diagnosticsToggle.onclick=function(){
 renderDiagnosticsToggle();
 /* Settings > Account: paired account email, device, catalogue, versions,
    storage mode. No credentials are ever shown. */
-var APP_VERSION='0.6.77';
+var APP_VERSION='0.6.78';
 /* Installed version visible everywhere: header (home/browse), side rail,
    pairing screen, settings About. Service version appended when it answers. */
 function renderVersionBadges(serviceVersion){
@@ -4032,6 +4034,53 @@ $('resetPairBtn').onclick=function(){
  invalidateCaches();source='Demo catalogue (fake channels)';
  renderGroups();search();showView('pair');createPairing();};
 
+/* Factory reset (0.6.78): full local wipe — catalogue, credentials,
+   sources, prefs, pairing, vault/blobs, native service data, all
+   local/session storage and the secure-store IndexedDB key — then
+   reload into a fresh first-run pairing. Account untouched. */
+var factoryResetting=false;
+function hideFactoryReset(){
+ $('factoryResetConfirm').classList.add('hidden');
+ refreshNav('factoryResetBtn');}
+function factoryReset(){
+ if(factoryResetting)return;factoryResetting=true;
+ var btn=$('factoryResetConfirmBtn');
+ btn.disabled=true;btn.textContent='Erasing\u2026';
+ var wipeJobs=[];
+ if(window.KanalistoTvService&&KanalistoTvService.clear)
+  wipeJobs.push(KanalistoTvService.clear());
+ if(window.KanalistoSecureStore){
+  wipeJobs.push(KanalistoSecureStore.clear());
+  ['catalogue','startCache','sourceRows'].forEach(function(name){
+   if(KanalistoSecureStore.removeBlob)
+    wipeJobs.push(KanalistoSecureStore.removeBlob(name));});}
+ function withTimeout(p,ms){return Promise.race([
+  Promise.resolve(p).catch(function(){}),
+  new Promise(function(r){setTimeout(r,ms);})]);}
+ withTimeout(Promise.all(wipeJobs),4000).then(function(){
+  var idbDone=Promise.resolve();
+  try{if(window.indexedDB)idbDone=new Promise(function(resolve){
+   var req=indexedDB.deleteDatabase('kanalisto-secure');
+   req.onsuccess=req.onerror=req.onblocked=function(){resolve();};
+  });}catch(e){}
+  return withTimeout(idbDone,2000);
+ }).then(function(){
+  try{localStorage.clear();}catch(e){
+   try{for(var i=localStorage.length-1;i>=0;i--)
+    localStorage.removeItem(localStorage.key(i));}catch(e2){}}
+  try{sessionStorage.clear();}catch(e){}
+  var cacheDone=Promise.resolve();
+  try{if(window.caches&&caches.keys)cacheDone=caches.keys()
+   .then(function(keys){return Promise.all(keys.map(function(k){
+    return caches.delete(k);}));});}catch(e){}
+  return withTimeout(cacheDone,2000);
+ }).then(function(){location.reload();});}
+$('factoryResetBtn').onclick=function(){
+ $('factoryResetConfirm').classList.remove('hidden');
+ refreshNav('factoryResetCancelBtn');};
+$('factoryResetCancelBtn').onclick=hideFactoryReset;
+$('factoryResetConfirmBtn').onclick=factoryReset;
+
 function showView(name,preferred){if(name==='settings'){try{loadAccountInfo();}catch(e){}}
  document.querySelectorAll('.sideBtn').forEach(function(b){
   var sec=b.getAttribute('data-section');
@@ -4103,6 +4152,8 @@ function exitApp(){
  try{window.close();}catch(e){}
 }
 function handleBack(){
+ if(!$('factoryResetConfirm').classList.contains('hidden')){
+  hideFactoryReset();return;}
  if(!$('exitConfirm').classList.contains('hidden')){
   $('exitConfirm').classList.add('hidden');refreshNav(homeFocusId());return;}
  if(!$('qualityPicker').classList.contains('hidden')){
