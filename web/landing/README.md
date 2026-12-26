@@ -1,8 +1,8 @@
-# Kanalisto — validation landing page
+# Kanalisto — public landing page
 
-Single self-contained static page. No external dependencies, fonts, or images.
-Purpose: validate demand and willingness to pay for the cloud-cached IPTV
-player accelerator before/while the backend prototype is built.
+Served at `/` for logged-out visitors (alias `/landing`); signed-in
+browsers and auth callbacks forward to the app at `/app`. Header/hero
+CTAs are Log in and Buy (€7.99/year) — no tester list.
 
 Product name chosen: **Kanalisto** (kanava = channel in Finnish + list).
 Runners-up: Kanalzip, Listazip, Kanazap, Tellylist. Old working name was
@@ -17,8 +17,7 @@ Just open the file in a browser:
 - Double-click `index.html`, or
 - `xdg-open index.html` (Linux) / `open index.html` (macOS)
 
-Everything works offline, including the signup form demo (client-side only —
-it validates the email and shows a thank-you state; **no data is sent**).
+CTAs link to `/app?tab=account` (log in / trial) and `/app?tab=pricing` (buy).
 
 ## Deploy it free
 

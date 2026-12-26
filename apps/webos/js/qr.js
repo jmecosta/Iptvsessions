@@ -204,7 +204,9 @@
   function pairUrl(code, base) {
     var clean = normalizeCode(code);
     if (!clean) throw new Error("Invalid pairing code");
-    return String(base || SITE_URL).replace(/\/+$/, "") + "/?pair=" + clean;
+    var root = String(base || SITE_URL).replace(/\/+$/, "");
+    if (!/\/app$/.test(root)) root += "/app";
+    return root + "?pair=" + clean;
   }
   /* Accepts a full URL, a query string, or a bare 6-character code
      (e.g. whatever a camera scanner returns). Returns code or null. */

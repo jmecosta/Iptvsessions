@@ -15,7 +15,7 @@ const { isSafeDiagnosticCode } = require('../validation');
 const { SECURITY_HEADERS } = require('./security-headers');
 
 const ENDPOINTS = [
-  'GET / (phone PWA: sign in, pair TV, add playlist, remote) + /landing',
+  'GET / (public landing; signed-in -> /app), /app (phone PWA), /landing alias',
   'GET /health -> {status, catalogues:0, devices, storage}',
   'POST /auth/register|login -> 410 Gone (passwordless: Google/Apple/Microsoft/GitHub/magic link)',
   'POST /auth/magic-link/request {email} -> generic ok, emails 15-min single-use sign-in link',

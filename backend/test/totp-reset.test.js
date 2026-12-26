@@ -201,7 +201,7 @@ test('reset by email link: hashed single-use 30-min token, confirm resets 2FA of
     assert.equal(req.json.sent, true);
     assert.equal(sent.length, 1);
     assert.equal(sent[0].email, 'reset-mail@example.fi');
-    assert.ok(sent[0].resetUrl.startsWith('https://kanalisto.example/?totp_reset='));
+    assert.ok(sent[0].resetUrl.startsWith('https://kanalisto.example/app?totp_reset='));
     const linkToken = new URL(sent[0].resetUrl).searchParams.get('totp_reset');
     // Stored hashed only, never the plaintext token.
     const stored = app.userRepository.getUserById(userId);

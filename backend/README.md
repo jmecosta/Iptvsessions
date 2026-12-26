@@ -57,7 +57,9 @@ templates before storage. SOLID layering is mandatory — see `../AGENTS.md`:
 | Endpoint | Purpose |
 |---|---|
 | `GET /` | Phone PWA (sign in, pair, add playlist, remote), same-origin API |
-| `GET /landing` | Marketing landing page |
+| `GET /` | Public landing page (signed-in browsers go to `/app`) |
+| `GET /app` | Phone PWA: sign in, pair TV, add playlist, remote |
+| `GET /landing` | Landing page alias |
 | `GET /health` | Liveness + catalogue/device counts (public) |
 | `POST /auth/register` / `login` / `logout`, `GET`/`DELETE /auth/me` | Account auth; delete cascades devices + private catalogues |
 | `POST /catalogues/metadata` | Signed-in credential-free ingest, private to owner |

@@ -22,9 +22,9 @@ changes needed: the backend is zero-dependency Node, binds `0.0.0.0:$PORT`
 7. Expected URL: **https://kanalisto.onrender.com** (if the name is taken,
    Render appends a suffix — use whatever URL the dashboard shows).
 8. Verify: open `https://kanalisto.onrender.com/health` → `{"status":"ok",…}`,
-   then **https://kanalisto.onrender.com/** — that is the phone app
+   then **https://kanalisto.onrender.com/** — public landing; **/app** is the phone app
    (sign in → pair TV → add playlist → remote), API same-origin.
-   Landing page: `/landing`. Demo search: `/catalogues/sample/search?q=sports`.
+   Landing alias: `/landing`. Demo search: `/catalogues/sample/search?q=sports`.
 
 > **Existing service created with Root Directory = `backend`?** A Blueprint
 > sync should clear it; if `/` 404s after deploy, open the service →

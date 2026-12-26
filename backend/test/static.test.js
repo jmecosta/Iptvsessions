@@ -1,5 +1,5 @@
 'use strict';
-// Same-origin phone flow: backend serves PWA at / and landing at /landing,
+// Same-origin flow: backend serves landing at / (+ /landing alias), PWA at /app,
 // API prefixes stay API, traversal/dotfiles never escape the mount roots.
 const test = require('node:test');
 const assert = require('node:assert/strict');
@@ -29,20 +29,23 @@ function fixture() {
   fs.writeFileSync(path.join(base, 'secret.txt'), 'do not serve');
   const service = new StaticFileService({
     mounts: [
+      { prefix: '/app', root: pwa },
       { prefix: '/landing', root: landing },
       { prefix: '/downloads', root: scripts, allowedExtensions: ['.sh'] },
-      { prefix: '/', root: pwa },
+      { prefix: '/', root: landing },
     ],
     fileSystem: fs.promises,
   });
   return { base, pwa, landing, scripts, service };
 }
 
-test('resolvePath: root, assets, landing; traversal and dotfiles rejected', () => {
+test('resolvePath: root landing, /app assets, landing alias; traversal and dotfiles rejected', () => {
   const { pwa, landing, scripts, service } = fixture();
-  assert.equal(service.resolvePath('/'), path.join(pwa, 'index.html'));
-  assert.equal(service.resolvePath('/index.html'), path.join(pwa, 'index.html'));
-  assert.equal(service.resolvePath('/js/config.js'), path.join(pwa, 'js', 'config.js'));
+  assert.equal(service.resolvePath('/'), path.join(landing, 'index.html'));
+  assert.equal(service.resolvePath('/index.html'), path.join(landing, 'index.html'));
+  assert.equal(service.resolvePath('/app'), path.join(pwa, 'index.html'));
+  assert.equal(service.resolvePath('/app/'), path.join(pwa, 'index.html'));
+  assert.equal(service.resolvePath('/app/js/config.js'), path.join(pwa, 'js', 'config.js'));
   assert.equal(service.resolvePath('/landing'), path.join(landing, 'index.html'));
   assert.equal(service.resolvePath('/landing/'), path.join(landing, 'index.html'));
   assert.equal(
@@ -78,9 +81,10 @@ async function withServer(fn) {
   const { pwa, landing, scripts } = fixture();
   const app = buildServer({
     staticMounts: [
+      { prefix: '/app', root: pwa },
       { prefix: '/landing', root: landing },
       { prefix: '/downloads', root: scripts, allowedExtensions: ['.sh'] },
-      { prefix: '/', root: pwa },
+      { prefix: '/', root: landing },
     ],
   });
   await new Promise((resolve) => app.server.listen(0, '127.0.0.1', resolve));
@@ -88,13 +92,15 @@ async function withServer(fn) {
   try { await fn(base); } finally { app.server.close(); }
 }
 
-test('HTTP: / is phone app, /landing landing, assets MIME + cache, HEAD, ETag 304', async () => {
+test('HTTP: / is landing, /app phone app, /landing alias, assets MIME + cache, HEAD, ETag 304', async () => {
   await withServer(async (base) => {
     const root = await fetch(`${base}/`);
     assert.equal(root.status, 200);
     assert.match(root.headers.get('content-type'), /text\/html/);
     assert.equal(root.headers.get('cache-control'), 'no-cache');
-    assert.match(await root.text(), /Kanalisto phone/);
+    assert.match(await root.text(), /Landing/);
+    const app = await fetch(`${base}/app`);
+    assert.match(await app.text(), /Kanalisto phone/);
     const etag = root.headers.get('etag');
     assert.ok(etag);
     const cached = await fetch(`${base}/`, { headers: { 'if-none-match': etag } });
@@ -103,16 +109,16 @@ test('HTTP: / is phone app, /landing landing, assets MIME + cache, HEAD, ETag 30
     const landing = await fetch(`${base}/landing`);
     assert.match(await landing.text(), /Landing/);
 
-    const manifest = await fetch(`${base}/manifest.webmanifest`);
+    const manifest = await fetch(`${base}/app/manifest.webmanifest`);
     assert.match(manifest.headers.get('content-type'), /application\/manifest\+json/);
     assert.equal(manifest.headers.get('cache-control'), 'no-cache');
 
-    const sw = await fetch(`${base}/sw.js`);
+    const sw = await fetch(`${base}/app/sw.js`);
     assert.match(sw.headers.get('content-type'), /text\/javascript/);
     assert.equal(sw.headers.get('cache-control'), 'no-cache');
     assert.equal(sw.headers.get('service-worker-allowed'), '/');
 
-    const icon = await fetch(`${base}/icon-192.png`);
+    const icon = await fetch(`${base}/app/icon-192.png`);
     assert.equal(icon.headers.get('content-type'), 'image/png');
     assert.match(icon.headers.get('cache-control'), /max-age=3600/);
 

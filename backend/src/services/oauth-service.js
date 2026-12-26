@@ -285,7 +285,7 @@ class OAuthService {
     } else {
       params.set('oauth_error', errorMessage || 'Sign-in failed');
     }
-    return `${base}/?${params}`;
+    return `${base}/app?${params}`;
   }
 
   listLinked(userId) {

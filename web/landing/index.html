@@ -1,6 +1,6 @@
 <!DOCTYPE html>
 <!--
-  Kanalisto — validation landing page (single file, no external dependencies)
+  Kanalisto — public landing page (root for logged-out visitors) (single file, no external dependencies)
   Chosen: Kanalisto (kanava = channel in Finnish + list; pronounces cleanly
   for Finnish/international users; .com/.app/.tv/.fi were all free at the
   RDAP check on 2026-12-25, so the name can be owned later from revenue).
@@ -8,9 +8,8 @@
   Old working name: Zaplist — dropped because zaplist.com is parked for
   sale and zaplist.app is taken.
 
-  NOTE: The tester signup form is client-side only. It validates the email
-  and shows a thank-you state locally. No data is sent anywhere.
-  Production needs a form backend (see README.md).
+  Root page for logged-out visitors. Signed-in browsers and auth
+  callbacks are forwarded to the app at /app (script in <head>).
 -->
 <html lang="en">
 <head>
@@ -19,6 +18,25 @@
 <title>Kanalisto — Your huge TV playlist, finally fast</title>
 <link rel="icon" type="image/png" sizes="32x32" href="favicon-32.png">
 <meta name="description" content="Kanalisto helps a supported smart TV load and search a playlist you already have rights to use. Bring your own playlist. No channels included. Advertising and demo data use invented generic channels only.">
+<script>
+/* Root is the public page; the app lives at /app. Forward signed-in
+   browsers and any auth/pairing callback straight into the app,
+   preserving query + hash (OAuth code, magic link, Twitch fragment). */
+(function(){
+  if(location.pathname!=="/"&&location.pathname!=="/index.html")return;
+  var q=new URLSearchParams(location.search);
+  var auth=["oauth_code","oauth_error","totp_reset_code","magic","totp_reset","verify","pair","tab"]
+    .some(function(k){return q.has(k);});
+  var hashAuth=/(?:^|[#&])(access_token|error)=/.test(location.hash);
+  var signedIn=false;
+  try{
+    var s=JSON.parse(localStorage.getItem("kanalisto_session")||"null");
+    signedIn=!!(s&&s.token&&(!s.expiresAt||Date.parse(s.expiresAt)>Date.now()));
+    if(s&&!signedIn)localStorage.removeItem("kanalisto_session");
+  }catch(e){}
+  if(auth||hashAuth||signedIn)location.replace("/app"+location.search+location.hash);
+})();
+</script>
 <style>
   :root{
     --bg:#0b0f17; --bg2:#111827; --card:#151d2e; --line:#24314a;
@@ -134,7 +152,7 @@
       <a href="#privacy">Privacy</a>
       <a href="#faq">FAQ</a>
     </nav>
-    <a class="btn" href="#join">Join the tester list</a>
+    <span class="cta-row"><a class="btn ghost" href="/app?tab=account">Log in</a><a class="btn" href="/app?tab=pricing">Buy — €7.99/year</a></span>
   </div>
 </header>
 
@@ -150,8 +168,8 @@
         Your TV indexes everything locally, search feels instant, and your logins never leave the TV.
       </p>
       <div class="cta-row">
-        <a class="btn" href="/">Start 7-day free trial</a>
-        <a class="btn ghost" href="/">Pair your TV</a>
+        <a class="btn" href="/app?tab=account">Start 7-day free trial</a>
+        <a class="btn ghost" href="/app?tab=remote">Pair your TV</a>
       </div>
       <p class="fineprint">7-day free trial, no card · No channels included · Use only sources you have rights to use · Demo cards are invented examples</p>
       <div class="trust" aria-label="Key principles">
@@ -183,27 +201,27 @@
   <!-- PROBLEM -->
   <section id="problem">
     <div class="wrap">
-      <h2>The problem: great lists, slow TVs</h2>
+      <h2>The problem: your content is everywhere</h2>
       <p class="lead">
-        Modern playlists can contain 20,000–50,000 channels, films and series.
-        Many smart TVs have weak processors, and today’s player apps make the TV
-        download, parse and search that entire list locally — every single time.
+        A playlist here, Plex or Jellyfin there, YouTube subscriptions, Twitch follows,
+        podcasts and your NAS — every source has its own app, its own search and its own
+        way of organising things. Finding what to watch means remembering where it lives.
       </p>
       <div class="grid cols3">
         <div class="card">
-          <div class="stat">30,000+</div>
-          <h3>Entries in one list</h3>
-          <p>Channels, movies and series from dozens of countries — most of which you never watch, all of which your TV has to load.</p>
+          <div class="stat">9 sources</div>
+          <h3>Scattered across apps</h3>
+          <p>Playlist, Plex, Jellyfin, Emby, YouTube, Twitch, FAST, RSS and DLNA/NAS each want their own setup, login and remote-control gymnastics.</p>
         </div>
         <div class="card">
-          <div class="stat">~60s</div>
-          <h3>Waiting to search</h3>
-          <p>Typing a channel name can mean a frozen screen while the TV scans tens of thousands of entries with a budget CPU.</p>
+          <div class="stat">No context</div>
+          <h3>Nothing knows what you watch</h3>
+          <p>Recent, favourites and continue-watching are trapped inside each app. Start a film in one place, and no other screen remembers.</p>
         </div>
         <div class="card">
-          <div class="stat">Every start</div>
-          <h3>Reloading from scratch</h3>
-          <p>Open the app, wait for the list. Close the app, lose it. The same heavy download and parsing, over and over.</p>
+          <div class="stat">Slow search</div>
+          <h3>Finding anything takes ages</h3>
+          <p>Big catalogues on a TV processor mean frozen menus and typing on a remote, just to check whether something exists at all.</p>
         </div>
       </div>
     </div>
@@ -213,23 +231,22 @@
   <section id="how">
     <div class="wrap">
       <h2>How Kanalisto works</h2>
-      <p class="lead">Your TV does the playlist download and indexing once, caches the result locally, and reuses it on later starts.</p>
+      <p class="lead">Connect your sources once from your phone. Kanalisto mixes them into one home — Live, Movies, Series and Videos — with your context carried across all of them.</p>
       <div class="grid cols3">
         <div class="card">
           <div class="step-num" aria-hidden="true">1</div>
           <h3>Pair with your phone — no typing on the TV</h3>
-          <p>Your TV shows a code. Sign in on your phone, enter the code, add your M3U playlist there.
-          Your provider login is encrypted to your TV only; our backend never sees it. No server address to type — it's built in.</p>
+          <p>Your TV shows a code. Sign in on your phone, enter the code, then tap a provider to connect it — one-click where the provider allows it, a server address only where it doesn't. Logins are encrypted to your TV only; our backend never sees them.</p>
         </div>
         <div class="card">
           <div class="step-num" aria-hidden="true">2</div>
-          <h3>Your TV caches &amp; indexes it</h3>
-          <p>The TV downloads and indexes the playlist itself. Catalogue, provider login and artwork stay on your devices; phone sync is end-to-end encrypted ciphertext only.</p>
+          <h3>Everything mixed, context kept</h3>
+          <p>Your sources land in one catalogue on your TV: recent, favourites and continue-watching across all of them, one search for everything, and your country and topic choices synced between phone and TVs.</p>
         </div>
         <div class="card">
           <div class="step-num" aria-hidden="true">3</div>
-          <h3>Your TV gets only what you ask for</h3>
-          <p>Pick a group or search from the cached catalogue. Video goes from your playlist source to your TV, never through the Kanalisto backend.</p>
+          <h3>Fast, and private by design</h3>
+          <p>Your TV indexes and caches locally, so browsing feels instant. Video goes from your source straight to your TV — never through the Kanalisto backend, and no catalogue metadata is stored server-side.</p>
         </div>
       </div>
     </div>
@@ -239,30 +256,29 @@
   <section id="compare">
     <div class="wrap">
       <h2>Before vs. after</h2>
-      <p class="lead">Illustrative numbers for a typical large playlist — we’re validating real-world timings with testers now.</p>
+      <p class="lead">Same sources. One place to manage them.</p>
       <div class="grid cols2">
         <div class="card before">
-          <h3>Before — full list on the TV</h3>
-          <div class="stat">~60 seconds</div>
+          <h3>Before — an app per source</h3>
+          <div class="stat">Where was it?</div>
           <ul class="ticks crosses">
-            <li>TV downloads all 30,000 entries</li>
-            <li>Search scans the whole list locally</li>
-            <li>Menus stutter, logos load slowly</li>
-            <li>Same wait on every app start</li>
+            <li>Separate apps, logins and searches</li>
+            <li>Recent and favourites don't carry over</li>
+            <li>Typing searches with the TV remote</li>
+            <li>Slow menus on big catalogues</li>
           </ul>
         </div>
         <div class="card after">
           <h3>After — with Kanalisto</h3>
-          <div class="stat">~3 seconds</div>
+          <div class="stat">One home</div>
           <ul class="ticks">
-            <li>TV reuses its cached catalogue</li>
-            <li>Search uses the indexed metadata</li>
-            <li>Small list = smooth menus on any TV</li>
-            <li>Catalogue refreshes from your playlist</li>
+            <li>All sources mixed into Live, Movies, Series, Videos</li>
+            <li>Recent, favourites, continue-watching in one place</li>
+            <li>One instant search, phone as remote</li>
+            <li>Preferences synced across your screens</li>
           </ul>
         </div>
       </div>
-      <p class="note">Illustrative comparison, not a measured guarantee. Tester results will replace these numbers.</p>
     </div>
   </section>
 
@@ -271,9 +287,9 @@
     <div class="wrap">
       <h2>Install from the website</h2>
       <p class="lead">No app store, no fees. Open the Kanalisto web app and install it straight from the browser. On a TV, bookmark it — TV browsers generally can't install web apps, the native TV app is the real install there.</p>
-      <!-- Same-origin deploy: backend serves this page at /landing and
-           the phone PWA at / (see render.yaml + docs/DEPLOY-RENDER.md). -->
-      <p><a class="btn" href="/">Open &amp; install Kanalisto</a></p>
+      <!-- Same-origin deploy: backend serves this page at / (and /landing) and
+           the phone PWA at /app (see render.yaml + docs/DEPLOY-RENDER.md). -->
+      <p><a class="btn" href="/app">Open &amp; install Kanalisto</a></p>
       <div class="grid cols3" style="margin-top:26px">
         <div class="card"><h3>📱 Phone</h3><p>Open the app in your phone browser → tap <b>Install app</b> if offered, or use the browser menu to add it to your home screen.</p></div>
         <div class="card"><h3>📱 Tablet</h3><p>Open the app in your browser → use Share or the browser menu → <b>Add to Home Screen</b>, where supported.</p></div>
@@ -300,6 +316,7 @@
             <li>Fast indexed search</li>
             <li>Phone pairing and control</li>
           </ul>
+          <p style="margin-top:18px"><a class="btn ghost" href="/app?tab=account">Start free trial</a></p>
         </div>
         <div class="card price-card featured">
           <span class="tag">Annual-only</span>
@@ -311,6 +328,7 @@
             <li>All your TVs and devices</li>
             <li>Cancel anytime</li>
           </ul>
+          <p style="margin-top:18px"><a class="btn" href="/app?tab=pricing">Buy €7.99/year</a></p>
         </div>
       </div>
       <p class="note">Kanalisto Media Player Licence — €7.99/year (all your screens, 7-day free trial). Kanalisto is a player; your channel subscription is separate and stays with your provider.</p>
@@ -332,21 +350,19 @@
     </div>
   </section>
 
-  <!-- SIGNUP -->
+  <!-- LOGIN / BUY -->
   <section id="join">
     <div class="wrap" style="text-align:center">
-      <h2>Help us prove it’s fast</h2>
+      <h2>Ready when you are</h2>
       <p class="lead" style="margin-left:auto;margin-right:auto">
-        We’re looking for 10–20 supported smart-TV owners with huge, slow playlists.
-        Join the tester list and we’ll invite you when the prototype is ready.
+        Log in with Google, Apple, Microsoft, GitHub or an email link — no Kanalisto password.
+        Start with a 7-day free trial, then €7.99/year for all your screens.
       </p>
-      <form class="signup" id="signup-form" novalidate>
-        <label for="email">Email address</label>
-        <input type="email" id="email" name="email" placeholder="you@example.com" autocomplete="email" required>
-        <button class="btn" type="submit">Join the tester list</button>
-      </form>
-      <p class="form-msg" id="form-msg" role="status" aria-live="polite"></p>
-      <p class="fineprint">Validation page: this form currently runs only in your browser and sends nothing. We’ll add a real signup backend before collecting emails.</p>
+      <div class="cta-row">
+        <a class="btn" href="/app?tab=account">Log in / Start free trial</a>
+        <a class="btn ghost" href="/app?tab=pricing">Buy — €7.99/year</a>
+      </div>
+      <p class="fineprint">No card for the trial · No channels included · Bring your own sources</p>
     </div>
   </section>
 
@@ -366,7 +382,7 @@
       </details>
       <details>
         <summary>Which TVs does it work with?</summary>
-        <p>Supported smart TVs are the focus. Availability depends on the TV platform; check the install instructions for your model before joining testing.</p>
+        <p>Supported smart TVs are the focus. Availability depends on the TV platform; check the install instructions for your model.</p>
       </details>
       <details>
         <summary>What happens to my credentials?</summary>
@@ -378,7 +394,7 @@
       </details>
       <details>
         <summary>When can I try it?</summary>
-        <p>We’re validating now with a small tester group. Join the list above and we’ll invite testers as the prototype opens up.</p>
+        <p>Now — log in and start the 7-day free trial, no card needed. Then €7.99/year covers all your screens.</p>
       </details>
     </div>
   </section>
@@ -395,27 +411,6 @@
 <script src="js/demo-art.js"></script>
 <script>
 document.querySelectorAll('img.demo-img').forEach(function(img){var src=window.KanalistoDemoArt&&KanalistoDemoArt.images[img.getAttribute('data-scene')];if(src)img.src=src;});
-  // Client-side only validation demo. No data is sent anywhere.
-  // Production: POST to a form backend (see README.md) and handle consent/GDPR.
-  (function () {
-    var form = document.getElementById('signup-form');
-    var email = document.getElementById('email');
-    var msg = document.getElementById('form-msg');
-    form.addEventListener('submit', function (e) {
-      e.preventDefault();
-      var value = email.value.trim();
-      var valid = /^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/.test(value);
-      if (!valid) {
-        msg.textContent = 'Please enter a valid email address.';
-        msg.className = 'form-msg err';
-        email.focus();
-        return;
-      }
-      msg.textContent = 'Thanks — you’re on the tester list. We’ll be in touch when invites open.';
-      msg.className = 'form-msg ok';
-      form.reset();
-    });
-  })();
 </script>
 </body>
 </html>

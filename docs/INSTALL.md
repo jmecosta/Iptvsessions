@@ -149,7 +149,7 @@ free route for phones.
 
 ## Deployment note
 Same-origin deploy: the backend serves the phone PWA at
-**https://kanalisto.onrender.com/**, the landing page at `/landing`
+**https://kanalisto.onrender.com/** (landing; app at `/app`, alias `/landing`)
 (landing install links point at `/`), and the Termux TV installer at
 `/downloads/install-kanalisto-tv.sh` (only `.sh` files are served from
 `scripts/`). See `docs/DEPLOY-RENDER.md`.

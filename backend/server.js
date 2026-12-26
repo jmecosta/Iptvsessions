@@ -156,18 +156,20 @@ function buildServer(opts = {}) {
     encryptedBlobService, now: opts.now,
   });
   retentionService.prune(); // boot-time retention sweep
-  // Same-origin phone flow: GET / serves the PWA (sign in, pair, add
-  // playlist, remote), /landing the marketing page, API paths stay API.
+  // Same-origin flow: GET / is the public landing page (it forwards
+  // signed-in browsers and auth callbacks to /app), /app is the phone
+  // PWA, /landing is kept as an alias, API paths stay API.
   // Render builds from the repo root (see render.yaml) so apps/pwa and
   // web/landing are present next to backend/ in the deploy.
   const repoRoot = path.resolve(__dirname, '..');
   const staticFileService = opts.staticFileService || new StaticFileService({
     mounts: opts.staticMounts || [
+      { prefix: '/app', root: path.join(repoRoot, 'apps', 'pwa') },
       { prefix: '/landing', root: path.join(repoRoot, 'web', 'landing') },
       // Phone Termux installer: curl it from
       // /downloads/install-kanalisto-tv.sh (only .sh served from scripts/).
       { prefix: '/downloads', root: path.join(repoRoot, 'scripts'), allowedExtensions: ['.sh'] },
-      { prefix: '/', root: path.join(repoRoot, 'apps', 'pwa') },
+      { prefix: '/', root: path.join(repoRoot, 'web', 'landing') },
     ],
     fileSystem: fs.promises,
   });

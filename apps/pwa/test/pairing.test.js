@@ -7,11 +7,11 @@ const qr = require("../js/qr.js");
 const pairing = require("../js/pairing-state.js");
 
 test("pair URL payload + ?pair= parsing (TV QR -> phone)", () => {
-  assert.equal(qr.pairUrl("nd2k28"), "https://kanalisto.onrender.com/?pair=ND2K28");
+  assert.equal(qr.pairUrl("nd2k28"), "https://kanalisto.onrender.com/app?pair=ND2K28");
   assert.equal(qr.pairUrl("ABC123", "https://kanalisto.onrender.com/"),
-    "https://kanalisto.onrender.com/?pair=ABC123");
+    "https://kanalisto.onrender.com/app?pair=ABC123");
   assert.throws(() => qr.pairUrl("nope"));
-  assert.equal(qr.parsePairParam("https://kanalisto.onrender.com/?pair=ND2K28"), "ND2K28");
+  assert.equal(qr.parsePairParam("https://kanalisto.onrender.com/app?pair=ND2K28"), "ND2K28");
   assert.equal(qr.parsePairParam("?pair=abc123&tab=remote"), "ABC123");
   assert.equal(qr.parsePairParam("ABC123"), "ABC123"); // bare scanned code
   assert.equal(qr.parsePairParam("https://kanalisto.onrender.com/"), null);
@@ -95,7 +95,7 @@ function decodePayload(qrResult) {
 
 test("QR matrix decodes back to the exact payload", () => {
   assert.equal(decodePayload(qr.matrix(qr.pairUrl("ND2K28"))),
-    "https://kanalisto.onrender.com/?pair=ND2K28");
+    "https://kanalisto.onrender.com/app?pair=ND2K28");
   assert.equal(decodePayload(qr.matrix(qr.SITE_URL)), "https://kanalisto.onrender.com");
   assert.equal(decodePayload(qr.matrix("HELLO")), "HELLO");
 });

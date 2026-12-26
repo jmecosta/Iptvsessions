@@ -34,7 +34,7 @@ Provider playlist (M3U / Xtream)        User's own credentials
 | Path | What |
 |---|---|
 | `backend/` | Zero-dependency Node.js prototype: M3U parser, shared catalogue cache, search index, dynamic filtered playlist API, sample data, tests, Azure Bicep skeleton (`backend/infra/`) |
-| `web/landing/` | Static validation landing page (single HTML file, no dependencies) |
+| `web/landing/` | Public landing page at `/` (logged-out; signed-in -> `/app`) (single HTML file, no dependencies) |
 | `apps/tizen/` | Samsung Tizen TV app (remote/D-pad navigation) |
 | `apps/webos/` | LG webOS TV app (Magic Remote + D-pad) |
 | `apps/android/` | Native Android app (framework-only Java, single Activity) + build script |
@@ -56,7 +56,7 @@ curl "localhost:3000/catalogues/sample/playlist.m3u?group=Sports&limit=50"
 Requires Node.js >= 18. No dependencies to install.
 
 ### Phone app + landing page (same origin as API)
-Backend serves the PWA at `/` and landing at `/landing`:
+Backend serves the landing at `/` (alias `/landing`) and the PWA at `/app`:
 **https://kanalisto.onrender.com/** is the phone flow (sign in → pair TV →
 add playlist → remote). Locally: `node backend/server.js`, open
 `http://localhost:3000/`. Deploy: `docs/DEPLOY-RENDER.md`.
