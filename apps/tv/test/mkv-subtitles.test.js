@@ -173,7 +173,7 @@ test('0.6.42 app wiring: MULTI SUB scan, picker, CC badge', () => {
 
 test('version 0.6.52', () => {
   assert.equal(JSON.parse(read('apps/webos/appinfo.json')).version,
-    '0.6.93');
+    '0.6.94');
 });
 
 test('0.6.46 demux: offset origin, cue order, truncated block', () => {

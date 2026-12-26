@@ -222,7 +222,7 @@ test('0.6.46 Back from movie restores exact grid scroll/focus', () => {
   assert.match(app, /if\(!restoreBrowseState\(\)\)\{search\(\);refreshNav\(homeFocusId\(\)\);\}/);
   /* Zap/next-episode inside the player never overwrites snapshot. */
   assert.match(app, /if\(playerOpen\(\)&&browseSnapshot\)return;/);
-  assert.equal(JSON.parse(read('apps/webos/appinfo.json')).version, '0.6.93');
+  assert.equal(JSON.parse(read('apps/webos/appinfo.json')).version, '0.6.94');
 });
 
 test('0.6.46 visible test cue + diagnostics count/first/nearest', () => {

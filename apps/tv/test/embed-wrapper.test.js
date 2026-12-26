@@ -12,8 +12,8 @@ const root = path.join(__dirname, '..', '..', '..');
 const read = (p) => fs.readFileSync(path.join(root, p), 'utf8');
 
 test('version 0.6.75 / PWA .65', () => {
-  assert.equal(JSON.parse(read('apps/webos/appinfo.json')).version, '0.6.93');
-  assert.ok(read('apps/pwa/index.html').includes('Kanalisto build 2026.12.26.87'));
+  assert.equal(JSON.parse(read('apps/webos/appinfo.json')).version, '0.6.94');
+  assert.ok(read('apps/pwa/index.html').includes('Kanalisto build 2026.12.26.88'));
 });
 
 test('both TVs rewrite YouTube/Twitch embeds to hosted wrapper', () => {

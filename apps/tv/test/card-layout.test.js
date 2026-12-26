@@ -41,9 +41,9 @@ test('0.6.64 bigger Home cards, full-bleed portrait, wider gaps', () => {
 });
 
 test('version 0.6.64', () => {
-  assert.equal(JSON.parse(read('apps/webos/appinfo.json')).version, '0.6.93');
-  assert.match(read('apps/tizen/config.xml'), /version="0\.6\.93"/);
+  assert.equal(JSON.parse(read('apps/webos/appinfo.json')).version, '0.6.94');
+  assert.match(read('apps/tizen/config.xml'), /version="0\.6\.94"/);
   assert.equal(JSON.parse(read(
     'apps/webos-service/com.kanalisto.app.service/package.json')).version,
-    '0.6.93');
+    '0.6.94');
 });

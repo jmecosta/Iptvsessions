@@ -570,6 +570,24 @@ textarea.focused,textarea:focus{
  display:grid;place-items:center;background:rgba(20,28,45,.82);
  border:2px solid rgba(255,255,255,.35);color:#fff}
 .miniBtn .icon{width:24px;height:24px;display:block}
+/* 0.6.94 easy maximize: the whole preview is the click target, with
+   a visible chip; the bottom bar stays above it for pause/stop. */
+.miniMaximize{display:none}
+.player.mini .miniMaximize{position:absolute;inset:0;bottom:76px;z-index:12;
+ display:block;width:100%;padding:0;background:transparent;border:0;
+ border-radius:18px 18px 0 0;color:#fff;cursor:pointer}
+.miniMaximizeChip{position:absolute;top:14px;right:14px;display:flex;
+ align-items:center;gap:8px;padding:10px 16px;border-radius:999px;
+ background:rgba(10,16,30,.82);border:2px solid rgba(255,255,255,.45);
+ font-size:20px;font-weight:800;line-height:1;
+ box-shadow:0 8px 24px rgba(0,0,0,.45)}
+.miniMaximizeChip .icon{width:22px;height:22px;display:block}
+.miniMaximize.focused,.miniMaximize:focus{outline:none;
+ box-shadow:inset 0 0 0 5px #fff}
+.miniMaximize.focused .miniMaximizeChip,
+.miniMaximize:focus .miniMaximizeChip{background:#e50914;border-color:#fff}
+.miniExpandBtn{width:auto;height:52px;padding:0 18px;border-radius:999px;
+ display:flex;align-items:center;gap:8px;font-size:20px;font-weight:800}
 .miniBtn.focused,.miniBtn:focus{outline:none;border-color:#fff;
  box-shadow:0 0 0 4px rgba(255,255,255,.85);
  background:rgba(40,55,90,.95)}

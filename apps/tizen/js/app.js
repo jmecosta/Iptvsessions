@@ -117,7 +117,7 @@ var nav=new KanalistoFocus.FocusManager({onFocus:function(el){
     join as the bottom row. Fullscreen traps focus in the player. */
  if(playerOpen()&&!playerMini)return [$('player')];
  return [$('sideNav'),document.querySelector('.view.active'),
-  playerMini?$('miniBar'):null];}});
+  playerMini?$('player'):null];}});
 function refreshNav(preferred){if(searchEditing)return;nav.refresh(preferred||nav.currentId());}
 
 
@@ -2159,6 +2159,9 @@ function minimizePlayer(){
  $('player').classList.add('mini');
  document.body.classList.add('miniPlaying');
  setAvPlayRect(true);renderMiniBar();flushPendingSync();
+ /* 0.6.94: D-pad down into the mini row lands on Maximize first,
+    not whichever small control was remembered last. */
+ if(nav.remember)nav.remember('mini','miniMaximize');
  refreshNav(focusId||homeFocusId());}
 function expandPlayer(){
  if(!playerOpen()||!playerMini)return;
@@ -3093,6 +3096,16 @@ function closePlayer(){var wasMini=playerMini;playerMini=false;$('player').class
 $('closePlayer').onclick=minimizePlayer;
 $('playerMiniBtn').onclick=minimizePlayer;
 $('miniExpand').onclick=expandPlayer;
+$('miniMaximize').onclick=expandPlayer;
+/* 0.6.94: click anywhere on the preview (video, poster, embed,
+   title bar) maximizes; only pause/stop keep their own action. */
+$('player').addEventListener('click',function(e){
+ if(!playerMini)return;
+ var el=e.target;
+ while(el&&el!==$('player')){
+  if(el.id==='miniPlayPause'||el.id==='miniStop')return;
+  el=el.parentNode;}
+ expandPlayer();});
 $('miniStop').onclick=closePlayer;
 $('miniPlayPause').onclick=togglePlayPause;
 $('playerQuality').onclick=function(){if(current)openQualityPicker(current);};
@@ -4370,7 +4383,7 @@ if(diagnosticsToggle)diagnosticsToggle.onclick=function(){
 renderDiagnosticsToggle();
 /* Settings > Account: paired account email, device, catalogue, versions,
    storage mode. No credentials are ever shown. */
-var APP_VERSION='0.6.93';
+var APP_VERSION='0.6.94';
 /* Installed version visible everywhere: header (home/browse), side rail,
    pairing screen, settings About. Service version appended when it answers. */
 function renderVersionBadges(serviceVersion){
@@ -4623,7 +4636,20 @@ document.addEventListener('keydown',function(e){
   if(e.keyCode===415||e.keyCode===19||e.keyCode===10252){
    togglePlayPause();e.preventDefault();return;}
   if(e.keyCode===427){zapChannel(1);e.preventDefault();return;}
-  if(e.keyCode===428){zapChannel(-1);e.preventDefault();return;}}
+  if(e.keyCode===428){zapChannel(-1);e.preventDefault();return;}
+  if(e.keyCode===70||e.key==='f'||e.key==='F'||
+     e.keyCode===404||e.keyCode===457||e.keyCode===1017){
+   expandPlayer();e.preventDefault();return;}
+  /* OK on the card that is already playing in mini maximizes it
+     instead of restarting the stream. */
+  if(e.keyCode===13&&current){
+   var focusedCard=nav.currentElement();
+   if(focusedCard&&focusedCard.classList.contains('poster')&&
+      ((focusedCard.getAttribute('data-key')&&
+        focusedCard.getAttribute('data-key')===current.displayKey)||
+       fold(focusedCard.getAttribute('data-name'))===
+        fold(current.displayName||current.name))){
+    expandPlayer();e.preventDefault();return;}}}
  if(playerFullscreen()&&$('qualityPicker').classList.contains('hidden')){
   var wasHidden=!overlayVisible;
   if(e.keyCode===427){if(isVodCurrent())seekBy(60);

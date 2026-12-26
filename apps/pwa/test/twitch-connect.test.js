@@ -102,5 +102,5 @@ test('device flow wiring: approve link, polling states, revoke', () => {
     'replaceTypes: ["twitch"]'])
     assert.ok(html.includes(needle), needle);
   assert.ok(!html.includes('localStorage.setItem("kanalisto_twitch_token'));
-  assert.ok(html.includes('Kanalisto build 2026.12.26.87'));
+  assert.ok(html.includes('Kanalisto build 2026.12.26.88'));
 });

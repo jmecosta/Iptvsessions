@@ -215,6 +215,11 @@
       node = node.parentElement || node.parentNode;
     }
   };
+  /* Prime a row's remembered item without moving focus now: the
+     next up/down into that row lands there (mini Maximize). */
+  FocusManager.prototype.remember = function (rowId, id) {
+    if (rowId && id) this.model.memory[rowId] = id;
+  };
   FocusManager.prototype.focusId = function (id) {
     if (!this.elements[id]) this.refresh();
     var focused = this.model.focus(id);
