@@ -4,10 +4,11 @@
    password} to the TV public key. Backend only relays ciphertext.
    Hybrid: AES-256-GCM payload + RSA-OAEP-256 key wrap, or ECDH P-256
    derived AES-GCM key when RSA-OAEP is unavailable.
-   NOTE: the TV private key JWK is kept in localStorage so pairing survives
-   restarts; that storage is plaintext on the TV (same limitation as the
-   stored playlist credentials — production: platform secure storage /
-   non-extractable IndexedDB key). Never send the private key anywhere. */
+   NOTE: the TV private key JWK is kept in the encrypted secure-store
+   vault (AES-GCM, non-extractable IndexedDB key when available) so
+   pairing survives restarts without plaintext at rest; legacy
+   plaintext entries migrate on boot. Never send the private key
+   anywhere. */
 (function (global) {
   'use strict';
   var subtle = global.crypto && global.crypto.subtle;
@@ -54,17 +55,33 @@
   /* TV side: load or create the persistent keypair. Resolves {publicJwk}. */
   function ensureTvKeyPair() {
     if (!available()) return Promise.reject(unavailableError());
-    var saved = null;
-    try { saved = JSON.parse(global.localStorage.getItem(LS_KEY) || 'null'); } catch (e) { saved = null; }
-    if (saved && saved.publicJwk && saved.privateJwk) return Promise.resolve(saved);
-    return generateKeyPair().then(function (pair) {
-      return Promise.all([
-        subtle.exportKey('jwk', pair.publicKey),
-        subtle.exportKey('jwk', pair.privateKey)
-      ]).then(function (jwks) {
-        var record = { publicJwk: jwks[0], privateJwk: jwks[1] };
-        try { global.localStorage.setItem(LS_KEY, JSON.stringify(record)); } catch (e) { /* in-memory only */ }
-        return record;
+    var vault = global.KanalistoSecureStore;
+    var load = vault && vault.init ? vault.init().then(function () {
+      var rec = vault.get('tvKeyJwk');
+      if (rec && rec.publicJwk && rec.privateJwk) return rec;
+      var legacy = null;
+      try { legacy = JSON.parse(global.localStorage.getItem(LS_KEY) || 'null'); } catch (e) { legacy = null; }
+      if (legacy && legacy.publicJwk && legacy.privateJwk) {
+        vault.set('tvKeyJwk', legacy);
+        try { global.localStorage.removeItem(LS_KEY); } catch (e) { /* ignore */ }
+        return legacy;
+      }
+      return null;
+    }).catch(function () { return null; }) : Promise.resolve(null);
+    return load.then(function (saved) {
+      if (saved) return saved;
+      return generateKeyPair().then(function (pair) {
+        return Promise.all([
+          subtle.exportKey('jwk', pair.publicKey),
+          subtle.exportKey('jwk', pair.privateKey)
+        ]).then(function (jwks) {
+          var record = { publicJwk: jwks[0], privateJwk: jwks[1] };
+          if (vault && vault.set) vault.set('tvKeyJwk', record);
+          else {
+            try { global.localStorage.setItem(LS_KEY, JSON.stringify(record)); } catch (e) { /* in-memory only */ }
+          }
+          return record;
+        });
       });
     });
   }

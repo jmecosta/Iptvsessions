@@ -116,9 +116,14 @@ test('job: fetch -> parse/index -> sync metadata only, credentials TV-only', asy
   assert.ok(!syncedJson.includes('demo-user') && !syncedJson.includes('demo-pass'));
   assert.ok(!syncedJson.includes('provider.example'));
   assert.ok(synced.hash.length === 64);
-  // Credentials persisted TV-only, catalogue restore + local search work.
-  const creds = JSON.parse(fs.readFileSync(path.join(dir, 'credentials.json'), 'utf8'));
-  assert.equal(creds.username, 'demo-user');
+  // Credentials persisted TV-only and encrypted at rest (AES-256-GCM
+  // envelope, no plaintext on disk), catalogue restore + search work.
+  const credsRaw = fs.readFileSync(path.join(dir, 'credentials.json'), 'utf8');
+  assert.ok(!credsRaw.includes('demo-user') && !credsRaw.includes('demo-pass'));
+  assert.ok(!credsRaw.includes('provider.example'));
+  const creds = JSON.parse(credsRaw);
+  assert.equal(creds.v, 1);
+  assert.equal(creds.alg, 'aes-256-gcm');
   const job2 = new PlaylistJob({ store: new Store() });
   assert.equal(job2.restore(), true);
   assert.equal(job2.search('finland', 'All', 10).length, 2);
@@ -138,7 +143,7 @@ test('packaging files: service id begins with app id, commands match', () => {
   assert.equal(pkg.main, 'service.js');
   assert.equal(services.id, pkg.name);
   assert.ok(pkg.name.startsWith(appinfo.id + '.'));
-  assert.equal(appinfo.version, '0.6.54');
+  assert.equal(appinfo.version, '0.6.55');
   const names = services.services[0].commands.map((c) => c.name);
   for (const n of ['ping', 'loadPlaylist', 'getStatus', 'search', 'getChannels', 'clear'])
     assert.ok(names.includes(n), n);
@@ -542,8 +547,12 @@ test('0.6.7 series probe: scheme/UA/ext search, Range sample, vod cache separate
     assert.equal(transformUrl(
       `http://127.0.0.1:${port}/series/demo-user/demo-pass/72.avi`, out.profile),
       `http://127.0.0.1:${port}/series/demo-user/demo-pass/72.avi`);
-    // Live profile must not poison VOD cache (separate key).
-    const cache = JSON.parse(fs.readFileSync(path.join(dir, 'stream-profile.json'), 'utf8'));
+    // Live profile must not poison VOD cache (separate key). The cache
+    // file is an encrypted envelope; read it back through the store.
+    const cacheRaw = fs.readFileSync(path.join(dir, 'stream-profile.json'), 'utf8');
+    assert.equal(JSON.parse(cacheRaw).alg, 'aes-256-gcm');
+    assert.ok(!cacheRaw.includes('demo-pass'));
+    const cache = new Store().readJson('stream-profile.json');
     assert.ok(Object.keys(cache).some((k) => k.endsWith(':vod')));
     assert.ok(!Object.keys(cache).some((k) => k.endsWith(':live')));
   } finally { server.close(); delete process.env.KANALISTO_SERVICE_DATA; }

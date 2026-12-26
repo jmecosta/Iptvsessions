@@ -11,7 +11,8 @@ var instantStart=false;
 var kanalistoConfigured=!!(localStorage.getItem('kanalisto.deviceId')||
  localStorage.getItem('kanalisto.ready')==='1'||
  Number(localStorage.getItem('kanalisto.catalogueCount')||0)>250||
- localStorage.getItem('kanalisto.username'));
+ localStorage.getItem('kanalisto.username')||
+ localStorage.getItem('kanalisto.vault.v1'));
 var pendingInitialRows=kanalistoConfigured?[]:
  (window.KANALISTO_SAMPLE||[]).slice();
 /* Combined catalogue + indexes, built incrementally (0.6.24):
@@ -55,13 +56,11 @@ if(kanalistoConfigured&&startCacheSnapshot&&startCacheSnapshot.rows.length){
  source='Your catalogue';}
 $('apiBase').value=localStorage.getItem('kanalisto.apiBase')||'';
 var DEFAULT_API=(window.KANALISTO_CONFIG&&window.KANALISTO_CONFIG.apiBaseDefault)||'https://kanalisto.onrender.com';
-var providerBase=localStorage.getItem('kanalisto.providerBase')||'',
- tvUsername=localStorage.getItem('kanalisto.username')||'',
- tvPassword=localStorage.getItem('kanalisto.password')||'',
+var providerBase='',tvUsername='',tvPassword='',
  onboardingBusy=false, pairingExpiresAt=0, hasPairCode=false, recovering=false, creatingPairing=false;
 /* Credential-free pairing: credentials + provider base live ONLY on this TV. */
 var deviceId=localStorage.getItem('kanalisto.deviceId')||'',
- deviceToken=localStorage.getItem('kanalisto.deviceToken')||'',
+ deviceToken='',
  current=null, polling=false,
  favourites=JSON.parse(localStorage.getItem('kanalisto.favourites')||'[]'),
  recent=JSON.parse(localStorage.getItem('kanalisto.recent')||'[]'),
@@ -141,16 +140,16 @@ function resumeKeyFor(c){
   ?seriesContext.series:c;
  return t?recentKey(t):'';}
 function saveResumePosition(force){
- var v=$('video');
  if(!current||!playerOpen()||channelKind(current)==='live')return;
- if(!isFinite(v.duration)||v.duration<60)return;
+ var dur=engineDuration(),pos=engineTime();
+ if(!isFinite(dur)||dur<60)return;
  var now=Date.now();
  if(!force&&now-(window._resumeSavedAt||0)<5000)return;
  window._resumeSavedAt=now;
  var key=resumeKeyFor(current);if(!key)return;
- if(v.currentTime>30&&v.duration-v.currentTime>60)
-  resumeStore[key]={pos:Math.floor(v.currentTime),
-   dur:Math.floor(v.duration),at:now,
+ if(pos>30&&dur-pos>60)
+  resumeStore[key]={pos:Math.floor(pos),
+   dur:Math.floor(dur),at:now,
    ep:current._episode?current.name:''};
  else delete resumeStore[key];
  var keys=Object.keys(resumeStore);
@@ -446,8 +445,17 @@ function persistStartCache(){
   prefsUpdatedAt:prefsUpdatedAt,localLogos:localLogos,
   annotate:function(c){if(window.KanalistoCountry&&!c.country)
    KanalistoCountry.annotate(c);}});
- if(snap.rows.length&&KanalistoStartCache.save(localStorage,snap))
-  startCacheSnapshot=snap;}
+ if(snap.rows.length){
+  startCacheSnapshot=snap;
+  if(window.KanalistoSecureStore){
+   var payload=JSON.stringify(snap);
+   KanalistoSecureStore.encryptBlob('startCache',payload)
+    .catch(function(){
+     var slim=Object.assign({},snap,{logos:{}});
+     return KanalistoSecureStore.encryptBlob('startCache',
+      JSON.stringify(slim));}).catch(function(){});
+   try{localStorage.removeItem(KanalistoStartCache.KEY);}catch(e){}
+  }else KanalistoStartCache.save(localStorage,snap);}}
 function persistStartCacheSoon(){
  if(startCacheTimer)return;
  startCacheTimer=setTimeout(function(){startCacheTimer=null;
@@ -1073,10 +1081,11 @@ function openEpisodePicker(c){
  box.innerHTML='<p class="status">Loading episodes…</p>';
  $('qualityPicker').classList.remove('hidden');
  refreshNav('qualityClose');
- if(!id||!window.KanalistoTvService||!KanalistoTvService.getSeriesInfo){
+ if(!id||(!serviceAvailable()&&!window.KanalistoXtream)){
   box.innerHTML='<p class="status">Episodes unavailable — refresh playlist in Settings.</p>';
   return;}
- KanalistoTvService.getSeriesInfo(id).then(function(result){
+ (serviceAvailable()?KanalistoTvService.getSeriesInfo(id)
+  :KanalistoXtream.getSeriesInfo(tvCreds(),id)).then(function(result){
   var eps=(result&&result.episodes)||[];
   if(eps.some(function(ep){return ep.subtitles&&ep.subtitles.length;}))
    markSubtitlesKnown(c);
@@ -1102,12 +1111,55 @@ function openEpisodePicker(c){
  }).catch(function(e){
   box.innerHTML='<p class="status">Could not load episodes: '+
    escHtml(e.message||'error')+'</p>';});}
+/* Browser Xtream fallback (Tizen parity): Samsung has no native
+   JS service, so the TV web app itself calls player_api.php
+   (credentials TV-only, metadata/templates synced, same shape as
+   the LG service). Also covers webOS packages without service. */
+function tvCreds(){return {providerBase:providerBase,
+ username:tvUsername,password:tvPassword};}
+function serviceAvailable(){return !!(window.KanalistoTvService&&
+ KanalistoTvService.available());}
+function browserXtreamLoad(creds,onStage){
+ if(!window.KanalistoXtream)return Promise.reject(
+  new Error('Xtream loader unavailable'));
+ return KanalistoXtream.loadCatalogue(creds,{onStage:onStage})
+ .then(function(result){
+  if(result.localLogos)mergeLogos(result.localLogos);
+  var host='';try{host=new URL(creds.providerBase).host;}catch(e){}
+  return KanalistoPlaylistFetch.providerHashHex(host)
+   .then(function(providerHash){
+    return apiRetry('/devices/'+deviceId+'/catalogue',
+     {method:'POST',body:JSON.stringify({name:'My playlist',
+      providerHash:providerHash,channels:result.channels})})
+     .then(function(){return result;});});});}
 /* Refresh playlist with credentials stored on the TV (loads
    movies/series if the first load missed them). */
 function refreshPlaylist(){
  var status=$('settingsStatus');
- if(!window.KanalistoTvService||!KanalistoTvService.refreshPlaylist){
-  if(status)status.textContent='TV service unavailable.';return;}
+ if(!serviceAvailable()){
+  if(!tvUsername){if(status)status.textContent=
+   'Add your playlist on your phone first.';return;}
+  if(status)status.textContent='Refreshing playlist on this TV…';
+  $('stats').textContent='Refreshing playlist…';
+  browserXtreamLoad(tvCreds(),function(stage,n){
+   var msg=stage==='xtream_vod'?'Loading movies… '+n+' so far'
+    :stage==='xtream_series'?'Loading series… '+n+' so far'
+    :stage==='xtream_live'?'Loading live channels…':'Refreshing…';
+   if(status)status.textContent=msg;$('stats').textContent=msg;})
+  .then(function(result){
+   return fetchCataloguePages(0,[]).then(function(rows){
+    setCatalogue(rows,'Your catalogue');
+    var kc=kindCounts();
+    var msg='Ready — '+kc.live+' live · '+kc.movies+' movies · '+kc.series+' series';
+    if(result&&result.errors&&(result.errors.vod||result.errors.series))
+     msg+=' — provider '+(result.errors.vod?'movies':'series')+
+      ' error: '+(result.errors.vod||result.errors.series)+'.';
+    if(status)status.textContent=msg;$('stats').textContent=msg;
+    showView('browse',homeFocusId());});})
+  .catch(function(e){
+   var msg='Refresh failed: '+e.message+(e.code?' (code: '+e.code+')':'');
+   if(status)status.textContent=msg;$('stats').textContent=msg;});
+  return;}
  if(status)status.textContent='Refreshing playlist on this TV…';
  $('stats').textContent='Refreshing playlist…';
  KanalistoTvService.refreshPlaylist({
@@ -1196,7 +1248,23 @@ function teardownVideo(v){
  try{v.onerror=null;v.onended=null;v._playFail=null;
   v.onprogress=null;v.onloadeddata=null;v.onplaying=null;
   v.onloadedmetadata=null;v.oncanplay=null;v.onwaiting=null;}catch(e){}
- try{v.pause();v.removeAttribute('src');v.innerHTML='';v.load();}catch(e){}}
+ try{v.pause();v.removeAttribute('src');v.innerHTML='';v.load();}catch(e){}
+ /* Samsung AVPlay is a second hardware pipeline: every teardown
+    stops it too, so zap/candidate/close never leave it playing
+    behind the HTML5 element (Tizen parity). */
+ if(avplayActive&&window.KanalistoAvPlay){
+  try{KanalistoAvPlay.stop();}catch(e){}}
+ avplayActive=false;}
+/* Playhead abstraction: HTML5 <video> on LG, AVPlay on Samsung.
+   Watchdog/timeline/seek/resume/cues read through these. */
+var avplayActive=false,avplayCueText='';
+function engineTime(){return avplayActive&&window.KanalistoAvPlay?
+ KanalistoAvPlay.currentTime():($('video').currentTime||0);}
+function engineDuration(){return avplayActive&&window.KanalistoAvPlay?
+ KanalistoAvPlay.duration():$('video').duration;}
+function enginePaused(){return avplayActive&&window.KanalistoAvPlay?
+ KanalistoAvPlay.paused():($('video').paused||$('video').ended);}
+function engineReady(){return avplayActive?3:$('video').readyState;}
 function streamDiag(lines){var el=$('streamDiag');if(!el)return;
  el.textContent=lines.filter(Boolean).join('\n');
  el.classList.toggle('prominent',!!showDiagnostics);
@@ -1254,24 +1322,24 @@ function startPlayback(channel,explicitQuality){
   }catch(e){}}
  function startWatchdog(cand,recover,onStable){
   stopWatchdog();
-  wdLastTime=v.currentTime;wdLastAdvanceAt=Date.now();
+  wdLastTime=engineTime();wdLastAdvanceAt=Date.now();
   wdBufferingSince=0;wdStableSince=0;
   watchdogTimer=setInterval(function(){
    if(token!==playAttempt){stopWatchdog();return;}
    var now=Date.now();
    if(userPaused){wdLastAdvanceAt=now;wdBufferingSince=0;
     wdLastTime=v.currentTime;return;}
-   if(v.currentTime>wdLastTime+0.25){
-    wdLastTime=v.currentTime;wdLastAdvanceAt=now;
-    lastVideoAdvanceAt=now;lastVideoTime=v.currentTime;
-    if(v.readyState>=3)wdBufferingSince=0;
+   if(engineTime()>wdLastTime+0.25){
+    wdLastTime=engineTime();wdLastAdvanceAt=now;
+    lastVideoAdvanceAt=now;lastVideoTime=engineTime();
+    if(engineReady()>=3)wdBufferingSince=0;
     if(!wdStableSince)wdStableSince=now;
     if(now-wdStableSince>60000){wdStableSince=now;onStable();}
    }else{
     wdStableSince=0;
-    if(v.readyState<3&&!wdBufferingSince)wdBufferingSince=now;}
+    if(engineReady()<3&&!wdBufferingSince)wdBufferingSince=now;}
    var reason=KanalistoPlayer.stallReason({userPaused:userPaused,
-    recovering:recovering,ended:v.ended,error:!!v.error,
+    recovering:recovering,ended:!avplayActive&&v.ended,error:!avplayActive&&!!v.error,
     paused:userPaused,vod:vodPlay,bufferingSince:wdBufferingSince,
     subtitleGraceUntil:subtitleGraceUntil,
     lastAdvanceAt:wdLastAdvanceAt},now);
@@ -1367,10 +1435,10 @@ function startPlayback(channel,explicitQuality){
    /* onplaying fires before frames actually paint; keep cover until
       playback has advanced, else the gap is a black flash. */
    if(coverTimer)clearTimeout(coverTimer);
-   var t0=v.currentTime;
+   var t0=engineTime();
    coverTimer=setTimeout(function(){
     if(token!==playAttempt)return;
-    if(v.currentTime>t0+0.5&&v.readyState>=3){
+    if(engineTime()>t0+0.5&&engineReady()>=3){
      $('freezeFrame').classList.add('hidden');
      $('playerPoster').classList.add('hidden');}
     else hideCoverSoon();},1200);}
@@ -1378,6 +1446,7 @@ function startPlayback(channel,explicitQuality){
    /* Capture while playing (not after black): validate luminance so
       a protected/black canvas never replaces a good frame. */
    try{
+    if(avplayActive)return; /* no canvas capture from AVPlay plane */
     if(!v.videoWidth||v.readyState<3||v.paused)return;
     if(Date.now()-lastSnapAt<4000)return;
     var c=document.createElement('canvas');
@@ -1401,12 +1470,13 @@ function startPlayback(channel,explicitQuality){
    if(started&&Date.now()-wdLastAdvanceAt<5000&&
       reason.indexOf('media error')===0){
     wdBufferingSince=0;
-    var pr0=v.play();if(pr0&&pr0.catch)pr0.catch(function(){});
+    if(avplayActive&&window.KanalistoAvPlay)KanalistoAvPlay.resume();
+    else{var pr0=v.play();if(pr0&&pr0.catch)pr0.catch(function(){});}
     return;}
    /* VOD recovery must resume where it stopped: reloading a movie
       from 0 re-buffers and loops Reconnecting (0.6.24). */
-   if(vodPlay&&isFinite(v.currentTime)&&v.currentTime>5)
-    resumeAt=v.currentTime;
+   if(vodPlay&&isFinite(engineTime())&&engineTime()>5)
+    resumeAt=engineTime();
    freezeFrame();
    if(!recoveryStartedAt)recoveryStartedAt=Date.now();
    var action=KanalistoPlayer.recoveryAction({vod:vodPlay,
@@ -1421,7 +1491,8 @@ function startPlayback(channel,explicitQuality){
        Watchdog re-fires if still frozen, then next candidate. */
     consecutive++;recoveries++;lastRecovery=reason+' soft';
     diag(cand,'Stalled ('+reason+') — seamless resume');
-    var pr=v.play();if(pr&&pr.catch)pr.catch(function(){});
+    if(avplayActive&&window.KanalistoAvPlay)KanalistoAvPlay.resume();
+    else{var pr=v.play();if(pr&&pr.catch)pr.catch(function(){});}
     wdLastAdvanceAt=Date.now();wdBufferingSince=0;
     return;}
    if(action==='next-candidate'){
@@ -1504,7 +1575,7 @@ function startPlayback(channel,explicitQuality){
   v.onplaying=function(){if(token!==playAttempt)return;done();
    markTiming('playingMs');
    started=true;playbackRecovering=false;playbackFailed=false;
-   lastVideoAdvanceAt=Date.now();lastVideoTime=v.currentTime;if(coverDelayTimer){clearTimeout(coverDelayTimer);
+   lastVideoAdvanceAt=Date.now();lastVideoTime=engineTime();if(coverDelayTimer){clearTimeout(coverDelayTimer);
     coverDelayTimer=null;}hideCoverSoon();snapshot();
    if(snapTimer)clearInterval(snapTimer);
    snapTimer=setInterval(snapshot,4000);
@@ -1537,6 +1608,34 @@ function startPlayback(channel,explicitQuality){
    isRecovery?'Reconnecting…':'Loading…';
   diag(cand,isRecovery?'Reconnecting…':'Connecting…');
   if(isRecovery||started)showCover();
+  if(cand.engine==='avplay'&&window.KanalistoAvPlay){
+   /* Samsung AVPlay candidate (Tizen parity): hardware pipeline,
+      embedded TEXT/AUDIO tracks, buffering callbacks. HTML5
+      candidates remain as fallback in the same chain. */
+   avplayActive=true;avplayCueText='';
+   v._playFail=fail;
+   KanalistoAvPlay.play(cand.url,{
+    onPlaying:function(){if(token!==playAttempt)return;
+     if(vodPlay&&resumeAt>5&&Math.abs(engineTime()-resumeAt)>2)
+      KanalistoAvPlay.seekTo(resumeAt);
+     if(v.onplaying)v.onplaying();
+     mergeAvPlayTracks();autoApplySubtitles();},
+    onError:function(msg){fail(msg||'AVPlay error');},
+    onEnded:function(){if(!started)return;
+     if(vodPlay){var n=nextEpisode();
+      if(n){playEpisode(seriesContext.series,seriesContext.episodes,n.index);return;}
+      showPlayerOverlay('playerPlayPause');}
+     else recover('ended');},
+    onBuffering:function(b){if(token!==playAttempt)return;
+     if(b){noteProgress();diag(cand,'Buffering…');}},
+    onTime:function(){if(token!==playAttempt)return;
+     lastVideoTime=engineTime();lastVideoAdvanceAt=Date.now();
+     updateSubtitleCue();saveResumePosition(false);
+     if(playerOpen())renderPlayerOverlay();},
+    onSubtitleText:function(text){avplayCueText=text||'';
+     updateSubtitleCue();}
+   }).catch(function(e){fail(e&&e.message?e.message:'AVPlay failed');});
+   return;}
   /* Src-swap on the one pipeline (torn down at load entry): append
      the native source (mediaOption type), load(), play(). */
   v._playFail=fail;
@@ -1558,6 +1657,10 @@ function startPlayback(channel,explicitQuality){
    (variant.group||'')};}
  function directCandidates(variant){
   var out=[];
+  if(window.KanalistoAvPlay&&KanalistoAvPlay.available()){
+   KanalistoStreamUrl.candidates(buildStreamUrl(variant)).forEach(function(c){
+    out.push(Object.assign({},meta(variant),{url:c.url,upstream:c.url,
+     engine:'avplay',type:'',label:'AVPlay '+c.label}));});}
   KanalistoStreamUrl.candidates(buildStreamUrl(variant)).forEach(function(c){
    var m=meta(variant);
    if(KanalistoPlayer.isHls(c.url)){
@@ -1800,7 +1903,7 @@ function prefetchSubtitles(c){
  var tpl=subtitleTemplateFor(c),ref=subtitleRefFor(c);
  var resume=resumeStore[recentKey(c)]||{};
  var chain=Promise.resolve();
- if(tpl&&KanalistoTvService.getEmbeddedSubtitles&&
+ if(tpl&&serviceAvailable()&&
     (/\.mkv(\?|$)/i.test(tpl)||
      /multi[\s._-]*sub|legendado|subtitul/i.test(
       (c.name||'')+' '+(c.group||''))))
@@ -1821,22 +1924,21 @@ function prefetchSubtitles(c){
       if(r&&r.vtt&&r.vtt.indexOf('-->')>=0){
        externalVtt[subKey(pick)]=r.vtt;
        persistVtt(subKey(pick),r.vtt);}});
-  if(pick&&pick.external&&pick.urlTemplate&&
-     KanalistoTvService.getSubtitleText)
-   return KanalistoTvService.getSubtitleText(pick.urlTemplate)
+  if(pick&&pick.external&&pick.urlTemplate)
+   return subtitleTextOf(pick.urlTemplate)
     .then(function(r){
      if(r&&r.vtt&&r.vtt.indexOf('-->')>=0){
       externalVtt[subKey(pick)]=r.vtt;
       persistVtt(subKey(pick),r.vtt);}});
-  if(!pick&&ref&&KanalistoTvService.getSubtitles)
-   return KanalistoTvService.getSubtitles('movie',ref)
+  if(!pick&&ref)
+   return subtitleSidecars(ref)
     .then(function(r){
      entry.tracks=entry.tracks.concat((r&&r.subtitles)||[]);
      var side=window.KanalistoSubtitles?
       KanalistoSubtitles.pickPreferred(entry.tracks,subtitlePref()):null;
-     if(side&&side.urlTemplate&&KanalistoTvService.getSubtitleText&&
+     if(side&&side.urlTemplate&&
         !cachedVttFor(subKey(side)))
-      return KanalistoTvService.getSubtitleText(side.urlTemplate)
+      return subtitleTextOf(side.urlTemplate)
        .then(function(rr){
         if(rr&&rr.vtt&&rr.vtt.indexOf('-->')>=0){
          externalVtt[subKey(side)]=rr.vtt;
@@ -1868,6 +1970,17 @@ function scheduleSubtitlePrefetchForElement(el){
 function prefetchedSubtitleEntry(c){
  var key=c?subtitlePrefetchKey(c):'';
  return key?subtitlePrefetch[key]||null:null;}
+/* Sidecar subtitles: LG service, or browser Xtream/fetch on
+   Samsung (no native service). Embedded MKV demux stays LG-only;
+   Samsung embedded tracks come from AVPlay instead. */
+function subtitleSidecars(ref){
+ if(serviceAvailable())return subtitleSidecars(ref);
+ if(window.KanalistoXtream)return KanalistoXtream.getVodSubtitles(tvCreds(),ref);
+ return Promise.resolve({subtitles:[]});}
+function subtitleTextOf(tpl){
+ if(serviceAvailable())return KanalistoTvService.getSubtitleText(tpl);
+ if(window.KanalistoXtream)return KanalistoXtream.fetchSubtitleText(tpl,tvCreds());
+ return Promise.reject(new Error('subtitles unavailable'));}
 function subtitleNetworkAllowed(){
  var v=$('video');
  if(!window.KanalistoPlayer||!KanalistoPlayer.subtitleWorkAllowed)
@@ -1893,13 +2006,19 @@ function queueSubtitleTrack(t,remember){
 function updateSubtitleCue(){
  var el=$('subtitleCue');if(!el||!activeSubKey)return;
  var v=$('video'),texts=[];
+ if(avplayActive&&activeSubTrack&&activeSubTrack.avplay){
+  var at=window.KanalistoSubtitles?
+   KanalistoSubtitles.cleanCueText(avplayCueText):avplayCueText;
+  if(at===subtitleShown)return;
+  subtitleShown=at;el.textContent=at;
+  el.classList.toggle('hidden',!at);return;}
  /* Partial demux (0.6.48): extraction is playhead-first and
     sequential, so re-ask the service before coverage runs out;
     it accumulates cues and never refetches scanned clusters. */
  if(subtitlePartial&&activeSubTrack&&activeSubTrack.demux&&
     !subtitleLoading&&Date.now()>subtitleReloadAt&&
     subtitleCues.length&&
-    (v.currentTime||0)>subtitleCues[subtitleCues.length-1].end-45){
+    engineTime()>subtitleCues[subtitleCues.length-1].end-45){
   if(!subtitleNetworkAllowed()){subtitleReloadAt=Date.now()+15000;}
   else{subtitleReloadAt=Date.now()+20000;
    applySubtitle(activeSubTrack,false);}}
@@ -1909,7 +2028,7 @@ function updateSubtitleCue(){
  if(Date.now()<subtitleTestUntil&&subtitleTestText)
   texts=[subtitleTestText];
  else if(subtitleCues.length&&window.KanalistoSubtitles)
-  texts=KanalistoSubtitles.cuesAt(subtitleCues,v.currentTime||0);
+  texts=KanalistoSubtitles.cuesAt(subtitleCues,engineTime());
  else{/* Embedded native track must stay 'showing': on webOS
     'hidden' can unload cues entirely, which is exactly the
     detected-but-nothing-shows failure. Empty activeCues must
@@ -1926,7 +2045,7 @@ function updateSubtitleCue(){
     subtitleDiag.last=cur.track.cues[cur.track.cues.length-1].endTime;}}
   if(list)for(var i=0;i<list.length;i++){
    var c=list[i];
-   if((v.currentTime||0)>=c.startTime&&(v.currentTime||0)<c.endTime)
+   if(engineTime()>=c.startTime&&engineTime()<c.endTime)
     texts.push(window.KanalistoSubtitles?
      KanalistoSubtitles.cleanCueText(c.text):c.text);}}
  var text=texts.join('\n');
@@ -1982,6 +2101,23 @@ function embeddedSubtitleTracks(){
      KanalistoSubtitles.langOf(t.language||t.label):'',
     track:t,external:false,active:t.mode==='showing'});}}catch(e){}
  return out;}
+/* Samsung AVPlay embedded tracks (Tizen parity): TEXT tracks from
+   getTotalTrackInfo merge into the same picker; cues arrive via
+   onsubtitlechange and paint in our overlay. */
+function mergeAvPlayTracks(){
+ if(!avplayActive||!window.KanalistoAvPlay||!current)return;
+ var found=[];
+ try{found=KanalistoAvPlay.tracks().filter(function(t){
+  return t.type==='TEXT';}).map(function(t){
+  return {label:t.label||t.language||('Subs '+(t.index+1)),
+   language:window.KanalistoSubtitles?
+    KanalistoSubtitles.langOf(t.language||t.label):'',
+   avplay:true,avplayIndex:t.index,external:false};});}catch(e){}
+ if(!found.length)return;
+ externalSubs=externalSubs.filter(function(t){return !t.avplay;})
+  .concat(found);
+ if(found.length)markSubtitlesKnown(current);
+ renderPlayerOverlay();}
 function subtitleTracks(){
  var all=embeddedSubtitleTracks().concat(externalSubs).map(function(t){
   return Object.assign({},t,{active:subKey(t)===activeSubKey});});
@@ -2003,7 +2139,8 @@ function subtitleTracks(){
  return window.KanalistoSubtitles?
   KanalistoSubtitles.sortTracks(all):all;}
 function subKey(t){
- return t.luna?'luna:'+t.lunaIndex
+ return t.avplay?'avplay:'+t.avplayIndex
+  :t.luna?'luna:'+t.lunaIndex
   :t.demux?'demux:'+t.urlTemplate+':'+t.trackNumber
   :t.external?'ext:'+(t.urlTemplate||t.label)
   :'emb:'+(t.language||'')+':'+t.label;}
@@ -2042,6 +2179,9 @@ function applySubtitle(t,remember){
    tracks:subtitleTracks().length,cues:0,first:null,last:null,
    scan:subtitleDiag.scan,error:''};
   activeSubTrack=null;subtitlePartial=false;pendingSubtitleTrack=null;
+  if(avplayActive&&window.KanalistoAvPlay)
+   try{KanalistoAvPlay.selectTextTrack(-1);}catch(e){}
+  avplayCueText='';
   if(window.KanalistoMediaSubs)KanalistoMediaSubs.disable(v);
   stopSubtitleRenderer();clearExternalTrackEl();
   if(remember)try{localStorage.setItem(
@@ -2057,6 +2197,12 @@ function applySubtitle(t,remember){
   label:subLabel,tracks:subtitleTracks().length,cues:0,first:null,
   last:null,scan:subtitleDiag.scan,error:''};
  $('playNote').textContent='Subtitles: '+subLabel;
+ if(t.avplay){
+  activeSubTrack=t;clearExternalTrackEl();avplayCueText='';
+  try{KanalistoAvPlay.selectTextTrack(t.avplayIndex);}catch(e){}
+  subtitleDiag.source='avplay';
+  startSubtitleRenderer([],subLabel);
+  renderPlayerOverlay();return;}
  if(t.luna){
   /* Primary: TV pipeline draws embedded subs itself. Failure
      falls back to the demux track of the same language. */
@@ -2120,7 +2266,7 @@ function applySubtitle(t,remember){
   ?KanalistoTvService.getEmbeddedSubtitleText(
     t.urlTemplate,t.trackNumber,v.currentTime||0,
     isFinite(v.duration)?v.duration:0,20000)
-  :KanalistoTvService.getSubtitleText(t.urlTemplate);
+  :subtitleTextOf(t.urlTemplate);
  load.then(function(r){
   subtitleLoading=false;subtitleGraceUntil=Date.now()+10000;
   subtitlePartial=!!(r&&r.diagnostics&&r.diagnostics.partial);
@@ -2249,7 +2395,7 @@ function resetSubtitles(c){
     MULTI SUB titles and .mkv sources are scanned on open. */
  var variant=(c.variants&&c.variants[c.variantIndex||0])||c;
  var tpl=variant.streamUrlTemplate||c.streamUrlTemplate||'';
- if(KanalistoTvService.getEmbeddedSubtitles&&tpl&&
+ if(serviceAvailable()&&tpl&&
     (/\.mkv(\?|$)/i.test(tpl)||
      /multi[\s._-]*sub|legendado|subtitul/i.test(
       (c.name||'')+' '+(c.group||'')))){
@@ -2307,7 +2453,7 @@ function resetSubtitles(c){
  if(pre&&(pre.promise||pre.ready))return;
  var ref=c.refId||((/\/movie\/\{username\}\/\{password\}\/(\d+)/
   .exec(c.streamUrlTemplate||''))||[])[1];
- if(!ref||!KanalistoTvService.getSubtitles)return;
+ if(!ref)return;
  /* Sidecar discovery also waits for stable playback (0.6.50):
     no provider requests at all while probe/candidate settles. */
  var apiWaitUntil=Date.now()+60000;
@@ -2319,7 +2465,7 @@ function resetSubtitles(c){
     lastVideoAdvanceAt&&Date.now()-lastVideoAdvanceAt<3000);
   if(!stable&&Date.now()<apiWaitUntil){
    setTimeout(fetchSidecars,3000);return;}
-  KanalistoTvService.getSubtitles('movie',ref).then(function(r){
+  subtitleSidecars(ref).then(function(r){
    if(current!==forChannel)return;
    mergeSubtitleTracks((r&&r.subtitles)||[],forChannel);
   }).catch(function(){});})();}
@@ -2358,6 +2504,11 @@ function openSubtitlePicker(){
  refreshNav('quality-'+Math.max(0,at));}
 function audioTracks(){
  var v=$('video'),out=[];
+ if(avplayActive&&window.KanalistoAvPlay){
+  try{return KanalistoAvPlay.tracks().filter(function(t){
+   return t.type==='AUDIO';}).map(function(t,i){
+   return {label:t.label||t.language||('Audio '+(i+1)),
+    avplayIndex:t.index,active:!!t.active};});}catch(e){return [];}}
  try{if(v.audioTracks)for(var i=0;i<v.audioTracks.length;i++){
   var t=v.audioTracks[i];
   out.push({label:t.label||t.language||('Audio '+(i+1)),track:t,
@@ -2366,9 +2517,9 @@ function audioTracks(){
 function updateTimeline(){
  if(!isVodCurrent())return;
  var v=$('video'),buffered=0;
- try{if(v.buffered.length)buffered=v.buffered.end(v.buffered.length-1);}
+ try{if(!avplayActive&&v.buffered.length)buffered=v.buffered.end(v.buffered.length-1);}
  catch(e){}
- var tl=KanalistoPlayer.timeline(v.currentTime||0,v.duration,buffered);
+ var tl=KanalistoPlayer.timeline(engineTime(),engineDuration(),buffered);
  $('seekPlayed').style.width=tl.percent+'%';
  $('seekBuffered').style.width=tl.bufferedPercent+'%';
  $('seekKnob').style.left=tl.percent+'%';
@@ -2376,7 +2527,7 @@ function updateTimeline(){
  $('timeRemaining').textContent=tl.remaining;
  $('seekBar').setAttribute('aria-valuenow',String(Math.round(tl.percent)));}
 function renderPlayerOverlay(){
- var v=$('video'),paused=v.paused||v.ended,vod=isVodCurrent();
+ var v=$('video'),paused=enginePaused(),vod=isVodCurrent();
  $('playerPrev').classList.toggle('hidden',vod);
  $('playerChannels').classList.toggle('hidden',vod);
  $('playerNext').classList.toggle('hidden',vod);
@@ -2408,8 +2559,8 @@ function scheduleOverlayHide(){
  if(overlayTimer)clearTimeout(overlayTimer);
  overlayTimer=setTimeout(function(){
   var v=$('video');
-  if(playerOpen()&&!channelListOpen&&!v.paused&&!v.ended&&
-     v.readyState>=3&&
+  if(playerOpen()&&!channelListOpen&&!enginePaused()&&
+     engineReady()>=3&&
      $('qualityPicker').classList.contains('hidden'))
    hidePlayerOverlay();
   else if(playerOpen())scheduleOverlayHide();},4000);}
@@ -2547,8 +2698,10 @@ function zapChannel(dir,focusId){
   {keepList:channelListOpen,suppressList:!channelListOpen});}
 function seekBy(delta,focusId){
  var v=$('video');if(!isVodCurrent())return;
- try{v.currentTime=KanalistoPlayer.seekTarget(
-  v.currentTime||0,delta,v.duration);}catch(e){}
+ try{var target=KanalistoPlayer.seekTarget(
+  engineTime(),delta,engineDuration());
+  if(avplayActive&&window.KanalistoAvPlay)KanalistoAvPlay.seekTo(target);
+  else v.currentTime=target;}catch(e){}
  updateTimeline();showPlayerOverlay(focusId);}
 function cycleSubtitles(){openSubtitlePicker();}
 function cycleAudio(){
@@ -2556,14 +2709,20 @@ function cycleAudio(){
  var cur=0;audio.forEach(function(t,i){if(t.active)cur=i;});
  var next=KanalistoPlayer.cycleTrack(cur,audio.length,false);
  audio.forEach(function(t,i){if(t.track)t.track.enabled=i===next;});
+ if(avplayActive&&window.KanalistoAvPlay&&audio[next])
+  try{KanalistoAvPlay.selectAudioTrack(audio[next].avplayIndex);}catch(e){}
  $('playNote').textContent='Audio: '+audio[next].label;
  showPlayerOverlay('playerAudio');}
 function togglePlayPause(){
  var v=$('video');
- if(v.paused||v.ended){userPaused=false;
-  var pr=v.play();if(pr&&pr.catch)pr.catch(function(){});
+ if(enginePaused()){userPaused=false;
+  if(avplayActive&&window.KanalistoAvPlay)KanalistoAvPlay.resume();
+  else{var pr=v.play();if(pr&&pr.catch)pr.catch(function(){});}
   reportState('playing');}
- else{userPaused=true;v.pause();reportState('paused');}
+ else{userPaused=true;
+  if(avplayActive&&window.KanalistoAvPlay)KanalistoAvPlay.pause();
+  else v.pause();
+  reportState('paused');}
  showPlayerOverlay('playerPlayPause');}
 function closePlayer(){saveResumePosition(true);playAttempt++;userPaused=false;closeChannelList();streamDiag([]);activeSubKey='';externalSubs=[];pendingSubtitleTrack=null;subtitleGraceUntil=0;playbackRecovering=false;stopSubtitleRenderer();clearExternalTrackEl();$('freezeFrame').classList.add('hidden');
  hidePlayerOverlay();
@@ -2584,10 +2743,12 @@ $('playerNextEp').onclick=function(){
  var n=nextEpisode();
  if(n)playEpisode(seriesContext.series,seriesContext.episodes,n.index);};
 $('seekBar').onclick=function(e){
- var v=$('video');if(!isVodCurrent()||!isFinite(v.duration))return;
+ var v=$('video');if(!isVodCurrent()||!isFinite(engineDuration()))return;
  var r=$('seekBar').getBoundingClientRect();
  var ratio=Math.max(0,Math.min(1,(e.clientX-r.left)/r.width));
- try{v.currentTime=ratio*v.duration;}catch(err){}
+ try{if(avplayActive&&window.KanalistoAvPlay)
+   KanalistoAvPlay.seekTo(ratio*engineDuration());
+  else v.currentTime=ratio*v.duration;}catch(err){}
  updateTimeline();showPlayerOverlay('seekBar');};
 $('playerNext').onclick=function(){zapChannel(1,'playerNext');};
 $('playerFav').onclick=function(){if(!current)return;
@@ -2646,11 +2807,11 @@ function setCatalogue(list,label){if(!list.length)throw new Error('No channels f
  invalidateCaches();source=label;group='All';gridStart=0;
  migrateRecent();
  country='All';enforceCountrySelection(true);
- try{if(list.length<=2000)localStorage.setItem('kanalisto.catalogue',
-   JSON.stringify(list));
-  else localStorage.removeItem('kanalisto.catalogue');
+ try{if(list.length<=2000&&window.KanalistoSecureStore)
+   KanalistoSecureStore.encryptBlob('catalogue',JSON.stringify(list));
+  localStorage.removeItem('kanalisto.catalogue');
   localStorage.setItem('kanalisto.catalogueCount',String(list.length));
- }catch(e){try{localStorage.removeItem('kanalisto.catalogue');}catch(e2){}}
+ }catch(e){}
  renderCountries();renderGroups();search();showView('browse');
  persistStartCacheSoon();preloadRelevantIconsSoon();}
 function showDemo(){setCatalogue((window.KANALISTO_SAMPLE||[]).slice(),'Demo catalogue (fake channels)');}
@@ -2735,7 +2896,7 @@ function adoptPendingPairing(){
  deviceId=pendingPairing.deviceId;deviceToken=pendingPairing.deviceToken;
  pendingPairing=null;lostDeviceFailures=0;
  try{localStorage.setItem('kanalisto.deviceId',deviceId);
-  localStorage.setItem('kanalisto.deviceToken',deviceToken);
+  storeDeviceToken(deviceToken);
   localStorage.removeItem('kanalisto.pendingPairing');}catch(e){}
  setPairStatus('Paired. Playlist and settings preserved.');
  pollCommands();pollOnboarding();pollPreferences();
@@ -2763,7 +2924,7 @@ function createPairing(){
  setPairStatus('Connecting…');
  return KanalistoCrypto.ensureTvKeyPair().then(function(record){
   return apiRetry('/pairing',{method:'POST',body:JSON.stringify({
-   deviceName:'LG TV',platform:'webos',publicKeyJwk:record.publicJwk})});
+   deviceName:(window.KanalistoPlatform&&KanalistoPlatform.deviceName)||'LG TV',platform:(window.KanalistoPlatform&&KanalistoPlatform.platform)||'webos',publicKeyJwk:record.publicJwk})});
  }).then(function(data){
   pairingExpiresAt=Date.parse(data.expiresAt)||(Date.now()+5*60*1000);
   if(deviceId&&deviceToken&&deviceId!==data.deviceId){
@@ -2778,7 +2939,7 @@ function createPairing(){
   }else{
    deviceId=data.deviceId;deviceToken=data.deviceToken;
    localStorage.setItem('kanalisto.deviceId',deviceId);
-   localStorage.setItem('kanalisto.deviceToken',deviceToken);
+   storeDeviceToken(deviceToken);
   }
   if(!hasRealCatalogue()&&!kanalistoConfigured)
    localStorage.removeItem('kanalisto.ready');
@@ -2814,9 +2975,19 @@ function fetchCataloguePages(offset,acc,opts){
 }
 function storeCredentials(base,user,pass){
  providerBase=base||'';tvUsername=user||'';tvPassword=pass||'';
- localStorage.setItem('kanalisto.providerBase',providerBase);
- localStorage.setItem('kanalisto.username',tvUsername);
- localStorage.setItem('kanalisto.password',tvPassword);}
+ /* Encrypted at rest (secure-store vault); plaintext legacy keys
+    are removed by migration and never written again. */
+ if(window.KanalistoSecureStore){
+  KanalistoSecureStore.set('providerBase',providerBase);
+  KanalistoSecureStore.set('username',tvUsername);
+  KanalistoSecureStore.set('password',tvPassword);}
+ ['kanalisto.providerBase','kanalisto.username','kanalisto.password']
+  .forEach(function(k){try{localStorage.removeItem(k);}catch(e){}});}
+function storeDeviceToken(token){
+ deviceToken=token||'';
+ if(window.KanalistoSecureStore)
+  KanalistoSecureStore.set('deviceToken',deviceToken);
+ try{localStorage.removeItem('kanalisto.deviceToken');}catch(e){}}
 function fetchServiceLogos(offset,acc,onPage){
  return KanalistoTvService.getLocalLogosPage(offset,5000).then(function(page){
   var keys=Object.keys(page.entries||{});
@@ -2940,13 +3111,26 @@ function processPlaylist(){
     return serviceLoad.catch(function(serviceError){
      if(serviceError&&serviceError.code&&serviceError.code!=='')throw serviceError;
      setPairStatus('Downloading playlist on this TV…');
+     /* No native service (Samsung): Xtream API from the TV web
+        app first (live+movies+series), M3U download as fallback. */
+     var xtreamLoad=(window.KanalistoXtream&&payload.username)?
+      browserXtreamLoad({providerBase:payload.providerBase,
+       username:payload.username,password:payload.password},
+       function(stage,n){
+        setPairStatus(stage==='xtream_vod'?'Loading movies… '+n+' so far'
+         :stage==='xtream_series'?'Loading series… '+n+' so far'
+         :stage==='xtream_live'?'Loading live channels (Xtream)…'
+         :'Signing in to provider (Xtream)…');})
+       .then(function(){return null;})
+      :Promise.reject(new Error('no xtream login'));
+     return xtreamLoad.catch(function(){
      return KanalistoPlaylistFetch.fetchAndParse(payload).then(function(result){
      storeCredentials(result.providerBase,result.username,result.password);
      if(result.localLogos)mergeLogos(result.localLogos);
      setPairStatus('Sending '+result.channels.length+' channels to catalogue…');
      return apiRetry('/devices/'+deviceId+'/catalogue',{method:'POST',body:JSON.stringify({
       name:'My playlist',providerHash:result.providerHash,channels:result.channels})});
-     });
+     });});
     });
    });
   });
@@ -3089,7 +3273,7 @@ if(diagnosticsToggle)diagnosticsToggle.onclick=function(){
 renderDiagnosticsToggle();
 /* Settings > Account: paired account email, device, catalogue, versions,
    storage mode. No credentials are ever shown. */
-var APP_VERSION='0.6.54';
+var APP_VERSION='0.6.55';
 /* Installed version visible everywhere: header (home/browse), side rail,
    pairing screen, settings About. Service version appended when it answers. */
 function renderVersionBadges(serviceVersion){
@@ -3151,6 +3335,10 @@ $('resetPairBtn').onclick=function(){
   'kanalisto.providerBase','kanalisto.username','kanalisto.password','kanalisto.tvKeyJwk','kanalisto.localLogos','kanalisto.recent']
   .forEach(function(k){localStorage.removeItem(k);});
  deviceId='';deviceToken='';providerBase='';tvUsername='';tvPassword='';hasPairCode=false;$('pairQr').innerHTML='';
+ if(window.KanalistoSecureStore){
+  KanalistoSecureStore.clear();
+  KanalistoSecureStore.removeBlob&&KanalistoSecureStore.removeBlob('startCache');
+  KanalistoSecureStore.removeBlob&&KanalistoSecureStore.removeBlob('catalogue');}
  startCacheSnapshot=null;instantStart=false;
  if(window.KanalistoTvService)KanalistoTvService.clear();
  catalogueIndex=window.KanalistoCatalogueIndex.create({});
@@ -3224,6 +3412,8 @@ $('search').addEventListener('input',function(){
 var exiting=false;
 function exitApp(){
  exiting=true;
+ if(window.KanalistoPlatform&&KanalistoPlatform.exitApp){
+  try{KanalistoPlatform.exitApp();return;}catch(e){}}
  try{if(window.PalmSystem&&PalmSystem.platformBack){PalmSystem.platformBack();return;}}catch(e){}
  try{window.close();}catch(e){}
 }
@@ -3255,7 +3445,7 @@ try{
 }catch(e){}
 /* D-pad / Magic Remote: explicit rows via KanalistoFocus. */
 document.addEventListener('keydown',function(e){
- var back=e.keyCode===461||e.keyCode===27||e.key==='GoBack';
+ var back=e.keyCode===461||e.keyCode===10009||e.keyCode===27||e.key==='GoBack'; /* 461 LG, 10009 Samsung */
  if(searchEditing){
   if(back){closeSearch('searchBtn');e.preventDefault();}
   else if(e.keyCode===13){ /* Enter: done typing, go to first result */
@@ -3600,6 +3790,38 @@ function refreshCatalogueBehind(){
      return null;});})(0)
  .then(function(rows){mergeCatalogueBehind(rows);loadLogosBehind();})
  .catch(function(){});}
+/* Encrypted-at-rest init: decrypt vault (credentials/token/key),
+   migrate legacy plaintext, load encrypted start-cache/catalogue,
+   THEN boot. Decrypt is milliseconds; splash covers it. */
+function initSecureStorage(){
+ if(!window.KanalistoSecureStore)return Promise.resolve();
+ return KanalistoSecureStore.init().then(function(){
+  providerBase=KanalistoSecureStore.get('providerBase')||providerBase;
+  tvUsername=KanalistoSecureStore.get('username')||tvUsername;
+  tvPassword=KanalistoSecureStore.get('password')||tvPassword;
+  deviceToken=KanalistoSecureStore.get('deviceToken')||deviceToken;
+  return KanalistoSecureStore.migratePlain('startCache',
+   window.KanalistoStartCache?KanalistoStartCache.KEY:'kanalisto.startCache.v2')
+  .then(function(text){
+   if(text&&!startCacheSnapshot){
+    try{var snap=JSON.parse(text);
+     if(snap&&snap.rows&&snap.rows.length){
+      startCacheSnapshot=snap;
+      if(kanalistoConfigured&&!catalogue.length){
+       pendingInitialRows=snap.rows.concat(snap.homeRows||[]);
+       instantStart=true;source='Your catalogue';
+       indexRows(pendingInitialRows);pendingInitialRows=null;}
+      if(snap.logos)Object.keys(snap.logos).forEach(function(k){
+       if(!localLogos[k])localLogos[k]=snap.logos[k];});
+      rebuildLogoIndex();}}catch(e){}}
+   return KanalistoSecureStore.migratePlain('catalogue',
+    'kanalisto.catalogue');})
+  .then(function(text){
+   if(text&&!catalogue.length){
+    try{var rows=JSON.parse(text);
+     if(rows&&rows.length){indexRows(rows);
+      source='Your catalogue';}}catch(e){}}});
+ }).catch(function(){});}
 $('bootRetryBtn').onclick=function(){bootRestore();};
 $('bootHomeBtn').onclick=function(){
  bootGen++;finishBoot();
@@ -3608,5 +3830,5 @@ $('bootHomeBtn').onclick=function(){
    'Demo catalogue (fake channels)');showView('browse',homeFocusId());
   if(deviceId){pollCommands();pollOnboarding();pollPreferences();}
   else createPairing();}};
-bootRestore();
+initSecureStorage().then(function(){bootRestore();});
 })();

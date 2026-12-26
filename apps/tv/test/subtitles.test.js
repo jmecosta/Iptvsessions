@@ -88,8 +88,8 @@ test('0.6.39 picker wiring: embedded+external, auto PT/EN, Back focus', () => {
   assert.match(app, /t\.external\?'External':'Embedded'/);
   assert.match(app, /pickPreferred\(\s*subtitleTracks\(\),subtitlePref\(\)\)/);
   assert.match(app, /kanalisto\.subtitleLang/);
-  assert.match(app, /getSubtitles\('movie',ref\)/);
-  assert.match(app, /getSubtitleText\(t\.urlTemplate\)/);
+  assert.match(app, /subtitleSidecars\(ref\)/);
+  assert.match(app, /subtitleTextOf\(t\.urlTemplate\)/);
   assert.match(app, /data-kanalisto-external/);
   assert.match(app, /pickerMode==='subs'\?'playerSubs'/);
   assert.match(app, /\$\('playerSubs'\)\.classList\.toggle\('hidden',!vod\)/);
@@ -222,7 +222,7 @@ test('0.6.46 Back from movie restores exact grid scroll/focus', () => {
   assert.match(app, /if\(!restoreBrowseState\(\)\)\{search\(\);refreshNav\(homeFocusId\(\)\);\}/);
   /* Zap/next-episode inside the player never overwrites snapshot. */
   assert.match(app, /if\(playerOpen\(\)&&browseSnapshot\)return;/);
-  assert.equal(JSON.parse(read('apps/webos/appinfo.json')).version, '0.6.54');
+  assert.equal(JSON.parse(read('apps/webos/appinfo.json')).version, '0.6.55');
 });
 
 test('0.6.46 visible test cue + diagnostics count/first/nearest', () => {

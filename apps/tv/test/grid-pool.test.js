@@ -124,5 +124,5 @@ test('0.6.54 wiring: persistent pool DOM, no grid innerHTML', () => {
     'apps/tizen/js/focus-nav.js'), 'utf8'), focus);
   const appinfo = JSON.parse(fs.readFileSync(
     path.join(root, 'apps/webos/appinfo.json'), 'utf8'));
-  assert.equal(appinfo.version, '0.6.54');
+  assert.equal(appinfo.version, '0.6.55');
 });

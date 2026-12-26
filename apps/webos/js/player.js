@@ -66,6 +66,15 @@
   /* <source type> for the native Starfish pipeline. */
   function sourceType(url, vod) {
     var clean = String(url || '').split('?')[0].toLowerCase();
+    /* Samsung HTML5 fallback: mediaOption is LG-only syntax and a
+       Tizen <source> carrying it may be rejected outright. Plain
+       MIME types there; AVPlay is the primary Tizen engine. */
+    if (global.KanalistoPlatform && global.KanalistoPlatform.plainSourceTypes) {
+      if (/\.m3u8$/.test(clean)) return 'application/x-mpegURL';
+      if (/\.ts$/.test(clean)) return 'video/mp2t';
+      if (/\.(mp4|mkv|avi|mov|webm|m4v)$/.test(clean)) return 'video/mp4';
+      return vod ? 'video/mp4' : '';
+    }
     if (/\.m3u8$/.test(clean)) {
       return 'application/vnd.apple.mpegurl;mediaOption=' + mediaOption('HLS');
     }

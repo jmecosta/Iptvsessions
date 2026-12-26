@@ -1,11 +1,11 @@
 <?xml version="1.0" encoding="UTF-8"?>
-<widget xmlns="http://www.w3.org/ns/widgets" xmlns:tizen="http://tizen.org/ns/widgets" id="https://kanalisto.example/app" version="0.3.2" viewmodes="maximized">
+<widget xmlns="http://www.w3.org/ns/widgets" xmlns:tizen="http://tizen.org/ns/widgets" id="https://kanalisto.example/app" version="0.6.55" viewmodes="maximized">
   <tizen:application id="KanalistoApp.Kanalisto" package="KanalistoApp" required_version="2.3"/>
   <content src="index.html"/>
   <feature name="http://tizen.org/feature/screen.size.normal.1920.1080"/>
   <icon src="images/icon.png"/>
   <name>Kanalisto</name>
-  <description>Fast bring-your-own-playlist IPTV accelerator for Samsung TV. No channels included; shared cloud catalogue cache, instant search, dynamic filtered playlists.</description>
+  <description>Fast bring-your-own-playlist IPTV player for Samsung TV. No channels included; phone pairing, cached catalogue, instant search, movies/series with subtitles.</description>
   <author href="https://kanalisto.example">Kanalisto</author>
   <access origin="*" subdomains="true"/>
   <tizen:privilege name="http://tizen.org/privilege/internet"/>

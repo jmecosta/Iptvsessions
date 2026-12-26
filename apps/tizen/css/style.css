@@ -1,77 +1,67 @@
-*{box-sizing:border-box;margin:0;padding:0}
-html,body{width:1920px;height:1080px;overflow:hidden;background:#0a0e18;color:#eef2f7;font-family:Arial,Helvetica,sans-serif}
-header{display:flex;align-items:center;gap:36px;padding:28px 48px 10px}
-.logo{font-size:52px;font-weight:800;letter-spacing:-1px}.logo span{color:#2dd4bf}
-.tagline{font-size:24px;color:#9fb0c3;flex:1}
-.stats{font-size:22px;color:#2dd4bf;text-align:right}
-main{padding:10px 48px}
-.toolbar{display:flex;flex-direction:column;gap:16px}
-.searchWrap{display:flex;align-items:center;gap:16px;background:#141b2c;border:3px solid #24304a;border-radius:16px;padding:18px 24px}
-.searchIcon{font-size:40px;color:#2dd4bf}
-#searchInput{flex:1;background:transparent;border:0;outline:0;color:#fff;font-size:34px}
-.ms{font-size:22px;color:#2dd4bf;min-width:130px;text-align:right}
-.groups,.actions{display:flex;gap:14px;flex-wrap:wrap}
-.chip,.btn{background:#141b2c;color:#dbe6f2;border:3px solid #24304a;border-radius:999px;padding:14px 28px;font-size:26px;cursor:pointer}
-.chip.active{background:#0f766e;border-color:#2dd4bf;color:#fff}
-.results{display:grid;grid-template-columns:repeat(4,1fr);gap:16px;margin-top:20px;max-height:560px;overflow:hidden}
-.card{background:#111827;border:3px solid #1f2a3f;border-radius:16px;padding:22px;min-height:118px;cursor:pointer}
-.card .name{font-size:30px;font-weight:700;line-height:1.15}
-.card .group{font-size:22px;color:#2dd4bf;margin-top:8px}
-.card .play{font-size:20px;color:#8fa3ba;margin-top:6px}
-.focused{border-color:#2dd4bf!important;box-shadow:0 0 0 4px rgba(45,212,191,.35);transform:scale(1.02);outline:none}
-.hint{margin-top:18px;font-size:22px;color:#7d90a8}
-.hidden{display:none!important}
-.overlay{position:fixed;inset:0;background:#05080f;z-index:10}
-#video{width:1920px;height:900px;background:#000}
-.playerBar{display:flex;justify-content:space-between;align-items:center;padding:24px 48px}
-.playerBar h2{font-size:44px}.playerBar p{font-size:24px;color:#9fb0c3;margin-top:6px}
-.error{color:#fca5a5!important}
-.panel{max-width:1300px;margin:70px auto;background:#111827;border:2px solid #24304a;border-radius:20px;padding:44px}
-.panel h2{font-size:42px;margin-bottom:24px}
-.panel p,.panel li{font-size:26px;line-height:1.5;color:#cbd8e6}
-.panel ul{margin-left:30px}
-.field{width:100%;background:#0a0e18;border:3px solid #24304a;border-radius:12px;color:#fff;font-size:28px;padding:18px;margin:14px 0}
-textarea.field{height:380px;font-size:20px;font-family:monospace}
-.panel .btn{margin-top:22px;margin-right:14px}
+*{box-sizing:border-box}html,body{margin:0;width:1920px;height:1080px;overflow:hidden;background:#070b14;color:#f4f7ff;font-family:"LG Smart UI","Helvetica Neue",Arial,sans-serif}
+header{height:96px;display:flex;align-items:center;gap:36px;padding:0 48px;background:#0b1220;border-bottom:2px solid #1d2a44}
+.logo{font-size:46px;font-weight:800;letter-spacing:-1px}.logo span{color:#38e1c6}.stats{font-size:24px;color:#9fb2d8;flex:1}
+nav{display:flex;gap:14px}button,input,textarea{font:inherit;color:#f4f7ff;background:#121d31;border:2px solid #2a3c5f;border-radius:14px;padding:16px 22px;font-size:26px}
+button{cursor:pointer}.primary{background:#0e7c6b;border-color:#38e1c6;font-weight:700}
+.focused,button:focus,input:focus,textarea:focus{outline:5px solid #ffd166;outline-offset:3px;background:#1b2c4b}
+main{padding:30px 48px}.view{display:none}.view.active{display:block}
+.toolbar{display:flex;align-items:center;gap:22px}.toolbar #search{width:620px;font-size:32px;padding:20px 26px}
+.groups{display:flex;gap:12px;flex-wrap:wrap}.chip{border-radius:999px;padding:14px 24px}.chip.on{background:#38e1c6;color:#06231e;font-weight:800}
+.timing{font-size:24px;color:#38e1c6;white-space:nowrap}
+.results{margin-top:26px;display:grid;grid-template-columns:repeat(4,1fr);gap:18px;max-height:690px;overflow:hidden}
+.card{text-align:left;min-height:118px;padding:20px 24px}.card b{display:block;font-size:30px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.card small{font-size:22px;color:#9fb2d8}.hint{font-size:22px;color:#7f92b5}
+h1{font-size:52px;margin:8px 0 14px}h2{font-size:36px}p,label{font-size:27px;line-height:1.45;color:#c7d4ee}label{display:block;margin:24px 0 10px}
+.wide{width:1300px}.row{display:flex;gap:16px;margin:22px 0;align-items:center}.small{width:150px}
+textarea{width:100%;font-size:21px;line-height:1.35}.status{font-size:25px;color:#38e1c6;min-height:36px;margin:14px 0}
+.player{position:fixed;inset:0;background:#000;z-index:10}.hidden{display:none!important}
+video{position:absolute;inset:0;width:100vw;height:100vh;background:#000;object-fit:contain}
 
-.pairCode{font-size:120px;font-weight:800;letter-spacing:18px;color:#2dd4bf;text-align:center;margin:30px 0}
+.pairCode{font-size:130px;font-weight:800;letter-spacing:20px;color:#38e1c6;margin:36px 0}
+.pairView{text-align:center;padding-top:70px}.pairView p{font-size:32px}.pairView .row{justify-content:center}.pairView .status{font-size:30px}
+details{margin-top:36px}summary{font-size:26px;color:#9fb2d8;cursor:pointer}
 
-/* ---- Cinematic home: hero + rails + poster cards ---- */
+/* ---- Cinematic home: hero + rails + poster cards (Netflix/HBO style) ---- */
 body{background:radial-gradient(1200px 600px at 80% -10%,#1b1035 0%,#070b14 55%)}
+header{background:linear-gradient(180deg,rgba(7,11,20,.92),rgba(7,11,20,.55));border-bottom:0;position:relative;z-index:3}
 .logo span{color:#e50914}
 main{padding:6px 0 0 64px}
 .toolbar{padding-right:64px}
-.searchWrap{border-radius:999px;background:rgba(20,28,45,.85)}
-.chip.active{background:#e50914;border-color:#e50914}
-.home{overflow-y:auto;height:760px;padding:10px 0 60px;scrollbar-width:none}
+.toolbar #search{width:460px;background:rgba(20,28,45,.85);border-color:#33415e;border-radius:999px}
+.chip{background:rgba(20,28,45,.85)}
+.chip.on{background:#e50914;color:#fff;border-color:#e50914}
+.home{overflow-y:auto;height:872px;padding:10px 0 60px;scrollbar-width:none}
 .home::-webkit-scrollbar{display:none}
-.hero{position:relative;height:400px;margin:6px 64px 8px 0;border-radius:24px;overflow:hidden;background:#101827}
+.hero{position:relative;height:430px;margin:6px 64px 8px 0;border-radius:24px;overflow:hidden;background:#101827}
 .hero .posterArt{position:absolute;inset:0}
-.hero .posterInitials{font-size:280px;opacity:.16;position:absolute;right:40px;bottom:-70px}
+.hero .posterInitials{font-size:300px;opacity:.16;position:absolute;right:40px;bottom:-70px}
 .hero .posterImg{position:absolute;inset:0;width:100%;height:100%;object-fit:contain;opacity:.85}
-.heroShade{position:absolute;inset:0;background:linear-gradient(90deg,rgba(5,8,15,.94),rgba(5,8,15,.55) 55%,rgba(5,8,15,.05)),linear-gradient(0deg,rgba(5,8,15,.9),transparent 45%)}
-.heroBody{position:absolute;left:56px;bottom:40px;max-width:1050px}
+.heroShade{position:absolute;inset:0;background:linear-gradient(90deg,rgba(5,8,15,.94) 0%,rgba(5,8,15,.55) 55%,rgba(5,8,15,.05) 100%),linear-gradient(0deg,rgba(5,8,15,.9),transparent 45%)}
+.heroBody{position:absolute;left:56px;bottom:44px;max-width:1050px}
 .heroKicker{font-size:22px;font-weight:800;letter-spacing:4px;color:#ff4d4d;text-transform:uppercase}
-.heroTitle{font-size:80px;font-weight:900;line-height:1.02;margin:10px 0 8px}
-.heroMeta{font-size:26px;color:#c7d4ee;margin-bottom:22px}
+.heroTitle{font-size:84px;font-weight:900;line-height:1.02;margin:10px 0 8px;text-shadow:0 4px 30px rgba(0,0,0,.7)}
+.heroMeta{font-size:26px;color:#c7d4ee;margin-bottom:24px}
 .heroBtns{display:flex;gap:16px}
-.heroPlay{background:#fff;color:#000;border:3px solid #fff;font-size:30px;font-weight:900;padding:16px 44px;border-radius:12px;cursor:pointer}
-.heroFav{background:rgba(80,90,110,.55);color:#fff;border:3px solid transparent;font-size:30px;padding:16px 34px;border-radius:12px;cursor:pointer}
-.rail{margin:24px 0 4px}
+.heroPlay{background:#fff;color:#000;border-color:#fff;font-size:30px;font-weight:900;padding:18px 44px;border-radius:12px}
+.heroFav{background:rgba(80,90,110,.55);border-color:transparent;font-size:30px;padding:18px 34px;border-radius:12px}
+.rail{margin:26px 0 4px}
 .railTitle{font-size:34px;font-weight:800;margin:0 0 14px}
 .railRow{display:flex;gap:18px;overflow-x:auto;padding:16px 64px 20px 6px;scrollbar-width:none}
 .railRow::-webkit-scrollbar{display:none}
-.poster{flex:0 0 300px;background:transparent;border:0;padding:0;text-align:left;border-radius:16px;cursor:pointer;transition:transform .18s ease;color:#eef2f7;font-family:inherit}
-.posterArt{position:relative;display:block;height:290px;border-radius:16px;overflow:hidden;box-shadow:0 14px 34px rgba(0,0,0,.55)}
-.posterInitials{position:absolute;inset:0;display:grid;place-items:center;font-size:100px;font-weight:900;color:rgba(255,255,255,.92)}
+.poster{flex:0 0 300px;background:transparent;border:0;padding:0;text-align:left;border-radius:16px;transition:transform .18s ease}
+.posterArt{position:relative;display:block;height:300px;border-radius:16px;overflow:hidden;box-shadow:0 14px 34px rgba(0,0,0,.55)}
+.posterInitials{position:absolute;inset:0;display:grid;place-items:center;font-size:104px;font-weight:900;color:rgba(255,255,255,.92);text-shadow:0 6px 30px rgba(0,0,0,.45)}
 .posterImg{position:absolute;inset:0;width:100%;height:100%;object-fit:contain}
 .posterTitle{display:block;font-size:27px;font-weight:700;margin:12px 4px 2px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
-.posterMeta{display:block;font-size:22px;color:#9fb0c3;margin:0 4px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.posterMeta{display:block;font-size:22px;color:#9fb2d8;margin:0 4px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .posterBadge{color:#ff4d4d}
 .ccBadge{display:inline-block;color:#fff;background:rgba(255,255,255,.16);border:1px solid rgba(255,255,255,.4);border-radius:5px;padding:0 6px;font-size:15px;line-height:1.35;vertical-align:1px}
-.results{display:grid;grid-template-columns:repeat(5,1fr);gap:26px 20px;padding:18px 64px 60px 6px;max-height:760px;overflow-y:auto;scrollbar-width:none}
-.results .poster{flex:none}
-.focused{border-color:#fff!important;box-shadow:0 0 0 4px #fff;transform:scale(1.07);outline:none;z-index:2}
+.results{display:grid;grid-template-columns:repeat(5,1fr);gap:26px 20px;padding:18px 64px 60px 6px;max-height:872px;overflow-y:auto;scrollbar-width:none}
+.results .poster{flex:none;width:auto}
+.results .posterArt{height:270px}
+.poster:focus,.heroPlay:focus,.heroFav:focus{outline:4px solid #fff;outline-offset:2px;background:transparent;transform:scale(1.07);z-index:2}
+button:focus,input:focus{outline-color:#fff}
+.primary{background:#e50914;border-color:#e50914}
 .pairCode{color:#ff4d4d}
 
 .pairRow{display:flex;gap:60px;align-items:center;justify-content:center}.pairQr svg{border-radius:24px}
@@ -88,11 +78,20 @@ header{padding:0 3vw;gap:2vw}header .stats{white-space:nowrap;overflow:hidden;te
 .pairView .hint{font-size:clamp(16px,1.2vw,22px)}
 @media (max-width:1100px){.pairRow{flex-direction:column;gap:2vh}.pairQr svg{width:min(40vmin,300px)}}
 
-/* Explicit row navigation: search button (no keyboard until selected). */
-.toolbar{flex-direction:row;align-items:center}
-.searchBtn{width:460px;text-align:left;background:rgba(20,28,45,.85);border:3px solid #24304a;border-radius:999px;color:#dbe6f2;font-size:30px;padding:18px 26px;cursor:pointer;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
-.searchInput{width:460px;background:rgba(20,28,45,.95);border:3px solid #fff;border-radius:999px;color:#fff;font-size:30px;padding:18px 26px}
-.actions{margin-left:auto}
+/* Overscan-proof pairing (real LG clipped both sides): keep all
+   pairing content inside a centred 86vw safe area, no main offset. */
+main{padding-left:0}
+.pairView{width:86vw;max-width:1500px;margin:0 auto;padding:3vh 2vw;overflow:hidden}
+.pairView p{max-width:100%;overflow-wrap:break-word}
+.pairView .hint{max-width:100%;overflow-wrap:break-word}
+.pairRow{max-width:100%}
+header{padding:0 5vw}
+.home,.toolbar{padding-left:5vw}
+.results{padding-left:5vw}
+
+/* Explicit row navigation: search button (no keyboard until selected),
+   visible focus ring follows the focus manager's .focused class. */
+.toolbar .searchBtn{width:460px;text-align:left;background:rgba(20,28,45,.85);border-color:#33415e;border-radius:999px;font-size:32px;padding:20px 26px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .toolbar .searchInput{width:460px;background:rgba(20,28,45,.95);border:2px solid #fff;border-radius:999px;font-size:32px;padding:20px 26px}
 .focusable.focused{outline:4px solid #fff;outline-offset:2px}
 .poster.focused{outline:4px solid #fff;outline-offset:2px;background:transparent;transform:scale(1.07);z-index:2}
@@ -136,7 +135,86 @@ main{padding-left:0}
 .posterArt.hasLogo{background:#0b1220!important}
 .posterArt.hasLogo .posterInitials{display:none!important}
 
-/* Fixed card geometry (same giant-logo guard as webOS 0.6.0). */
+/* Netflix-style shell: left icon rail, compact country selector,
+   one horizontal group row — no chip walls. */
+body{padding-left:calc(3.6vw + 104px)}
+.sideNav{position:fixed;left:0;top:0;bottom:0;width:104px;z-index:5;
+ display:flex;flex-direction:column;align-items:center;gap:10px;
+ padding:26px 10px;background:linear-gradient(90deg,rgba(4,6,12,.97),rgba(4,6,12,.82));
+ border-right:1px solid rgba(255,255,255,.07)}
+.sideLogo{font-size:44px;font-weight:900;color:#fff;margin-bottom:26px}
+.sideLogo span{color:#e50914}
+.sideBtn{width:84px;padding:12px 0 9px;background:transparent;border:0;border-radius:14px;
+ color:#9fb2d8;display:flex;flex-direction:column;align-items:center;gap:3px}
+.sideIcon{font-size:30px;line-height:1}
+.sideLabel{font-size:16px;font-weight:700}
+.sideBtn.on{color:#fff}
+.sideBtn.on .sideIcon{color:#ff4d4d}
+.sideBtn.focused{background:rgba(255,255,255,.12);outline:3px solid #fff;color:#fff}
+.sideSpacer{flex:1}
+header{height:72px}
+.sectionTitle{font-size:30px;font-weight:800}
+.toolbar{flex-wrap:nowrap;gap:16px;margin-top:4px}
+.countryBtn{white-space:nowrap;background:rgba(20,28,45,.85);border-color:#33415e;
+ border-radius:999px;font-size:26px;padding:16px 26px}
+.toolbar .searchBtn{width:380px;font-size:26px;padding:16px 24px}
+.toolbar .searchInput{width:380px;font-size:26px;padding:16px 24px}
+.countryRow{display:flex;gap:12px;flex-wrap:nowrap;overflow-x:auto;max-width:100%;
+ padding:12px 2px 4px;scrollbar-width:none}
+.countryRow::-webkit-scrollbar{display:none}
+.countryRow .chip{white-space:nowrap;flex:0 0 auto;font-size:24px;padding:12px 22px}
+.groupBar{margin-top:10px}
+.groups{display:flex;gap:12px;flex-wrap:nowrap;overflow-x:auto;max-width:100%;
+ padding:6px 2px;scrollbar-width:none}
+.groups::-webkit-scrollbar{display:none}
+.groups .chip{white-space:nowrap;flex:0 0 auto;font-size:24px;padding:12px 22px}
+.home{height:calc(100vh - 300px)}
+.results{max-height:calc(100vh - 300px)}
+
+.appVersion{margin-left:auto;color:#7186a8;font-size:20px;font-weight:700;white-space:nowrap}
+.sideVersion{color:#7186a8;font-size:15px;font-weight:700;text-align:center;line-height:1.3}
+
+/* ---- 0.5.9: SVG icons (no emoji/glyph font), hero spacing, picker,
+   stream diagnostics. Focused Play must stay white/visible. ---- */
+.icon{width:30px;height:30px;fill:currentColor;display:inline-block;vertical-align:-6px;flex:0 0 auto}
+.iconSm{width:22px;height:22px;vertical-align:-4px}
+.sideIcon{display:flex;align-items:center;justify-content:center;line-height:0}
+.sideIcon .icon{width:32px;height:32px}
+.countryBadge{display:inline-block;min-width:52px;text-align:center;padding:3px 9px;margin-right:8px;
+ border-radius:8px;background:#e50914;color:#fff;font-size:19px;font-weight:900;letter-spacing:1px;vertical-align:2px}
+.chip .countryBadge{min-width:44px;font-size:17px}
+.countryFlag{display:inline-block;margin-right:10px;font-size:30px;line-height:1;vertical-align:-4px}
+.chip .countryFlag{font-size:26px}
+.countryBtn,.searchBtn{display:inline-flex;align-items:center;gap:8px}
+.groupBar{position:relative;z-index:3;background:linear-gradient(180deg,#0a101e,#0a101e 82%,transparent);
+ padding:8px 0 14px;margin-top:6px}
+.toolbar{position:relative;z-index:3}
+.home{position:relative;z-index:1;padding-top:18px;height:calc(100vh - 330px)}
+.hero{margin-top:14px;min-height:340px;z-index:1}
+.heroBody{z-index:2;bottom:38px}
+.heroTitle{max-width:900px}
+.heroPlay,.heroPlay.focused,.heroPlay:focus{background:#fff!important;color:#000!important;border-color:#fff}
+.heroPlay .icon,.heroFav .icon{width:26px;height:26px;vertical-align:-4px}
+.qualityPicker{position:fixed;inset:0;z-index:30;background:rgba(2,4,9,.82);
+ display:flex;align-items:center;justify-content:center}
+.qualityCard{width:min(920px,86vw);max-height:84vh;overflow:hidden;background:#101827;
+ border:2px solid #2a3c5f;border-radius:24px;padding:34px 40px;box-shadow:0 30px 90px rgba(0,0,0,.7)}
+.qualityCard h2{margin:0 0 6px;font-size:40px}
+.qualityList{display:flex;flex-direction:column;gap:12px;margin:22px 0;max-height:52vh;overflow-y:auto}
+.qualityOption{display:flex;align-items:center;gap:18px;text-align:left;width:100%;padding:18px 22px}
+.qualityOption .qLabel{font-size:30px;font-weight:900;min-width:150px}
+.qualityOption .qGroup{color:#9fb2d8;font-size:24px;flex:1;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.qualityOption .qCodec{color:#7186a8;font-size:21px}
+.qualityOption.on{border-color:#e50914;background:#2a1220}
+.streamDiag{position:absolute;left:28px;top:24px;z-index:12;max-width:760px;
+ background:rgba(3,6,12,.78);border:1px solid rgba(255,255,255,.22);border-radius:14px;
+ padding:14px 18px;font-size:21px;line-height:1.45;color:#dbe7ff;white-space:pre-line;pointer-events:none}
+.streamDiag:empty{display:none}
+
+/* ---- 0.6.2: fixed card geometry. Older webOS Chromium ignores
+   aspect-ratio and flex/grid min-content sizing let huge logo images
+   blow cards up to half the screen (giant DAZN cards). Every card is
+   now exactly 242x136 art + ellipsised title/meta, home and results. */
 .poster{width:242px;min-width:242px;max-width:242px;flex:0 0 242px;overflow:hidden}
 .posterArt{width:242px;height:136px;min-height:136px;max-height:136px;aspect-ratio:auto}
 .posterImg{max-width:100%;max-height:100%}
@@ -147,6 +225,112 @@ main{padding-left:0}
 .results .posterArt{width:242px;height:136px;min-height:136px;max-height:136px}
 .hero .posterArt{width:auto;height:auto;min-height:0;max-height:none;max-width:none}
 
+/* ---- 0.6.5: auto-hiding player overlay icon buttons (no bottom bar,
+   no native video controls). Shows on key / Magic Remote move / click,
+   hides after 4s of playback; stays while paused, loading or failed. */
+.playerOverlay{position:absolute;left:0;right:0;bottom:0;z-index:11;
+ padding:90px 64px 44px;background:linear-gradient(transparent,rgba(2,4,9,.55) 45%,rgba(2,4,9,.92));
+ opacity:1;transform:translateY(0);transition:opacity .25s ease,transform .25s ease}
+.playerOverlay.overlayHidden{opacity:0;transform:translateY(24px);pointer-events:none}
+.playerMeta{display:flex;align-items:baseline;gap:22px;margin:0 6px 20px;min-height:44px}
+.playerMeta strong{font-size:40px;font-weight:900;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;max-width:62vw;text-shadow:0 2px 14px rgba(0,0,0,.8)}
+.playerMeta span{color:#c7d3ea;font-size:25px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.playerBtns{display:flex;align-items:center;gap:20px}
+.playerBtn{width:104px;height:104px;padding:0;border-radius:50%;display:flex;flex-direction:column;
+ align-items:center;justify-content:center;gap:5px;background:rgba(16,24,39,.72);
+ border:2px solid rgba(255,255,255,.28);color:#fff;backdrop-filter:blur(6px);
+ transition:transform .15s ease,background .15s ease}
+.playerBtn .icon{width:40px;height:40px}
+.playerBtnMain{width:124px;height:124px;background:rgba(255,255,255,.94);color:#000;border-color:#fff}
+.playerBtnMain .icon{width:50px;height:50px}
+.playerBtnLabel{font-size:17px;font-weight:800;letter-spacing:.2px;max-width:96px;
+ white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.playerBtn.focused,.playerBtn:focus{outline:4px solid #fff;outline-offset:3px;
+ background:rgba(255,255,255,.22);transform:scale(1.1)}
+.playerBtnMain.focused,.playerBtnMain:focus{background:#fff}
+.playerBtn.on{color:#ffd166;border-color:#ffd166}
+.playerBtn.hidden,.playerTimeline.hidden{display:none}
+.playerTimeline{display:flex;align-items:center;gap:22px;margin:0 6px 26px;
+ font-size:26px;font-weight:800;color:#e8eefb;text-shadow:0 2px 10px rgba(0,0,0,.8)}
+.playerTimeline span{min-width:96px}
+#timeRemaining{text-align:right}
+.seekBar{position:relative;flex:1;height:14px;border-radius:7px;
+ background:rgba(255,255,255,.28);cursor:pointer}
+.seekBuffered{position:absolute;left:0;top:0;bottom:0;width:0;border-radius:7px;
+ background:rgba(255,255,255,.45)}
+.seekPlayed{position:absolute;left:0;top:0;bottom:0;width:0;border-radius:7px;
+ background:#e50914}
+.seekKnob{position:absolute;top:50%;left:0;width:30px;height:30px;border-radius:50%;
+ background:#fff;transform:translate(-50%,-50%);box-shadow:0 2px 12px rgba(0,0,0,.6)}
+.seekBar.focused,.seekBar:focus{outline:4px solid #fff;outline-offset:6px}
+
+.emptyState{padding:48px;max-width:900px}.emptyState h2{font-size:40px;margin:0 0 12px}.emptyState p{color:#b8c2d4;font-size:22px}
+
+.loadingView{text-align:center;padding-top:22vh}
+.loadingIcon{width:180px;height:180px;border-radius:36px}
+.loadingLogo{font-size:64px;font-weight:800;margin-top:28px}
+.loadingLogo span{color:#e50914}
+.loadingText{font-size:30px;color:#b8c2d4;margin-top:14px}
+
+.railCompact .railTitle{font-size:24px}
+.railCompact .railRow{gap:12px;padding:8px 6px 12px}
+.railCompact .poster{width:180px;min-width:180px;max-width:180px;flex:0 0 180px}
+.railCompact .posterArt{width:180px;height:101px}
+.railCompact .posterTitle,.railCompact .posterMeta{width:180px;font-size:17px}
+
+.freezeFrame{position:absolute;inset:0;width:100%;height:100%;object-fit:contain;z-index:2;background:#000}
+.playerPoster{position:absolute;inset:0;z-index:1;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:18px;background:radial-gradient(circle at 50% 40%,#16233d,#05080f 70%);color:#fff;font-size:34px}.playerPoster img{max-width:420px;max-height:240px;object-fit:contain}
+.exitCard{text-align:center}.exitRow{justify-content:center;gap:24px}
+
+/* Declutter (0.6.7): logo/section header, no stats line, country
+   dropdown panel (not a duplicate chips row), one topic row. */
+header .stats{display:none}
+.logo span{color:#e50914}
+.countryRow{position:absolute;z-index:20;flex-direction:column;flex-wrap:nowrap;
+ overflow-y:auto;overflow-x:hidden;max-height:62vh;width:420px;
+ background:rgba(10,16,30,.97);border:1px solid #33415e;border-radius:18px;
+ padding:14px;margin-top:8px}
+.countryRow .chip{text-align:left;width:100%}
+.groups{flex-wrap:nowrap;overflow-x:auto;scrollbar-width:none}
+.groups::-webkit-scrollbar{display:none}
+.groups .chip{white-space:nowrap;flex:0 0 auto}
+
+/* Boot splash (0.6.8): full-screen before main UI, staged progress.
+   Rail/header/views hidden while body.booting; splash always ends. */
+body.booting .sideNav,body.booting header,body.booting main{visibility:hidden}
+.bootSplash{position:fixed;inset:0;z-index:60;display:flex;flex-direction:column;
+ align-items:center;justify-content:center;text-align:center;
+ background:radial-gradient(1200px 700px at 50% 30%,#1b1035 0%,#070b14 60%)}
+.bootSplash.hidden{display:none}
+.bootBar{width:520px;max-width:70vw;height:10px;border-radius:999px;
+ background:rgba(255,255,255,.14);margin-top:34px;overflow:hidden}
+.bootProgress{height:100%;width:5%;border-radius:999px;background:#e50914;
+ transition:width .35s ease}
+.bootError{margin-top:30px;width:900px;max-width:86vw;padding:0 40px;box-sizing:border-box}
+.bootError p{font-size:28px;line-height:1.35;color:#ffb4b4;overflow-wrap:break-word}
+.bootActions{justify-content:center;gap:24px}
+
+.flatGrid{max-height:none;overflow:visible;margin-top:0}
+.loadMoreBtn{display:block;margin:8px auto 24px;padding:16px 42px;border-radius:999px;font-size:26px;grid-column:1/-1}
+
+/* 0.6.21 Movies/Series: no country selector, centred search,
+   big portrait posters that fill the card (no tiny contained art). */
+.toolbar.vodToolbar{justify-content:center;position:relative}
+.toolbar.vodToolbar .timing{position:absolute;right:0}
+.toolbar.vodToolbar .searchBtn,.toolbar.vodToolbar .searchInput{width:640px;text-align:center}
+.posterPortrait .posterArt{width:242px;height:363px;min-height:363px;max-height:363px}
+.posterPortrait .posterImg{padding:0;object-fit:cover}
+.posterPortrait .posterInitials{font-size:92px}
+.hero.hidden{display:none}
+
+/* 0.6.21 artwork cache: broken/loading images never show an outline
+   or broken icon — initials tile shows until the logo truly loads. */
+.posterImg{opacity:0;border:0;outline:0}
+.posterImg.loaded{opacity:1}
+.posterArt.hasLogo .posterInitials{display:grid}
+.hero .posterImg{opacity:0}
+.hero .posterImg.loaded{opacity:.95}
+
 /* 0.6.31 live logo cards: light/white gradient so dark logos read;
    initials dark, white logos keep an edge via drop-shadow.
    Movie/series posters and the hero stay dark/cinematic. */
@@ -155,6 +339,60 @@ main{padding-left:0}
 .posterArt.logoCard .posterImg{filter:drop-shadow(0 1px 2px rgba(15,23,42,.35))}
 .hero .posterArt.logoCard{background:linear-gradient(150deg,#172554,#0b1220)!important}
 .hero .posterArt.logoCard .posterInitials{color:rgba(255,255,255,.92)}
+
+/* 0.6.36 in-player channel list: compact right panel over the
+   stream while it loads/plays; OK zaps, Back closes list only. */
+.channelList{position:absolute;right:0;top:0;bottom:0;width:420px;z-index:12;
+ display:flex;flex-direction:column;padding:30px 22px 20px;box-sizing:border-box;
+ background:linear-gradient(270deg,rgba(3,6,14,.94) 78%,rgba(3,6,14,0));
+ color:#fff}
+.channelList.hidden{display:none}
+.channelListHead{display:flex;align-items:baseline;gap:12px;margin:0 2px 12px}
+.channelListHead strong{font-size:28px;font-weight:900}
+.channelListHead span{color:#aebdd6;font-size:18px;font-weight:700}
+.channelListRows{display:flex;flex-direction:column;gap:3px;overflow:hidden}
+.channelRow{display:flex;align-items:center;gap:12px;width:100%;box-sizing:border-box;
+ padding:6px 10px;border:2px solid transparent;border-radius:10px;
+ background:transparent;color:#e8eefb;text-align:left}
+.channelRow .channelThumb{flex:0 0 64px;width:64px;height:36px;border-radius:7px;
+ background:linear-gradient(150deg,#ffffff,#d7e0ec);display:flex;align-items:center;
+ justify-content:center;overflow:hidden;color:#334155;font-size:16px;font-weight:900}
+.channelRow .channelThumb img{max-width:60px;max-height:33px;object-fit:contain}
+.channelRow .channelName{flex:1;min-width:0;font-size:21px;font-weight:800;
+ white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.channelRow .channelMeta{color:#93a5c4;font-size:15px;font-weight:700;white-space:nowrap}
+.channelRow.current{background:rgba(229,9,20,.18)}
+.channelRow.current .channelName{color:#fff}
+.channelRow .channelNow{flex:0 0 auto;color:#ff5964;font-size:14px;font-weight:900;
+ letter-spacing:1px}
+.channelRow.focused,.channelRow:focus{outline:none;border-color:#fff;
+ background:rgba(255,255,255,.16)}
+.channelListHint{margin-top:auto;padding:16px 4px 0;color:#93a5c4;
+ font-size:21px;font-weight:700}
+
+/* 0.6.35 Home rails only: no country/search/chips chrome on Home. */
+#view-browse.homeOnly .toolbar,#view-browse.homeOnly .groupBar,
+#view-browse.homeOnly .countryRow{display:none!important}
+#view-browse.homeOnly .home{height:calc(100vh - 150px)}
+
+/* 0.6.36 compact player controls + prominent loading Timing. */
+.playerOverlay{padding:56px 40px 26px}
+.playerMeta{gap:14px;margin:0 4px 12px;min-height:34px}
+.playerMeta strong{font-size:30px}
+.playerMeta span{font-size:19px}
+.playerBtns{gap:12px}
+.playerBtn{width:72px;height:72px;gap:3px}
+.playerBtn .icon{width:28px;height:28px}
+.playerBtnMain{width:88px;height:88px}
+.playerBtnMain .icon{width:36px;height:36px}
+.playerBtnLabel{font-size:13px;max-width:66px}
+.playerTimeline{gap:14px;margin:0 4px 16px;font-size:19px}
+.playerTimeline span{min-width:70px}
+.seekBar{height:10px;border-radius:5px}
+.seekKnob{width:22px;height:22px}
+.streamDiag.prominent{left:24px;top:20px;max-width:900px;
+ background:rgba(3,6,12,.88);border:2px solid rgba(255,255,255,.35);
+ font-size:24px;font-weight:700;line-height:1.5;z-index:13}
 
 /* 0.6.41 focused-card clipping: portrait cards scale on focus/hover
    and overflowed their scroll containers — first column cut on the
@@ -170,3 +408,25 @@ main{padding-left:0}
 .railTitle{margin-left:18px}
 .results{padding:18px 18px 32px;scroll-padding:28px 20px}
 .home{padding-bottom:76px;scroll-padding:28px 20px 44px}
+
+/* 0.6.46 own subtitle cue renderer: Starfish may detect a track
+   yet paint no cues over the hardware plane. Bottom-centred,
+   above video/poster, below controls, never intercepts remote. */
+.subtitleCue{position:absolute;left:50%;transform:translateX(-50%);
+ bottom:9vh;z-index:14;max-width:82vw;padding:10px 26px;
+ border-radius:12px;background:rgba(0,0,0,.62);color:#fff;
+ font-size:42px;font-weight:700;line-height:1.3;text-align:center;
+ white-space:pre-line;pointer-events:none;
+ text-shadow:0 2px 8px rgba(0,0,0,.9)}
+.subtitleCue.hidden{display:none}
+
+/* 0.6.54 recycled grid pool: fixed-geometry box, cards absolutely
+   positioned by transform on a wrapper (focus scale stays on the
+   button). No grid layout/reflow per window shift; containment
+   keeps poster paint off the rest of the page. */
+.poolGrid{position:relative;width:1522px;contain:layout style}
+.poolSlot{position:absolute;left:0;top:0;width:242px;contain:layout style paint}
+.poolSlot .poster{display:block}
+.results.poolResults{display:block}
+.results.poolResults .loadMoreBtn{margin-left:520px}
+#gridSection .loadMoreBtn{margin-left:520px}

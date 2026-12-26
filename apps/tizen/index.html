@@ -1,77 +1,207 @@
-<!DOCTYPE html>
-<html lang="en">
-<head>
-<meta charset="UTF-8">
-<meta name="viewport" content="width=1920,height=1080">
-<title>Kanalisto</title>
-<link rel="stylesheet" href="css/style.css">
-</head>
-<body>
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8">
+<meta name="viewport" content="width=1920,height=1080,initial-scale=1">
+<title>Kanalisto</title><link rel="stylesheet" href="css/style.css"></head>
+<body class="booting">
+<nav id="sideNav" class="sideNav" aria-label="Main">
+ <div class="sideLogo">K<span>.</span></div>
+ <button class="focusable sideBtn on" data-nav-row="sidenav" data-nav-order="0" data-focus-id="side-home" data-section="home" title="Home"><span class="sideIcon"><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M3 11.5 12 4l9 7.5V21h-6v-6H9v6H3z"/></svg></span><span class="sideLabel">Home</span></button>
+ <button class="focusable sideBtn" data-nav-row="sidenav" data-nav-order="0" data-focus-id="side-live" data-section="live" title="Live"><span class="sideIcon"><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 5h16v11H4zM9 20h6v2H9z"/></svg></span><span class="sideLabel">Live</span></button>
+ <button class="focusable sideBtn" data-nav-row="sidenav" data-nav-order="0" data-focus-id="side-movies" data-section="movies" title="Movies"><span class="sideIcon"><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M7 4l13 8-13 8z"/></svg></span><span class="sideLabel">Movies</span></button>
+ <button class="focusable sideBtn" data-nav-row="sidenav" data-nav-order="0" data-focus-id="side-series" data-section="series" title="Series"><span class="sideIcon"><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 4h7v7H4zM13 4h7v7h-7zM4 13h7v7H4zM13 13h7v7h-7z"/></svg></span><span class="sideLabel">Series</span></button>
+ <button class="focusable sideBtn" data-nav-row="sidenav" data-nav-order="0" data-focus-id="side-search" data-section="search" title="Search"><span class="sideIcon"><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M10.5 3a7.5 7.5 0 1 0 4.6 13.3l5 5 1.9-1.9-5-5A7.5 7.5 0 0 0 10.5 3zm0 2.5a5 5 0 1 1 0 10 5 5 0 0 1 0-10z"/></svg></span><span class="sideLabel">Search</span></button>
+ <div class="sideSpacer"></div>
+ <button class="focusable sideBtn" data-nav-row="sidenav" data-nav-order="0" data-focus-id="side-pair" data-section="pair" title="Pair phone"><span class="sideIcon"><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M7 2h10v20H7zM10 19h4v2h-4z"/></svg></span><span class="sideLabel">Pair</span></button>
+ <button class="focusable sideBtn" data-nav-row="sidenav" data-nav-order="0" data-focus-id="side-settings" data-section="settings" title="Settings"><span class="sideIcon"><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M10 2h4l.7 3.2a8 8 0 0 1 2.8 1.6L20.5 6l2 3.5-2.4 2.1a8 8 0 0 1 0 3.3l2.4 2.1-2 3.5-3-1.2a8 8 0 0 1-2.8 1.6L14 24h-4l-.7-3.1a8 8 0 0 1-2.8-1.6l-3 1.2-2-3.5L3.9 14.9a8 8 0 0 1 0-3.3L1.5 9.5l2-3.5 3 1.3a8 8 0 0 1 2.8-1.7zM12 9a3 3 0 1 0 0 6 3 3 0 0 0 0-6z" transform="scale(.92)"/></svg></span><span class="sideLabel">Settings</span></button>
+ <div id="sideVersion" class="sideVersion">v0.6.55</div>
+</nav>
 <header>
-  <div class="logo">Kana<span>listo</span></div>
-  <div class="tagline"></div>
-  <div id="stats" class="stats"></div>
-  <nav class="actions">
-    <button class="btn focusable" id="btnDemo" data-nav-row="header" data-nav-order="0" data-focus-id="btnDemo">Demo</button>
-    <button class="btn focusable" id="btnPair" data-nav-row="header" data-nav-order="0" data-focus-id="btnPair">Pair phone</button>
-    <button class="btn focusable" id="btnSettings" data-nav-row="header" data-nav-order="0" data-focus-id="btnSettings">Settings</button>
-  </nav>
+ <div class="logo">Kana<span>listo</span></div>
+ <div id="sectionTitle" class="sectionTitle">Home</div>
+ <div id="stats" class="stats"></div>
+ <div id="appVersion" class="appVersion">v0.6.55</div>
 </header>
 
-<main id="mainView">
-  <section class="toolbar" aria-label="Search and groups">
-    <button id="searchBtn" class="focusable searchBtn" data-nav-row="toolbar" data-nav-order="10" data-focus-id="searchBtn">⌕ <span id="searchLabel">Search…</span></button>
-    <input id="searchInput" class="searchInput hidden" type="text" placeholder="Search…" autocomplete="off" tabindex="-1">
-    <nav id="groups" class="groups" aria-label="Groups"></nav>
-    <span id="searchMs" class="ms"></span>
-  </section>
-  <section id="home" class="home" aria-label="Home">
-    <div id="hero" class="hero"></div>
-    <div id="rails"></div>
-  </section>
-  <section id="results" class="results hidden" aria-label="Channels"></section>
+<!-- Boot splash: full-screen, staged progress, hard deadline in
+     app.js — always ends at Home, Pair, or an error with Retry.
+     Main UI (rail/header/views) stays hidden until boot settles. -->
+<section id="bootSplash" class="bootSplash" aria-live="polite">
+ <svg class="loadingIcon" aria-hidden="true" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512" role="img" aria-label="Kanalisto">
+  <defs>
+    <linearGradient id="tile" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0" stop-color="#1b2a5c"/><stop offset="1" stop-color="#0a1026"/>
+    </linearGradient>
+    <linearGradient id="play" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#ff4d4f"/><stop offset="1" stop-color="#e50914"/>
+    </linearGradient>
+  </defs>
+  <rect width="512" height="512" fill="#070b14"/>
+  <rect x="24" y="24" width="464" height="464" rx="104" fill="url(#tile)"/>
+  <g stroke="#f0f6ff" stroke-width="22" stroke-linecap="round">
+  <line x1="324.4" y1="231.5" x2="409.4" y2="149.6"/>
+  <line x1="348.0" y1="256.0" x2="433.0" y2="174.1"/>
+  <line x1="371.6" y1="280.5" x2="456.6" y2="198.6"/>
+  <line x1="371.6" y1="231.5" x2="456.6" y2="313.4"/>
+  <line x1="348.0" y1="256.0" x2="433.0" y2="337.9"/>
+  <line x1="324.4" y1="280.5" x2="409.4" y2="362.4"/>
+  </g>
+  <path d="M150 148 L332 256 L150 364 Z" fill="url(#play)" stroke="url(#play)" stroke-width="52" stroke-linejoin="round"/>
+</svg>
+ <div class="loadingLogo">Kana<span>listo</span></div>
+ <div id="bootStage" class="loadingText">Starting…</div>
+ <div class="bootBar"><div id="bootProgress" class="bootProgress"></div></div>
+ <div id="bootError" class="bootError hidden">
+  <p id="bootErrorText"></p>
+  <div class="row bootActions">
+   <button id="bootRetryBtn" class="focusable primary" data-nav-row="boot" data-nav-order="10" data-focus-id="bootRetryBtn">Retry</button>
+   <button id="bootHomeBtn" class="focusable" data-nav-row="boot" data-nav-order="10" data-focus-id="bootHomeBtn">Open Home</button>
+  </div>
+ </div>
+</section>
+<main id="view-pair" class="view pairView">
+ <h1>Pair your phone</h1>
+ <p>Scan the QR with your phone camera — or open Kanalisto on your phone, sign in, tap <b>Remote</b> and enter this code.<br>
+ Then add your playlist on the phone — it arrives here automatically.</p>
+ <div class="pairRow"><div id="pairQr" class="pairQr"></div>
+ <div id="pairCode" class="pairCode">······</div></div>
+ <div id="pairStatus" class="status"></div>
+ <div class="row">
+  <button id="pairBtn" class="focusable primary" data-nav-row="pair-actions" data-nav-order="10" data-focus-id="pairBtn">New code</button>
+  <button id="demoBtn" class="focusable" data-nav-row="pair-actions" data-nav-order="10" data-focus-id="demoBtn">Browse demo channels</button>
+ </div>
+ <p class="hint">Kanalisto <span id="pairVersion">v0.6.55</span> · No channels included. Bring your own playlist. Your playlist password is encrypted to this TV and never stored by Kanalisto.</p>
 </main>
 
-<!-- First launch: pair screen only. No typing on the TV, ever. -->
-<section id="pairView" class="overlay hidden">
-  <div class="panel" style="text-align:center">
-    <h2>Pair your phone</h2>
-    <p>Scan the QR with your phone camera — or open Kanalisto on your phone, sign in, tap <b>Remote</b> and enter this code.<br>
-    Then add your playlist on the phone — it arrives here automatically.</p>
-    <div class="pairRow"><div id="pairQr" class="pairQr"></div>
-    <div id="pairCode" class="pairCode">······</div></div>
-    <p id="pairStatus">Connecting…</p>
-    <button class="btn focusable" id="btnNewCode" data-nav-row="pair-actions" data-nav-order="10" data-focus-id="btnNewCode">New code</button>
-    <button class="btn focusable" id="btnDemo2" data-nav-row="pair-actions" data-nav-order="10" data-focus-id="btnDemo2">Browse demo channels</button>
-    <p style="margin-top:20px">No channels included. Bring your own playlist. Your playlist password is encrypted to this TV and never stored by Kanalisto.</p>
+<main id="view-browse" class="view homeOnly">
+ <section id="browseToolbar" class="toolbar hidden">
+  <button id="countryBtn" class="focusable countryBtn" data-nav-row="toolbar" data-nav-order="10" data-focus-id="countryBtn"><span id="countryLabel"><span class="countryBadge">ALL</span> All countries</span> <svg class="icon iconSm" viewBox="0 0 24 24" aria-hidden="true"><path d="M5 8l7 7 7-7 2 2-9 9-9-9z"/></svg></button>
+  <button id="searchBtn" class="focusable searchBtn" data-nav-row="toolbar" data-nav-order="10" data-focus-id="searchBtn"><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M10.5 3a7.5 7.5 0 1 0 4.6 13.3l5 5 1.9-1.9-5-5A7.5 7.5 0 0 0 10.5 3zm0 2.5a5 5 0 1 1 0 10 5 5 0 0 1 0-10z"/></svg> <span id="searchLabel">Search…</span></button>
+  <input id="search" class="searchInput hidden" type="text" placeholder="Search…" autocomplete="off" tabindex="-1">
+  <div id="timing" class="timing"></div>
+ </section>
+ <section id="countryRow" class="countryRow hidden" aria-label="Countries"></section>
+ <section id="browseGroupBar" class="groupBar hidden"><div id="groups" class="groups"></div></section>
+ <section id="home" class="home" aria-label="Home">
+  <div id="hero" class="hero"></div>
+  <div id="rails">
+   <div id="homeRails"></div>
+   <div id="recentRail"></div>
+   <section id="gridSection" class="rail hidden">
+    <h2 id="gridTitle" class="railTitle"></h2>
+    <div id="gridTopSpacer"></div>
+    <div id="gridPool" class="poolGrid"></div>
+    <button id="gridLoadMore" class="focusable loadMoreBtn hidden" data-nav-row="grid-more" data-focus-id="gridLoadMore">Load more</button>
+    <div id="gridBottomSpacer"></div>
+   </section>
   </div>
+ </section>
+ <section id="results" class="results poolResults hidden" aria-label="Channels">
+   <div id="resultsTopSpacer"></div>
+   <div id="resultsPool" class="poolGrid"></div>
+   <button id="resultLoadMore" class="focusable loadMoreBtn hidden" data-nav-row="result-more" data-focus-id="resultLoadMore">Load more</button>
+   <div id="resultsBottomSpacer"></div>
+   <p id="resultsEmpty" class="hidden">No channels match.</p>
+  </section>
+</main>
+
+<main id="view-settings" class="view">
+ <h1>Settings</h1>
+ <h2>Account</h2>
+ <div id="accountInfo" class="status">Loading…</div>
+ <div id="settingsStatus" class="status"></div>
+ <div class="row">
+  <button id="sampleBtn" class="focusable" data-nav-row="settings-actions" data-nav-order="10" data-focus-id="sampleBtn">Browse demo channels</button>
+  <button id="trendingToggle" class="focusable" data-nav-row="settings-actions" data-nav-order="10" data-focus-id="trendingToggle">Share trending: on</button>
+  <button id="diagnosticsToggle" class="focusable" data-nav-row="settings-actions" data-nav-order="10" data-focus-id="diagnosticsToggle">Diagnostics: off</button>
+  <button id="refreshPlaylistBtn" class="focusable" data-nav-row="settings-actions" data-nav-order="10" data-focus-id="refreshPlaylistBtn">Refresh playlist (movies/series)</button>
+  <button id="testStreamBtn" class="focusable" data-nav-row="settings-actions" data-nav-order="10" data-focus-id="testStreamBtn">Play test stream</button>
+  <button id="resetPairBtn" class="focusable" data-nav-row="settings-actions" data-nav-order="10" data-focus-id="resetPairBtn">Unpair / reset this TV</button>
+ </div>
+ <p>Trending shares only anonymous counts (title + group) so everyone sees what's popular. No account, credentials, provider or stream address is ever sent. Turn it off any time.</p>
+ <details>
+  <summary>Advanced (development only)</summary>
+  <label>Backend API override — leave empty; the built-in server is used automatically</label>
+  <input id="apiBase" class="focusable wide" type="text" placeholder="Built-in server">
+  <div class="row"><button id="saveApi" class="focusable primary" data-nav-row="settings-advanced" data-nav-order="20" data-focus-id="saveApi">Save override</button></div>
+  <div id="apiStatus" class="status"></div>
+ </details>
+ <h2>About</h2>
+ <p>Kanalisto is a bring-your-own-playlist accelerator. No channels included, no shared accounts, no video through our servers. Playlist credentials live only on this TV. Installed version: <span id="aboutVersion">v0.6.55</span>.</p>
+</main>
+
+<section id="player" class="player hidden">
+ <video id="video" autoplay playsinline preload="auto"></video>
+ <div id="playerPoster" class="playerPoster hidden"><img id="playerPosterImg" alt=""><strong id="playerPosterTitle"></strong><span>Reconnecting…</span></div>
+ <img id="freezeFrame" class="freezeFrame hidden" alt="">
+ <div id="streamDiag" class="streamDiag hidden" aria-live="polite"></div>
+ <aside id="channelList" class="channelList hidden" aria-label="Channels">
+  <div class="channelListHead"><strong>Channels</strong><span id="channelListCount"></span></div>
+  <div id="channelListRows" class="channelListRows"></div>
+  <div class="channelListHint">OK watch &middot; Back close</div>
+ </aside>
+ <div id="subtitleCue" class="subtitleCue hidden" aria-live="polite"></div>
+ <div id="playerOverlay" class="playerOverlay" aria-label="Player controls">
+  <div class="playerMeta"><strong id="nowPlaying"></strong><span id="playNote"></span></div>
+  <div id="playerTimeline" class="playerTimeline hidden">
+   <span id="timeElapsed">0:00</span>
+   <div id="seekBar" class="seekBar focusable" data-nav-row="player-timeline" data-nav-order="-1" data-focus-id="seekBar" role="slider" aria-label="Seek" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0" tabindex="-1"><div id="seekBuffered" class="seekBuffered"></div><div id="seekPlayed" class="seekPlayed"></div><div id="seekKnob" class="seekKnob"></div></div>
+   <span id="timeRemaining">--:--</span>
+  </div>
+  <div class="playerBtns">
+   <button id="closePlayer" class="focusable playerBtn" data-nav-row="player" data-nav-order="0" data-focus-id="closePlayer" aria-label="Back to channels" title="Back"><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M15.5 4.5 8 12l7.5 7.5-2.2 2.2L3.5 12l9.8-9.7z"/></svg><span class="playerBtnLabel">Back</span></button>
+   <button id="playerPrev" class="focusable playerBtn" data-nav-row="player" data-nav-order="0" data-focus-id="playerPrev" aria-label="Previous channel" title="Channel down"><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M6 5h2.5v14H6zM20 5v14L9.5 12z"/></svg><span class="playerBtnLabel">Ch −</span></button>
+   <button id="seekBack" class="focusable playerBtn hidden" data-nav-row="player" data-nav-order="0" data-focus-id="seekBack" aria-label="Back 10 seconds" title="Back 10 seconds"><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 5V1L6 6l6 5V7a6 6 0 1 1-6 6H4a8 8 0 1 0 8-8z"/></svg><span class="playerBtnLabel">-10s</span></button>
+   <button id="playerPlayPause" class="focusable playerBtn playerBtnMain" data-nav-row="player" data-nav-order="0" data-focus-id="playerPlayPause" aria-label="Pause" title="Pause / play"><span id="iconPause"><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M6 4h4.5v16H6zM13.5 4H18v16h-4.5z"/></svg></span><span id="iconPlay" class="hidden"><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M7 4l13 8-13 8z"/></svg></span><span class="playerBtnLabel" id="playPauseLabel">Pause</span></button>
+   <button id="playerNext" class="focusable playerBtn" data-nav-row="player" data-nav-order="0" data-focus-id="playerNext" aria-label="Next channel" title="Channel up"><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M15.5 5H18v14h-2.5zM4 5v14l10.5-7z"/></svg><span class="playerBtnLabel">Ch +</span></button>
+   <button id="seekFwd" class="focusable playerBtn hidden" data-nav-row="player" data-nav-order="0" data-focus-id="seekFwd" aria-label="Forward 10 seconds" title="Forward 10 seconds"><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 5V1l6 5-6 5V7a6 6 0 1 0 6 6h2a8 8 0 1 1-8-8z"/></svg><span class="playerBtnLabel">+10s</span></button>
+   <button id="playerNextEp" class="focusable playerBtn hidden" data-nav-row="player" data-nav-order="0" data-focus-id="playerNextEp" aria-label="Next episode" title="Next episode"><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 5v14l10.5-7zM15.5 5H18v14h-2.5zM18 5h2v14h-2z"/></svg><span class="playerBtnLabel">Next ep</span></button>
+   <button id="playerSubs" class="focusable playerBtn hidden" data-nav-row="player" data-nav-order="0" data-focus-id="playerSubs" aria-label="Subtitles" title="Subtitles"><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M3 5h18a1 1 0 0 1 1 1v12a1 1 0 0 1-1 1H3a1 1 0 0 1-1-1V6a1 1 0 0 1 1-1zm3 9H5v2h1zm6 0H8v2h4zm7 0h-5v2h5zm-4-4H5v2h10zm4 0h-2v2h2z"/></svg><span class="playerBtnLabel" id="playerSubsLabel">Subs</span></button>
+   <button id="playerAudio" class="focusable playerBtn hidden" data-nav-row="player" data-nav-order="0" data-focus-id="playerAudio" aria-label="Audio track" title="Audio track"><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 9v6h4l6 5V4L8 9H4zm13.5 3a3.5 3.5 0 0 0-2-3.15v6.3a3.5 3.5 0 0 0 2-3.15zM15.5 3.2v2.1a7 7 0 0 1 0 13.4v2.1a9 9 0 0 0 0-17.6z"/></svg><span class="playerBtnLabel" id="playerAudioLabel">Audio</span></button>
+   <button id="playerChannels" class="focusable playerBtn" data-nav-row="player" data-nav-order="0" data-focus-id="playerChannels" aria-label="Channel list" title="Channels"><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 6h16v2.5H4zM4 11h16v2.5H4zM4 16h16v2.5H4z"/></svg><span class="playerBtnLabel">Channels</span></button>
+   <button id="playerFav" class="focusable playerBtn" data-nav-row="player" data-nav-order="0" data-focus-id="playerFav" aria-label="Favourite" title="Favourite" aria-pressed="false"><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 2.6l2.9 5.9 6.5.9-4.7 4.6 1.1 6.5L12 17.4l-5.8 3.1 1.1-6.5L2.6 9.4l6.5-.9z"/></svg><span class="playerBtnLabel">Favourite</span></button>
+   <button id="playerQuality" class="focusable playerBtn" data-nav-row="player" data-nav-order="0" data-focus-id="playerQuality" aria-label="Quality" title="Quality"><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7h9v3H4zM16 7h4v3h-4zM4 14h3v3H4zM10 14h10v3H10zM13 5h3v7h-3zM7 12h3v7H7z"/></svg><span class="playerBtnLabel" id="playerQualityLabel">Quality</span></button>
+  </div>
+ </div>
 </section>
 
-<section id="playerView" class="overlay hidden">
-  <video id="video" controls autoplay></video>
-  <div class="playerBar">
-    <div><h2 id="playerTitle"></h2><p id="playerMeta"></p><p id="playerError" class="error"></p></div>
-    <button class="btn focusable" id="btnClosePlayer" data-nav-row="player" data-nav-order="0" data-focus-id="btnClosePlayer">← Back (Return)</button>
-  </div>
+<section id="exitConfirm" class="qualityPicker hidden" role="dialog" aria-label="Exit Kanalisto">
+ <div class="qualityCard exitCard"><h2>Exit Kanalisto?</h2>
+  <div class="row exitRow">
+   <button id="exitStayBtn" class="focusable primary" data-nav-row="exit" data-nav-order="10" data-focus-id="exitStayBtn">Stay</button>
+   <button id="exitBtn" class="focusable" data-nav-row="exit" data-nav-order="10" data-focus-id="exitBtn">Exit</button>
+  </div></div>
 </section>
-
-<section id="panelView" class="overlay hidden">
-  <div class="panel">
-    <h2 id="panelTitle"></h2>
-    <div id="panelBody"></div>
-    <button class="btn focusable" id="btnClosePanel" data-nav-row="panel-actions" data-nav-order="20" data-focus-id="btnClosePanel">← Back (Return)</button>
-  </div>
+<section id="qualityPicker" class="qualityPicker hidden" role="dialog" aria-label="Choose quality">
+ <div class="qualityCard"><h2 id="qualityTitle">Choose quality</h2>
+ <p class="hint">Same channel combined from every group. Your choice is remembered on this TV.</p>
+ <div id="qualityList" class="qualityList"></div>
+ <button id="qualityClose" class="focusable primary" data-nav-row="quality-close" data-nav-order="90" data-focus-id="qualityClose">Close</button></div>
 </section>
-
+<script src="$WEBAPIS/webapis/webapis.js"></script>
+<script src="js/platform.js"></script>
+<script src="js/avplay.js"></script>
 <script src="js/config.js"></script>
+<script src="js/secure-store.js"></script>
 <script src="js/crypto-relay.js"></script>
 <script src="js/playlist-fetch.js"></script>
+<script src="js/tv-service.js"></script>
+<script src="js/country.js"></script>
+<script src="js/topics.js"></script>
 <script src="js/channel-display.js"></script>
 <script src="js/stream-url.js"></script>
+<script src="js/player.js"></script>
+<script src="js/subtitles.js"></script>
+<script src="js/media-subtitles.js"></script>
 <script src="js/poster.js"></script>
 <script src="js/focus-nav.js"></script>
 <script src="js/qr.js"></script>
 <script src="js/sample-data.js"></script>
+<script src="js/boot.js"></script>
+<script src="js/grid-paging.js"></script>
+<script src="js/grid-pool.js"></script>
+<script src="js/channel-list.js"></script>
+<script src="js/catalogue-index.js"></script>
+<script src="js/start-cache.js"></script>
+<script src="js/xtream-fetch.js"></script>
 <script src="js/app.js"></script>
-</body>
-</html>
+</body></html>

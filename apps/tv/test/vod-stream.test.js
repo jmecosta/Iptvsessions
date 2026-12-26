@@ -49,7 +49,7 @@ test('0.6.52 VOD proxy file first, direct fallback, resume position', () => {
     fb.indexOf('direct file native'), 'fallback proxy before direct');
   // Watchdog knows it is VOD; recovery captures + restores position.
   assert.match(js, /vod:vodPlay,bufferingSince/);
-  assert.match(js, /resumeAt=v\.currentTime/);
+  assert.match(js, /resumeAt=engineTime\(\)/);
   assert.match(js, /v\.onloadedmetadata=function\(\)\{[\s\S]*?v\.currentTime=resumeAt/);
   assert.match(js, /recoveryAction/);
   // Exhausted VOD candidate tries next candidate (direct->proxy),
@@ -72,7 +72,7 @@ test('0.6.24 proxy file: identity encoding, long inactivity, abort EOF', () => {
   assert.match(proxy, /status === 206 && upstreamHeaders\['content-range'\]/);
   assert.match(proxy, /req\.method === 'HEAD' && isFileTarget\(target\)/);
   const appinfo = JSON.parse(read('apps/webos/appinfo.json'));
-  assert.equal(appinfo.version, '0.6.54');
+  assert.equal(appinfo.version, '0.6.55');
 });
 
 test('0.6.24 country flags dropdown/chips, code badge fallback', () => {

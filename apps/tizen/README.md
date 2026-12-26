@@ -9,16 +9,43 @@ enter the code, add your playlist there — the TV decrypts its login locally
 and loads your channels. Demo catalogue = 200 clearly fake channels
 (`example.com` URLs) that will not play, behind a secondary button.
 
-## Playlist loading on Tizen (fallback path)
+## Parity with LG webOS (0.6.55)
+
+The Tizen app is the **same TV app** as LG webOS v0.6.55: identical
+shared modules (Home rails, recycled grid pool, catalogue index,
+start-cache, player policy, subtitles, account/settings) plus two
+Samsung-only modules — `js/platform.js` (media-key registration,
+Back=10009, exit) and `js/avplay.js` (AVPlay hardware pipeline).
+`apps/tv/test/tizen-parity.test.js` fails if shared files diverge.
+
+## Playlist loading on Tizen
 
 Samsung Tizen web apps have no packaged Node JS-service equivalent
-(unlike LG webOS `com.kanalisto.app.service`, which downloads/parses
-the playlist natively on the TV). A native Tizen service would need a
-separate native app + partner privileges. So on Tizen the playlist is
-loaded via the fallback paths: phone upload/paste (phone parses,
-zero-see) or backend transient fetch (`POST /devices/:id/playlist/fetch`,
-SSRF-hardened, plaintext discarded, never stored/logged). The TV still
-stores credentials locally and plays streams provider → TV directly.
+(unlike LG webOS `com.kanalisto.app.service`). So the TV web app
+itself does the heavy lifting: `js/xtream-fetch.js` calls the
+provider Xtream API (`player_api.php`) from the TV — live + movies +
+series, metadata/templates synced to the backend, credentials stay
+on the TV. M3U download in-app is the fallback; phone upload/paste
+and backend transient fetch remain available paths.
+
+## Playback / subtitles
+
+AVPlay (`webapis.avplay`, on-device `$WEBAPIS/webapis/webapis.js`)
+is the primary engine: HLS/TS/MKV, embedded TEXT/AUDIO tracks via
+`getTotalTrackInfo`/`setSelectTrack`, cues painted in our overlay.
+HTML5 `<video>` direct candidates are the fallback chain. External
+sidecar subtitles are fetched/converted on the TV. No TV-local
+stream proxy/probe on Samsung (that needs the LG native service),
+so provider header quirks that LG fixes via proxy may still fail
+here — that is the main platform gap to verify on real hardware.
+
+## Encrypted at rest
+
+Credentials, device token, TV private key, catalogue and
+start-cache snapshots are AES-GCM encrypted in localStorage
+(`js/secure-store.js`, non-extractable IndexedDB key when
+available); legacy plaintext entries migrate on first boot and are
+deleted. Same module on LG.
 
 ## Project layout
 
@@ -62,9 +89,6 @@ A prebuilt unsigned package is at `../kanalisto-tizen.wgt`. Note: a real TV requ
 3. Samsung QA tests on real TV models (several model years); IPTV player apps face extra scrutiny — positioning must stay "bring-your-own-playlist player, no content provided", with a demo playlist for reviewers that contains no pirated content.
 4. Fees: seller registration has historically been free; Samsung takes a revenue share on paid apps/in-app purchases (commonly cited ~30%, **estimate — verify in Seller Office**). Budget mainly time: QA cycles can take weeks.
 
-## Playback / AVPlay note
-
-This build uses the HTML5 `<video>` element. Tizen's browser engine supports HLS on most models, but production should switch to **Samsung AVPlay** (`webapis.avplay`, via the `webapis.js` provided on-device at `$WEBAPIS/webapis/webapis.js`) for wider codec/container support, buffering control and error handling. AVPlay is not available in desktop browsers, so it is documented here rather than bundled.
 
 ## Limitations
 

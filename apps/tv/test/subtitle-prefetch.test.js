@@ -21,7 +21,7 @@ test('0.6.52 focus/detail subtitle prefetch before play', () => {
   assert.match(app, /getEmbeddedSubtitles\(tpl\)/);
   assert.match(app, /getEmbeddedSubtitleText\([\s\S]*?8000\)/);
   assert.match(app, /persistVtt\(subKey\(pick\),r\.vtt\)/);
-  assert.match(app, /getSubtitles\('movie',ref\)/);
+  assert.match(app, /subtitleSidecars\(ref\)/);
   /* Off preference and live/series cards never prefetch. */
   assert.match(app, /subtitlePref\(\)==='off'/);
   assert.match(app, /channelKind\(c\)==='series'&&!c\._episode/);
@@ -44,5 +44,5 @@ test('0.6.52 play paints prefetched cues immediately, Luna instant', () => {
   assert.match(media, /setTimeout\(poll, 50\)/);
   assert.match(media, /enable: true \}, 2000\)/);
   assert.equal(JSON.parse(read('apps/webos/appinfo.json')).version,
-    '0.6.54');
+    '0.6.55');
 });
