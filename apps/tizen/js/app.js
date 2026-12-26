@@ -1278,6 +1278,7 @@ function toggleFavourite(c){var key=channelKey(c),at=favourites.indexOf(key);
  if(window.KanalistoSecureStore)
   KanalistoSecureStore.set('favourites',favourites);
  try{localStorage.removeItem('kanalisto.favourites');}catch(e){}
+ scheduleSyncBundleUpload();
  reportState(current?'playing':'idle');}
 function renderResults(){var box=$('results'),win=gridWindow();
  var empty=!filtered.length;
@@ -2161,7 +2162,7 @@ function minimizePlayer(){
  $('player').classList.add('mini');
  document.body.classList.add('miniPlaying');
  setAvPlayRect(true);renderMiniBar();flushPendingSync();
- /* 0.6.96: D-pad down into the mini row lands on Maximize first,
+ /* 0.6.97: D-pad down into the mini row lands on Maximize first,
     not whichever small control was remembered last. */
  if(nav.remember)nav.remember('mini','miniMaximize');
  refreshNav(focusId||homeFocusId());}
@@ -3099,7 +3100,7 @@ $('closePlayer').onclick=minimizePlayer;
 $('playerMiniBtn').onclick=minimizePlayer;
 $('miniExpand').onclick=expandPlayer;
 $('miniMaximize').onclick=expandPlayer;
-/* 0.6.96: click anywhere on the preview (video, poster, embed,
+/* 0.6.97: click anywhere on the preview (video, poster, embed,
    title bar) maximizes; only pause/stop keep their own action. */
 $('player').addEventListener('click',function(e){
  if(!playerMini)return;
@@ -3221,7 +3222,8 @@ function hideEmbed(){var box=$('embedBox');
 function persistSourceConfigs(){
  if(window.KanalistoSecureStore)
   KanalistoSecureStore.set('sources',sourceConfigs);
- renderSourceSettings();}
+ renderSourceSettings();
+ scheduleSyncBundleUpload();}
 var sourceErrors={};
 var expandedSourceGroups={};
 var SOURCE_LABELS={youtube:'YouTube',twitch:'Twitch',plex:'Plex',
@@ -3581,6 +3583,7 @@ function findCommandChannel(channel){
 function executeCommand(cmd){var v=$('video');
  if(!cmd||!cmd.type)return;
  if(cmd.type==='request_snapshot'){uploadSnapshotNow();return;}
+ if(cmd.type==='request_sync_bundle'){uploadSyncBundleNow(true);return;}
  if(cmd.type==='play'&&cmd.channel){
   play(findCommandChannel(cmd.channel)||
    {name:cmd.channel.name,group:cmd.channel.group,
@@ -3977,6 +3980,9 @@ function processPlaylist(){
    return apiRetry('/devices/'+deviceId+'/credential-relay/ack',
     {method:'POST',body:JSON.stringify({relayId:relay.relayId})}).catch(function(){})
    .then(function(){
+    if(payload.deviceSync){
+     sourcePayload=true;
+     return applyDeviceSyncBundle(payload.deviceSync);}
     if(payload.sourceRemove){
      sourcePayload=true;
      sourceConfigs=sourceConfigs.filter(function(c){
@@ -4106,6 +4112,7 @@ function applyPreferences(next,updatedAt,source){
  if(source!=='sync')pushSyncPreferences();
  renderCountries();renderGroups();search();
  persistStartCacheSoon();preloadRelevantIconsSoon();
+ scheduleSyncBundleUpload();
  var keep=nav.currentId();if(keep)refreshNav(keep);}
 /* Sync preferences (country/topic/order only): the backend stores
    ONLY this allowlisted subset for the account; this TV keeps its
@@ -4374,6 +4381,130 @@ function scheduleSnapshotUpload(){
  if(snapshotUploader&&deviceId)snapshotUploader.schedule();}
 function uploadSnapshotNow(){
  if(snapshotUploader&&deviceId)snapshotUploader.uploadNow();}
+/* Device-to-device sync (0.6.97): this TV's sources, playlist
+   login, favourites, hidden items and customize prefs are bundled,
+   encrypted to the paired phone's key, and relayed as ciphertext
+   (backend ack-deletes after the phone decrypts it into its
+   encrypted local store). The phone re-encrypts the bundle to a
+   new/other TV only after the user approves restore there, or to
+   already-set-up TVs as ongoing sync. Nothing readable, and no
+   long-lived copy, ever sits on Kanalisto servers. */
+var syncBundleTimer=null,syncBundleUploading=false;
+var lastSyncBundleHash='';
+try{lastSyncBundleHash=
+ localStorage.getItem('kanalisto.syncBundleHash')||'';}catch(e){}
+function syncBundleContent(){
+ if(!window.KanalistoDeviceSync)return null;
+ var prefsCopy={};Object.keys(prefs||{}).forEach(function(k){
+  prefsCopy[k]=prefs[k];});
+ prefsCopy.favourites=(favourites||[]).slice();
+ return KanalistoDeviceSync.buildBundle({
+  updatedAt:new Date().toISOString(),
+  originDeviceId:deviceId||null,
+  originName:(window.KanalistoPlatform&&
+   KanalistoPlatform.deviceName)||'TV',
+  playlist:tvUsername?{providerBase:providerBase,
+   username:tvUsername,password:tvPassword}:null,
+  sourceConfigs:sourceConfigs||[],
+  prefs:prefsCopy,
+  favourites:favourites||[]});}
+function syncBundleHash(bundle){
+ var copy={};Object.keys(bundle).forEach(function(k){
+  if(k!=='updatedAt'&&k!=='originDeviceId'&&k!=='originName')
+   copy[k]=bundle[k];});
+ var text=JSON.stringify(copy),hash=0;
+ for(var i=0;i<text.length;i++)
+  hash=((hash<<5)-hash+text.charCodeAt(i))|0;
+ return String(hash)+':'+text.length;}
+function scheduleSyncBundleUpload(){
+ if(!deviceId||!deviceToken||!window.KanalistoDeviceSync)return;
+ if(syncBundleTimer)window.clearTimeout(syncBundleTimer);
+ syncBundleTimer=window.setTimeout(function(){
+  syncBundleTimer=null;uploadSyncBundleNow(false);},6000);}
+function uploadSyncBundleNow(force){
+ if(!deviceId||!deviceToken||syncBundleUploading||
+  !window.KanalistoDeviceSync)return Promise.resolve(false);
+ if(typeof playerFullscreen==='function'&&playerFullscreen()&&!force){
+  /* Small payload, but stream stability is requirement 1:
+     retry after playback instead of competing with it. */
+  if(syncBundleTimer)window.clearTimeout(syncBundleTimer);
+  syncBundleTimer=window.setTimeout(function(){
+   syncBundleTimer=null;uploadSyncBundleNow(false);},45000);
+  return Promise.resolve(false);}
+ var bundle=syncBundleContent();
+ if(!bundle||!KanalistoDeviceSync.hasSources(bundle))
+  return Promise.resolve(false);
+ var hash=syncBundleHash(bundle);
+ if(!force&&hash===lastSyncBundleHash)return Promise.resolve(false);
+ syncBundleUploading=true;
+ return api('/devices/'+deviceId+'/phone-key').then(function(res){
+  var key=res&&res.publicKeyJwk;
+  if(!key)return false;
+  return KanalistoCrypto.encryptForPublicKey(key,bundle)
+  .then(function(envelope){
+   return api('/devices/'+deviceId+'/sync-bundle',
+    {method:'PUT',body:JSON.stringify(envelope)});})
+  .then(function(){
+   lastSyncBundleHash=hash;
+   try{localStorage.setItem('kanalisto.syncBundleHash',hash);
+    localStorage.setItem('kanalisto.syncBundleUpdatedAt',
+     bundle.updatedAt);}catch(e){}
+   return true;});
+ }).catch(function(){return false;})
+ .then(function(ok){syncBundleUploading=false;return ok;});}
+function applyDeviceSyncBundle(raw){
+ var bundle=window.KanalistoDeviceSync?
+  KanalistoDeviceSync.sanitizeBundle(raw):null;
+ if(!bundle)return Promise.resolve([]);
+ var appliedAt='';
+ try{appliedAt=
+  localStorage.getItem('kanalisto.syncBundleUpdatedAt')||'';}catch(e){}
+ var hasLocal=!!tvUsername||(sourceConfigs||[]).length>0;
+ if(hasLocal&&appliedAt&&bundle.updatedAt<appliedAt){
+  setPairStatus('Sync bundle is older than this TV \u2014 kept local sources.');
+  return Promise.resolve(sourceRows||[]);}
+ setPairStatus('Restoring sources and settings from your other device\u2026',true);
+ if(bundle.prefs){
+  var next={};Object.keys(bundle.prefs).forEach(function(k){
+   next[k]=bundle.prefs[k];});
+  next.favourites=bundle.favourites.slice();
+  applyPreferences(next,bundle.updatedAt,'device-sync');}
+ else if(bundle.favourites.length){
+  favourites=bundle.favourites.slice();
+  if(window.KanalistoSecureStore)
+   KanalistoSecureStore.set('favourites',favourites);}
+ sourceConfigs=(bundle.sourceConfigs||[]).map(function(rawCfg){
+  return KanalistoSources.normalizeConfig(rawCfg);});
+ persistSourceConfigs();
+ try{localStorage.setItem('kanalisto.syncBundleUpdatedAt',
+  bundle.updatedAt);}catch(e){}
+ lastSyncBundleHash=syncBundleHash(bundle);
+ try{localStorage.setItem('kanalisto.syncBundleHash',
+  lastSyncBundleHash);}catch(e){}
+ var sourceLoad=refreshSources().catch(function(){return [];});
+ if(!bundle.playlist){
+  return sourceLoad.then(function(rows){
+   if(sourceConfigs.length&&!rows.length){
+    var detail=sourceConfigs.map(function(c){
+     return c.name+': '+(sourceErrors[c.id]||'no titles');}).join('; ');
+    throw new Error('Restored sources but no content loaded ('+
+     detail+').');}
+   setPairStatus('Ready \u2014 restored '+sourceConfigs.length+
+    ' source'+(sourceConfigs.length===1?'':'s')+' from your other device.');
+   return rows;});}
+ storeCredentials(bundle.playlist.providerBase,
+  bundle.playlist.username,bundle.playlist.password);
+ return loadPlaylistLocally({
+  playlistUrl:bundle.playlist.playlistUrl,
+  providerBase:bundle.playlist.providerBase,
+  username:bundle.playlist.username,
+  password:bundle.playlist.password})
+ .then(function(playlistRows){
+  return sourceLoad.then(function(sourceRowsFresh){
+   setPairStatus('Ready \u2014 restored playlist'+
+    (sourceConfigs.length?' + '+sourceConfigs.length+' sources':'')+
+    ' from your other device.');
+   return (playlistRows||[]).concat(sourceRowsFresh||[]);});});}
 function renderDiagnosticsToggle(){var b=$('diagnosticsToggle');
  if(b)b.textContent='Diagnostics: '+(showDiagnostics?'on':'off');}
 var diagnosticsToggle=$('diagnosticsToggle');
@@ -4385,7 +4516,7 @@ if(diagnosticsToggle)diagnosticsToggle.onclick=function(){
 renderDiagnosticsToggle();
 /* Settings > Account: paired account email, device, catalogue, versions,
    storage mode. No credentials are ever shown. */
-var APP_VERSION='0.6.96';
+var APP_VERSION='0.6.97';
 /* Installed version visible everywhere: header (home/browse), side rail,
    pairing screen, settings About. Service version appended when it answers. */
 function renderVersionBadges(serviceVersion){
@@ -5088,5 +5219,9 @@ $('bootHomeBtn').onclick=function(){
   if(deviceId){pollCommands();pollOnboarding();pollPreferences();}
   else createPairing();}};
 initSecureStorage().then(function(){bootRestore();
- window.setTimeout(function(){refreshSources();},4000);});
+ window.setTimeout(function(){refreshSources();},4000);
+ /* Seed the phone's encrypted sync copy from this TV (0.6.97):
+    sources/playlist/prefs/favourites encrypted to the phone key,
+    relay ack-deleted after the phone stores it. */
+ window.setTimeout(function(){scheduleSyncBundleUpload();},8000);});
 })();

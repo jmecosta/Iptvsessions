@@ -7,6 +7,7 @@
 
 const PLAINTEXT_COMMAND_TYPES = [
   'pause', 'resume', 'stop', 'channel_up', 'channel_down', 'request_snapshot',
+  'request_sync_bundle',
 ];
 const DEVICE_STATUSES = ['idle', 'playing', 'paused', 'stopped', 'error'];
 const ONBOARDING_STATUSES = [

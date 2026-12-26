@@ -10,6 +10,10 @@
 //                      password}} parsed on the phone/Android companion;
 //                      the full catalogue travels inside the ciphertext,
 //                      so this purpose gets a large ciphertext cap.
+//   'device-sync'      {deviceSync:{playlist, sourceConfigs, prefs,
+//                      favourites}} — device-to-device sync/restore
+//                      bundle the phone re-encrypts to this TV after
+//                      the user approves. Ciphertext only, ack-delete.
 // This service only ever sees/stores ciphertext: plaintext credential or
 // catalogue fields are rejected, nothing is logged, relays expire after
 // a short TTL, are delivered at most once, and are deleted on ack.
@@ -21,12 +25,17 @@ const {
 } = require('../encrypted-payload');
 
 const RELAY_TTL_MS = 10 * 60 * 1000;
-const PURPOSES = ['tv-fetch', 'encrypted-import'];
+const PURPOSES = ['tv-fetch', 'encrypted-import', 'device-sync'];
 // tv-fetch carries a playlist login OR a batch of source configs
 // (up to 200 YouTube/Twitch subscriptions in one relay, ~64k chars
 // ciphertext); encrypted-import carries a whole catalogue inside
 // the ciphertext (body limit is 25 MB).
-const MAX_CIPHERTEXT_CHARS = { 'tv-fetch': 131072, 'encrypted-import': 20 * 1000 * 1000 };
+const MAX_CIPHERTEXT_CHARS = {
+  'tv-fetch': 131072, 'encrypted-import': 20 * 1000 * 1000,
+  // device-sync: phone -> TV restore/sync bundle (playlist login +
+  // up to 400 source configs + prefs/favourites/hidden), ciphertext.
+  'device-sync': 524288,
+};
 
 class CredentialRelayService {
   constructor({ relayRepository, deviceRepository, now = () => Date.now(), ttlMs = RELAY_TTL_MS }) {

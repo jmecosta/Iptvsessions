@@ -49,7 +49,7 @@ function fakeIpk(fileMode, dirMode) {
   ]);
   const control = zlib.gzipSync(Buffer.concat([
     tarEntry('control', 0o666, '0',
-      Buffer.from('Package: com.kanalisto.app\nVersion: 0.6.96\n')),
+      Buffer.from('Package: com.kanalisto.app\nVersion: 0.6.97\n')),
     Buffer.alloc(1024)
   ]));
   return Buffer.concat([
@@ -60,13 +60,13 @@ function fakeIpk(fileMode, dirMode) {
   ]);
 }
 
-test('0.6.96 ares-style ipk (777 dirs, 664 files) verifies', () => {
-  const entries = Pkg.verifyIpk(fakeIpk(0o664, 0o777), '0.6.96');
+test('0.6.97 ares-style ipk (777 dirs, 664 files) verifies', () => {
+  const entries = Pkg.verifyIpk(fakeIpk(0o664, 0o777), '0.6.97');
   assert.equal(entries.length, 7);
 });
 
 test('0.6.94 hand-rebuilt ipk (770 dirs, 660 files) is rejected', () => {
-  assert.throws(() => Pkg.verifyIpk(fakeIpk(0o660, 0o770), '0.6.96'),
+  assert.throws(() => Pkg.verifyIpk(fakeIpk(0o660, 0o770), '0.6.97'),
     /not world-readable/);
 });
 

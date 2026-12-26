@@ -35,5 +35,5 @@ test('factory reset: full local wipe then reload to fresh pairing', () => {
   assert.match(app, /location\.reload\(\)/);
   // double-tap guard
   assert.match(app, /if\(factoryResetting\)return;factoryResetting=true;/);
-  assert.equal(JSON.parse(read('apps/webos/appinfo.json')).version, '0.6.96');
+  assert.equal(JSON.parse(read('apps/webos/appinfo.json')).version, '0.6.97');
 });

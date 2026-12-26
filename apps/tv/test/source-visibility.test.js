@@ -86,7 +86,7 @@ test('app exempts source live rows from country prefs, native Plex only', () => 
     'apps/webos-service/com.kanalisto.app.service/service.js');
   assert.match(svc, /maxBytes: 16 \* 1024 \* 1024/);
   assert.equal(JSON.parse(read('apps/webos/appinfo.json')).version,
-    '0.6.96');
+    '0.6.97');
 });
 
 test('plex movie/show are own cards, not merged into playlist titles', () => {

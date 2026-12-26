@@ -9,12 +9,12 @@
 <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
 <meta name="apple-mobile-web-app-title" content="Kanalisto">
 <meta name="description" content="Kanalisto — bring-your-own-playlist IPTV player. No channels included; your list stays on your TV and phone.">
-<meta name="kanalisto-build" content="2026.12.26.90">
+<meta name="kanalisto-build" content="2026.12.26.91">
 <title>Kanalisto</title>
-<link rel="manifest" href="manifest.webmanifest?v=2026.12.26.90">
-<link rel="icon" type="image/png" sizes="32x32" href="favicon-32.png?v=2026.12.26.90">
-<link rel="icon" type="image/png" sizes="16x16" href="favicon-16.png?v=2026.12.26.90">
-<link rel="apple-touch-icon" sizes="180x180" href="apple-touch-icon.png?v=2026.12.26.90">
+<link rel="manifest" href="manifest.webmanifest?v=2026.12.26.91">
+<link rel="icon" type="image/png" sizes="32x32" href="favicon-32.png?v=2026.12.26.91">
+<link rel="icon" type="image/png" sizes="16x16" href="favicon-16.png?v=2026.12.26.91">
+<link rel="apple-touch-icon" sizes="180x180" href="apple-touch-icon.png?v=2026.12.26.91">
 <style>
 :root{--bg:#070b14;--card:#141b24;--card2:#1a2431;--text:#f2f6fb;--muted:#9fb0c3;--accent:#e50914;--accent2:#ff4d4d;--line:#263244;--danger:#f87171}
 *{box-sizing:border-box}html,body{margin:0;background:var(--bg);color:var(--text);font-family:system-ui,-apple-system,Segoe UI,Roboto,Helvetica,Arial,sans-serif}
@@ -505,6 +505,17 @@ nav button.on{color:#ff4d4d}
       </div>
       <div id="connectedTvStatus" class="status" role="status"></div>
     </div>
+    <div class="card hidden" id="deviceSyncCard">
+      <h2>Device sync</h2>
+      <p class="meta">Sources, playlist, favourites, hidden items and Customize choices sync between your TVs and this phone, encrypted device-to-device. Kanalisto servers only relay ciphertext and delete it after delivery — nothing is stored there.</p>
+      <div id="deviceSyncStatus" class="status" role="status">Checking your devices…</div>
+      <div id="restorePrompt" class="hidden">
+        <p id="restorePromptText"></p>
+        <button type="button" class="btn" id="restoreApproveBtn">Restore to this TV</button>
+        <button type="button" class="btn secondary" id="restoreDeclineBtn">Not now</button>
+      </div>
+      <button type="button" class="btn secondary" id="syncNowBtn">Sync now</button>
+    </div>
     <div class="card" id="pairCard">
       <h2 id="pairTitle">Pair TV</h2>
       <p id="pairState">Your TV shows a code and a QR. Scan the QR with your camera, or enter the code here. Nothing to type on the TV.</p>
@@ -727,7 +738,7 @@ nav button.on{color:#ff4d4d}
       </div>
     </div>
   </section>
-  <footer class="buildFooter">Kanalisto build 2026.12.26.90</footer>
+  <footer class="buildFooter">Kanalisto build 2026.12.26.91</footer>
 </main>
 
 <div id="totpEmailResetLanding" class="totpGate hidden" role="dialog" aria-modal="true" aria-labelledby="totpEmailResetTitle">
@@ -802,19 +813,20 @@ document.querySelectorAll("nav button[data-tab]").forEach(function(b){
 });
 </script>
 
-<script src="js/config.js?v=2026.12.26.90"></script>
-<script src="js/phone-store.js?v=2026.12.26.90"></script>
-<script src="js/crypto-relay.js?v=2026.12.26.90"></script>
-<script src="js/country.js?v=2026.12.26.90"></script>
-<script src="js/topics.js?v=2026.12.26.90"></script>
-<script src="js/channel-display.js?v=2026.12.26.90"></script>
-<script src="js/demo-art.js?v=2026.12.26.90"></script>
-<script src="js/poster.js?v=2026.12.26.90"></script>
-<script src="js/sample-data.js?v=2026.12.26.90"></script>
-<script src="js/qr.js?v=2026.12.26.90"></script>
-<script src="js/pairing-state.js?v=2026.12.26.90"></script>
-<script src="js/playlist-progress.js?v=2026.12.26.90"></script>
-<script src="js/history-nav.js?v=2026.12.26.90"></script>
+<script src="js/config.js?v=2026.12.26.91"></script>
+<script src="js/phone-store.js?v=2026.12.26.91"></script>
+<script src="js/crypto-relay.js?v=2026.12.26.91"></script>
+<script src="js/country.js?v=2026.12.26.91"></script>
+<script src="js/topics.js?v=2026.12.26.91"></script>
+<script src="js/channel-display.js?v=2026.12.26.91"></script>
+<script src="js/demo-art.js?v=2026.12.26.91"></script>
+<script src="js/poster.js?v=2026.12.26.91"></script>
+<script src="js/sample-data.js?v=2026.12.26.91"></script>
+<script src="js/qr.js?v=2026.12.26.91"></script>
+<script src="js/pairing-state.js?v=2026.12.26.91"></script>
+<script src="js/playlist-progress.js?v=2026.12.26.91"></script>
+<script src="js/device-sync.js?v=2026.12.26.91"></script>
+<script src="js/history-nav.js?v=2026.12.26.91"></script>
 <script>
 "use strict";
 /* Bundled demo: 32 invented example cards (js/sample-data.js, shared
@@ -2731,7 +2743,7 @@ function showRemote(forceVerify){
   renderSetup();
   $("remoteCard").classList.toggle("hidden", !session || !paired);
   if(session){
-    refreshConnectedTvs().catch(()=>{});
+    refreshConnectedTvs().then(()=>collectSyncBundles()).catch(()=>{});
     if(paired){
       if(catalogueMode==="demo" ||
           (catalogueMode==="snapshot" && snapshotFor!==paired.deviceId))
@@ -2774,6 +2786,184 @@ function setPairBusy(delta, label){
   if(busy && label) $("pairBusyText").textContent = label;
   renderConnectedTvs(); // TV switching is locked while sources sync
 }
+
+/* ---- Device-to-device sync (0.6.97) ----
+   Sources, playlist login, favourites, hidden items and Customize
+   choices live on the user's devices, not on Kanalisto servers.
+   TVs upload a bundle encrypted to this phone's key (backend relays
+   ciphertext, ack-deleted); this phone keeps the canonical copy in
+   its encrypted local store and re-encrypts it to other TVs.
+   Already-set-up TVs sync automatically; a newly paired TV is
+   restored only after the user approves here. If every device is
+   gone there is nothing to restore from — by design. */
+let deviceSyncBundle=null, deviceSyncLoaded=false;
+let deviceSyncCollectAt=0, deviceSyncCollecting=false;
+let restoreTargetDeviceId="";
+async function loadCanonicalBundle(){
+  if(deviceSyncLoaded) return deviceSyncBundle;
+  deviceSyncLoaded=true;
+  try{
+    const saved=await getPhoneStore().get("deviceSync:bundle");
+    deviceSyncBundle=KanalistoDeviceSync.sanitizeBundle(saved);
+  }catch(e){ deviceSyncBundle=null; }
+  renderDeviceSync();
+  return deviceSyncBundle;
+}
+async function storeCanonicalBundle(bundle){
+  deviceSyncBundle=KanalistoDeviceSync.sanitizeBundle(bundle);
+  if(deviceSyncBundle)
+    await getPhoneStore().set("deviceSync:bundle",deviceSyncBundle);
+  renderDeviceSync();
+  return deviceSyncBundle;
+}
+function deviceSyncSummaryText(bundle){
+  const sum=KanalistoDeviceSync.summary(bundle);
+  if(!sum) return "No synced sources yet — add a provider on a TV and it is kept here, encrypted, for your other TVs.";
+  const parts=[];
+  if(sum.hasPlaylist) parts.push("playlist");
+  if(sum.sourceCount) parts.push(sum.sourceCount+" source"+(sum.sourceCount===1?"":"s"));
+  if(sum.favouriteCount) parts.push(sum.favouriteCount+" favourite"+(sum.favouriteCount===1?"":"s"));
+  if(sum.hiddenCount) parts.push(sum.hiddenCount+" hidden");
+  return "Synced copy on this phone: "+(parts.join(" · ")||"settings")+
+    (sum.originName?" · from "+sum.originName:"")+
+    " · "+new Date(sum.updatedAt).toLocaleString()+".";
+}
+function renderDeviceSync(){
+  const card=$("deviceSyncCard"); if(!card) return;
+  card.classList.toggle("hidden", !session || !connectedDevices.length);
+  const status=$("deviceSyncStatus");
+  if(status && session) status.textContent=deviceSyncSummaryText(deviceSyncBundle);
+}
+async function pushBundleToTv(deviceId, bundle){
+  const key=await tvPublicKey(deviceId);
+  const envelope=await KanalistoCrypto.encryptForTv(key,{deviceSync:bundle});
+  await apiCall("/devices/"+encodeURIComponent(deviceId)+"/credential-relay",{
+    method:"POST",
+    body:JSON.stringify({purpose:"device-sync",...envelope})});
+}
+async function pushBundleToReadyTvs(bundle, exceptDeviceId){
+  if(!bundle) return;
+  for(const device of connectedDevices){
+    if(device.deviceId===exceptDeviceId) continue;
+    if(device.onboardingStatus!=="ready") continue; // new TV = approval first
+    try{ await pushBundleToTv(device.deviceId,bundle); }catch(e){}
+  }
+}
+/* Collect bundles TVs relayed to this phone, merge last-write-wins
+   into the canonical copy, ack-delete the relay, and forward a
+   newer bundle to the other already-set-up TVs. */
+async function collectSyncBundles(opts={}){
+  if(!session || deviceSyncCollecting) return deviceSyncBundle;
+  if(!opts.force && Date.now()-deviceSyncCollectAt<60000)
+    return deviceSyncBundle;
+  deviceSyncCollecting=true; deviceSyncCollectAt=Date.now();
+  try{
+    await loadCanonicalBundle();
+    if(!connectedDevices.length)
+      await refreshConnectedTvs({syncOnAdopt:false}).catch(()=>{});
+    const record=await KanalistoCrypto.ensurePhoneKeyPair(getPhoneStore());
+    let changed=false, originDeviceId=null;
+    for(const device of connectedDevices){
+      let relay=null;
+      try{
+        relay=await apiCall("/devices/"+encodeURIComponent(device.deviceId)+"/sync-bundle");
+      }catch(e){ continue; } // 404 = nothing relayed
+      if(!relay || !relay.ciphertext) continue;
+      try{
+        const remote=await KanalistoCrypto.decryptRelay(relay,record.privateJwk);
+        const merged=KanalistoDeviceSync.mergeBundles(deviceSyncBundle,remote);
+        if(merged.changed){
+          deviceSyncBundle=merged.bundle; changed=true;
+          originDeviceId=device.deviceId;
+        }
+        await apiCall("/devices/"+encodeURIComponent(device.deviceId)+"/sync-bundle",
+          {method:"DELETE"}).catch(()=>{});
+      }catch(e){ /* undecryptable (old phone key): leave for TTL */ }
+    }
+    if(changed && deviceSyncBundle){
+      await storeCanonicalBundle(deviceSyncBundle);
+      await pushBundleToReadyTvs(deviceSyncBundle,originDeviceId);
+    } else {
+      renderDeviceSync();
+    }
+    return deviceSyncBundle;
+  }finally{ deviceSyncCollecting=false; }
+}
+/* Phone-originated change (source added, playlist added, Customize
+   saved): fold into the canonical copy and sync other set-up TVs. */
+async function updateCanonicalFromPhone(update, exceptDeviceId){
+  try{
+    await loadCanonicalBundle();
+    const next=KanalistoDeviceSync.applyPhoneUpdate(
+      deviceSyncBundle,{...update,originName:"Phone"});
+    if(!next) return;
+    await storeCanonicalBundle(next);
+    await pushBundleToReadyTvs(next,exceptDeviceId);
+  }catch(e){}
+}
+async function requestSyncFromTvs(){
+  const status=$("deviceSyncStatus");
+  if(status) status.textContent="Asking your TVs for their latest sources and settings…";
+  for(const device of connectedDevices){
+    try{
+      await apiCall("/devices/"+encodeURIComponent(device.deviceId)+"/commands",{
+        method:"POST",body:JSON.stringify({type:"request_sync_bundle"})});
+    }catch(e){}
+  }
+  await new Promise(r=>window.setTimeout(r,5000));
+  await collectSyncBundles({force:true});
+  if(status) status.textContent=deviceSyncSummaryText(deviceSyncBundle);
+}
+/* New TV restore: explicit approval on this phone before sources
+   or credentials are sent to it. Returns true when a prompt shows. */
+async function maybeOfferRestore(device){
+  if(!device || device.onboardingStatus==="ready") return false;
+  await collectSyncBundles({force:true}).catch(()=>{});
+  const bundle=await loadCanonicalBundle();
+  if(!KanalistoDeviceSync.hasSources(bundle)) return false;
+  const sum=KanalistoDeviceSync.summary(bundle);
+  restoreTargetDeviceId=device.deviceId;
+  const parts=[];
+  if(sum.hasPlaylist) parts.push("your playlist");
+  if(sum.sourceCount) parts.push(sum.sourceCount+" source"+(sum.sourceCount===1?"":"s"));
+  if(sum.favouriteCount) parts.push(sum.favouriteCount+" favourites");
+  $("restorePromptText").textContent=
+    "Restore "+parts.join(", ")+" and your Customize choices to "+
+    (device.deviceName||"this TV")+"? They are copied from "+
+    (sum.originName||"your other device")+
+    ", encrypted device-to-device. Nothing is stored on Kanalisto servers.";
+  $("restorePrompt").classList.remove("hidden");
+  renderDeviceSync();
+  return true;
+}
+$("syncNowBtn").onclick=async()=>{
+  $("syncNowBtn").disabled=true;
+  try{ await requestSyncFromTvs(); }
+  finally{ $("syncNowBtn").disabled=false; }
+};
+$("restoreDeclineBtn").onclick=()=>{
+  restoreTargetDeviceId="";
+  $("restorePrompt").classList.add("hidden");
+  showVerdict("Not restored. Add providers manually in the Sources tab, or use Sync now later.");
+};
+$("restoreApproveBtn").onclick=async()=>{
+  const deviceId=restoreTargetDeviceId;
+  if(!deviceId) return;
+  const btn=$("restoreApproveBtn"); btn.disabled=true;
+  try{
+    const bundle=await loadCanonicalBundle();
+    if(!bundle) throw new Error("No synced copy on this phone anymore.");
+    await pushBundleToTv(deviceId,bundle);
+    restoreTargetDeviceId="";
+    $("restorePrompt").classList.add("hidden");
+    showVerdict("Restoring to your TV — sources and settings are on their way, encrypted.");
+    $("deviceSyncStatus").textContent=
+      "Restore sent. The TV loads your playlist and sources now.";
+    window.setTimeout(()=>ensureSnapshot({force:true}),8000);
+  }catch(e){
+    showVerdict("Restore failed: "+e.message,true);
+  }finally{ btn.disabled=false; }
+};
 async function pairWithCode(code){
   code = KanalistoQr.normalizeCode(code);
   if(!code){ $("pairStatus").textContent = "Enter the 6-character code from the TV."; return; }
@@ -2831,8 +3021,17 @@ async function pairWithCode(code){
     ensureSnapshot({force:true});
     $("addToTvStatus").textContent = activeTvName()+
       " paired and active. Add your playlist or another provider — it syncs to this TV.";
-    document.querySelector('nav button[data-tab="playlist"]').click();
-    selectSource("playlist");
+    /* Device sync: a new TV is restored from the phone's encrypted
+       copy only after approval here (Remote tab prompt). */
+    const claimedNow=connectedDevices.find(d=>d.deviceId===claimed.deviceId)
+      || claimedDevice;
+    if(await maybeOfferRestore(claimedNow).catch(()=>false)){
+      document.querySelector('nav button[data-tab="remote"]').click();
+      showVerdict(activeTvName()+" paired. Restore your sources and settings from your other device?");
+    } else {
+      document.querySelector('nav button[data-tab="playlist"]').click();
+      selectSource("playlist");
+    }
   } catch(e){ $("pairStatus").className = "status err"; $("pairStatus").textContent = e.message; }
 }
 $("pairBtn").onclick = () => pairWithCode($("pairCode").value);
@@ -3226,6 +3425,9 @@ $("addToTvBtn").onclick = async () => {
           method: "POST", signal,
           body: JSON.stringify({ mode: "tv-fetch", encryptedCredentials })
         });
+        updateCanonicalFromPhone({playlist:{
+          playlistUrl:m3uUrl,providerBase:creds.providerBase,
+          username:creds.username,password:creds.password}},deviceId);
         $("tvM3uUrl").value = "";
         const deadline = Date.now() + 6 * 60 * 1000;
         let errorSince = 0;
@@ -3508,6 +3710,10 @@ async function sendSourceConfigsNow(configs, opts){
   await apiCall("/devices/" + deviceId + "/playlist", {
     method: "POST",
     body: JSON.stringify({ mode: "tv-fetch", encryptedCredentials }) });
+  /* Device sync: keep an encrypted copy on this phone and sync
+     the other set-up TVs. */
+  updateCanonicalFromPhone(
+    {sourceConfigs:configs,replaceTypes:opts.replaceTypes||[]},deviceId);
   $("sourcePass").value = ""; $("sourceUser").value = "";
   $("sourceLines").value = ""; $("sourceFile").value = "";
   st.textContent = configs.length > 1
@@ -4820,6 +5026,8 @@ $("saveCustomizeBtn").onclick=async()=>{
     // reinstall/new TV/new phone restores it; favourites/groups in
     // prefs are never sent (allowlist subset only).
     await pushSyncPreferences(prefs).catch(()=>{});
+    updateCanonicalFromPhone(
+      {prefs,favourites:prefs.favourites||[]},deviceId);
     customPrefsBaseline=JSON.stringify(prefs);
     if(prefs.defaultCountry) activeCountry=prefs.defaultCountry;
     renderCustomize(); render();
@@ -4852,7 +5060,7 @@ $("saveCustomizeBtn").onclick=async()=>{
 <script>
 (function registerKanalistoServiceWorker(){
   if(!("serviceWorker" in navigator)) return;
-  var build = "2026.12.26.90";
+  var build = "2026.12.26.91";
   var hadController = !!navigator.serviceWorker.controller;
   var reloadKey = "kanalisto_sw_reloaded_" + build;
   navigator.serviceWorker.addEventListener("controllerchange", function() {
@@ -4875,6 +5083,6 @@ $("saveCustomizeBtn").onclick=async()=>{
     .catch(function() {});
 })();
 </script>
-<script src="install.js?v=2026.12.26.90" defer></script>
+<script src="install.js?v=2026.12.26.91" defer></script>
 </body>
 </html>

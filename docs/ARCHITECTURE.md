@@ -115,6 +115,9 @@ components rejected. No WebCrypto = no plaintext fallback.
 | `GET /devices/:id/phone-key` | device | paired phone public key |
 | `POST /devices/:id/snapshot/chunks` | device | encrypted snapshot chunks |
 | `GET/DELETE /devices/:id/snapshot` | session owner | download / ack-delete |
+| `PUT /devices/:id/sync-bundle` | device | device-sync bundle encrypted to phone key (7d TTL relay) |
+| `GET/DELETE /devices/:id/sync-bundle` | session owner | download ciphertext / ack-delete after phone decrypts |
+| `POST credential-relay {purpose:"device-sync"}` | session owner | phone-approved restore/sync bundle encrypted to that TV |
 | `GET /trending` | session/device | epoch key + blinded top tokens >=5 |
 | `POST /trending/play`, `/devices/:id/trending/play` | session/device | `{epochId,token}`, consent required |
 | `PUT /auth/me/trending-consent`, `/devices/:id/trending-consent` | session/device | opt-in/out |
@@ -122,11 +125,26 @@ components rejected. No WebCrypto = no plaintext fallback.
 
 Multi-TV/multi-brand: every TV downloads/indexes its own catalogue
 locally; phone encrypts prefs/commands per TV and receives a snapshot
-per TV. A new TV needs the playlist added again — by design there is
-no server catalogue to restore from — but country/topic/order sync
-preferences restore automatically on pairing (TV polls with its device
-token; phone pulls on sign-in/customize/re-pair and merges over its
-local duplicate, preserving favourites/groups).
+per TV. Country/topic/order sync preferences restore automatically on
+pairing (TV polls with its device token; phone pulls on
+sign-in/customize/re-pair and merges over its local duplicate,
+preserving favourites/groups).
+
+Device-to-device sync (0.6.97): sources, playlist login, favourites,
+hidden items and full Customize preferences sync between the user's
+own devices, never through a server copy. Each TV bundles them,
+encrypts to the paired phone's key, and relays the ciphertext
+(`PUT /devices/:id/sync-bundle`, 7-day TTL); the phone decrypts it
+into its encrypted local store (the canonical copy), ack-deletes the
+relay, and re-encrypts the bundle to other TVs via the credential
+relay (`purpose:"device-sync"`, single delivery, ack-delete).
+Already-set-up TVs sync automatically (last-write-wins by bundle
+timestamp); a newly paired TV is restored only after the user
+approves on the phone. Phone-originated changes (source/playlist add,
+Customize save) fold into the canonical copy and forward the same
+way. If every device is gone there is nothing to restore from — by
+design, no readable or long-lived encrypted copy sits on Kanalisto
+servers.
 
 ## Code structure (SOLID — see AGENTS.md)
 

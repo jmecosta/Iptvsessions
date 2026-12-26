@@ -55,7 +55,9 @@ const ENDPOINTS = [
   'POST /devices/:id/playlist/fetch -> 410 Gone (no backend playlist fetch)',
   'ANY /devices/:id/catalogue* -> 410 Gone (zero backend catalogue metadata)',
   'POST /devices/:id/onboarding/error (device token) {message,code} — TV reports playlist load failure for the phone',
-  'POST /devices/:id/credential-relay (session owner) {purpose:"tv-fetch"|"encrypted-import", algorithm, wrappedKey|ephemeralPublicKeyJwk, iv, ciphertext}',
+  'POST /devices/:id/credential-relay (session owner) {purpose:"tv-fetch"|"encrypted-import"|"device-sync", algorithm, wrappedKey|ephemeralPublicKeyJwk, iv, ciphertext} — device-sync = phone-approved restore/sync bundle, ciphertext only',
+  'PUT /devices/:id/sync-bundle (device token) {algorithm, wrappedKey|ephemeralPublicKeyJwk, iv, ciphertext} — TV->phone device-sync bundle encrypted to the phone key, 7d TTL relay',
+  'GET /devices/:id/sync-bundle (session owner) -> ciphertext bundle; DELETE = ack after phone decrypts it into its encrypted local store',
   'GET /devices/:id/credential-relay (device token) — single delivery, ciphertext only',
   'POST /devices/:id/credential-relay/ack (device token) {relayId} — deletes relay',
   'PUT /devices/:id/preferences (session owner) {encryptedPreferences:{algorithm,wrappedKey|ephemeralPublicKeyJwk,iv,ciphertext}}',
@@ -66,7 +68,7 @@ const ENDPOINTS = [
   'POST /devices/:id/onboarding/ready (device token)',
   'GET /devices (session) — own TVs',
   'DELETE /devices/:id (session) — revoke own TV',
-  'POST /devices/:id/commands (session, own device) {encryptedCommand:{...}} or {type:pause|resume|stop|channel_up|channel_down|request_snapshot}',
+  'POST /devices/:id/commands (session, own device) {encryptedCommand:{...}} or {type:pause|resume|stop|channel_up|channel_down|request_snapshot|request_sync_bundle}',
   'GET /devices/:id/commands?wait=20000 (device token, long-poll) — commands as stored',
   'POST /devices/:id/commands/:commandId/ack (device token)',
   'POST /devices/:id/state (device token) {status} only',
@@ -643,6 +645,27 @@ function createRouter({ authService, oauthService, pairingService, remoteService
           if (!user || !requireTotp(req, res, user)) return;
           return sendJson(req, res, 200,
             { deleted: encryptedBlobService.deleteSnapshot(deviceId) });
+        }
+        if (encryptedBlobService && req.method === 'PUT' && parts[2] === 'sync-bundle' && parts.length === 3) {
+          if (!pairingService.deviceExists(deviceId)) return sendJson(req, res, 404, { error: 'Device not found' });
+          if (!requireDeviceRole(req, res, deviceId, ['device'])) return;
+          const ownerId = pairingService.infoForDevice(deviceId)?.ownerUserId || null;
+          if (!ownerId) return sendJson(req, res, 404, { error: 'TV is not paired to an account yet' });
+          return sendJson(req, res, 200,
+            encryptedBlobService.putSyncBundle(deviceId, ownerId, await readJson(req)));
+        }
+        if (encryptedBlobService && req.method === 'GET' && parts[2] === 'sync-bundle' && parts.length === 3) {
+          const user = requireDeviceOwner(req, res, deviceId);
+          if (!user || !requireTotp(req, res, user)) return;
+          const bundle = encryptedBlobService.getSyncBundle(deviceId);
+          return bundle ? sendJson(req, res, 200, bundle)
+            : sendJson(req, res, 404, { error: 'No sync bundle relayed for this TV' });
+        }
+        if (encryptedBlobService && req.method === 'DELETE' && parts[2] === 'sync-bundle' && parts.length === 3) {
+          const user = requireDeviceOwner(req, res, deviceId);
+          if (!user || !requireTotp(req, res, user)) return;
+          return sendJson(req, res, 200,
+            { deleted: encryptedBlobService.deleteSyncBundle(deviceId) });
         }
         if (trendingService && req.method === 'POST' && parts[2] === 'trending' && parts[3] === 'play') {
           if (!pairingService.deviceExists(deviceId)) return sendJson(req, res, 404, { error: 'Device not found' });

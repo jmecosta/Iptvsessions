@@ -1,9 +1,11 @@
 'use strict';
 // Single responsibility: encrypted blob relay — per-device encrypted
-// preferences (phone -> TV) and chunked encrypted catalogue snapshots
-// (TV -> phone). The backend stores ciphertext only: plaintext preference
-// fields / catalogue metadata are rejected, snapshot chunks expire after
-// 24h, and a newer snapshot replaces any older one for the device.
+// preferences (phone -> TV), chunked encrypted catalogue snapshots
+// (TV -> phone), and device-sync bundles (TV -> phone). The backend
+// stores ciphertext only: plaintext preference fields / catalogue
+// metadata are rejected, snapshot chunks expire after 24h, sync
+// bundles after 7d (ack-deleted once the phone decrypts them), and a
+// newer snapshot replaces any older one for the device.
 const { validateEncryptedPayload } = require('../encrypted-payload');
 const { assertNoCredentials, assertNoCardData, badRequest } = require('../validation');
 
@@ -11,6 +13,12 @@ const SNAPSHOT_TTL_MS = 24 * 60 * 60 * 1000;
 const MAX_SNAPSHOT_CHUNKS = 128;
 const MAX_CHUNK_CIPHERTEXT_CHARS = 400000;
 const MAX_PREFERENCES_CIPHERTEXT_CHARS = 262144;
+// Device-to-device sync bundle (TV -> phone): sources + playlist
+// login + prefs/favourites/hidden, encrypted to the phone key.
+// Relay only — the phone ack-deletes it after decrypting into its
+// encrypted local store; TTL bounds ciphertext if the phone is gone.
+const SYNC_BUNDLE_TTL_MS = 7 * 24 * 60 * 60 * 1000;
+const MAX_SYNC_BUNDLE_CIPHERTEXT_CHARS = 524288;
 
 function rejectUnknownFields(input, allowed, label) {
   if (!input || typeof input !== 'object' || Array.isArray(input)) {
@@ -173,6 +181,64 @@ class EncryptedBlobService {
     return removed;
   }
 
+  // ---- Device sync bundle (TV writes, phone reads ciphertext) ----
+  _syncBundleKey(deviceId) { return `sync-bundle:${deviceId}`; }
+
+  putSyncBundle(deviceId, ownerUserId, input = {}) {
+    rejectUnknownFields(input, [
+      'algorithm', 'wrappedKey', 'ephemeralPublicKeyJwk', 'iv', 'ciphertext',
+    ], 'sync bundle');
+    const payload = validateEncryptedPayload({
+      algorithm: input.algorithm,
+      wrappedKey: input.wrappedKey,
+      ephemeralPublicKeyJwk: input.ephemeralPublicKeyJwk,
+      iv: input.iv,
+      ciphertext: input.ciphertext,
+    }, { maxCiphertextChars: MAX_SYNC_BUNDLE_CIPHERTEXT_CHARS, label: 'sync bundle' });
+    const blob = {
+      key: this._syncBundleKey(deviceId),
+      kind: 'sync-bundle',
+      deviceId,
+      ownerUserId: ownerUserId || null,
+      ...payload,
+      updatedAt: this._iso(),
+      expiresAt: this.now() + SYNC_BUNDLE_TTL_MS,
+    };
+    this.blobs.save(blob);
+    return {
+      deviceId, encrypted: true, updatedAt: blob.updatedAt,
+      expiresAt: new Date(blob.expiresAt).toISOString(),
+    };
+  }
+
+  // Phone side (session owner, enforced by caller): ciphertext only.
+  // Expired bundles are deleted, never handed out.
+  getSyncBundle(deviceId) {
+    const blob = this.blobs.get(this._syncBundleKey(deviceId));
+    if (!blob) return null;
+    if (blob.expiresAt && this.now() > blob.expiresAt) {
+      this.blobs.delete(blob.key);
+      return null;
+    }
+    return {
+      deviceId,
+      algorithm: blob.algorithm,
+      ...(blob.wrappedKey ? { wrappedKey: blob.wrappedKey } : {}),
+      ...(blob.ephemeralPublicKeyJwk
+        ? { ephemeralPublicKeyJwk: blob.ephemeralPublicKeyJwk } : {}),
+      iv: blob.iv,
+      ciphertext: blob.ciphertext,
+      updatedAt: blob.updatedAt,
+      expiresAt: blob.expiresAt
+        ? new Date(blob.expiresAt).toISOString() : null,
+    };
+  }
+
+  // Phone ack after decrypting into its encrypted local store.
+  deleteSyncBundle(deviceId) {
+    return this.blobs.delete(this._syncBundleKey(deviceId)) ? 1 : 0;
+  }
+
   // Cascades + retention.
   deleteForDevice(deviceId) { return this.blobs.deleteByDevice(deviceId); }
   deleteForOwner(ownerUserId) { return this.blobs.deleteByOwner(ownerUserId); }
@@ -182,4 +248,5 @@ class EncryptedBlobService {
 module.exports = {
   EncryptedBlobService, SNAPSHOT_TTL_MS, MAX_SNAPSHOT_CHUNKS,
   MAX_CHUNK_CIPHERTEXT_CHARS, MAX_PREFERENCES_CIPHERTEXT_CHARS,
+  SYNC_BUNDLE_TTL_MS, MAX_SYNC_BUNDLE_CIPHERTEXT_CHARS,
 };
