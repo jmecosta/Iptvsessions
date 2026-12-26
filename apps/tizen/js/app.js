@@ -3193,7 +3193,15 @@ $('sampleBtn').onclick=showDemo;
 
 /* ---- pairing + phone remote (backend never sees credentials/host) ---- */
 function apiBase(){return (($('apiBase').value||'').trim()||DEFAULT_API).replace(/\/$/,'');}
-function setPairStatus(text){$('pairStatus').textContent=text;
+function setPairStatus(text,busy){
+ if(busy===undefined)busy=/loading|downloading|received|signing in|connecting|waking|reconnecting|getting a new|reading channels|sources saved/i.test(text||'');
+ var el=$('pairStatus');
+ el.innerHTML=busy?'<span class="pairSpinner" aria-hidden="true"></span>':'';
+ el.appendChild(document.createTextNode(text||''));
+ el.setAttribute('aria-busy',busy?'true':'false');
+ var pairBtn=document.querySelector('[data-section="pair"]');
+ if(pairBtn){pairBtn.classList.toggle('busy',!!busy);
+  pairBtn.setAttribute('aria-busy',busy?'true':'false');}
  if(document.querySelector('#view-pair.active'))$('stats').textContent=text;}
 /* Free-tier server may sleep: retry with a friendly waking state instead of
    ever asking the user for a URL. */
@@ -3653,7 +3661,14 @@ function processPlaylist(){
   return apiRetry('/devices/'+deviceId+'/onboarding/ready',{method:'POST',body:'{}'}).catch(function(){});
  }).catch(function(e){
   if(isLostDevice(e)){recoverLostDevice();return;}
-  setPairStatus('Loading failed: '+e.message+(e.code?' (code: '+e.code+')':''));
+  if(catalogue.length>250&&!/^(Demo|Sample)/.test(source)){
+   /* Channels arrived despite the error: success wins, no error
+      report to the phone, confirm ready so stale errors clear. */
+   localStorage.setItem('kanalisto.ready','1');
+   setPairStatus('Ready \u2014 '+catalogue.length+' channels.',false);
+   apiRetry('/devices/'+deviceId+'/onboarding/ready',{method:'POST',body:'{}'}).catch(function(){});
+   return;}
+  setPairStatus('Loading failed: '+e.message+(e.code?' (code: '+e.code+')':''),false);
   if(tvFetch){ /* tell the phone; it offers upload/paste instead */
    api('/devices/'+deviceId+'/onboarding/error',{method:'POST',
     body:JSON.stringify({message:e.message,code:e.code||null})}).catch(function(){});}
@@ -3831,6 +3846,7 @@ function pollOnboarding(){
    /* Backend status is loading_playlist (0.6.70 fix: TV waited for
       loading_catalogue forever, relay never picked up after re-pair).
       credentialRelayPending also triggers pickup in any state. */
+   setPairStatus('Receiving sources from your phone\u2026',true);
    processPlaylist();
   }else if(st.onboardingStatus==='ready'){
    if(localStorage.getItem('kanalisto.ready')!=='1')processPlaylist();
@@ -3957,7 +3973,7 @@ if(diagnosticsToggle)diagnosticsToggle.onclick=function(){
 renderDiagnosticsToggle();
 /* Settings > Account: paired account email, device, catalogue, versions,
    storage mode. No credentials are ever shown. */
-var APP_VERSION='0.6.79';
+var APP_VERSION='0.6.80';
 /* Installed version visible everywhere: header (home/browse), side rail,
    pairing screen, settings About. Service version appended when it answers. */
 function renderVersionBadges(serviceVersion){
@@ -4034,7 +4050,7 @@ $('resetPairBtn').onclick=function(){
  invalidateCaches();source='Demo catalogue (fake channels)';
  renderGroups();search();showView('pair');createPairing();};
 
-/* Factory reset (0.6.79): full local wipe — catalogue, credentials,
+/* Factory reset (0.6.80): full local wipe — catalogue, credentials,
    sources, prefs, pairing, vault/blobs, native service data, all
    local/session storage and the secure-store IndexedDB key — then
    reload into a fresh first-run pairing. Account untouched. */

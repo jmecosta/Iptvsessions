@@ -112,6 +112,10 @@ class OnboardingService {
   // the playlist URL or credentials in the message.
   reportError(deviceId, message, code) {
     const device = this._device(deviceId);
+    /* Success beats stale error: a late/duplicate error report after
+       the TV already confirmed ready must not flip it back to failed.
+       A genuine re-add sets loading_playlist first, so it still works. */
+    if (device.onboardingStatus === 'ready') return this.status(deviceId);
     device.onboardingError = String(message || 'TV could not load the playlist.')
       .replace(/https?:\/\/\S+/gi, '[url]').slice(0, 300);
     device.onboardingErrorCode = isSafeDiagnosticCode(code) ? code : null;

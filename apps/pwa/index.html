@@ -9,12 +9,12 @@
 <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
 <meta name="apple-mobile-web-app-title" content="Kanalisto">
 <meta name="description" content="Kanalisto — bring-your-own-playlist IPTV player. No channels included; your list stays on your TV and phone.">
-<meta name="kanalisto-build" content="2026.12.26.67">
+<meta name="kanalisto-build" content="2026.12.26.68">
 <title>Kanalisto</title>
-<link rel="manifest" href="manifest.webmanifest?v=2026.12.26.67">
-<link rel="icon" type="image/png" sizes="32x32" href="favicon-32.png?v=2026.12.26.67">
-<link rel="icon" type="image/png" sizes="16x16" href="favicon-16.png?v=2026.12.26.67">
-<link rel="apple-touch-icon" sizes="180x180" href="apple-touch-icon.png?v=2026.12.26.67">
+<link rel="manifest" href="manifest.webmanifest?v=2026.12.26.68">
+<link rel="icon" type="image/png" sizes="32x32" href="favicon-32.png?v=2026.12.26.68">
+<link rel="icon" type="image/png" sizes="16x16" href="favicon-16.png?v=2026.12.26.68">
+<link rel="apple-touch-icon" sizes="180x180" href="apple-touch-icon.png?v=2026.12.26.68">
 <style>
 :root{--bg:#070b14;--card:#141b24;--card2:#1a2431;--text:#f2f6fb;--muted:#9fb0c3;--accent:#e50914;--accent2:#ff4d4d;--line:#263244;--danger:#f87171}
 *{box-sizing:border-box}html,body{margin:0;background:var(--bg);color:var(--text);font-family:system-ui,-apple-system,Segoe UI,Roboto,Helvetica,Arial,sans-serif}
@@ -67,6 +67,14 @@ nav{position:fixed;left:0;right:0;bottom:0;z-index:10;display:grid;grid-auto-flo
 nav button{background:none;border:0;color:var(--muted);padding:10px 4px 9px;font-size:13px;cursor:pointer}
 nav button span{display:block;font-size:20px;line-height:1.1}
 nav button.on{color:var(--accent);font-weight:800}
+nav button{position:relative}
+nav .pairIcon{width:23px;height:23px;display:block;margin:0 auto}
+nav button.busy{color:#fff;background:rgba(229,9,20,.18);box-shadow:inset 0 0 0 1px rgba(255,77,77,.65)}
+nav button .busyBadge{display:none;position:absolute;top:5px;right:calc(50% - 19px);width:13px;height:13px;border-radius:50%;border:2px solid rgba(255,255,255,.35);border-top-color:#fff;background:var(--accent);animation:kanalistoSpin .8s linear infinite}
+nav button.busy .busyBadge{display:block}
+#pairCard.busy{border-color:var(--accent);box-shadow:0 0 0 1px rgba(229,9,20,.55),0 0 24px rgba(229,9,20,.22)}
+.pairBusy{display:flex;align-items:center;gap:10px;margin-top:12px;padding:12px;border:1px solid rgba(255,77,77,.55);border-radius:12px;background:rgba(229,9,20,.13);font-weight:800}
+.pairBusy.hidden{display:none}
 .buildFooter{color:var(--muted);font-size:12px;text-align:center;padding:18px 0 4px}
 /* Pricing: premium minimal — one licence, one card. */
 .pricingWrap{max-width:620px;margin:0 auto;padding:18px 0 6px}
@@ -466,6 +474,7 @@ nav button.on{color:#ff4d4d}
           </div>
         </div>
       </div>
+      <div id="pairBusy" class="pairBusy hidden" role="status" aria-live="polite"><span class="spinner" aria-hidden="true"></span><span id="pairBusyText">Sending sources to TV…</span></div>
       <div id="pairStatus" class="status" role="status"></div>
     </div>
     <div class="card hidden" id="customizeCard">
@@ -648,7 +657,7 @@ nav button.on{color:#ff4d4d}
       </div>
     </div>
   </section>
-  <footer class="buildFooter">Kanalisto build 2026.12.26.67</footer>
+  <footer class="buildFooter">Kanalisto build 2026.12.26.68</footer>
 </main>
 
 <div id="totpEmailResetLanding" class="totpGate hidden" role="dialog" aria-modal="true" aria-labelledby="totpEmailResetTitle">
@@ -704,25 +713,25 @@ nav button.on{color:#ff4d4d}
 <nav aria-label="Main">
   <button data-tab="app" class="on"><span>▶</span>App</button>
   <button data-tab="playlist"><span>☰</span>Playlist</button>
-  <button data-tab="remote"><span>📺</span>Remote</button>
+  <button data-tab="remote" id="remoteTabBtn"><span><svg class="pairIcon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="2.5" y="5" width="13" height="10" rx="2"/><path d="M6.5 19h6M9.5 15v4"/><rect x="16" y="10" width="5.5" height="10" rx="1.6"/><path d="M18.2 17.6h.1"/></svg></span><span class="busyBadge" aria-hidden="true"></span>Remote</button>
   <button data-tab="account"><span>👤</span>Account</button>
   <button data-tab="admin" id="adminTabBtn" class="hidden"><span>🛡</span>Admin</button>
   <button data-tab="pricing"><span>€</span>Pricing</button>
 </nav>
 
-<script src="js/config.js?v=2026.12.26.67"></script>
-<script src="js/phone-store.js?v=2026.12.26.67"></script>
-<script src="js/crypto-relay.js?v=2026.12.26.67"></script>
-<script src="js/country.js?v=2026.12.26.67"></script>
-<script src="js/topics.js?v=2026.12.26.67"></script>
-<script src="js/channel-display.js?v=2026.12.26.67"></script>
-<script src="js/demo-art.js?v=2026.12.26.67"></script>
-<script src="js/poster.js?v=2026.12.26.67"></script>
-<script src="js/sample-data.js?v=2026.12.26.67"></script>
-<script src="js/qr.js?v=2026.12.26.67"></script>
-<script src="js/pairing-state.js?v=2026.12.26.67"></script>
-<script src="js/playlist-progress.js?v=2026.12.26.67"></script>
-<script src="js/history-nav.js?v=2026.12.26.67"></script>
+<script src="js/config.js?v=2026.12.26.68"></script>
+<script src="js/phone-store.js?v=2026.12.26.68"></script>
+<script src="js/crypto-relay.js?v=2026.12.26.68"></script>
+<script src="js/country.js?v=2026.12.26.68"></script>
+<script src="js/topics.js?v=2026.12.26.68"></script>
+<script src="js/channel-display.js?v=2026.12.26.68"></script>
+<script src="js/demo-art.js?v=2026.12.26.68"></script>
+<script src="js/poster.js?v=2026.12.26.68"></script>
+<script src="js/sample-data.js?v=2026.12.26.68"></script>
+<script src="js/qr.js?v=2026.12.26.68"></script>
+<script src="js/pairing-state.js?v=2026.12.26.68"></script>
+<script src="js/playlist-progress.js?v=2026.12.26.68"></script>
+<script src="js/history-nav.js?v=2026.12.26.68"></script>
 <script>
 "use strict";
 /* Bundled demo: 32 invented example cards (js/sample-data.js, shared
@@ -2046,6 +2055,7 @@ async function applySnapshot(raw,meta){
   $("search").placeholder="Search "+snapshotTotal.toLocaleString()+" channels…";
   playlistReady=true; localStorage.setItem("kanalisto_playlist_ready","1");
   renderSetup();
+  if(snapshotTotal>0) markPlaylistSuccess(snapshotTotal);
   setSnapshotStatus("TV snapshot on this phone · "+snapshotTotal.toLocaleString()+" channels"+
     (snapshotMeta.receivedAt?" · updated "+new Date(snapshotMeta.receivedAt).toLocaleString():"")+
     (getPhoneStore().backend()!=="indexeddb-aes-gcm"
@@ -2280,14 +2290,23 @@ async function verifyPaired(force){
     const st = await apiCall("/devices/" + paired.deviceId + "/onboarding");
     lastVerifiedAt = Date.now();
     if(st.onboardingStatus === "ready"){
-      if(!playlistReady){ playlistReady = true;
-        localStorage.setItem("kanalisto_playlist_ready", "1"); renderSetup(); }
+      markPlaylistSuccess();
       ensureSnapshot({});
     }
   } catch(e) {
     if(KanalistoPairing.isStaleDeviceError(e, !!session))
       resetPaired("TV pairing expired (server restarted). Enter the new code from your TV.");
   } finally { verifyingPaired = false; }
+}
+let pairBusyCount = 0;
+function setPairBusy(delta, label){
+  pairBusyCount = Math.max(0, pairBusyCount + delta);
+  const busy = pairBusyCount > 0;
+  const tab = $("remoteTabBtn"), card = $("pairCard");
+  if(tab){ tab.classList.toggle("busy", busy); tab.setAttribute("aria-busy", String(busy)); }
+  if(card){ card.classList.toggle("busy", busy); card.setAttribute("aria-busy", String(busy)); }
+  $("pairBusy").classList.toggle("hidden", !busy);
+  if(busy && label) $("pairBusyText").textContent = label;
 }
 async function pairWithCode(code){
   code = KanalistoQr.normalizeCode(code);
@@ -2631,6 +2650,25 @@ function setAddStage(stageIndex, label, percent){
     elapsedText: KanalistoPlaylistProgress.formatElapsed(elapsed),
     reassurance: KanalistoPlaylistProgress.reassuranceForElapsed(elapsed) }, false);
 }
+/* Success beats stale error: channels arriving (ready/snapshot) after
+   a TV error report must clear any Failed state still on screen. */
+function markPlaylistSuccess(channelCount){
+  playlistReady = true; localStorage.setItem("kanalisto_playlist_ready", "1");
+  renderSetup();
+  for(const id of ["addToTvStatus", "addSourceStatus", "pairStatus"]){
+    const el = $(id);
+    if(el && /^(Failed:|Playlist failed)/.test(el.textContent.trim())){
+      el.className = "status";
+      el.textContent = channelCount
+        ? "Done — " + Number(channelCount).toLocaleString() + " channels on your TV."
+        : "Done — channels are on your TV.";
+    }
+  }
+  try {
+    if(!$("addProgress").classList.contains("hidden") && addTimer)
+      $("addToTvStatus").textContent = finishAddProgress(channelCount || "your");
+  } catch(e) { /* progress not started yet */ }
+}
 function finishAddProgress(channelCount){
   clearInterval(addTimer); addTimer = null;
   const elapsed = (Date.now() - addStartedAt) / 1000;
@@ -2660,6 +2698,7 @@ $("addToTvBtn").onclick = async () => {
     return;
   }
   $("addToTvBtn").disabled = true;
+  setPairBusy(1, "Sending playlist to TV… keep Kanalisto open on the TV.");
   const signal = startAddProgress();
   try {
     if(m3uUrl){
@@ -2682,6 +2721,7 @@ $("addToTvBtn").onclick = async () => {
         });
         $("tvM3uUrl").value = "";
         const deadline = Date.now() + 6 * 60 * 1000;
+        let errorSince = 0;
         for(;;){
           if(signal.aborted){ const err = new Error("Cancelled"); err.name = "AbortError"; throw err; }
           await new Promise(r => setTimeout(r, 3000));
@@ -2694,10 +2734,19 @@ $("addToTvBtn").onclick = async () => {
             playlistReady = true; localStorage.setItem("kanalisto_playlist_ready", "1"); renderSetup();
             ensureSnapshot({force:true,
               afterSnapshotId:snapshotMeta && snapshotMeta.snapshotId});
+            st.className = "status";
             st.textContent = finishAddProgress(st2.channelCount || "your");
             return;
           }
           if(st2.onboardingStatus === "paired_waiting_playlist" && st2.onboardingError){
+            /* Grace: TV sometimes reports an error then channels land
+               anyway (fallback/retry). Ready/snapshot success must win,
+               so keep checking briefly before showing Failed. */
+            if(!errorSince) errorSince = Date.now();
+            if(Date.now() - errorSince < 30000){
+              setAddStage(1, "TV reported a problem — checking if channels arrived", 60);
+              continue;
+            }
             const rawError = String(st2.onboardingError);
             const err = new Error(/illegal invocation/i.test(rawError)
               ? "TV could not download the playlist. Update the TV app, then tap Add playlist again."
@@ -2759,7 +2808,7 @@ $("addToTvBtn").onclick = async () => {
     st.className = "status err";
     st.textContent = "Failed: " + e.message
       + (e.errorCode ? " (code: " + e.errorCode + ")" : "");
-  } finally { $("addToTvBtn").disabled = false; }
+  } finally { $("addToTvBtn").disabled = false; setPairBusy(-1); }
 };
 
 
@@ -2903,6 +2952,13 @@ function sourceConfigs(){
     token: type === "plex" ? secret : "" }];
 }
 async function sendSourceConfigs(configs){
+  setPairBusy(1, configs.length > 1
+    ? "Sending " + configs.length + " sources to TV… keep Kanalisto open on the TV."
+    : "Sending source to TV… keep Kanalisto open on the TV.");
+  try { return await sendSourceConfigsNow(configs); }
+  finally { setPairBusy(-1); }
+}
+async function sendSourceConfigsNow(configs){
   const st = $("addSourceStatus");
   const key = await tvPublicKey();
   /* ONE encrypted relay for the whole batch: the backend relay is
@@ -3539,7 +3595,7 @@ $("saveCustomizeBtn").onclick=async()=>{
 <script>
 (function registerKanalistoServiceWorker(){
   if(!("serviceWorker" in navigator)) return;
-  var build = "2026.12.26.67";
+  var build = "2026.12.26.68";
   var hadController = !!navigator.serviceWorker.controller;
   var reloadKey = "kanalisto_sw_reloaded_" + build;
   navigator.serviceWorker.addEventListener("controllerchange", function() {
@@ -3558,6 +3614,6 @@ $("saveCustomizeBtn").onclick=async()=>{
     .catch(function() {});
 })();
 </script>
-<script src="install.js?v=2026.12.26.67" defer></script>
+<script src="install.js?v=2026.12.26.68" defer></script>
 </body>
 </html>

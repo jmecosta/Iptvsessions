@@ -349,6 +349,11 @@ test('tv-fetch failure: TV error report returns to waiting, message sanitized', 
   // A fresh attempt clears the error.
   app.onboardingService.addPlaylist(tv.deviceId, user.id, { mode: 'tv-fetch', encryptedCredentials });
   assert.equal(app.onboardingService.status(tv.deviceId).onboardingError, null);
+  // Success beats stale error: late error after ready is ignored.
+  app.onboardingService.markReady(tv.deviceId);
+  const late = app.onboardingService.reportError(tv.deviceId, 'stale failure', 'timeout');
+  assert.equal(late.onboardingStatus, 'ready');
+  assert.equal(late.onboardingError, null);
 });
 
 test('HTTP tv-fetch flow: playlist mode, relay, catalogue 410, error, ready', async () => {
