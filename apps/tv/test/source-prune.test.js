@@ -1,5 +1,5 @@
 'use strict';
-/* 0.6.92 reports: Twitch still no connect/content; YouTube
+/* 0.6.93 reports: Twitch still no connect/content; YouTube
    channels unsubscribed from still visible. Root causes: source
    sync only merged configs/rows (nothing ever pruned), Twitch
    rows merged into same-name playlist cards, and the phone could
@@ -46,7 +46,7 @@ test('prune removes stale source displays, keeps playlist + fresh', () => {
 });
 
 test('prune removes stale source card, keeps playlist title', () => {
-  /* 0.6.92: source movies are their own cards (merged Plex titles
+  /* 0.6.93: source movies are their own cards (merged Plex titles
      were invisible behind playlist provider-hide), so pruning the
      Plex variant removes its display; playlist card stays. */
   const idx = Index.create({});
@@ -101,5 +101,5 @@ test('authoritative sync + stale pairing resolution are wired', () => {
   assert.doesNotMatch(pwa, /No followed channels found/);
   assert.doesNotMatch(pwa, /No subscriptions found on that Google/);
   assert.equal(JSON.parse(read('apps/webos/appinfo.json')).version,
-    '0.6.92');
+    '0.6.93');
 });

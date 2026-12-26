@@ -16,7 +16,7 @@ var MediaSubtitles = require('./lib/media-subtitles').MediaSubtitles;
 var fetchTextNative = require('./lib/fetcher').fetchText;
 
 var SERVICE_ID = 'com.kanalisto.app.service';
-var VERSION = '0.6.92';
+var VERSION = '0.6.93';
 
 var store = new Store();
 var job = new PlaylistJob({ store: store });

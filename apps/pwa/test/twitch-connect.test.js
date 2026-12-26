@@ -1,5 +1,5 @@
 'use strict';
-/* Twitch device-code connect (0.6.92): public clients cannot use
+/* Twitch device-code connect (0.6.93): public clients cannot use
    implicit grant. Fake data only; fetch is stubbed, no network. */
 const test = require('node:test');
 const assert = require('node:assert/strict');
@@ -102,5 +102,5 @@ test('device flow wiring: approve link, polling states, revoke', () => {
     'replaceTypes: ["twitch"]'])
     assert.ok(html.includes(needle), needle);
   assert.ok(!html.includes('localStorage.setItem("kanalisto_twitch_token'));
-  assert.ok(html.includes('Kanalisto build 2026.12.26.86'));
+  assert.ok(html.includes('Kanalisto build 2026.12.26.87'));
 });

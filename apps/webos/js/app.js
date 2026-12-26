@@ -444,6 +444,14 @@ function groups(){
    (c.country||'OTHER')!==country)return;
   (topicMode?[topicOf(c)]:channelGenres(c)).forEach(function(g){
    if(!seen[g]){seen[g]=1;out.push(g);}});});
+ /* Provider chips (0.6.93): Plex/Twitch/YouTube titles were buried
+    under 18k playlist movies with no way to surface them except
+    typing the provider name. Chips filter to that provider. */
+ var provSeen={};
+ list.forEach(function(c){if(c.sourceType&&visibleChannel(c)&&
+   inSection(c))provSeen[SOURCE_LABELS[c.sourceType]||c.sourceType]=1;});
+ Object.keys(provSeen).sort().forEach(function(label){
+  if(out.indexOf(label)<0)out.splice(1,0,label);});
  var orderList=topicMode?(prefs.topicOrder||[]):(prefs.groupOrder||[]);
  if(orderList.length){
   var order={};orderList.forEach(function(g,i){order[g]=i;});
@@ -548,7 +556,9 @@ function search(){enforceCountrySelection();
    !c.sourceType&&(c.country||'OTHER')!==country)return false;
   if(group!=='All'&&topicOf(c)!==group&&
    channelGroups(c).indexOf(group)<0&&
-   channelGenres(c).indexOf(group)<0)return false;
+   channelGenres(c).indexOf(group)<0&&
+   !(c.sourceType&&(SOURCE_LABELS[c.sourceType]||c.sourceType)===group))
+   return false;
   return true;},hint);
  if(!q&&section==='live')
   filtered=sortRecentFirst(filtered.slice());
@@ -3305,8 +3315,10 @@ function pruneStaleSourceRows(freshRows,succeeded){
   if(!v||!v.sourceId)return false;
   if(!configIds[v.sourceId])return true;
   if(succeeded&&succeeded[v.sourceId]&&!freshIds[v.id])return true;
-  if((v.sourceType==='twitch'||v.sourceType==='youtube')&&
-   window.KanalistoDisplay&&display&&
+  /* Legacy merged displays (pre-0.6.92 Plex/Jellyfin/etc. merged
+     into playlist cards): prune the source variant so the fresh
+     row lands as its own badged card. */
+  if(v.sourceType&&window.KanalistoDisplay&&display&&
    display.displayKey!==KanalistoDisplay.baseKey(v))return true;
   return false;});
  if(result.removed.length||result.changed.length){
@@ -4358,7 +4370,7 @@ if(diagnosticsToggle)diagnosticsToggle.onclick=function(){
 renderDiagnosticsToggle();
 /* Settings > Account: paired account email, device, catalogue, versions,
    storage mode. No credentials are ever shown. */
-var APP_VERSION='0.6.92';
+var APP_VERSION='0.6.93';
 /* Installed version visible everywhere: header (home/browse), side rail,
    pairing screen, settings About. Service version appended when it answers. */
 function renderVersionBadges(serviceVersion){
