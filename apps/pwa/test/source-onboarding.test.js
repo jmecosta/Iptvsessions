@@ -9,7 +9,7 @@ test('source onboarding: card per source, no dropdown', () => {
   for (const t of ['playlist','youtube','plex','jellyfin','emby','twitch','fast','rss','dlna'])
     assert.ok(html.includes(`data-source="${t}"`), t);
   assert.ok(!html.includes('id="sourceType"'));
-  assert.ok(html.includes('Kanalisto build 2026.12.26.85'));
+  assert.ok(html.includes('Kanalisto build 2026.12.26.86'));
   // Compact premium grid: 4 across, own-drawn brand-colour glyphs, no letter tiles
   assert.ok(html.includes('grid-template-columns:repeat(3,1fr)'));
   // Playlist is an equal provider card; tap opens its setup detail
@@ -101,17 +101,18 @@ test('one-click youtube oauth readonly, token browser-only', () => {
 });
 
 test('one-click twitch/plex/jellyfin, url-only fast/rss/dlna, no backend tokens', () => {
-  // Twitch implicit OAuth followed channels, fragment cleared
-  assert.ok(html.includes('id.twitch.tv/oauth2/authorize'));
-  assert.ok(html.includes('response_type=token'));
-  assert.ok(html.includes('user%3Aread%3Afollows'));
-  assert.ok(html.includes('helix/channels/followed'));
+  // Twitch DEVICE CODE flow (public client; implicit rejected)
+  assert.ok(html.includes('id.twitch.tv/oauth2/device'));
+  assert.ok(html.includes('urn:ietf:params:oauth:grant-type:device_code'));
+  assert.ok(html.includes('id.twitch.tv/oauth2/validate'));
+  assert.ok(html.includes('/streams/followed?user_id='));
+  assert.ok(!html.includes('response_type=token'));
+  assert.ok(html.includes('TWITCH_SCOPE = "user:read:follows"'));
+  assert.ok(html.includes('/channels/followed?user_id='));
   assert.ok(html.includes('handleTwitchCallback'));
   assert.ok(html.includes('kanalisto_twitch_state'));
-  // Redirect must match the registered root URL exactly (landing
-  // forwards the fragment to /app); /app mismatched and bounced.
-  assert.ok(html.includes('const redirect = location.origin + "/";'));
-  assert.ok(!html.includes('location.origin + location.pathname'));
+  // Device flow needs no redirect URI at all.
+  assert.ok(!html.includes('id.twitch.tv/oauth2/authorize'));
   // Visible feedback + client-id race + Twitch error surfaced
   assert.ok(html.includes('Opening Twitch'));
   assert.ok(html.includes('if(!twitchClientId) await refreshSocialProviders();'));
@@ -124,7 +125,7 @@ test('one-click twitch/plex/jellyfin, url-only fast/rss/dlna, no backend tokens'
   assert.ok(html.includes('if(window.kanalistoCallbackActive) return;'));
   // .73: state survives PWA->browser context switch (localStorage,
   // expiring nonce), verdict banner visible on any tab, Helix timeout
-  assert.ok(html.includes('localStorage.setItem("kanalisto_twitch_state"'));
+  assert.ok(html.includes('localStorage.getItem("kanalisto_twitch_state"'));
   assert.ok(html.includes('15*60*1000'));
   assert.ok(html.includes('id="verdictBanner"'));
   assert.ok(html.includes('showVerdict("Twitch signed in'));

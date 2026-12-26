@@ -302,7 +302,9 @@ fields (no name field — names are automatic). One-click connect
 where the provider allows it, manual fields as fallback, tokens
 obtained in the phone browser and never sent to/stored by the
 backend: YouTube subscriptions (below); Twitch followed channels
-(implicit OAuth, `user:read:follows`, public `TWITCH_CLIENT_ID`);
+(device code grant — Twitch public clients cannot use implicit;
+`user:read:follows`, validate + followed channels/streams
+pagination, public `TWITCH_CLIENT_ID`, token revoked after sync);
 Plex PIN with callback (Auth App `forwardUrl` back to
 `/app/?plex=callback`, code prefilled — no typing; code + Copy
 button + plex.tv/link as fallback; free Plex providers always

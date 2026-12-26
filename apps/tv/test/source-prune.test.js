@@ -1,5 +1,5 @@
 'use strict';
-/* 0.6.91 reports: Twitch still no connect/content; YouTube
+/* 0.6.92 reports: Twitch still no connect/content; YouTube
    channels unsubscribed from still visible. Root causes: source
    sync only merged configs/rows (nothing ever pruned), Twitch
    rows merged into same-name playlist cards, and the phone could
@@ -45,7 +45,10 @@ test('prune removes stale source displays, keeps playlist + fresh', () => {
   assert.equal(idx.find('Fake Video v1'), null);
 });
 
-test('prune strips stale variant but keeps shared display', () => {
+test('prune removes stale source card, keeps playlist title', () => {
+  /* 0.6.92: source movies are their own cards (merged Plex titles
+     were invisible behind playlist provider-hide), so pruning the
+     Plex variant removes its display; playlist card stays. */
   const idx = Index.create({});
   idx.addRaw([
     { name: 'Fake Film (2020)', kind: 'movie', group: 'Drama',
@@ -54,14 +57,12 @@ test('prune strips stale variant but keeps shared display', () => {
       group: 'Drama', sourceType: 'plex', sourceId: 'plex:x',
       streamUrlTemplate: 'http://nas/video/1' },
   ]);
-  assert.equal(idx.list().length, 1);
-  assert.equal(idx.list()[0].variants.length, 2);
+  assert.equal(idx.list().length, 2);
   const result = idx.pruneVariants((v) => v.sourceId === 'plex:x');
-  assert.equal(result.removed.length, 0);
-  assert.equal(result.changed.length, 1);
-  assert.equal(idx.list().length, 1);
-  assert.equal(idx.list()[0].variants.length, 1);
-  assert.ok(!idx.list()[0].sourceType);
+  assert.equal(result.removed.length, 1);
+  const queried = idx.query('movies', '', () => true, { kind: 'movies' });
+  assert.equal(queried.length, 1);
+  assert.ok(!queried[0].sourceType);
 });
 
 test('twitch row is its own card even when playlist name collides', async () => {
@@ -100,5 +101,5 @@ test('authoritative sync + stale pairing resolution are wired', () => {
   assert.doesNotMatch(pwa, /No followed channels found/);
   assert.doesNotMatch(pwa, /No subscriptions found on that Google/);
   assert.equal(JSON.parse(read('apps/webos/appinfo.json')).version,
-    '0.6.91');
+    '0.6.92');
 });

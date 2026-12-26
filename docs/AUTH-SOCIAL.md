@@ -118,20 +118,35 @@ OAuth App, so local dev needs a second app pointing at localhost.
 
 ## Twitch followed channels (free, optional)
 
-Playlist tab → Twitch → **Connect Twitch** uses Twitch implicit
-OAuth in the phone browser with scope `user:read:follows`. The
-token returns in the URL fragment, is read once to list followed
-channels (`helix/channels/followed`), the fragment is cleared, and
-it is **never sent to or stored by the Kanalisto backend** (the
-backend only exposes the public client ID via `GET /auth/providers`
-→ `sourceConnect.twitchClientId`). Channels go to the TV as
-ordinary source configs, end-to-end encrypted via the relay.
+Sources tab → Twitch → **Connect Twitch** uses Twitch's **device
+code grant flow** in the phone browser with scope
+`user:read:follows`. This is required: Kanalisto's Twitch app is a
+**public client**, and Twitch limits public clients to the device
+code flow (implicit grant is rejected for them — that mismatch is
+why Connect Twitch never worked before 0.6.92). Flow: phone POSTs
+`id.twitch.tv/oauth2/device`, shows an **Approve on Twitch** link
+(`verification_uri`, user code embedded) plus the copyable code,
+polls `/oauth2/token` (`authorization_pending` / `slow_down` /
+`expired_token` / `access_denied`), validates the token
+(`GET /oauth2/validate`, `Authorization: OAuth <token>`), then reads
+`helix/users`, `helix/channels/followed` and
+`helix/streams/followed` (cursor pagination, `first=100`) plus
+batched `helix/users?id=…` profile images. The token is revoked and
+discarded after the one sync — **never sent to or stored by the
+Kanalisto backend** (the backend only exposes the public client ID
+via `GET /auth/providers` → `sourceConnect.twitchClientId`).
+Channels (live first, with profile/live metadata) go to the TV as
+ordinary source configs, end-to-end encrypted via the relay;
+reconnecting prunes unfollowed channels. Playback uses the hosted
+`/embed/#channel=…` wrapper, which sets Twitch's required
+`parent=<embedding hostname>` dynamically.
 
 One-time setup: dev.twitch.tv/console → Register Your Application
-→ OAuth Redirect URL `https://kanalisto.onrender.com/` (exact,
-trailing slash; add the real domain later) → copy the **Client ID**
-(no secret needed) into Render env `TWITCH_CLIENT_ID`. Until then
-the button explains and paste-names still works.
+→ Client Type **Public** (no secret exists or is needed; device flow
+needs no redirect URI — the previously registered
+`https://kanalisto.onrender.com/` redirect is harmless to keep) →
+copy the **Client ID** into Render env `TWITCH_CLIENT_ID`. Until
+then the button explains and paste-names still works.
 
 Plex (PIN/link) and Jellyfin (Quick Connect) need no Kanalisto-side
 registration at all: the phone talks to plex.tv / the user's own

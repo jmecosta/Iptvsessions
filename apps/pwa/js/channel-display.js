@@ -165,13 +165,16 @@
   }
   function baseKey(channel) {
     var kind = kindOf(channel);
-    /* User-source live/video rows are distinct cards (0.6.90):
+    /* User-source rows are distinct cards for EVERY kind (0.6.92):
        a Twitch channel sharing a playlist channel's name merged
-       into that card and looked like Twitch never arrived; two
-       YouTube authors' same-title videos merged likewise. Movies/
-       series still combine across providers below. */
-    if (channel && channel.sourceType &&
-        (kind === 'live' || kind === 'video'))
+       into that card and looked like Twitch never arrived; Plex
+       movies/shows merged into same-title playlist cards likewise
+       (411 Plex rows in Customize, no Plex card in App — and
+       hiding the Playlist provider hid the Plex variant too).
+       Playlist movies/series still combine across playlist
+       providers below; each connected source keeps its own card,
+       badge and provider-visibility. */
+    if (channel && channel.sourceType)
       return 'source|' + channel.sourceType + '|' + kind + '|' +
         fold(channel.id || channel.sourceId || channel.name)
           .replace(/[^a-z0-9]+/g, '');

@@ -40,7 +40,21 @@
          'epg' = free Live TV, '' = user's own server. Inferred
          from the provider host so older configs still work. */
       provider: String(raw.provider || '').trim().toLowerCase(),
-      clientId: String(raw.clientId || '').trim().slice(0, 80)
+      clientId: String(raw.clientId || '').trim().slice(0, 80),
+      /* Twitch followed-channel metadata from the phone sync
+         (profile/live snapshot; refreshed on every Connect). */
+      broadcasterId: String(raw.broadcasterId || '').trim().slice(0, 30),
+      profileImage: isHttp(raw.profileImage)
+        ? String(raw.profileImage).slice(0, 300) : '',
+      offlineImage: isHttp(raw.offlineImage)
+        ? String(raw.offlineImage).slice(0, 300) : '',
+      live: !!raw.live,
+      liveTitle: String(raw.liveTitle || '').trim().slice(0, 140),
+      liveGame: String(raw.liveGame || '').trim().slice(0, 80),
+      viewers: Math.max(0, Number(raw.viewers) || 0),
+      startedAt: String(raw.startedAt || '').trim().slice(0, 40),
+      thumbnail: isHttp(raw.thumbnail)
+        ? String(raw.thumbnail).slice(0, 300) : ''
     };
     if (type === 'twitch') {
       cfg.channel = String(raw.channel || raw.url || '').trim()
@@ -264,9 +278,14 @@
       var part = m.Media && m.Media[0] && m.Media[0].Part &&
         m.Media[0].Part[0];
       var stream = plexStream(cfg, m, part);
-      if (!stream && m.type !== 'show') return;
+      /* Official Plex metadata types: movie/show/season/episode
+         (+ channel/clip). Shows/seasons are containers — kept as
+         series rows for episode expansion, never playable alone. */
+      if (m.type === 'show' || m.type === 'season') stream = '';
+      if (!stream && m.type !== 'show' && m.type !== 'season') return;
       var kind = m.type === 'channel' ? 'live'
-        : m.type === 'episode' || m.type === 'show' ? 'series'
+        : m.type === 'episode' || m.type === 'show' ||
+          m.type === 'season' ? 'series'
         : m.type === 'movie' ? 'movie' : 'video';
       var name = m.type === 'episode' && m.grandparentTitle
         ? m.grandparentTitle + ' \u2014 ' + m.title : m.title;
@@ -293,10 +312,15 @@
   function plexHubRows(cfg, data) {
     var mc = (data && data.MediaContainer) || {};
     var meta = [];
+    /* Live grid/hub airings carry Channel[]: surface the channel,
+       not the airing — in Hub metadata too, not only plain
+       Metadata (airings typed episode/movie hid Plex Live TV
+       inside Movies/Series). */
+    var hubMeta = [];
     (mc.Hub || []).forEach(function (h) {
-      (h.Metadata || []).forEach(function (m) { meta.push(m); });
+      (h.Metadata || []).forEach(function (m) { hubMeta.push(m); });
     });
-    (mc.Metadata || []).forEach(function (m) {
+    hubMeta.concat(mc.Metadata || []).forEach(function (m) {
       if (m && m.Channel && m.Channel[0] && m.type !== 'channel') {
         var ch = m.Channel[0];
         meta.push({ title: ch.title || m.channelTitle, type: 'channel',
@@ -336,12 +360,29 @@
     return out.slice(0, CAP);
   }
   function twitchRows(cfg) {
+    /* Embed parent = embedding hostname (required by Twitch);
+       the hosted /embed wrapper rewrites parent to its own
+       location.hostname at play time, so a future custom domain
+       keeps working. autoplay+muted=false for TV playback. */
+    var desc = cfg.live
+      ? [cfg.liveTitle, cfg.liveGame,
+         cfg.viewers ? cfg.viewers + ' watching' : '']
+          .filter(Boolean).join(' · ')
+      : 'Offline';
     return [row(cfg, { id: cfg.channel,
       name: cfg.name && cfg.name !== 'Twitch' ? cfg.name : cfg.channel,
       kind: 'live',
+      group: cfg.live && cfg.liveGame ? cfg.liveGame : 'Live',
+      logo: (cfg.live && cfg.thumbnail) || cfg.profileImage ||
+        cfg.offlineImage || '',
+      author: cfg.name && cfg.name !== 'Twitch' ? cfg.name : cfg.channel,
+      views: cfg.viewers || 0,
+      publishedAt: cfg.startedAt
+        ? (Date.parse(cfg.startedAt) || 0) : 0,
+      description: desc,
       embed: 'https://player.twitch.tv/?channel=' +
         encodeURIComponent(cfg.channel) +
-        '&parent=kanalisto.onrender.com&muted=false' })];
+        '&parent=kanalisto.onrender.com&autoplay=true&muted=false' })];
   }
 
   /* --- fetch adapters (fetch injected; TV talks to the user's

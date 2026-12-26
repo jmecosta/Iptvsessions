@@ -84,5 +84,5 @@ test('demo reaches PWA, landing and both TV apps at 0.6.64', () => {
     assert.match(read(rel), /KanalistoPoster\.demoArtUrl\(c,opts\)/);
     assert.match(read(rel), /mixedCategoryItems/);
   }
-  assert.equal(JSON.parse(read('apps/webos/appinfo.json')).version, '0.6.91');
+  assert.equal(JSON.parse(read('apps/webos/appinfo.json')).version, '0.6.92');
 });

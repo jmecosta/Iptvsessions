@@ -164,3 +164,55 @@ test('plex provider follows hub keys, never sections 404', async () => {
   assert.equal(seen.some(u => u.includes('/library/sections')), false);
   assert.ok(seen[0].includes('contentDirectoryID=movies'));
 });
+
+test('twitch metadata row: live thumbnail/game/viewers, embed parent', async () => {
+  const cfg = S.normalizeConfig({ type: 'twitch', url: 'bob',
+    name: 'Bob', broadcasterId: '2', live: true,
+    liveTitle: 'Live now', liveGame: 'Chess', viewers: 123,
+    startedAt: '2026-12-26T10:00:00Z',
+    thumbnail: 'https://img.example/640x360.jpg',
+    profileImage: 'https://img.example/b.png' });
+  const rows = await S.fetchSource(cfg, async () => { throw new Error('no fetch'); });
+  assert.equal(rows[0].kind, 'live');
+  assert.equal(rows[0].logo, 'https://img.example/640x360.jpg');
+  assert.equal(rows[0].group, 'Chess');
+  assert.equal(rows[0].views, 123);
+  assert.ok(rows[0].description.includes('Live now'));
+  assert.ok(rows[0].embedUrl.includes('parent=kanalisto.onrender.com'));
+  assert.ok(rows[0].embedUrl.includes('autoplay=true'));
+  const off = S.normalizeConfig({ type: 'twitch', url: 'alice',
+    name: 'Alice', profileImage: 'https://img.example/a.png' });
+  const offRows = S.twitchRows(off);
+  assert.equal(offRows[0].logo, 'https://img.example/a.png');
+  assert.equal(offRows[0].description, 'Offline');
+});
+
+test('plex kinds: movie/show/season/episode/channel/clip + hub airing channel', () => {
+  const cfg = S.normalizeConfig({ type: 'plex', url: 'https://vod.provider.plex.tv',
+    token: 'fake', provider: 'vod' });
+  const rows = S.plexHubRows(cfg, { MediaContainer: {
+    Hub: [{ Metadata: [
+      { title: 'Airing Show', type: 'episode', ratingKey: 'a1',
+        Channel: [{ title: 'Plex Live One', ratingKey: 'c1' }] },
+      { title: 'Film One', type: 'movie', ratingKey: 'm1', year: 2024,
+        Genre: [{ tag: 'Drama' }] },
+      { title: 'Show One', type: 'show', ratingKey: 's1' },
+      { title: 'Season 1', type: 'season', ratingKey: 'se1',
+        parentTitle: 'Show One' },
+      { title: 'Ep One', type: 'episode', ratingKey: 'e1',
+        grandparentTitle: 'Show One' },
+      { title: 'Clip One', type: 'clip', ratingKey: 'cl1' }] }],
+    Metadata: [{ title: 'Chan Two', type: 'channel', ratingKey: 'c2' }] } });
+  const byName = Object.fromEntries(rows.map(r => [r.name, r]));
+  assert.equal(byName['Plex Live One'].kind, 'live');
+  assert.equal(byName['Chan Two'].kind, 'live');
+  assert.equal(byName['Film One'].kind, 'movie');
+  assert.equal(byName['Film One'].group, 'Drama');
+  assert.equal(byName['Show One'].kind, 'series');
+  assert.equal(byName['Show One'].streamUrlTemplate, '');
+  assert.equal(byName['Season 1'].kind, 'series');
+  assert.equal(byName['Season 1'].streamUrlTemplate, '');
+  assert.equal(byName['Show One — Ep One'].kind, 'series');
+  assert.equal(byName['Clip One'].kind, 'video');
+  assert.ok(rows.every(r => r.sourceType === 'plex'));
+});

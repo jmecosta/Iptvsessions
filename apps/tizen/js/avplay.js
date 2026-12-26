@@ -160,7 +160,7 @@
       return true;
     }
 
-    /* Mini player (0.6.91): AVPlay is a hardware plane, so PiP is a
+    /* Mini player (0.6.92): AVPlay is a hardware plane, so PiP is a
        display-rect move, not CSS. Fullscreen rect restored on expand
        and on every play(). */
     function setDisplayRect(x, y, w, h) {

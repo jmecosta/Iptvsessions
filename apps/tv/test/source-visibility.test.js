@@ -86,5 +86,42 @@ test('app exempts source live rows from country prefs, native Plex only', () => 
     'apps/webos-service/com.kanalisto.app.service/service.js');
   assert.match(svc, /maxBytes: 16 \* 1024 \* 1024/);
   assert.equal(JSON.parse(read('apps/webos/appinfo.json')).version,
-    '0.6.91');
+    '0.6.92');
+});
+
+test('plex movie/show are own cards, not merged into playlist titles', () => {
+  const D = global.KanalistoDisplay;
+  const playlistMovie = { name: 'Harbour (2024)', kind: 'movie',
+    group: 'Movies', streamUrlTemplate: '/movie/u/p/1.mp4' };
+  const plexMovie = { name: 'Harbour', kind: 'movie', year: 2024,
+    group: 'Drama', sourceType: 'plex', id: 'plex:x|m1',
+    streamUrlTemplate: 'https://vod.provider.plex.tv/x' };
+  assert.notEqual(D.baseKey(playlistMovie), D.baseKey(plexMovie));
+  const out = D.dedupe([playlistMovie, plexMovie,
+    { name: 'Harbour', kind: 'series', sourceType: 'plex',
+      id: 'plex:x|s1', group: 'Drama', streamUrlTemplate: '' }]);
+  assert.equal(out.length, 3);
+  assert.equal(out.filter(c => c.sourceType === 'plex').length, 2);
+  /* Playlist-vs-playlist combining unchanged. */
+  const two = D.dedupe([playlistMovie,
+    { name: 'Harbour 2024', kind: 'movie', group: 'VOD',
+      streamUrlTemplate: '/movie/u/p/2.mp4' }]);
+  assert.equal(two.length, 1);
+});
+
+test('source rows exempt from playlist group/topic hides; plex genre not author', () => {
+  for (const app of [read('apps/webos/js/app.js'),
+                     read('apps/tizen/js/app.js')]) {
+    assert.ok(app.includes('if(!c.sourceType){'));
+    assert.ok(app.includes(
+      "['plex','jellyfin','emby'].indexOf(providerOf(c))>=0"));
+  }
+  const pwa = read('apps/pwa/index.html');
+  assert.ok(pwa.includes(
+    '["plex","jellyfin","emby"].includes(providerOf(c))'));
+  /* Re-showing a provider unhides its authors. */
+  assert.ok(pwa.includes('k.startsWith(box.dataset.providerVisible+"|")'));
+  /* Kind/topic chips reset each other (Movies + Sports topic = empty). */
+  assert.ok(pwa.includes('activeGroup="All";activeTopic="All"'));
+  assert.ok(pwa.includes('activeGroup="All";activeKind="all"'));
 });

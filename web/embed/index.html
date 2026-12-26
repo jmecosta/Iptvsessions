@@ -43,7 +43,7 @@
     src = 'https://player.twitch.tv/?channel=' +
       encodeURIComponent(params.channel) +
       '&parent=' + encodeURIComponent(location.hostname) +
-      '&muted=false';
+      '&autoplay=true&muted=false';
   }
   if (!src) {
     document.getElementById('msg').textContent =

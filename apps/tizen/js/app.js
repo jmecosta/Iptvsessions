@@ -112,7 +112,7 @@ var nav=new KanalistoFocus.FocusManager({onFocus:function(el){
   return [$('exitConfirm')];
  if(!$('qualityPicker').classList.contains('hidden'))
   return [$('qualityPicker')];
- /* Mini player (0.6.91): stream keeps playing in the corner while
+ /* Mini player (0.6.92): stream keeps playing in the corner while
     the user browses/syncs — browse roots stay live, mini controls
     join as the bottom row. Fullscreen traps focus in the player. */
  if(playerOpen()&&!playerMini)return [$('player')];
@@ -354,6 +354,10 @@ function authorOf(c){
  /* Every non-playlist provider (0.6.90), matching phone Customize:
     channel/author/group for YouTube/Plex/Jellyfin/Emby/FAST/RSS/
     DLNA. Playlist groups have their own Customize section. */
+ /* Plex/Jellyfin/Emby group is genre/library, NOT an author:
+    bulk-hiding authors (to hide YouTube channels) hid every Plex
+    movie by genre while Customize still showed Plex checked. */
+ if(['plex','jellyfin','emby'].indexOf(providerOf(c))>=0)return '';
  if(providerOf(c)!=='playlist'&&c.group&&
   ['Videos','Live','Movies','Series','Other'].indexOf(c.group)<0)
   return String(c.group);
@@ -373,9 +377,14 @@ function isHiddenItem(c){
   hidden.indexOf(fold(c.displayName||''))>=0;}
 function visibleChannelNow(c){
  if(isHiddenItem(c))return false;
- if(prefs.hiddenGroups&&channelGroups(c).every(function(g){
-  return prefs.hiddenGroups.indexOf(g)>=0;}))return false;
- if(prefs.hiddenTopics&&prefs.hiddenTopics.indexOf(topicOf(c))>=0)return false;
+ /* Playlist group/topic customization must not hide connected
+    sources (Plex genre = group, Plex movie topic = Movies):
+    provider/author/item hides above govern sources. */
+ if(!c.sourceType){
+  if(prefs.hiddenGroups&&channelGroups(c).every(function(g){
+   return prefs.hiddenGroups.indexOf(g)>=0;}))return false;
+  if(prefs.hiddenTopics&&prefs.hiddenTopics.indexOf(topicOf(c))>=0)
+   return false;}
  /* Country customization is for live TV: movies/series rarely carry a
     country prefix and must not vanish behind the FI default. */
  if(channelKind(c)!=='live')return true;
@@ -2106,7 +2115,7 @@ function startPlayback(channel,explicitQuality){
 var overlayTimer=null,overlayVisible=false;
 function playerOpen(){return !$('player').classList.contains('hidden');}
 function playerFullscreen(){return playerOpen()&&!playerMini;}
-/* Mini player / PiP (0.6.91): Back or Browse shrinks the stream to
+/* Mini player / PiP (0.6.92): Back or Browse shrinks the stream to
    the corner instead of stopping it, so Jorge can navigate the app
    and sync content from the phone while it keeps playing. Stop is
    the mini X / remote Stop key / phone stop. Sync work that is
@@ -4349,7 +4358,7 @@ if(diagnosticsToggle)diagnosticsToggle.onclick=function(){
 renderDiagnosticsToggle();
 /* Settings > Account: paired account email, device, catalogue, versions,
    storage mode. No credentials are ever shown. */
-var APP_VERSION='0.6.91';
+var APP_VERSION='0.6.92';
 /* Installed version visible everywhere: header (home/browse), side rail,
    pairing screen, settings About. Service version appended when it answers. */
 function renderVersionBadges(serviceVersion){

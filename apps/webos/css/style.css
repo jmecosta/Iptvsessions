@@ -547,7 +547,7 @@ textarea.focused,textarea:focus{
 .sourceGroupList{font-size:21px;line-height:1.45;color:#b9c6e4;
  max-width:1500px;padding:2px 6px 8px}
 
-/* Mini player / PiP (0.6.91): stream shrinks to the corner, browse
+/* Mini player / PiP (0.6.92): stream shrinks to the corner, browse
    and phone sync continue underneath. Browse gets bottom room so
    cards are not trapped behind the PiP. */
 .player.mini{inset:auto;right:36px;bottom:36px;width:560px;height:315px;
