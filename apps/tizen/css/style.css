@@ -476,16 +476,19 @@ textarea.focused,textarea:focus{
  border-color:transparent!important;
  box-shadow:0 0 0 4px #fff}
 /* Dialogs (quality/subtitle/episode/exit all reuse .qualityPicker):
-   options sit in a list, so the ring hugs the row, current choice
-   is the red-tinted background only. */
+   options sit in a scrolling list (.qualityList overflow-y:auto,
+   rows width:100%), so an outer ring is clipped at the list edges
+   leaving weird white corner fragments. The ring is INSET inside
+   the row instead — nothing outside the row, nothing to clip.
+   Current choice is the red-tinted background only. */
 .qualityOption{border-color:transparent}
 .qualityOption.on{border-color:transparent}
 .qualityOption.focused,.qualityOption:focus{
  border-color:transparent!important;background:#24365a;
- box-shadow:0 0 0 4px #fff}
+ box-shadow:inset 0 0 0 4px #fff}
 .qualityOption.on.focused,.qualityOption.on:focus{background:#3a1626}
 .qualityCard button.focused,.qualityCard button:focus{
- border-color:transparent!important;box-shadow:0 0 0 4px #fff}
+ border-color:transparent!important;box-shadow:inset 0 0 0 4px #fff}
 /* Cards: ring hugs the artwork (rounded), not the whole button
    including title/meta; scale stays. */
 .poster.focused,.poster:focus{box-shadow:none!important;background:transparent}

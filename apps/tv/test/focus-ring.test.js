@@ -24,11 +24,19 @@ test('0.6.64 single clean focus ring, both TVs identical', () => {
   assert.match(ring,
     /button\.focused,button:focus,input\.focused,input:focus,\ntextarea\.focused,textarea:focus\{\n border-color:transparent!important;\n box-shadow:0 0 0 4px #fff\}/);
   // Quality/subtitle/episode/exit dialog rows: current choice is
-  // background only, focused row gets the single ring.
+  // background only, focused row gets a single INSET ring — the
+  // scrolling .qualityList clipped an outer ring at its edges,
+  // leaving weird white corner fragments (0.6.69).
   assert.match(ring, /\.qualityOption\{border-color:transparent\}/);
   assert.match(ring, /\.qualityOption\.on\{border-color:transparent\}/);
   assert.match(ring,
-    /\.qualityOption\.focused,\.qualityOption:focus\{\n border-color:transparent!important;background:#24365a;\n box-shadow:0 0 0 4px #fff\}/);
+    /\.qualityOption\.focused,\.qualityOption:focus\{\n border-color:transparent!important;background:#24365a;\n box-shadow:inset 0 0 0 4px #fff\}/);
+  assert.match(ring,
+    /\.qualityCard button\.focused,\.qualityCard button:focus\{\n border-color:transparent!important;box-shadow:inset 0 0 0 4px #fff\}/);
+  // No outer (non-inset) ring anywhere in the picker rules.
+  const picker = ring.slice(ring.indexOf('.qualityOption{'),
+    ring.indexOf('/* Cards:'));
+  assert.doesNotMatch(picker, /box-shadow:0 0 0/);
   assert.match(ring,
     /\.qualityOption\.on\.focused,\.qualityOption\.on:focus\{background:#3a1626\}/);
   // Cards: ring hugs artwork, not title/meta; no button shadow.
@@ -46,9 +54,9 @@ test('0.6.64 single clean focus ring, both TVs identical', () => {
 });
 
 test('version 0.6.64', () => {
-  assert.equal(JSON.parse(read('apps/webos/appinfo.json')).version, '0.6.68');
-  assert.match(read('apps/tizen/config.xml'), /version="0\.6\.68"/);
+  assert.equal(JSON.parse(read('apps/webos/appinfo.json')).version, '0.6.69');
+  assert.match(read('apps/tizen/config.xml'), /version="0\.6\.69"/);
   assert.equal(JSON.parse(read(
     'apps/webos-service/com.kanalisto.app.service/package.json')).version,
-    '0.6.68');
+    '0.6.69');
 });
