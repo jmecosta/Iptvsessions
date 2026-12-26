@@ -6,10 +6,19 @@ const path = require('node:path');
 const html = fs.readFileSync(path.join(__dirname, '..', 'index.html'), 'utf8');
 
 test('source onboarding: card per source, no dropdown', () => {
-  for (const t of ['youtube','plex','jellyfin','emby','twitch','fast','rss','dlna'])
+  for (const t of ['playlist','youtube','plex','jellyfin','emby','twitch','fast','rss','dlna'])
     assert.ok(html.includes(`data-source="${t}"`), t);
   assert.ok(!html.includes('id="sourceType"'));
-  assert.ok(html.includes('Kanalisto build 2026.12.26.56'));
+  assert.ok(html.includes('Kanalisto build 2026.12.26.57'));
+  // Compact premium grid: 4 across, own-drawn brand-colour glyphs, no letter tiles
+  assert.ok(html.includes('grid-template-columns:repeat(3,1fr)'));
+  // Playlist is an equal provider card; tap opens its setup detail
+  assert.ok(html.includes('<h2>Add a provider</h2>'));
+  assert.ok(html.includes('id="addPlaylistCard" class="providerDetail hidden"'));
+  assert.ok(html.includes('type === "playlist"'));
+  for (const c of ['si-playlist','si-youtube','si-plex','si-jellyfin','si-emby','si-twitch','si-fast','si-rss','si-dlna'])
+    assert.ok(html.includes(`sourceIcon ${c}`), c);
+  assert.ok(!/<span class="sourceIcon">[A-Z▶]<\/span>/.test(html));
 });
 
 test('only relevant fields shown per source', () => {

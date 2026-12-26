@@ -54,6 +54,11 @@ Kanalisto is a **bring-your-own-playlist speed tool**:
 - Do not name competing player apps in advertising or imply endorsement by
   any TV/platform/channel/playlist provider. Compatibility information in
   technical documentation must stay factual and nominative.
+- Source-picker tiles use own-drawn generic glyphs on brand-colour
+  backgrounds solely to identify the service the user is connecting
+  (nominative use); no copied logo artwork, no endorsement implied.
+  If a store or brand owner objects, swap that tile for a neutral
+  glyph or the official asset under their brand guidelines.
 - "Kanalisto" itself is not trademark-cleared; a quick web search found no
   exact conflict, which is not legal clearance.
 
