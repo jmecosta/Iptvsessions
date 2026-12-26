@@ -103,5 +103,5 @@ test('wiring: batch proxy, relevant logos, per-page merge, 0.6.31', () => {
   assert.match(client, /prepareImages: prepareImages/);
   assert.match(service, /register\('prepareImages'/);
   assert.match(service, /localLogosFor\(p\.keys\)/);
-  assert.match(app, /APP_VERSION='0\.6\.94'/);
+  assert.match(app, /APP_VERSION='0\.6\.95'/);
 });

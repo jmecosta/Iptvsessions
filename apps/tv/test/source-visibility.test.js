@@ -86,7 +86,7 @@ test('app exempts source live rows from country prefs, native Plex only', () => 
     'apps/webos-service/com.kanalisto.app.service/service.js');
   assert.match(svc, /maxBytes: 16 \* 1024 \* 1024/);
   assert.equal(JSON.parse(read('apps/webos/appinfo.json')).version,
-    '0.6.94');
+    '0.6.95');
 });
 
 test('plex movie/show are own cards, not merged into playlist titles', () => {
@@ -116,7 +116,19 @@ test('source rows exempt from playlist group/topic hides; plex genre not author'
     assert.ok(app.includes(
       "['plex','jellyfin','emby'].indexOf(providerOf(c))>=0"));
   }
+  /* Plex author = show title: exemption must precede c.author,
+     else hiddenAuthors plex|<show> hides episodes on TV. */
+  for (const app of [read('apps/webos/js/app.js'),
+                     read('apps/tizen/js/app.js')]) {
+    const fn = app.slice(app.indexOf('function authorOf'));
+    assert.ok(fn.indexOf("['plex','jellyfin','emby']") <
+      fn.indexOf('if(c.author)'));
+  }
   const pwa = read('apps/pwa/index.html');
+  const pwaFn = pwa.slice(pwa.indexOf('function authorOf'));
+  assert.ok(pwaFn.indexOf('["plex","jellyfin","emby"].includes') <
+    pwaFn.indexOf('if(c.author)'));
+  assert.ok(pwa.includes('/^(plex|jellyfin|emby)\\|/'));
   assert.ok(pwa.includes(
     '["plex","jellyfin","emby"].includes(providerOf(c))'));
   /* Re-showing a provider unhides its authors. */

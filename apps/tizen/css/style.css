@@ -570,7 +570,7 @@ textarea.focused,textarea:focus{
  display:grid;place-items:center;background:rgba(20,28,45,.82);
  border:2px solid rgba(255,255,255,.35);color:#fff}
 .miniBtn .icon{width:24px;height:24px;display:block}
-/* 0.6.94 easy maximize: the whole preview is the click target, with
+/* 0.6.95 easy maximize: the whole preview is the click target, with
    a visible chip; the bottom bar stays above it for pause/stop. */
 .miniMaximize{display:none}
 .player.mini .miniMaximize{position:absolute;inset:0;bottom:76px;z-index:12;

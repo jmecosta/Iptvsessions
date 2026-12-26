@@ -9,12 +9,12 @@
 <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
 <meta name="apple-mobile-web-app-title" content="Kanalisto">
 <meta name="description" content="Kanalisto — bring-your-own-playlist IPTV player. No channels included; your list stays on your TV and phone.">
-<meta name="kanalisto-build" content="2026.12.26.88">
+<meta name="kanalisto-build" content="2026.12.26.89">
 <title>Kanalisto</title>
-<link rel="manifest" href="manifest.webmanifest?v=2026.12.26.88">
-<link rel="icon" type="image/png" sizes="32x32" href="favicon-32.png?v=2026.12.26.88">
-<link rel="icon" type="image/png" sizes="16x16" href="favicon-16.png?v=2026.12.26.88">
-<link rel="apple-touch-icon" sizes="180x180" href="apple-touch-icon.png?v=2026.12.26.88">
+<link rel="manifest" href="manifest.webmanifest?v=2026.12.26.89">
+<link rel="icon" type="image/png" sizes="32x32" href="favicon-32.png?v=2026.12.26.89">
+<link rel="icon" type="image/png" sizes="16x16" href="favicon-16.png?v=2026.12.26.89">
+<link rel="apple-touch-icon" sizes="180x180" href="apple-touch-icon.png?v=2026.12.26.89">
 <style>
 :root{--bg:#070b14;--card:#141b24;--card2:#1a2431;--text:#f2f6fb;--muted:#9fb0c3;--accent:#e50914;--accent2:#ff4d4d;--line:#263244;--danger:#f87171}
 *{box-sizing:border-box}html,body{margin:0;background:var(--bg);color:var(--text);font-family:system-ui,-apple-system,Segoe UI,Roboto,Helvetica,Arial,sans-serif}
@@ -727,7 +727,7 @@ nav button.on{color:#ff4d4d}
       </div>
     </div>
   </section>
-  <footer class="buildFooter">Kanalisto build 2026.12.26.88</footer>
+  <footer class="buildFooter">Kanalisto build 2026.12.26.89</footer>
 </main>
 
 <div id="totpEmailResetLanding" class="totpGate hidden" role="dialog" aria-modal="true" aria-labelledby="totpEmailResetTitle">
@@ -802,19 +802,19 @@ document.querySelectorAll("nav button[data-tab]").forEach(function(b){
 });
 </script>
 
-<script src="js/config.js?v=2026.12.26.88"></script>
-<script src="js/phone-store.js?v=2026.12.26.88"></script>
-<script src="js/crypto-relay.js?v=2026.12.26.88"></script>
-<script src="js/country.js?v=2026.12.26.88"></script>
-<script src="js/topics.js?v=2026.12.26.88"></script>
-<script src="js/channel-display.js?v=2026.12.26.88"></script>
-<script src="js/demo-art.js?v=2026.12.26.88"></script>
-<script src="js/poster.js?v=2026.12.26.88"></script>
-<script src="js/sample-data.js?v=2026.12.26.88"></script>
-<script src="js/qr.js?v=2026.12.26.88"></script>
-<script src="js/pairing-state.js?v=2026.12.26.88"></script>
-<script src="js/playlist-progress.js?v=2026.12.26.88"></script>
-<script src="js/history-nav.js?v=2026.12.26.88"></script>
+<script src="js/config.js?v=2026.12.26.89"></script>
+<script src="js/phone-store.js?v=2026.12.26.89"></script>
+<script src="js/crypto-relay.js?v=2026.12.26.89"></script>
+<script src="js/country.js?v=2026.12.26.89"></script>
+<script src="js/topics.js?v=2026.12.26.89"></script>
+<script src="js/channel-display.js?v=2026.12.26.89"></script>
+<script src="js/demo-art.js?v=2026.12.26.89"></script>
+<script src="js/poster.js?v=2026.12.26.89"></script>
+<script src="js/sample-data.js?v=2026.12.26.89"></script>
+<script src="js/qr.js?v=2026.12.26.89"></script>
+<script src="js/pairing-state.js?v=2026.12.26.89"></script>
+<script src="js/playlist-progress.js?v=2026.12.26.89"></script>
+<script src="js/history-nav.js?v=2026.12.26.89"></script>
 <script>
 "use strict";
 /* Bundled demo: 32 invented example cards (js/sample-data.js, shared
@@ -898,14 +898,16 @@ const PROVIDER_LABELS={playlist:"Playlist",youtube:"YouTube",twitch:"Twitch",
   dlna:"DLNA / NAS"};
 function providerOf(c){return String(c.sourceType||"playlist").toLowerCase();}
 function authorOf(c){
+  /* Plex/Jellyfin/Emby author = show title (grandparentTitle):
+     episodes listed as "authors" in Customize and stale
+     hiddenAuthors plex|<show> hid every episode on TV while the
+     snapshot still showed the titles here. Exempt BEFORE c.author. */
+  if(["plex","jellyfin","emby"].includes(providerOf(c)))return "";
   if(c.author)return String(c.author);
   if(providerOf(c)==="twitch")return String(c.displayName||c.name||"");
   /* Every non-playlist provider (0.6.90): channel/author/group —
      YouTube author, Plex/Jellyfin/Emby library group, FAST/RSS/
      DLNA feed group. Playlist groups have their own section. */
-  /* Plex/Jellyfin/Emby group is genre/library, not an author —
-     bulk author-hide must not hide Plex by genre. */
-  if(["plex","jellyfin","emby"].includes(providerOf(c)))return "";
   if(providerOf(c)!=="playlist"&&c.group&&
      !["Videos","Live","Movies","Series","Other"].includes(c.group))
     return String(c.group);
@@ -3710,6 +3712,52 @@ function sleepMs(ms){ return new Promise(r => window.setTimeout(r, ms)); }
    The implicit callback handler below stays for any legacy
    confidential-client redirect already in flight. */
 const TWITCH_SCOPE = "user:read:follows";
+/* Pending device code survives the approve-tab switch: Android
+   discards/background-throttles the PWA tab while Twitch is open,
+   so an in-memory poll died and approval produced no content.
+   Short-lived device code only (never the access token), cleared
+   on success/terminal error, resumed on load + Connect click. */
+const TWITCH_PENDING_KEY = "kanalisto_twitch_device_pending";
+let twitchConnectRunning = false;
+function saveTwitchPending(dev){
+  try { localStorage.setItem(TWITCH_PENDING_KEY, JSON.stringify({
+    device_code: dev.device_code, user_code: dev.user_code,
+    verification_uri: dev.verification_uri,
+    interval: dev.interval || 5,
+    expiresAt: dev.expiresAt || (Date.now() +
+      Math.min(Math.max(60, Number(dev.expires_in) || 1800), 1800) * 1000)
+  })); } catch(e){}
+}
+function loadTwitchPending(){
+  try {
+    const dev = JSON.parse(localStorage.getItem(TWITCH_PENDING_KEY) || "null");
+    if(dev && dev.device_code && dev.user_code &&
+       Number(dev.expiresAt) > Date.now()) return dev;
+  } catch(e){}
+  clearTwitchPending(); return null;
+}
+function clearTwitchPending(){
+  try { localStorage.removeItem(TWITCH_PENDING_KEY); } catch(e){}
+}
+/* Poll wait that wakes the moment the user returns from Twitch
+   (focus/visibility/pageshow) instead of waiting out a throttled
+   background timer. */
+function twitchPollWait(ms){
+  return new Promise(resolve => {
+    let done = false;
+    const finish = () => { if(done) return; done = true;
+      window.clearTimeout(timer);
+      document.removeEventListener("visibilitychange", wake);
+      window.removeEventListener("focus", wake);
+      window.removeEventListener("pageshow", wake);
+      resolve(); };
+    const wake = () => { if(document.visibilityState !== "hidden") finish(); };
+    const timer = window.setTimeout(finish, ms);
+    document.addEventListener("visibilitychange", wake);
+    window.addEventListener("focus", wake);
+    window.addEventListener("pageshow", wake);
+  });
+}
 function twitchForm(fields){
   return Object.keys(fields).map(k =>
     encodeURIComponent(k) + "=" + encodeURIComponent(fields[k]))
@@ -3738,21 +3786,36 @@ async function revokeTwitchToken(accessToken){
   } catch(e){ /* best effort: token is discarded either way */ }
 }
 async function connectTwitch(approveWin){
+  if(twitchConnectRunning){
+    connectStatus("Waiting for you to approve on Twitch…"); return; }
+  twitchConnectRunning = true;
+  try { return await connectTwitchNow(approveWin); }
+  finally { twitchConnectRunning = false; }
+}
+async function connectTwitchNow(approveWin){
   connectStatus("Opening Twitch…");
   if(!twitchClientId) await refreshSocialProviders();
   if(!twitchClientId) throw new Error(
     "Twitch connect is not configured yet (TWITCH_CLIENT_ID) — paste channel names below.");
-  const devRes = await twitchTimedFetch(
-    "https://id.twitch.tv/oauth2/device", {
-      method:"POST",
-      headers:{ "Content-Type":"application/x-www-form-urlencoded" },
-      body: twitchForm({ client_id: twitchClientId,
-        scopes: TWITCH_SCOPE }) });
-  const dev = await devRes.json().catch(() => ({}));
-  if(!devRes.ok || !dev.device_code || !dev.user_code)
-    throw new Error("Twitch could not start sign-in (" + devRes.status +
-      (dev.message ? ": " + dev.message : "") +
-      ") — paste channel names below.");
+  /* Resume an approved/pending code instead of minting a new one:
+     re-tapping Connect after approving used to abandon the code
+     Twitch had just approved. */
+  let dev = loadTwitchPending();
+  if(!dev){
+    const devRes = await twitchTimedFetch(
+      "https://id.twitch.tv/oauth2/device", {
+        method:"POST",
+        headers:{ "Content-Type":"application/x-www-form-urlencoded" },
+        body: twitchForm({ client_id: twitchClientId,
+          scopes: TWITCH_SCOPE }) });
+    dev = await devRes.json().catch(() => ({}));
+    if(!devRes.ok || !dev.device_code || !dev.user_code)
+      throw new Error("Twitch could not start sign-in (" + devRes.status +
+        (dev.message ? ": " + dev.message : "") +
+        ") — paste channel names below.");
+    saveTwitchPending(dev);
+    dev = loadTwitchPending() || dev;
+  }
   const verifyUrl = String(dev.verification_uri ||
     "https://www.twitch.tv/activate");
   /* Open Twitch itself (0.6.93): the device-code change left only
@@ -3778,32 +3841,41 @@ async function connectTwitch(approveWin){
   showVerdict("Approve Kanalisto on Twitch, then come back here.",
     false, true);
   let intervalMs = Math.max(1, Number(dev.interval) || 5) * 1000;
-  const deadline = Date.now() +
-    Math.min(Math.max(60, Number(dev.expires_in) || 1800), 1800) * 1000;
+  const deadline = Number(dev.expiresAt) || (Date.now() +
+    Math.min(Math.max(60, Number(dev.expires_in) || 1800), 1800) * 1000);
   let accessToken = "";
   while(Date.now() < deadline){
-    await sleepMs(intervalMs);
-    const tokRes = await twitchTimedFetch(
+    await twitchPollWait(intervalMs);
+    let tokRes;
+    try { tokRes = await twitchTimedFetch(
       "https://id.twitch.tv/oauth2/token", {
         method:"POST",
         headers:{ "Content-Type":"application/x-www-form-urlencoded" },
         body: twitchForm({ client_id: twitchClientId,
           device_code: dev.device_code,
           grant_type: "urn:ietf:params:oauth:grant-type:device_code" }) });
+    } catch(e){
+      /* Transient network/background failure must not abandon an
+         approved code: keep polling until expiry. */
+      connectStatus("Waiting for Twitch… (retrying)");
+      continue;
+    }
     const tok = await tokRes.json().catch(() => ({}));
     if(tokRes.ok && tok.access_token){ accessToken = tok.access_token; break; }
     const code = String(tok.error || tok.message || "");
     if(code === "authorization_pending") continue;
     if(code === "slow_down"){ intervalMs += 5000; continue; }
-    if(code === "access_denied")
-      throw new Error("Twitch approval was declined — tap Connect Twitch to try again.");
-    if(code === "expired_token")
-      throw new Error("Twitch code expired — tap Connect Twitch again.");
+    if(code === "access_denied"){ clearTwitchPending();
+      throw new Error("Twitch approval was declined — tap Connect Twitch to try again."); }
+    if(code === "expired_token"){ clearTwitchPending();
+      throw new Error("Twitch code expired — tap Connect Twitch again."); }
+    clearTwitchPending();
     throw new Error("Twitch sign-in failed (" + tokRes.status +
       (code ? ": " + code : "") + ") — tap Connect Twitch again.");
   }
-  if(!accessToken)
-    throw new Error("Twitch code expired — tap Connect Twitch again.");
+  if(!accessToken){ clearTwitchPending();
+    throw new Error("Twitch code expired — tap Connect Twitch again."); }
+  clearTwitchPending();
   $("connectPin").classList.add("hidden");
   try {
     connectStatus("Reading channels you follow…");
@@ -4286,7 +4358,7 @@ window.kanalistoCallbackActive =
   /[#&](access_token|error)=/.test(location.hash) ||
   /[?&]plex=callback\b/.test(location.search) ||
   !!sessionStorage.getItem("kanalisto_twitch_callback");
-let callbacksPending = 2;
+let callbacksPending = 3;
 const callbackDone = () => {
   if(--callbacksPending <= 0) window.kanalistoCallbackActive = false;
 };
@@ -4297,6 +4369,20 @@ handlePlexCallback()
   .catch(e => { connectStatus(e.message, true);
     showVerdict(e.message, true); })
   .finally(callbackDone);
+/* Resume a Twitch device code approved while this tab was
+   discarded/backgrounded — approval must land content without
+   the user tapping Connect again. */
+(function resumeTwitchPending(){
+  if(!loadTwitchPending()){ callbackDone(); return; }
+  const tab = document.querySelector('nav button[data-tab="playlist"]');
+  if(tab) tab.click();
+  selectSource("twitch");
+  showVerdict("Finishing Twitch sign-in…", false, true);
+  connectTwitch(null)
+    .catch(e => { connectStatus(e.message, true);
+      showVerdict(e.message, true); })
+    .finally(callbackDone);
+})();
 
 /* ---- Customize TV: countries/groups/order/favourites derived from
    the local snapshot; full preferences are encrypted to the TV and
@@ -4367,6 +4453,10 @@ async function loadCustomize(force){
     if(!Array.isArray(customPrefs.hiddenItems))customPrefs.hiddenItems=[];
     if(!Array.isArray(customPrefs.hiddenProviders))customPrefs.hiddenProviders=[];
     if(!Array.isArray(customPrefs.hiddenAuthors))customPrefs.hiddenAuthors=[];
+    /* Drop stale plex/jellyfin/emby "author" hides (show titles):
+       they hid Plex on TV while Customize listed the titles. */
+    customPrefs.hiddenAuthors=customPrefs.hiddenAuthors.filter(k=>
+      !/^(plex|jellyfin|emby)\|/.test(String(k)));
     favourites=customPrefs.favourites.map(f=>String(f).toLowerCase());
     syncHiddenGlobals();
     customLoadedFor=deviceId;
@@ -4762,7 +4852,7 @@ $("saveCustomizeBtn").onclick=async()=>{
 <script>
 (function registerKanalistoServiceWorker(){
   if(!("serviceWorker" in navigator)) return;
-  var build = "2026.12.26.88";
+  var build = "2026.12.26.89";
   var hadController = !!navigator.serviceWorker.controller;
   var reloadKey = "kanalisto_sw_reloaded_" + build;
   navigator.serviceWorker.addEventListener("controllerchange", function() {
@@ -4785,6 +4875,6 @@ $("saveCustomizeBtn").onclick=async()=>{
     .catch(function() {});
 })();
 </script>
-<script src="install.js?v=2026.12.26.88" defer></script>
+<script src="install.js?v=2026.12.26.89" defer></script>
 </body>
 </html>

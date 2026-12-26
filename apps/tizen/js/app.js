@@ -349,6 +349,9 @@ function visibleChannel(c){
  var v=visibleChannelNow(c);c._visAt=prefsVersion;c._visCache=v;return v;}
 function providerOf(c){return String(c.sourceType||'playlist').toLowerCase();}
 function authorOf(c){
+ /* Plex/Jellyfin/Emby author = show title: exempt BEFORE c.author,
+    else stale hiddenAuthors plex|<show> hides every episode. */
+ if(['plex','jellyfin','emby'].indexOf(providerOf(c))>=0)return '';
  if(c.author)return String(c.author);
  if(providerOf(c)==='twitch')return String(c.displayName||c.name||'');
  /* Every non-playlist provider (0.6.90), matching phone Customize:
@@ -357,7 +360,6 @@ function authorOf(c){
  /* Plex/Jellyfin/Emby group is genre/library, NOT an author:
     bulk-hiding authors (to hide YouTube channels) hid every Plex
     movie by genre while Customize still showed Plex checked. */
- if(['plex','jellyfin','emby'].indexOf(providerOf(c))>=0)return '';
  if(providerOf(c)!=='playlist'&&c.group&&
   ['Videos','Live','Movies','Series','Other'].indexOf(c.group)<0)
   return String(c.group);
@@ -2159,7 +2161,7 @@ function minimizePlayer(){
  $('player').classList.add('mini');
  document.body.classList.add('miniPlaying');
  setAvPlayRect(true);renderMiniBar();flushPendingSync();
- /* 0.6.94: D-pad down into the mini row lands on Maximize first,
+ /* 0.6.95: D-pad down into the mini row lands on Maximize first,
     not whichever small control was remembered last. */
  if(nav.remember)nav.remember('mini','miniMaximize');
  refreshNav(focusId||homeFocusId());}
@@ -3097,7 +3099,7 @@ $('closePlayer').onclick=minimizePlayer;
 $('playerMiniBtn').onclick=minimizePlayer;
 $('miniExpand').onclick=expandPlayer;
 $('miniMaximize').onclick=expandPlayer;
-/* 0.6.94: click anywhere on the preview (video, poster, embed,
+/* 0.6.95: click anywhere on the preview (video, poster, embed,
    title bar) maximizes; only pause/stop keep their own action. */
 $('player').addEventListener('click',function(e){
  if(!playerMini)return;
@@ -4383,7 +4385,7 @@ if(diagnosticsToggle)diagnosticsToggle.onclick=function(){
 renderDiagnosticsToggle();
 /* Settings > Account: paired account email, device, catalogue, versions,
    storage mode. No credentials are ever shown. */
-var APP_VERSION='0.6.94';
+var APP_VERSION='0.6.95';
 /* Installed version visible everywhere: header (home/browse), side rail,
    pairing screen, settings About. Service version appended when it answers. */
 function renderVersionBadges(serviceVersion){

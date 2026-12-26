@@ -99,8 +99,12 @@ test('device flow wiring: approve link, polling states, revoke', () => {
     'authorization_pending', 'slow_down', 'access_denied',
     'expired_token',
     'https://id.twitch.tv/oauth2/revoke',
-    'replaceTypes: ["twitch"]'])
+    'replaceTypes: ["twitch"]',
+    'kanalisto_twitch_device_pending', 'loadTwitchPending()',
+    'saveTwitchPending(dev)', 'clearTwitchPending()',
+    'twitchPollWait(intervalMs)', 'resumeTwitchPending',
+    'Finishing Twitch sign-in'])
     assert.ok(html.includes(needle), needle);
   assert.ok(!html.includes('localStorage.setItem("kanalisto_twitch_token'));
-  assert.ok(html.includes('Kanalisto build 2026.12.26.88'));
+  assert.ok(html.includes('Kanalisto build 2026.12.26.89'));
 });
