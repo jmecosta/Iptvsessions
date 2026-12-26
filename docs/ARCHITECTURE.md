@@ -305,8 +305,12 @@ backend: YouTube subscriptions (below); Twitch followed channels
 (implicit OAuth, `user:read:follows`, public `TWITCH_CLIENT_ID`);
 Plex PIN with callback (Auth App `forwardUrl` back to
 `/app/?plex=callback`, code prefilled — no typing; code + Copy
-button + plex.tv/link as fallback, owned servers + connections
-auto-discovered, server token encrypted to the TV);
+button + plex.tv/link as fallback; free Plex providers always
+added — VOD (`vod.provider.plex.tv` hubs, free movies/shows) and
+EPG (`epg.provider.plex.tv` hubs/grid, free Live TV) — plus owned
+servers auto-discovered when present, account token encrypted to
+the TV only, region/ads decided by Plex; TV fetches provider hubs
+directly, native service carrying allowlisted X-Plex headers);
 Jellyfin Quick Connect (server URL only, code approved in Jellyfin,
 session token + user id encrypted to the TV). Emby is server URL +
 login (no Quick Connect equivalent); FAST/RSS/DLNA are URL only

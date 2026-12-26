@@ -3119,18 +3119,18 @@ var sourcesRefreshPending=false;
    is blocked for every feed — 56 sent, Videos empty, error masked.
    Route plain GET feeds through the native TV service (no CORS);
    Samsung has no service but config.xml access origin=* lets its
-   browser fetch cross-origin. Header/POST sources (Plex/Jellyfin/
-   DLNA) keep browser fetch. */
+   browser fetch cross-origin. POST sources (Jellyfin/DLNA) keep browser fetch; Plex GETs
+   go native with allowlisted X-Plex headers (0.6.85). */
 function sourceFetch(cfg){
  var nativeOk=window.KanalistoTvService&&KanalistoTvService.available()&&
   KanalistoTvService.fetchText&&
-  /^(youtube|rss|fast)$/.test(cfg.type);
+  /^(youtube|rss|fast|plex)$/.test(cfg.type);
  return function(url,opts){
   var browserFetch=function(){
    return window.fetch.call(window,url,opts||{});};
   if(!nativeOk||(opts&&opts.method&&opts.method!=='GET'))
    return browserFetch();
-  return KanalistoTvService.fetchText(url).then(function(text){
+  return KanalistoTvService.fetchText(url,opts&&opts.headers).then(function(text){
    if(text==null)return browserFetch();
    return {ok:true,status:200,
     text:function(){return Promise.resolve(text);},
@@ -4038,7 +4038,7 @@ if(diagnosticsToggle)diagnosticsToggle.onclick=function(){
 renderDiagnosticsToggle();
 /* Settings > Account: paired account email, device, catalogue, versions,
    storage mode. No credentials are ever shown. */
-var APP_VERSION='0.6.84';
+var APP_VERSION='0.6.85';
 /* Installed version visible everywhere: header (home/browse), side rail,
    pairing screen, settings About. Service version appended when it answers. */
 function renderVersionBadges(serviceVersion){

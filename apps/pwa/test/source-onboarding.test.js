@@ -9,7 +9,7 @@ test('source onboarding: card per source, no dropdown', () => {
   for (const t of ['playlist','youtube','plex','jellyfin','emby','twitch','fast','rss','dlna'])
     assert.ok(html.includes(`data-source="${t}"`), t);
   assert.ok(!html.includes('id="sourceType"'));
-  assert.ok(html.includes('Kanalisto build 2026.12.26.75'));
+  assert.ok(html.includes('Kanalisto build 2026.12.26.76'));
   // Compact premium grid: 4 across, own-drawn brand-colour glyphs, no letter tiles
   assert.ok(html.includes('grid-template-columns:repeat(3,1fr)'));
   // Playlist is an equal provider card; tap opens its setup detail
@@ -151,6 +151,11 @@ test('one-click twitch/plex/jellyfin, url-only fast/rss/dlna, no backend tokens'
   assert.ok(html.includes('handlePlexCallback'));
   assert.ok(html.includes('kanalisto_plex_pin'));
   assert.ok(html.includes('Approve on Plex'));
+  assert.ok(html.includes('https://vod.provider.plex.tv'));
+  assert.ok(html.includes('https://epg.provider.plex.tv'));
+  assert.ok(html.includes('provider:"vod"'));
+  assert.ok(html.includes('provider:"epg"'));
+  assert.ok(!html.includes('No Plex server found'));
   assert.ok(html.includes('function showConnectPin(html, code)'));
   assert.ok(html.includes('btn.textContent = "Copy code"'));
   assert.ok(html.includes('copyConnectCode'));

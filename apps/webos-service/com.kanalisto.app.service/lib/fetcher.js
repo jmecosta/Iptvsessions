@@ -62,13 +62,13 @@ function fetchOnce(url, opts, redirectsLeft, onProgress) {
       path: u.path,
       method: 'GET',
       auth: u.auth || undefined,
-      headers: {
+      headers: Object.assign({
         'User-Agent': USER_AGENT,
         Accept: opts.accept || 'application/x-mpegurl, audio/x-mpegurl, text/plain, */*',
         'Accept-Encoding': 'gzip, deflate, br',
         'Accept-Language': 'en',
         Connection: 'close'
-      }
+      }, opts.headers || {})
     }, function (res) {
       var status = res.statusCode || 0;
       if (status >= 300 && status < 400 && res.headers.location) {
@@ -190,7 +190,8 @@ function fetchText(rawUrl, options) {
   var opts = {
     maxBytes: options.maxBytes || MAX_BYTES,
     timeoutMs: options.timeoutMs || TIMEOUT_MS,
-    accept: options.accept || null
+    accept: options.accept || null,
+    headers: options.headers || null
   };
   var url = String(rawUrl || '').trim();
   var flipped = /^https:\/\//i.test(url) ? 'http://' + url.slice(8)

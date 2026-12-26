@@ -153,8 +153,8 @@
   /* Native source-feed fetch (0.6.82): YouTube/RSS send no CORS
      headers; the service downloads the feed text on the TV.
      Resolves null when unavailable so browser fetch is tried. */
-  function fetchText(url) {
-    return call('fetchText', { url: url }, 30000)
+  function fetchText(url, headers) {
+    return call('fetchText', { url: url, headers: headers || {} }, 30000)
       .then(function (r) { return r && typeof r.text === 'string' ? r.text : null; })
       .catch(function () { return null; });
   }

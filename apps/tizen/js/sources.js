@@ -35,7 +35,12 @@
       username: String(raw.username || '').trim(),
       password: String(raw.password || ''),
       token: String(raw.token || '').trim(),
-      userId: String(raw.userId || '').trim()
+      userId: String(raw.userId || '').trim(),
+      /* Plex free providers (0.6.85): 'vod' = free movies/shows,
+         'epg' = free Live TV, '' = user's own server. Inferred
+         from the provider host so older configs still work. */
+      provider: String(raw.provider || '').trim().toLowerCase(),
+      clientId: String(raw.clientId || '').trim().slice(0, 80)
     };
     if (type === 'twitch') {
       cfg.channel = String(raw.channel || raw.url || '').trim()
@@ -47,7 +52,15 @@
       cfg.url = youtubeFeedUrl(cfg.url);
       if (!cfg.url) throw fail('source_url');
     } else if (!isHttp(cfg.url)) throw fail('source_url');
-    if ((type === 'plex') && !cfg.token) throw fail('source_token');
+    if (type === 'plex') {
+      if (!cfg.provider) {
+        if (/vod\.provider\.plex\.tv/i.test(cfg.url)) cfg.provider = 'vod';
+        else if (/epg\.provider\.plex\.tv/i.test(cfg.url)) cfg.provider = 'epg';
+        else if (/discover\.provider\.plex\.tv/i.test(cfg.url))
+          cfg.provider = 'discover';
+      }
+      if (!cfg.token) throw fail('source_token');
+    }
     if ((type === 'jellyfin' || type === 'emby') &&
         !cfg.token && !(cfg.username && cfg.password))
       throw fail('source_login');
@@ -208,23 +221,97 @@
     });
     return out.slice(0, CAP);
   }
+  function plexAbs(cfg, u) {
+    u = String(u || '');
+    if (!u) return '';
+    /* Never persist a real token in a row: placeholder only. */
+    u = u.replace(/([?&]X-Plex-Token=)[^&]*/i, '$1{sourceToken}');
+    if (/^https?:\/\//i.test(u)) return u;
+    return cfg.url + (u.charAt(0) === '/' ? u : '/' + u);
+  }
+  function plexStream(cfg, m, part) {
+    if (part && part.key) {
+      var u = plexAbs(cfg, part.key);
+      if (!/[?&]X-Plex-Token=/.test(u))
+        u += (u.indexOf('?') >= 0 ? '&' : '?') +
+          'X-Plex-Token={sourceToken}';
+      return u;
+    }
+    if (m.type === 'channel' && m.ratingKey)
+      return cfg.url + '/library/parts/' +
+        encodeURIComponent(m.ratingKey) +
+        '.m3u8?X-Plex-Token={sourceToken}';
+    /* Free VOD hub items often carry no Part: play via the
+       provider's universal HLS transcode of the metadata item
+       (ads/session stay Plex-side, token injected on TV only). */
+    if (cfg.provider && m.ratingKey)
+      return cfg.url + '/video/:/transcode/universal/start.m3u8' +
+        '?path=' + encodeURIComponent('/library/metadata/' + m.ratingKey) +
+        '&mediaIndex=0&partIndex=0&protocol=hls&fastSeek=1' +
+        '&directPlay=0&directStream=1&subtitleSize=100&audioBoost=100' +
+        '&location=lan&X-Plex-Token={sourceToken}' +
+        '&X-Plex-Client-Identifier=' +
+        encodeURIComponent(cfg.clientId || 'kanalisto-tv') +
+        '&X-Plex-Session-Identifier=' +
+        encodeURIComponent((cfg.clientId || 'kanalisto-tv') + '-' +
+          m.ratingKey);
+    return '';
+  }
   function plexRows(cfg, meta) {
     var out = [];
     (meta || []).forEach(function (m) {
-      var part = m && m.Media && m.Media[0] && m.Media[0].Part &&
+      if (!m || !m.title) return;
+      var part = m.Media && m.Media[0] && m.Media[0].Part &&
         m.Media[0].Part[0];
-      if (!m || !m.title || !part || !part.key) return;
-      var kind = m.type === 'episode' || m.type === 'show'
-        ? 'series' : m.type === 'movie' ? 'movie' : 'video';
+      var stream = plexStream(cfg, m, part);
+      if (!stream && m.type !== 'show') return;
+      var kind = m.type === 'channel' ? 'live'
+        : m.type === 'episode' || m.type === 'show' ? 'series'
+        : m.type === 'movie' ? 'movie' : 'video';
       var name = m.type === 'episode' && m.grandparentTitle
-        ? m.grandparentTitle + ' — ' + m.title : m.title;
-      out.push(row(cfg, { id: String(m.ratingKey || part.key),
+        ? m.grandparentTitle + ' \u2014 ' + m.title : m.title;
+      var thumb = m.thumb || m.art || m.grandparentThumb || '';
+      out.push(row(cfg, { id: String(m.ratingKey || (part && part.key) ||
+          m.title),
         name: name, kind: kind, year: Number(m.year) || 0,
-        group: (m.Genre && m.Genre[0] && m.Genre[0].tag) || '',
-        logo: m.thumb ? cfg.url + m.thumb +
-          '?X-Plex-Token={sourceToken}' : '',
-        stream: cfg.url + part.key +
-          '?X-Plex-Token={sourceToken}' }));
+        group: (m.Genre && m.Genre[0] && m.Genre[0].tag) ||
+          m.librarySectionTitle || '',
+        author: m.grandparentTitle || '',
+        duration: m.duration ? Math.round(Number(m.duration) / 1000) : 0,
+        description: String(m.summary || '').slice(0, 280),
+        logo: thumb ? plexAbs(cfg, thumb) +
+          (/[?&]X-Plex-Token=/.test(thumb) ? '' :
+            (thumb.indexOf('?') >= 0 ? '&' : '?') +
+            'X-Plex-Token={sourceToken}') : '',
+        stream: stream }));
+    });
+    return out.slice(0, CAP);
+  }
+  /* Hub payload (VOD/EPG providers): MediaContainer.Hub[].Metadata[]
+     plus plain Metadata[] (sections/grid). Live grid airings carry
+     their Channel[]; surface the channel, not the airing. */
+  function plexHubRows(cfg, data) {
+    var mc = (data && data.MediaContainer) || {};
+    var meta = [];
+    (mc.Hub || []).forEach(function (h) {
+      (h.Metadata || []).forEach(function (m) { meta.push(m); });
+    });
+    (mc.Metadata || []).forEach(function (m) {
+      if (m && m.Channel && m.Channel[0] && m.type !== 'channel') {
+        var ch = m.Channel[0];
+        meta.push({ title: ch.title || m.channelTitle, type: 'channel',
+          ratingKey: ch.ratingKey || ch.gridKey || m.channelGridKey,
+          thumb: ch.thumb || ch.icon, Genre: m.Genre,
+          Media: m.Media });
+      } else meta.push(m);
+    });
+    return plexRows(cfg, meta);
+  }
+  function dedupeRows(rows) {
+    var seen = {}, out = [];
+    rows.forEach(function (r) {
+      if (seen[r.id]) return;
+      seen[r.id] = 1; out.push(r);
     });
     return out.slice(0, CAP);
   }
@@ -267,28 +354,105 @@
       throw fail('source_unreachable');
     });
   }
-  function fetchPlex(cfg, fetchImpl) {
-    var headers = { 'X-Plex-Token': cfg.token,
-      'Accept': 'application/json' };
-    return get(fetchImpl, cfg.url + '/library/sections',
-      { headers: headers }).then(function (r) { return r.json(); })
+  function plexHeaders(cfg) {
+    return { 'X-Plex-Token': cfg.token, 'Accept': 'application/json',
+      'X-Plex-Product': 'Kanalisto',
+      'X-Plex-Client-Identifier': cfg.clientId || 'kanalisto-tv',
+      'X-Plex-Version': '1', 'X-Plex-Platform': 'TV' };
+  }
+  function plexJson(cfg, fetchImpl, path) {
+    return get(fetchImpl, cfg.url + path,
+      { headers: plexHeaders(cfg) })
+      .then(function (r) { return r.json(); });
+  }
+  function fetchPlexSections(cfg, fetchImpl) {
+    return plexJson(cfg, fetchImpl, '/library/sections')
     .then(function (data) {
       var dirs = (data && data.MediaContainer &&
         data.MediaContainer.Directory) || [];
       var chain = Promise.resolve([]);
       dirs.forEach(function (d) {
-        if (d.type !== 'movie' && d.type !== 'show') return;
+        if (d.type !== 'movie' && d.type !== 'show' &&
+            d.type !== 'channel') return;
         chain = chain.then(function (acc) {
-          return get(fetchImpl, cfg.url + '/library/sections/' +
-            d.key + '/all', { headers: headers })
-          .then(function (r) { return r.json(); })
+          return plexJson(cfg, fetchImpl, '/library/sections/' +
+            d.key + '/all?X-Plex-Container-Start=0' +
+            '&X-Plex-Container-Size=500')
           .then(function (j) {
-            return acc.concat(plexRows(cfg,
-              j && j.MediaContainer && j.MediaContainer.Metadata));
+            return acc.concat(plexHubRows(cfg, j));
           }).catch(function () { return acc; });
         });
       });
       return chain;
+    }).catch(function () { return []; });
+  }
+  /* Expand free-VOD shows to episodes (a show row alone cannot
+     play): children, then first season's children if needed. */
+  function expandPlexShows(cfg, fetchImpl, rows) {
+    var shows = rows.filter(function (r) {
+      return r.kind === 'series' && !r.streamUrlTemplate;
+    }).slice(0, 40);
+    if (!shows.length)
+      return Promise.resolve(rows.filter(function (r) {
+        return r.streamUrlTemplate; }));
+    var chain = Promise.resolve([]);
+    shows.forEach(function (show) {
+      var id = show.id.split('|').pop();
+      chain = chain.then(function (acc) {
+        return plexJson(cfg, fetchImpl,
+          '/library/metadata/' + encodeURIComponent(id) + '/children')
+        .then(function (j) {
+          var eps = plexHubRows(cfg, j).filter(function (r) {
+            return r.streamUrlTemplate; });
+          if (eps.length) return acc.concat(eps.slice(0, 30));
+          var seasons = (j && j.MediaContainer &&
+            j.MediaContainer.Metadata) || [];
+          if (!seasons[0] || !seasons[0].ratingKey) return acc;
+          return plexJson(cfg, fetchImpl, '/library/metadata/' +
+            encodeURIComponent(seasons[0].ratingKey) + '/children')
+          .then(function (j2) {
+            return acc.concat(plexHubRows(cfg, j2).filter(function (r) {
+              return r.streamUrlTemplate; }).slice(0, 30));
+          });
+        }).catch(function () { return acc; });
+      });
+    });
+    return chain.then(function (eps) {
+      return rows.filter(function (r) {
+        return r.streamUrlTemplate; }).concat(eps);
+    });
+  }
+  function fetchPlex(cfg, fetchImpl) {
+    if (!cfg.provider) {
+      return fetchPlexSections(cfg, fetchImpl).then(function (rows) {
+        if (!rows.length) throw fail('source_empty');
+        return dedupeRows(rows);
+      });
+    }
+    /* Free Plex providers (no owned server needed): VOD hubs =
+       free movies/shows, EPG hubs/grid = free Live TV channels.
+       Same account token, region/ads decided by Plex. */
+    var paths = cfg.provider === 'epg'
+      ? ['/hubs?count=100', '/livetv/epg/grid', '/grid']
+      : ['/hubs?count=50'];
+    var chain = Promise.resolve([]);
+    paths.forEach(function (p) {
+      chain = chain.then(function (acc) {
+        return plexJson(cfg, fetchImpl, p).then(function (j) {
+          return acc.concat(plexHubRows(cfg, j));
+        }).catch(function () { return acc; });
+      });
+    });
+    return chain.then(function (rows) {
+      return fetchPlexSections(cfg, fetchImpl).then(function (more) {
+        return dedupeRows(rows.concat(more));
+      });
+    }).then(function (rows) {
+      return expandPlexShows(cfg, fetchImpl, rows);
+    }).then(function (rows) {
+      rows = dedupeRows(rows);
+      if (!rows.length) throw fail('source_empty');
+      return rows;
     });
   }
   function fetchJellyfin(cfg, fetchImpl, onToken) {
@@ -368,7 +532,8 @@
     youtubeFeedUrl: youtubeFeedUrl, fetchSource: fetchSource,
     parseYoutubeFeed: parseYoutubeFeed, parseRss: parseRss,
     parseM3u: parseM3u, parseDlna: parseDlna,
-    plexRows: plexRows, jellyfinRows: jellyfinRows,
+    plexRows: plexRows, plexHubRows: plexHubRows,
+    jellyfinRows: jellyfinRows,
     twitchRows: twitchRows };
   global.KanalistoSources = api;
   if (typeof module !== 'undefined' && module.exports)

@@ -16,7 +16,7 @@ var MediaSubtitles = require('./lib/media-subtitles').MediaSubtitles;
 var fetchTextNative = require('./lib/fetcher').fetchText;
 
 var SERVICE_ID = 'com.kanalisto.app.service';
-var VERSION = '0.6.84';
+var VERSION = '0.6.85';
 
 var store = new Store();
 var job = new PlaylistJob({ store: store });
@@ -211,8 +211,15 @@ function register(service) {
      never leaves the TV (zero backend metadata). */
   service.register('fetchText', function (message) {
     var p = message.payload || {};
+    /* Header allowlist (0.6.85): Plex provider hubs need the
+       account token header; it stays on this TV, never logged. */
+    var headers = {};
+    Object.keys(p.headers || {}).forEach(function (k) {
+      if (/^(accept|x-plex-[a-z-]+)$/i.test(k))
+        headers[k] = String(p.headers[k]).slice(0, 512);
+    });
     fetchTextNative(p.url, { maxBytes: 4 * 1024 * 1024,
-      timeoutMs: 20000,
+      timeoutMs: 20000, headers: headers,
       accept: 'application/atom+xml, application/rss+xml, ' +
         'application/xml, text/xml, application/json, text/plain, */*'
     }).then(function (text) {

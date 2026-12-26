@@ -72,3 +72,53 @@ test('twitch row is embed-only live', async () => {
   assert.equal(rows[0].kind, 'live');
   assert.equal(rows[0].embedUrl.includes('player.twitch.tv'), true);
 });
+
+test('plex free providers: vod hubs + epg live, no owned server', async () => {
+  const vod = S.normalizeConfig({ type: 'plex', provider: 'vod',
+    url: 'https://vod.provider.plex.tv', token: 'SECRETTOKEN',
+    clientId: 'client-1', name: 'Plex Free' });
+  assert.equal(vod.provider, 'vod');
+  const epg = S.normalizeConfig({ type: 'plex',
+    url: 'https://epg.provider.plex.tv', token: 'SECRETTOKEN' });
+  assert.equal(epg.provider, 'epg');
+  const fake = (url, opts) => {
+    assert.equal(opts.headers['X-Plex-Token'], 'SECRETTOKEN');
+    let body = { MediaContainer: {} };
+    if (url.includes('vod.provider') && url.includes('/hubs'))
+      body = { MediaContainer: { Hub: [{ Metadata: [
+        { title: 'Fake Free Film', type: 'movie', ratingKey: 'm1',
+          year: 2020, thumb: 'https://img.example/m1.jpg',
+          Genre: [{ tag: 'Drama' }] },
+        { title: 'Fake Free Show', type: 'show', ratingKey: 's1' }] }] } };
+    else if (url.includes('/metadata/s1/children'))
+      body = { MediaContainer: { Metadata: [
+        { title: 'Pilot', type: 'episode', ratingKey: 'e1',
+          grandparentTitle: 'Fake Free Show' }] } };
+    else if (url.includes('epg.provider') && url.includes('/hubs'))
+      body = { MediaContainer: { Hub: [{ Metadata: [
+        { title: 'Fake News Channel', type: 'channel',
+          ratingKey: 'ch1', thumb: '/ch1.png' }] }] } };
+    else if (url.includes('/livetv/epg/grid'))
+      body = { MediaContainer: { Metadata: [
+        { title: 'Morning Show', type: 'episode',
+          Channel: [{ title: 'Fake News Channel', ratingKey: 'ch1' }] },
+        { title: 'Cooking', type: 'episode',
+          Channel: [{ title: 'Fake Food Channel', ratingKey: 'ch2',
+            thumb: '/ch2.png' }] }] } };
+    return Promise.resolve({ ok: true,
+      json: () => Promise.resolve(body) });
+  };
+  const vodRows = await S.fetchSource(vod, fake);
+  assert.deepEqual(vodRows.map(r => r.kind).sort(), ['movie', 'series']);
+  assert.ok(vodRows.every(r => r.streamUrlTemplate.includes('{sourceToken}')));
+  assert.ok(vodRows.some(r => r.streamUrlTemplate.includes(
+    '/video/:/transcode/universal/start.m3u8')));
+  const liveRows = await S.fetchSource(epg, fake);
+  assert.deepEqual(liveRows.map(r => r.name).sort(),
+    ['Fake Food Channel', 'Fake News Channel']);
+  assert.ok(liveRows.every(r => r.kind === 'live' &&
+    r.streamUrlTemplate.includes('/library/parts/') &&
+    r.streamUrlTemplate.includes('.m3u8')));
+  assert.equal(JSON.stringify([vodRows, liveRows])
+    .includes('SECRETTOKEN'), false);
+});
