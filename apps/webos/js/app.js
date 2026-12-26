@@ -631,7 +631,7 @@ function railHtml(title,items,row,compact,portrait){
  return '<section class="rail'+(compact?' railCompact':'')+'"><h2 class="railTitle">'+KanalistoPoster.esc(title)+'</h2><div class="railRow">'+
   items.map(function(it,i){
    /* Home rails are compact for live logos, but movies/series
-      must never shrink into landscape thumbs (0.6.61 screenshot):
+      must never shrink into landscape thumbs (0.6.62 screenshot):
       VOD always gets the full portrait poster, even in Continue
       watching / Popular. Mixed rails align at the top. */
    var itemPortrait=!!portrait||channelKind(it.channel)!=='live';
@@ -918,13 +918,23 @@ function renderHome(){
    ['Recent',recentItems('live')],
    ['Favourites',favouriteItems()],
    ['Continue watching',recentItems('vod')]];
-  /* Bring-your-own sources (0.6.61): one rail per source, titles
+  /* Bring-your-own sources (0.6.62): one rail per source, titles
      matched locally; unified search spans them via the catalogue. */
   (sourceConfigs||[]).forEach(function(cfg){
    var items=catalogue.filter(function(c){
     return c.sourceId===cfg.id;}).slice(0,20)
     .map(function(c){return {channel:c,meta:cardMeta(c)};});
    if(items.length)homeRails.push([cfg.name,items]);});
+  /* Bundled demo: one rail per example source (playlist, YouTube,
+     Twitch, Plex, Jellyfin, FAST, RSS, DLNA/NAS), unique art each. */
+  if(/^(Demo|Sample)/.test(source)){
+   var demoGroups=[],demoByGroup={};
+   catalogue.forEach(function(c){
+    var g=c.group||'Demo';
+    if(!demoByGroup[g]){demoByGroup[g]=[];demoGroups.push(g);}
+    demoByGroup[g].push({channel:c,meta:cardMeta(c)});});
+   demoGroups.forEach(function(g){
+    homeRails.push([g,demoByGroup[g].slice(0,20)]);});}
   homeRails.push(['Popular in your list',trendItems.slice(0,20)]);
   var homeHtml='',homeRow=0;
   homeRails.forEach(function(def){
@@ -2833,7 +2843,7 @@ function showEmbed(c){
  showPlayerOverlay('closePlayer');}
 function hideEmbed(){var box=$('embedBox');
  if(box){box.innerHTML='';box.classList.add('hidden');}}
-/* Bring-your-own sources (0.6.61): configs in the encrypted vault,
+/* Bring-your-own sources (0.6.62): configs in the encrypted vault,
    rows merged into the unified catalogue (Home rails + search).
    Backend sees only the encrypted relay that delivered the config. */
 function persistSourceConfigs(){
@@ -3526,7 +3536,7 @@ if(diagnosticsToggle)diagnosticsToggle.onclick=function(){
 renderDiagnosticsToggle();
 /* Settings > Account: paired account email, device, catalogue, versions,
    storage mode. No credentials are ever shown. */
-var APP_VERSION='0.6.61';
+var APP_VERSION='0.6.62';
 /* Installed version visible everywhere: header (home/browse), side rail,
    pairing screen, settings About. Service version appended when it answers. */
 function renderVersionBadges(serviceVersion){

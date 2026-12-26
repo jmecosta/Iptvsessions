@@ -1,4 +1,4 @@
-/* Bring-your-own sources (0.6.61): adapters with fake data only.
+/* Bring-your-own sources (0.6.62): adapters with fake data only.
    Rows must never contain the token/password — {sourceToken}
    placeholder only, injected on the TV at play time. */
 const test = require('node:test');

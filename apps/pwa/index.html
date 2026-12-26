@@ -9,12 +9,12 @@
 <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
 <meta name="apple-mobile-web-app-title" content="Kanalisto">
 <meta name="description" content="Kanalisto — bring-your-own-playlist IPTV player. No channels included; your list stays on your TV and phone.">
-<meta name="kanalisto-build" content="2026.12.26.47">
+<meta name="kanalisto-build" content="2026.12.26.48">
 <title>Kanalisto</title>
-<link rel="manifest" href="manifest.webmanifest?v=2026.12.26.47">
-<link rel="icon" type="image/png" sizes="32x32" href="favicon-32.png?v=2026.12.26.47">
-<link rel="icon" type="image/png" sizes="16x16" href="favicon-16.png?v=2026.12.26.47">
-<link rel="apple-touch-icon" sizes="180x180" href="apple-touch-icon.png?v=2026.12.26.47">
+<link rel="manifest" href="manifest.webmanifest?v=2026.12.26.48">
+<link rel="icon" type="image/png" sizes="32x32" href="favicon-32.png?v=2026.12.26.48">
+<link rel="icon" type="image/png" sizes="16x16" href="favicon-16.png?v=2026.12.26.48">
+<link rel="apple-touch-icon" sizes="180x180" href="apple-touch-icon.png?v=2026.12.26.48">
 <style>
 :root{--bg:#070b14;--card:#141b24;--card2:#1a2431;--text:#f2f6fb;--muted:#9fb0c3;--accent:#e50914;--accent2:#ff4d4d;--line:#263244;--danger:#f87171}
 *{box-sizing:border-box}html,body{margin:0;background:var(--bg);color:var(--text);font-family:system-ui,-apple-system,Segoe UI,Roboto,Helvetica,Arial,sans-serif}
@@ -184,7 +184,7 @@ nav button.on{color:#ff4d4d}
     </div>
     <div id="browse">
       <div class="searchrow">
-        <input id="search" type="search" placeholder="Search 200 sample channels…" autocomplete="off" aria-label="Search channels">
+        <input id="search" type="search" placeholder="Search demo examples…" autocomplete="off" aria-label="Search channels">
         <div id="timing">— ms</div>
       </div>
       <div id="kindChips" class="chips" role="tablist" aria-label="Live, movies, series"></div>
@@ -473,7 +473,7 @@ nav button.on{color:#ff4d4d}
       <details><summary>Why is my TV app search slow?</summary><p>Huge playlists are downloaded and searched locally on weak TV hardware. Kanalisto's TV app indexes your list once on the TV and sends your phone an encrypted snapshot, so search is instant on both.</p></details>
     </div>
   </section>
-  <footer class="buildFooter">Kanalisto build 2026.12.26.47</footer>
+  <footer class="buildFooter">Kanalisto build 2026.12.26.48</footer>
 </main>
 
 <div id="totpEmailResetLanding" class="totpGate hidden" role="dialog" aria-modal="true" aria-labelledby="totpEmailResetTitle">
@@ -526,39 +526,25 @@ nav button.on{color:#ff4d4d}
   <button data-tab="pricing"><span>€</span>Pricing</button>
 </nav>
 
-<script src="js/config.js?v=2026.12.26.47"></script>
-<script src="js/phone-store.js?v=2026.12.26.47"></script>
-<script src="js/crypto-relay.js?v=2026.12.26.47"></script>
-<script src="js/country.js?v=2026.12.26.47"></script>
-<script src="js/topics.js?v=2026.12.26.47"></script>
-<script src="js/channel-display.js?v=2026.12.26.47"></script>
-<script src="js/demo-art.js?v=2026.12.26.47"></script>
-<script src="js/poster.js?v=2026.12.26.47"></script>
-<script src="js/qr.js?v=2026.12.26.47"></script>
-<script src="js/pairing-state.js?v=2026.12.26.47"></script>
-<script src="js/playlist-progress.js?v=2026.12.26.47"></script>
-<script src="js/history-nav.js?v=2026.12.26.47"></script>
+<script src="js/config.js?v=2026.12.26.48"></script>
+<script src="js/phone-store.js?v=2026.12.26.48"></script>
+<script src="js/crypto-relay.js?v=2026.12.26.48"></script>
+<script src="js/country.js?v=2026.12.26.48"></script>
+<script src="js/topics.js?v=2026.12.26.48"></script>
+<script src="js/channel-display.js?v=2026.12.26.48"></script>
+<script src="js/demo-art.js?v=2026.12.26.48"></script>
+<script src="js/poster.js?v=2026.12.26.48"></script>
+<script src="js/sample-data.js?v=2026.12.26.48"></script>
+<script src="js/qr.js?v=2026.12.26.48"></script>
+<script src="js/pairing-state.js?v=2026.12.26.48"></script>
+<script src="js/playlist-progress.js?v=2026.12.26.48"></script>
+<script src="js/history-nav.js?v=2026.12.26.48"></script>
 <script>
 "use strict";
-const BASES = {
-  "Finland": ["Finland One","Finland Two","Finland Three","Finland Four","Finland Culture","Finland Five","Finland Six","Finland Seven","Finland Eight","Finland Nine"],
-  "Sports": ["Sports One","Sports Two","Sports Three","Top Sports","Stadium Sports","Golf TV","Motor Sports","Fight Sports","Extreme Sports","World Games"],
-  "Movies": ["Film Channel","Cinema World","Action Movies","Comedy Films","Drama Channel","Sci-Fi Movies","Horror Channel","Classic Cinema","Family Movies","Thriller Channel"],
-  "News": ["World News","Continental News","Business News","Weather TV","Documentary News","Politics Today","Science News","Travel News","Tech News","Local News"],
-  "Kids": ["Kids Channel","Cartoon World","Junior TV","Story Time","Animal Kids","Learning TV","Music Kids","Adventure Kids","Puppet Channel","Space Kids"]
-};
-const VARIANTS = ["", " HD", " 2", " Plus"];
-function slug(s){return s.toLowerCase().replace(/[^a-z0-9]+/g,"-").replace(/^-|-$/g,"");}
-function sampleChannels(){
-  const out=[];
-  for(const [group,bases] of Object.entries(BASES))
-    for(const base of bases) for(const v of VARIANTS){
-      const name=base+v, id=slug(name);
-      out.push({name,group,tvgId:id+".fake",logo:"https://example.com/logos/"+id+".png",
-        url:"https://example.com/live/{username}/{password}/"+id+".m3u8",sample:true});
-    }
-  return out; // 5 groups x 10 bases x 4 variants = 200
-}
+/* Bundled demo: 32 invented example cards (js/sample-data.js, shared
+   with the TV apps) — playlist + YouTube/Twitch/Plex/Jellyfin/FAST/
+   RSS/DLNA examples, one unique image per card, nothing plays. */
+function sampleChannels(){ return (window.KANALISTO_SAMPLE||[]).map(c=>({...c})); }
 function setChannels(list){list.forEach(c=>KanalistoCountry.annotate(c));
   const out=KanalistoDisplay.dedupe(list);
   out.forEach(c=>{ c._kind=KanalistoTopics.kindOf(c);
@@ -574,7 +560,7 @@ let catalogueMode = "demo", localOverride = false;
 let snapshotTotal = 0, snapshotGroups = [], snapshotCountries = [], snapshotTopics = [], snapshotKindCounts = null;
 let snapshotRaw = [], snapshotMeta = null, snapshotFor = "", localLimit = 120;
 let remoteChannels = [];
-let activeGroup = "All", activeCountry = "All", activeKind = "all", activeTopic = "All", query = "", sourceLabel = "DEMO catalogue — 200 fake sample channels (example.com). Pair your TV + add a playlist for your real channels.";
+let activeGroup = "All", activeCountry = "All", activeKind = "all", activeTopic = "All", query = "", sourceLabel = "DEMO catalogue — 32 invented examples (playlist, YouTube, Twitch, Plex, Jellyfin, FAST, RSS, DLNA). Pair your TV + add your own sources for real channels.";
 let recent = [], favourites = [];
 let trending = [], trendingRows = [], trendingEpoch = null, lastTrendingFetchAt = 0; // matched local rows only
 let shareTrending = localStorage.getItem("kanalisto_share_trending") === "1"; // opt-in, default off
@@ -750,7 +736,7 @@ function renderHome(){
     const items=(byCountry[c.code]||[]).slice(0,20);
     if(items.length)rails+=railHtml(KanalistoCountry.flagOrCode(c.code)+" "+c.name,items.map(ch=>({channel:ch,meta:ch.group})));});
   const byGroup={}; channels.forEach(c=>{if(activeCountry!=="All"&&(c.country||"OTHER")!==activeCountry)return;(byGroup[c.group||"Other"]=byGroup[c.group||"Other"]||[]).push(c);});
-  Object.keys(byGroup).sort((a,b)=>byGroup[b].length-byGroup[a].length).slice(0,6)
+  Object.keys(byGroup).sort((a,b)=>byGroup[b].length-byGroup[a].length).slice(0,12)
     .forEach(g=>{rails+=railHtml(g, byGroup[g].slice(0,20).map(c=>({channel:c,meta:c.group})));});
   $("rails").innerHTML=rails; bindPosters($("rails"));
 }
@@ -1718,8 +1704,8 @@ function useDemo(label){
   const raw=sampleChannels();
   applyLocalSummary(summarizeLocal(raw));
   channels=setChannels(raw);
-  sourceLabel=label||"DEMO catalogue — 200 fake sample channels (example.com). Pair your TV + add a playlist for your real channels.";
-  $("search").placeholder="Search 200 demo channels…";
+  sourceLabel=label||"DEMO catalogue — 32 invented examples (playlist, YouTube, Twitch, Plex, Jellyfin, FAST, RSS, DLNA). Pair your TV + add your own sources for real channels.";
+  $("search").placeholder="Search demo examples…";
   setSnapshotStatus("");
   render(); renderRemote(); rematchTrending();
 }
@@ -2684,7 +2670,7 @@ $("saveCustomizeBtn").onclick=async()=>{
 <script>
 (function registerKanalistoServiceWorker(){
   if(!("serviceWorker" in navigator)) return;
-  var build = "2026.12.26.47";
+  var build = "2026.12.26.48";
   var hadController = !!navigator.serviceWorker.controller;
   var reloadKey = "kanalisto_sw_reloaded_" + build;
   navigator.serviceWorker.addEventListener("controllerchange", function() {
@@ -2703,6 +2689,6 @@ $("saveCustomizeBtn").onclick=async()=>{
     .catch(function() {});
 })();
 </script>
-<script src="install.js?v=2026.12.26.47" defer></script>
+<script src="install.js?v=2026.12.26.48" defer></script>
 </body>
 </html>

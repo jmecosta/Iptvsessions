@@ -99,8 +99,21 @@
     return u.indexOf('example.com') > -1 || logo.indexOf('example.com') > -1;
   }
   function demoSceneName(channel) {
+    /* Bundled demo cards carry their own scene: one unique image per
+       card, never a repeat across the demo catalogue. */
+    var art = global.KanalistoDemoArt;
+    var scene = channel && (channel.scene || channel.demoScene);
+    if (scene && art && art.images && art.images[scene]) return scene;
     var g = String((channel && channel.group) || '').toLowerCase();
+    var t = String((channel && channel.sourceType) || '').toLowerCase();
     var alt = hash(displayName(channel) + '|' + g) % 2;
+    if (t === 'youtube') return 'creator';
+    if (t === 'twitch') return 'gameroom';
+    if (t === 'plex') return 'homecinema';
+    if (t === 'jellyfin' || t === 'emby') return 'library';
+    if (t === 'fast') return 'retrofast';
+    if (t === 'rss') return 'podcast';
+    if (t === 'dlna') return 'nas';
     if (g.indexOf('sport') > -1) return 'stadium';
     if (g.indexOf('movie') > -1 || g.indexOf('film') > -1 ||
         g.indexOf('cinema') > -1) return alt ? 'desert' : 'cinema';

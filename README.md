@@ -71,7 +71,7 @@ See each app's README for free developer-mode install:
 
 ## Status and limitations (v0.1 prototype)
 
-- Sample/demo catalogue is 200 fake channels (`example.com` URLs) — they do not play, by design. Add a real playlist from the phone companion to test with real channels.
+- Sample/demo catalogue is 32 invented example cards (`example.com` URLs, playlist + YouTube/Twitch/Plex/Jellyfin/FAST/RSS/DLNA examples, one unique image per card) — they do not play, by design. Add a real playlist from the phone companion to test with real channels.
 - Backend is in-memory: restart clears accounts/sessions/devices/private catalogues except the public sample. No persistence yet (Render free deploy: `docs/DEPLOY-RENDER.md`, `render.yaml`).
 - Account auth implemented (register/login/logout/delete, rate limits, own-device/own-catalogue authorization); email verification/password reset are stubs, no billing/EPG/Xtream yet. Remote control is long-poll (production: WebSockets/SSE + DB persistence).
 - Pricing: 7-day free trial, then €7.99/year annual-only, multi-device (all your screens).

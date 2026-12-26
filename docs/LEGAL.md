@@ -42,8 +42,12 @@ Kanalisto is a **bring-your-own-playlist speed tool**:
   artwork, provider names, provider claims, or screenshots/recordings of a
   real catalogue in advertising, store listings, demos, or tester posts.
 - Demo thumbnails are AI-generated generic scenery created for Kanalisto
-  (embedded JPEGs in `js/demo-art.js`, no real brands, logos, faces,
-  posters, or provider artwork) and are shown only for fake demo data.
+  (32 unique embedded JPEGs in `js/demo-art.js`, one per demo card, no
+  real brands, logos, faces, posters, or provider artwork) and are shown
+  only for fake demo data. Demo cards may label the kind of bring-your-own
+  source they illustrate (playlist, YouTube, Twitch, Plex, Jellyfin, FAST,
+  RSS, DLNA/NAS) nominatively, with invented titles and no logos or
+  endorsement implied.
 - Do not name competing player apps in advertising or imply endorsement by
   any TV/platform/channel/playlist provider. Compatibility information in
   technical documentation must stay factual and nominative.

@@ -34,7 +34,8 @@ test('landing and PWA advertising use fake generic data only', () => {
   assert.match(landing, /class="demo-poster"/);
   assert.match(landing, /no real channels, logos, posters, faces/);
   assert.match(landing, /rights to use/i);
-  assert.match(pwa, /200 fake sample channels \(example\.com\)/);
+  assert.match(pwa, /32 invented examples/);
+  assert.match(pwa, /YouTube · example|sample-data\.js/);
   assert.match(pwa, /invented generic placeholders/);
   assert.doesNotMatch(landing, /shared between users|stored encrypted|guide data are loaded/i);
 });
@@ -54,6 +55,7 @@ test('all bundled sample catalogues are generic example.com data', () => {
   for (const rel of [
     'apps/webos/js/sample-data.js',
     'apps/tizen/js/sample-data.js',
+    'apps/pwa/js/sample-data.js',
   ]) {
     const text = read(rel);
     assertNoBanned(rel, text);

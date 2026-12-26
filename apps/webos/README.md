@@ -16,7 +16,8 @@ pointer and D-pad both work; Back (keyCode 461) returns.
 - `index.html`, `css/style.css`, `js/app.js` — app (no dependencies, ES5-friendly)
 - `js/config.js` — baked-in backend URL (single config module; users never type it)
 - `js/crypto-relay.js` — TV keypair + decrypt one-time credential relay (WebCrypto)
-- `js/sample-data.js` — 200 fake sample channels (Finland/Sports/Movies/News/Kids,
+- `js/sample-data.js` — 32 invented demo cards (playlist + YouTube/Twitch/
+  Plex/Jellyfin/FAST/RSS/DLNA examples, one unique image per card,
   `example.com` URLs — they do not play, by design)
 - `icon.png` (80×80), `largeIcon.png` (130×130), `assets/splash.png` (1920×1080)
 - Features: phone-first onboarding (pair code → phone adds playlist →

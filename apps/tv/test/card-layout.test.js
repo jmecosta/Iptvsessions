@@ -1,5 +1,5 @@
 'use strict';
-/* 0.6.61: Home Continue watching squeezed movie posters into
+/* 0.6.62: Home Continue watching squeezed movie posters into
    180x101 landscape thumbs; channel cards nearly touched. */
 const test = require('node:test');
 const assert = require('node:assert/strict');
@@ -8,7 +8,7 @@ const path = require('node:path');
 const root = path.join(__dirname, '..', '..', '..');
 const read = (p) => fs.readFileSync(path.join(root, p), 'utf8');
 
-test('0.6.61 VOD is portrait in every rail, both TVs identical', () => {
+test('0.6.62 VOD is portrait in every rail, both TVs identical', () => {
   const webos = read('apps/webos/js/app.js');
   assert.equal(read('apps/tizen/js/app.js'), webos);
   assert.match(webos,
@@ -18,7 +18,7 @@ test('0.6.61 VOD is portrait in every rail, both TVs identical', () => {
   assert.match(webos, /gridRowPitch\(\)\{return isVodSection\(\)\?466:234;\}/);
 });
 
-test('0.6.61 bigger Home cards, full-bleed portrait, wider gaps', () => {
+test('0.6.62 bigger Home cards, full-bleed portrait, wider gaps', () => {
   for (const app of ['webos', 'tizen']) {
     const css = read('apps/' + app + '/css/style.css');
     assert.match(css, /\.railRow\{gap:26px;padding:20px 22px 30px/);
@@ -40,10 +40,10 @@ test('0.6.61 bigger Home cards, full-bleed portrait, wider gaps', () => {
     read('apps/webos/css/style.css'));
 });
 
-test('version 0.6.61', () => {
-  assert.equal(JSON.parse(read('apps/webos/appinfo.json')).version, '0.6.61');
-  assert.match(read('apps/tizen/config.xml'), /version="0\.6\.61"/);
+test('version 0.6.62', () => {
+  assert.equal(JSON.parse(read('apps/webos/appinfo.json')).version, '0.6.62');
+  assert.match(read('apps/tizen/config.xml'), /version="0\.6\.62"/);
   assert.equal(JSON.parse(read(
     'apps/webos-service/com.kanalisto.app.service/package.json')).version,
-    '0.6.61');
+    '0.6.62');
 });
