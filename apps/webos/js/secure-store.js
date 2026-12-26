@@ -52,8 +52,14 @@
  * with SubtleCrypto can still read it); sets do not overwrite it.
  *
  * Failure behaviour: a tampered/corrupt/wrong-key vault or blob reads
- * as empty/null, never throws, and the stored entry is left in place
- * until the next successful write replaces it. Writes that fail (e.g.
+ * as empty/null, never throws, and the stored entry is PRESERVED
+ * (locked mode): later writes stay in memory and never overwrite the
+ * ciphertext, so a transient IndexedDB/key failure on one launch
+ * cannot destroy pairing/credentials/prefs for every later launch.
+ * Only an explicit clear()/removeBlob() (user reset) discards it.
+ * Likewise, when ciphertext already exists but IndexedDB cannot be
+ * opened, no fresh fallback key is minted (that key could never read
+ * the existing vault and would strand it permanently). Writes that fail (e.g.
  * localStorage quota) keep the value in memory and resolve false
  * instead of throwing into the TV UI; legacy plaintext is only removed
  * after the encrypted copy is actually persisted (memory mode excepted,
@@ -140,11 +146,13 @@
     var memoryBlobs = {};   /* blobs when not persisted (memory mode) */
     var key = null;         /* CryptoKey once resolved */
     var initPromise = null;
+    var lockedBlobs = {};   /* existing blob undecryptable: preserve */
 
     var store = {
       ready: false,
       /* 'indexeddb' | 'localstorage-key' | 'memory' after init */
       mode: null,
+      locked: false,
       persistent: false,
       init: init,
       get: get,
@@ -283,13 +291,31 @@
         });
       }, function () { return null; });
     }
+    function hasCiphertext() {
+      return !!(lsGet(VAULT_KEY) || lsGet(BLOB_PREFIX + 'startCache')
+        || lsGet(BLOB_PREFIX + 'catalogue'));
+    }
     function resolveKey() {
       if (!subtle || !storage) return Promise.resolve(null);
       /* Existing fallback key wins over IDB (stability, see header). */
       return fallbackKey(false).then(function (fb) {
         if (fb) return fb;
-        return idbKey().then(function (fromIdb) {
+        /* Retry IDB when ciphertext exists: one slow/hung open on an
+           upgrade launch must not flip the key source. */
+        var attempts = hasCiphertext() ? 3 : 1;
+        function tryIdb(n) {
+          return idbKey().then(function (fromIdb) {
+            if (fromIdb || n >= attempts) return fromIdb;
+            return tryIdb(n + 1);
+          });
+        }
+        return tryIdb(1).then(function (fromIdb) {
           if (fromIdb) return fromIdb;
+          /* Ciphertext exists but its IDB key is unreachable: locked
+             memory mode, preserve ciphertext. Minting a fallback key
+             here permanently strands the existing vault (0.6.64:
+             pairing + Portugal prefs lost, catalogue still local). */
+          if (hasCiphertext()) return null;
           return fallbackKey(true);
         });
       });
@@ -336,7 +362,7 @@
     }
 
     function persistVault() {
-      if (!key) return Promise.resolve(false); /* memory mode */
+      if (!key || store.locked) return Promise.resolve(false);
       return encryptText(VAULT_KEY, JSON.stringify(data))
         .then(function (envelope) {
           return lsSet(VAULT_KEY, envelope);
@@ -361,7 +387,7 @@
         data[name] = found[name];
       });
       return persistVault().then(function (persisted) {
-        if (persisted || !key) {
+        if (persisted || (!key && !store.locked)) {
           Object.keys(found).forEach(function (name) {
             lsRemove(LEGACY_KEYS[name]);
           });
@@ -379,7 +405,8 @@
           store.persistent = true;
         } else {
           key = null;
-          store.mode = 'memory';
+          store.locked = hasCiphertext();
+          store.mode = store.locked ? 'locked' : 'memory';
           store.persistent = false;
         }
         if (!key) {
@@ -395,6 +422,12 @@
             }
             data = (parsed && typeof parsed === 'object'
               && !Array.isArray(parsed)) ? parsed : {};
+            if (lsGet(VAULT_KEY) && plain === null) {
+              /* Wrong key / corrupt vault: preserve, never overwrite. */
+              store.locked = true;
+              store.mode = 'locked';
+              store.persistent = false;
+            }
             return migrateLegacy();
           });
       }).then(function () {
@@ -460,6 +493,7 @@
     function clear() {
       return ensureInit().then(function () {
         data = {};
+        store.locked = false; /* explicit user reset only */
         lsRemove(VAULT_KEY);
         Object.keys(LEGACY_KEYS).forEach(function (name) {
           lsRemove(LEGACY_KEYS[name]);
@@ -476,7 +510,10 @@
     function encryptBlob(name, plaintext) {
       return ensureInit().then(function () {
         var text = String(plaintext);
-        if (!key) { memoryBlobs[name] = text; return false; }
+        if (!key || lockedBlobs[name]
+            || (store.locked && lsGet(blobStorageKey(name)))) {
+          memoryBlobs[name] = text; return false;
+        }
         return encryptText(blobStorageKey(name), text)
           .then(function (envelope) {
             var ok = lsSet(blobStorageKey(name), envelope);
@@ -493,13 +530,18 @@
       return ensureInit().then(function () {
         if (Object.prototype.hasOwnProperty.call(memoryBlobs, name))
           return memoryBlobs[name];
-        return decryptText(blobStorageKey(name),
-          lsGet(blobStorageKey(name)));
+        var existing = lsGet(blobStorageKey(name));
+        return decryptText(blobStorageKey(name), existing)
+          .then(function (plain) {
+            if (plain === null && existing) lockedBlobs[name] = true;
+            return plain;
+          });
       });
     }
     function removeBlob(name) {
       return ensureInit().then(function () {
         delete memoryBlobs[name];
+        delete lockedBlobs[name];
         lsRemove(blobStorageKey(name));
         return store.persistent;
       });
@@ -521,7 +563,7 @@
           var plain = legacyKey ? lsGet(legacyKey) : null;
           if (plain === null) return null;
           return encryptBlob(name, plain).then(function (persisted) {
-            if (persisted || !key) lsRemove(legacyKey);
+            if (persisted || (!key && !store.locked)) lsRemove(legacyKey);
             return plain;
           });
         });
@@ -559,6 +601,10 @@
   Object.defineProperty(api, 'ready', {
     enumerable: true,
     get: function () { return !!defaultStore && defaultStore.ready; }
+  });
+  Object.defineProperty(api, 'locked', {
+    enumerable: true,
+    get: function () { return !!defaultStore && defaultStore.locked; }
   });
   Object.defineProperty(api, 'mode', {
     enumerable: true,

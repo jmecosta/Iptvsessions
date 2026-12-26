@@ -118,7 +118,7 @@ test('0.6.31 instant boot wiring: render first, refresh behind', () => {
   const boot = js.slice(js.indexOf('function bootRestore()'));
   assert.ok(boot.indexOf('if(instantStart&&catalogue.length)') <
     boot.indexOf("document.body.classList.add('booting')"));
-  assert.match(boot, /finishBoot\(\);showView\('browse',homeFocusId\(\)\);\s+if\(deviceId\)\{pollCommands\(\);pollOnboarding\(\);pollPreferences\(\);\}\s+fetchTrending\(\);\s+preloadRelevantIcons\(\);refreshCatalogueBehind\(\);loadLogosBehind\(\);return;/);
+  assert.match(boot, /finishBoot\(\);showView\('browse',homeFocusId\(\)\);\s+if\(deviceId&&deviceToken\)\{pollCommands\(\);pollOnboarding\(\);pollPreferences\(\);\}\s+else if\(hasLocalConfig\(\)\)createPairing\(\);\s+fetchTrending\(\);\s+preloadRelevantIcons\(\);refreshCatalogueBehind\(\);loadLogosBehind\(\);return;/);
   // Snapshot refreshed on catalogue set/merge, prefs apply, logos merge.
   assert.ok((js.match(/persistStartCacheSoon\(\)/g) || []).length >= 5);
   assert.match(js, /function persistStartCache\(\)/);
@@ -128,8 +128,8 @@ test('0.6.31 instant boot wiring: render first, refresh behind', () => {
   assert.match(js, /'kanalisto\.startCache\.v1'/);
   const appinfo = JSON.parse(fs.readFileSync(
     path.join(root, 'apps/webos/appinfo.json'), 'utf8'));
-  assert.equal(appinfo.version, '0.6.64');
-  assert.match(js, /APP_VERSION='0\.6\.64'/);
+  assert.equal(appinfo.version, '0.6.65');
+  assert.match(js, /APP_VERSION='0\.6\.65'/);
 });
 
 test('0.6.31 preload queues ALL PT live icons, disk+browser, instant paint', () => {

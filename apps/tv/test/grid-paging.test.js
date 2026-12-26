@@ -125,7 +125,7 @@ test('app wiring: paged grid/results, load more, D-pad + scroll expand', () => {
   assert.match(index, /js\/grid-paging\.js/);
   const appinfo = JSON.parse(fs.readFileSync(
     path.join(root, 'apps/webos/appinfo.json'), 'utf8'));
-  assert.equal(appinfo.version, '0.6.64');
+  assert.equal(appinfo.version, '0.6.65');
 });
 
 test('0.6.47 VOD page buffer: 24-page slide, 48-card DOM, prefetch', () => {

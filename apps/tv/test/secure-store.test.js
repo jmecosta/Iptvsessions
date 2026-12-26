@@ -186,7 +186,7 @@ test('IndexedDB mode: non-extractable key, no key in localStorage', async () => 
   assert.deepEqual(await relaunched.all(), SECRETS);
 });
 
-test('tampered vault reads as empty, never throws, then recovers', async () => {
+test('tampered vault reads empty, locked, ciphertext preserved', async () => {
   const storage = fakeLocalStorage();
   const store = createSecureStore(
     { localStorage: storage, crypto, indexedDB: undefined });
@@ -202,13 +202,14 @@ test('tampered vault reads as empty, never throws, then recovers', async () => {
   const relaunched = createSecureStore(
     { localStorage: storage, crypto, indexedDB: undefined });
   assert.deepEqual(await relaunched.init(), {});
+  assert.equal(relaunched.locked, true);
   assert.equal(await relaunched.get('password'), null);
-  /* Next write replaces the tampered entry with a readable vault. */
-  await relaunched.set('username', SECRETS.username);
-  const third = createSecureStore(
-    { localStorage: storage, crypto, indexedDB: undefined });
-  await third.init();
-  assert.equal(await third.get('username'), SECRETS.username);
+  const preserved = storage.map.get('kanalisto.vault.v1');
+  assert.equal(await relaunched.set('username', SECRETS.username), false);
+  assert.equal(storage.map.get('kanalisto.vault.v1'), preserved,
+    'locked write must not overwrite existing ciphertext');
+  await relaunched.clear(); /* explicit reset only */
+  assert.equal(relaunched.locked, false);
 });
 
 test('garbage vault entry reads as empty, never throws', async () => {
@@ -323,4 +324,31 @@ test('write failure (quota) keeps legacy plaintext for next launch', async () =>
   assert.deepEqual(snapshot, SECRETS); // usable this session
   assert.equal(storage.map.get('kanalisto.password'), SECRETS.password,
     'plaintext kept when encrypted copy could not be persisted');
+});
+
+test('IDB unavailable with existing ciphertext: no fallback key minted', async () => {
+  const storage = fakeLocalStorage();
+  const idb = fakeIndexedDB();
+  const first = createSecureStore(
+    { localStorage: storage, crypto, indexedDB: idb });
+  await first.init();
+  await first.set('deviceToken', SECRETS.deviceToken);
+  await first.set('prefs', { prefs: { defaultCountry: 'PT' } });
+  const vaultBefore = storage.map.get('kanalisto.vault.v1');
+  const brokenIdb = { open() { throw new Error('idb down'); } };
+  const relaunched = createSecureStore(
+    { localStorage: storage, crypto, indexedDB: brokenIdb });
+  await relaunched.init();
+  assert.equal(relaunched.locked, true);
+  assert.equal(storage.map.has('kanalisto.vaultKey.v1'), false,
+    'must not mint a fallback key that strands the IDB vault');
+  assert.equal(await relaunched.set('username', SECRETS.username), false);
+  assert.equal(storage.map.get('kanalisto.vault.v1'), vaultBefore);
+  /* IDB back next launch: pairing + Portugal prefs intact. */
+  const recovered = createSecureStore(
+    { localStorage: storage, crypto, indexedDB: idb });
+  await recovered.init();
+  assert.equal(await recovered.get('deviceToken'), SECRETS.deviceToken);
+  assert.deepEqual(await recovered.get('prefs'),
+    { prefs: { defaultCountry: 'PT' } });
 });

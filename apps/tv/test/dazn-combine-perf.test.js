@@ -70,7 +70,7 @@ test('0.6.25 service first page is relevant-country live first', () => {
   assert.equal(keys.size, 3450); /* no duplicates across pages */
   const appinfo = JSON.parse(fs.readFileSync(
     path.join(root, 'apps/webos/appinfo.json'), 'utf8'));
-  assert.equal(appinfo.version, '0.6.64');
+  assert.equal(appinfo.version, '0.6.65');
 });
 
 test('0.6.28 quality word anywhere combines DAZN HD 1 with DAZN 1', () => {

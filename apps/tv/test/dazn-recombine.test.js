@@ -21,4 +21,4 @@ test('cache bust wiring v2 start, v5 combined, unseen recomputes key',()=>{
  assert.match(sc,/startCache\.v2/);assert.match(sc,/VERSION = 2/);
  assert.match(job,/version: 6, rawCount/);assert.match(job,/cached\.version === 6/);
  assert.match(idx,/never trust stale displayKey/);
- assert.equal(JSON.parse(fs.readFileSync(path.join(root,'apps/webos/appinfo.json'),'utf8')).version,'0.6.64');});
+ assert.equal(JSON.parse(fs.readFileSync(path.join(root,'apps/webos/appinfo.json'),'utf8')).version,'0.6.65');});

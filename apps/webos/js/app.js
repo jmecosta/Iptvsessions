@@ -46,6 +46,27 @@ if(startCacheSnapshot&&startCacheSnapshot.prefs&&
  (!savedPrefs||(startCacheSnapshot.prefsUpdatedAt||'')>=prefsUpdatedAt)){
  prefs=startCacheSnapshot.prefs;
  prefsUpdatedAt=startCacheSnapshot.prefsUpdatedAt||prefsUpdatedAt;}
+/* Country-only prefs redundancy (0.6.65): codes are not catalogue
+   metadata/secrets, so this tiny subset survives even if the
+   encrypted vault is temporarily locked on an upgrade launch.
+   Full prefs (favourites/groups) stay encrypted in the vault. */
+function saveCountryPrefs(){try{localStorage.setItem(
+ 'kanalisto.countryPrefs',JSON.stringify({
+  defaultCountry:prefs.defaultCountry||null,
+  visibleCountries:prefs.visibleCountries||null,
+  countryOrder:prefs.countryOrder||[],
+  hideOtherCountries:!!prefs.hideOtherCountries,
+  updatedAt:prefsUpdatedAt||''}));}catch(e){}}
+try{var countryPrefs=JSON.parse(
+ localStorage.getItem('kanalisto.countryPrefs')||'null');
+ if(countryPrefs&&(countryPrefs.defaultCountry||
+   (countryPrefs.visibleCountries&&countryPrefs.visibleCountries.length))&&
+  ((countryPrefs.updatedAt||'')>=prefsUpdatedAt||!prefs.defaultCountry)){
+  prefs.defaultCountry=countryPrefs.defaultCountry||prefs.defaultCountry;
+  prefs.visibleCountries=countryPrefs.visibleCountries;
+  prefs.countryOrder=countryPrefs.countryOrder||prefs.countryOrder;
+  prefs.hideOtherCountries=!!countryPrefs.hideOtherCountries;
+  if(countryPrefs.updatedAt)prefsUpdatedAt=countryPrefs.updatedAt;}}catch(e){}
 try{var saved=JSON.parse(localStorage.getItem('kanalisto.catalogue')||'null');
  if(saved&&saved.length){pendingInitialRows=saved;source='Your catalogue';}}catch(e){}
 /* Relevant-country live first page from the snapshot renders
@@ -443,6 +464,16 @@ function persistStartCache(){
    return channelKey(x)===key||fold(x.name)===key;})[0];
   if(c&&!homeSeen[recentKey(c)]){
    homeSeen[recentKey(c)]=1;homeRows.push(c);}});
+ if(!prefsUpdatedAt&&!preferredCountry()&&startCacheSnapshot&&
+  startCacheSnapshot.prefs&&startCacheSnapshot.prefs.defaultCountry){
+  /* Prefs lost/locked this launch: never overwrite a Portugal
+     snapshot with default All (0.6.64 screenshot). */
+  prefs.defaultCountry=startCacheSnapshot.prefs.defaultCountry;
+  prefs.visibleCountries=startCacheSnapshot.prefs.visibleCountries;
+  prefs.countryOrder=startCacheSnapshot.prefs.countryOrder||[];
+  prefs.hideOtherCountries=!!startCacheSnapshot.prefs.hideOtherCountries;
+  prefsUpdatedAt=startCacheSnapshot.prefsUpdatedAt||prefsUpdatedAt;
+  saveCountryPrefs();}
  var snap=KanalistoStartCache.snapshot({rows:catalogue,prefs:prefs,
   homeRows:homeRows,
   prefsUpdatedAt:prefsUpdatedAt,localLogos:localLogos,
@@ -3033,13 +3064,23 @@ var pendingPairing=null;
 try{pendingPairing=JSON.parse(
  localStorage.getItem('kanalisto.pendingPairing')||'null');}catch(e){}
 var pendingPairingPolling=false;
+function savePendingPairing(){
+ try{localStorage.setItem('kanalisto.pendingPairing',JSON.stringify(
+  pendingPairing?{deviceId:pendingPairing.deviceId,
+   expiresAt:pendingPairing.expiresAt}:null));}catch(e){}
+ if(window.KanalistoSecureStore)
+  KanalistoSecureStore.set('pendingPairing',pendingPairing);}
+function clearPendingPairing(){pendingPairing=null;
+ try{localStorage.removeItem('kanalisto.pendingPairing');}catch(e){}
+ if(window.KanalistoSecureStore)
+  KanalistoSecureStore.set('pendingPairing',null);}
 function adoptPendingPairing(){
  if(!pendingPairing)return;
  deviceId=pendingPairing.deviceId;deviceToken=pendingPairing.deviceToken;
- pendingPairing=null;lostDeviceFailures=0;
+ lostDeviceFailures=0;clearPendingPairing();
  try{localStorage.setItem('kanalisto.deviceId',deviceId);
-  storeDeviceToken(deviceToken);
-  localStorage.removeItem('kanalisto.pendingPairing');}catch(e){}
+  storeDeviceToken(deviceToken);}catch(e){}
+ saveCountryPrefs();
  setPairStatus('Paired. Playlist and settings preserved.');
  pollCommands();pollOnboarding();pollPreferences();
  /* Catalogue stays on this TV; processPlaylist marks the new device
@@ -3070,14 +3111,14 @@ function createPairing(){
    deviceName:(window.KanalistoPlatform&&KanalistoPlatform.deviceName)||'LG TV',platform:(window.KanalistoPlatform&&KanalistoPlatform.platform)||'webos',publicKeyJwk:record.publicJwk})});
  }).then(function(data){
   pairingExpiresAt=Date.parse(data.expiresAt)||(Date.now()+5*60*1000);
-  if(deviceId&&deviceToken&&deviceId!==data.deviceId){
-   /* Re-pair: keep the existing paired device (catalogue/prefs)
-      until the phone actually claims the new code. Overwriting
-      deviceId here stranded the TV on an unclaimed device. */
+  if(deviceId!==data.deviceId&&(deviceId||hasLocalConfig()||
+   hasRealCatalogue()||kanalistoConfigured)){
+   /* Re-pair/recovery: keep existing deviceId + catalogue + prefs
+      until phone claims. Token missing (vault locked) must NEVER
+      overwrite pairing with a fresh unclaimed device (0.6.64). */
    pendingPairing={deviceId:data.deviceId,deviceToken:data.deviceToken,
     expiresAt:pairingExpiresAt};
-   try{localStorage.setItem('kanalisto.pendingPairing',
-    JSON.stringify(pendingPairing));}catch(e){}
+   savePendingPairing();
    pollPendingPairing();
   }else{
    deviceId=data.deviceId;deviceToken=data.deviceToken;
@@ -3386,13 +3427,15 @@ function applyPreferences(next,updatedAt,source){
  prefsVersion++;invalidateCaches();prefs=next;prefsUpdatedAt=updatedAt||prefsUpdatedAt;
  try{localStorage.removeItem('kanalisto.prefs');
   localStorage.setItem('kanalisto.prefsUpdatedAt',prefsUpdatedAt);}catch(e){}
+ saveCountryPrefs();
  if(window.KanalistoSecureStore)
   KanalistoSecureStore.set('prefs',{prefs:prefs,updatedAt:prefsUpdatedAt});
  if(Array.isArray(prefs.favourites)){
   favourites=prefs.favourites.slice();
   if(window.KanalistoSecureStore)
    KanalistoSecureStore.set('favourites',favourites);
-  try{localStorage.removeItem('kanalisto.favourites');}catch(e){}}
+  if(!(window.KanalistoSecureStore&&KanalistoSecureStore.locked))
+   try{localStorage.removeItem('kanalisto.favourites');}catch(e){}}
  /* Browser config must visibly propagate: saving Portugal-only /
     default PT switches the TV to PT even if it was on All, and a
     now-hidden current country falls back to the default. */
@@ -3564,7 +3607,7 @@ if(diagnosticsToggle)diagnosticsToggle.onclick=function(){
 renderDiagnosticsToggle();
 /* Settings > Account: paired account email, device, catalogue, versions,
    storage mode. No credentials are ever shown. */
-var APP_VERSION='0.6.64';
+var APP_VERSION='0.6.65';
 /* Installed version visible everywhere: header (home/browse), side rail,
    pairing screen, settings About. Service version appended when it answers. */
 function renderVersionBadges(serviceVersion){
@@ -3590,12 +3633,15 @@ function loadAccountInfo(){
    (kindCounts().videos||0)+' videos)',
   logoDiagnostics()];
  if(!deviceId||!deviceToken){
-  box.innerHTML='Not paired yet.<br>'+local.join('<br>');return;}
+  box.innerHTML=(hasLocalConfig()||hasRealCatalogue()
+   ?'Re-pair phone in Pair tab — catalogue/settings on this TV are preserved.<br>'
+   :'Not paired yet.<br>')+local.join('<br>');return;}
  box.textContent='Loading…';
  var serviceP=window.KanalistoTvService?KanalistoTvService.ping():Promise.resolve(null);
  Promise.all([api('/devices/'+deviceId+'/info'),serviceP]).then(function(r){
   var info=r[0],pong=r[1],lines=[];
-  lines.push('Account: '+((info.account&&info.account.email)||'not paired to an account'));
+  lines.push('Account: '+((info.account&&info.account.email)||
+   're-pair phone in Pair tab — catalogue/settings on this TV are preserved'));
   lines.push('Device: '+(info.device.deviceName||'TV')+' · '+info.device.platform+
    ' · id '+String(info.device.deviceId).slice(0,8)+'…');
   lines.push('Catalogue: '+catalogue.length.toLocaleString()+
@@ -3623,7 +3669,7 @@ $('saveApi').onclick=function(){
 $('resetPairBtn').onclick=function(){
  ['kanalisto.deviceId','kanalisto.deviceToken','kanalisto.ready','kanalisto.catalogue',
   'kanalisto.startCache.v1','kanalisto.startCache.v2','kanalisto.prefs','kanalisto.prefsUpdatedAt',
-  'kanalisto.providerBase','kanalisto.username','kanalisto.password','kanalisto.tvKeyJwk','kanalisto.localLogos','kanalisto.recent']
+  'kanalisto.providerBase','kanalisto.username','kanalisto.password','kanalisto.tvKeyJwk','kanalisto.localLogos','kanalisto.recent','kanalisto.countryPrefs','kanalisto.pendingPairing']
   .forEach(function(k){localStorage.removeItem(k);});
  deviceId='';deviceToken='';providerBase='';tvUsername='';tvPassword='';hasPairCode=false;$('pairQr').innerHTML='';
  if(window.KanalistoSecureStore){
@@ -3902,7 +3948,7 @@ function bootBrowse(rows){
  fetchTrending();
  localStorage.setItem('kanalisto.ready','1');
  showView('browse',homeFocusId());
- if(deviceId){pollCommands();pollOnboarding();pollPreferences();}
+ if(deviceId&&deviceToken){pollCommands();pollOnboarding();pollPreferences();}
  else createPairing();}
 /* Merge the full catalogue behind an already-open Home (first-page
    boot / cached refresh): preserve section/country/group/focus, never
@@ -3975,7 +4021,8 @@ function bootRestore(){
     Home now, no splash, and refresh catalogue/prefs/logos behind. */
  if(instantStart&&catalogue.length){
   finishBoot();showView('browse',homeFocusId());
-  if(deviceId){pollCommands();pollOnboarding();pollPreferences();}
+  if(deviceId&&deviceToken){pollCommands();pollOnboarding();pollPreferences();}
+  else if(hasLocalConfig())createPairing();
   fetchTrending();
   preloadRelevantIcons();refreshCatalogueBehind();loadLogosBehind();return;}
  document.body.classList.add('booting');
@@ -4098,7 +4145,8 @@ function initSecureStorage(){
    KanalistoSecureStore.get('deviceToken'),
    KanalistoSecureStore.get('prefs'),
    KanalistoSecureStore.get('favourites'),
-   KanalistoSecureStore.get('sources')]);
+   KanalistoSecureStore.get('sources'),
+   KanalistoSecureStore.get('pendingPairing')]);
  }).then(function(vals){
   providerBase=vals[0]||providerBase;
   tvUsername=vals[1]||tvUsername;
@@ -4115,12 +4163,20 @@ function initSecureStorage(){
    /* Migrate legacy plaintext prefs into the encrypted vault. */
    KanalistoSecureStore.set('prefs',
     {prefs:prefs,updatedAt:prefsUpdatedAt});}
-  try{localStorage.removeItem('kanalisto.prefs');}catch(e){}
+  saveCountryPrefs();
+  if(!(window.KanalistoSecureStore&&KanalistoSecureStore.locked))
+   try{localStorage.removeItem('kanalisto.prefs');}catch(e){}
+  if(vals[7]&&vals[7].deviceId&&vals[7].deviceToken&&
+   vals[7].expiresAt>Date.now())pendingPairing=vals[7];
+  else if(pendingPairing&&pendingPairing.deviceToken)
+   savePendingPairing(); /* migrate legacy plaintext pending token */
+  if(pendingPairing)pollPendingPairing();
   if(Array.isArray(vals[6]))sourceConfigs=vals[6];
   if(Array.isArray(vals[5]))favourites=vals[5];
   else if(favourites&&favourites.length)
    KanalistoSecureStore.set('favourites',favourites);
-  try{localStorage.removeItem('kanalisto.favourites');}catch(e){}
+  if(!(window.KanalistoSecureStore&&KanalistoSecureStore.locked))
+   try{localStorage.removeItem('kanalisto.favourites');}catch(e){}
   return KanalistoSecureStore.migratePlain('startCache',
    window.KanalistoStartCache?KanalistoStartCache.KEY:'kanalisto.startCache.v2')
   .then(function(text){
@@ -4132,6 +4188,13 @@ function initSecureStorage(){
        pendingInitialRows=snap.rows.concat(snap.homeRows||[]);
        instantStart=true;source='Your catalogue';
        indexRows(pendingInitialRows);pendingInitialRows=null;}
+      if(snap.prefs&&snap.prefs.defaultCountry&&!preferredCountry()){
+       prefs.defaultCountry=snap.prefs.defaultCountry;
+       prefs.visibleCountries=snap.prefs.visibleCountries;
+       prefs.countryOrder=snap.prefs.countryOrder||[];
+       prefs.hideOtherCountries=!!snap.prefs.hideOtherCountries;
+       prefsUpdatedAt=snap.prefsUpdatedAt||prefsUpdatedAt;
+       saveCountryPrefs();enforceCountrySelection(true);}
       if(snap.logos)Object.keys(snap.logos).forEach(function(k){
        if(!localLogos[k])localLogos[k]=snap.logos[k];});
       rebuildLogoIndex();}}catch(e){}}
