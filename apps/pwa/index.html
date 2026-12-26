@@ -9,12 +9,12 @@
 <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
 <meta name="apple-mobile-web-app-title" content="Kanalisto">
 <meta name="description" content="Kanalisto — bring-your-own-playlist IPTV player. No channels included; your list stays on your TV and phone.">
-<meta name="kanalisto-build" content="2026.12.26.65">
+<meta name="kanalisto-build" content="2026.12.26.66">
 <title>Kanalisto</title>
-<link rel="manifest" href="manifest.webmanifest?v=2026.12.26.65">
-<link rel="icon" type="image/png" sizes="32x32" href="favicon-32.png?v=2026.12.26.65">
-<link rel="icon" type="image/png" sizes="16x16" href="favicon-16.png?v=2026.12.26.65">
-<link rel="apple-touch-icon" sizes="180x180" href="apple-touch-icon.png?v=2026.12.26.65">
+<link rel="manifest" href="manifest.webmanifest?v=2026.12.26.66">
+<link rel="icon" type="image/png" sizes="32x32" href="favicon-32.png?v=2026.12.26.66">
+<link rel="icon" type="image/png" sizes="16x16" href="favicon-16.png?v=2026.12.26.66">
+<link rel="apple-touch-icon" sizes="180x180" href="apple-touch-icon.png?v=2026.12.26.66">
 <style>
 :root{--bg:#070b14;--card:#141b24;--card2:#1a2431;--text:#f2f6fb;--muted:#9fb0c3;--accent:#e50914;--accent2:#ff4d4d;--line:#263244;--danger:#f87171}
 *{box-sizing:border-box}html,body{margin:0;background:var(--bg);color:var(--text);font-family:system-ui,-apple-system,Segoe UI,Roboto,Helvetica,Arial,sans-serif}
@@ -525,6 +525,7 @@ nav button.on{color:#ff4d4d}
     <div class="card" id="authCard">
       <h2>Account</h2>
       <div id="authLoggedOut">
+        <div id="authSignInOptions">
         <p>Sign in, enter the code from your TV, add your playlist here. No Kanalisto password — ever. Playlist password is encrypted to your TV only.</p>
         <div class="authProviders">
           <button class="authBtn authGoogle" id="googleLoginBtn" disabled><svg viewBox="0 0 48 48" aria-hidden="true"><path fill="#FFC107" d="M43.6 20.1H42V20H24v8h11.3C33.7 32.7 29.2 36 24 36c-6.6 0-12-5.4-12-12s5.4-12 12-12c3.1 0 5.8 1.2 8 3l5.7-5.7C34 6.1 29.3 4 24 4 13 4 4 13 4 24s9 20 20 20 20-9 20-20c0-1.3-.1-2.6-.4-3.9z"/><path fill="#FF3D00" d="M6.3 14.7l6.6 4.8C14.7 15.1 19 12 24 12c3.1 0 5.8 1.2 8 3l5.7-5.7C34 6.1 29.3 4 24 4 16.3 4 9.7 8.3 6.3 14.7z"/><path fill="#4CAF50" d="M24 44c5.2 0 9.9-2 13.4-5.2l-6.2-5.2C29.2 35.1 26.7 36 24 36c-5.2 0-9.6-3.3-11.3-7.9l-6.5 5C9.5 39.6 16.2 44 24 44z"/><path fill="#1976D2" d="M43.6 20.1H42V20H24v8h11.3c-.8 2.3-2.3 4.3-4.1 5.6l6.2 5.2C36.9 39.2 44 34 44 24c0-1.3-.1-2.6-.4-3.9z"/></svg><span>Continue with Google</span></button>
@@ -539,13 +540,20 @@ nav button.on{color:#ff4d4d}
           <input id="authEmail" type="email" autocomplete="email" placeholder="you@example.fi">
           <button class="btn secondary" id="magicLinkBtn" disabled>Email sign-in link</button>
         </div>
+        </div>
         <div id="loginTotpStep" class="hidden">
           <h3>Two-factor code</h3>
-          <p class="meta">Enter the 6-digit code from your authenticator app, or a recovery code. Deleted your authenticator entry? Use a recovery code, or sign in with Google and reset 2FA from Account.</p>
+          <p class="meta">Enter the 6-digit code from your authenticator app, or a recovery code.</p>
           <label for="loginTotpCode">Authenticator or recovery code</label>
           <input id="loginTotpCode" class="totpCode" autocomplete="one-time-code" placeholder="123 456">
           <button class="btn" id="loginTotpBtn">Verify &amp; sign in</button>
           <button class="btn secondary" id="loginTotpEmailBtn">Lost authenticator? Email me a reset link</button>
+          <div id="loginTotpResetEmailBox" class="hidden">
+            <label for="loginTotpResetEmail">Account email</label>
+            <input id="loginTotpResetEmail" type="email" autocomplete="email" placeholder="you@example.fi">
+            <button class="btn secondary" id="loginTotpResetSendBtn">Send reset link</button>
+          </div>
+          <button class="btn secondary" id="loginTotpBackBtn">Back</button>
         </div>
       </div>
       <div id="authLoggedIn" class="hidden">
@@ -584,9 +592,7 @@ nav button.on{color:#ff4d4d}
 
     <div class="card" id="privacyCard">
       <h2>Privacy</h2>
-      <p>Your playlist, credentials and catalogue stay on your TV and phone. Pairing passes only end-to-end encrypted data that our relay discards after delivery; video goes directly from your provider to your TV. We keep only account sign-in/security records, paired-TV details, consent flags, trial/subscription status, and your country/topic/order sync choices (so they restore after reinstall — never titles, favourites or groups) — never catalogue metadata or card details (Paddle handles payment).</p>
-      <h3>Help improve “Popular in your list”?</h3>
-      <p>Optional and off by default. If you turn it on, only a blinded weekly token is sent — never a title, group, credentials, provider, stream address or exact play time. Nothing shows below a minimum threshold, matches happen on your device, and “Popular in your list” only ever shows titles already in your own playlist. Turn it off again here any time.</p>
+      <p class="meta">Your playlist and catalogue stay on your TV and phone — never on our servers. “Popular in your list” is optional, anonymous and off by default.</p>
       <button class="btn secondary" id="trendingToggle">Share anonymous popularity: off</button>
     </div>
 
@@ -645,7 +651,7 @@ nav button.on{color:#ff4d4d}
       </div>
     </div>
   </section>
-  <footer class="buildFooter">Kanalisto build 2026.12.26.65</footer>
+  <footer class="buildFooter">Kanalisto build 2026.12.26.66</footer>
 </main>
 
 <div id="totpEmailResetLanding" class="totpGate hidden" role="dialog" aria-modal="true" aria-labelledby="totpEmailResetTitle">
@@ -707,19 +713,19 @@ nav button.on{color:#ff4d4d}
   <button data-tab="pricing"><span>€</span>Pricing</button>
 </nav>
 
-<script src="js/config.js?v=2026.12.26.65"></script>
-<script src="js/phone-store.js?v=2026.12.26.65"></script>
-<script src="js/crypto-relay.js?v=2026.12.26.65"></script>
-<script src="js/country.js?v=2026.12.26.65"></script>
-<script src="js/topics.js?v=2026.12.26.65"></script>
-<script src="js/channel-display.js?v=2026.12.26.65"></script>
-<script src="js/demo-art.js?v=2026.12.26.65"></script>
-<script src="js/poster.js?v=2026.12.26.65"></script>
-<script src="js/sample-data.js?v=2026.12.26.65"></script>
-<script src="js/qr.js?v=2026.12.26.65"></script>
-<script src="js/pairing-state.js?v=2026.12.26.65"></script>
-<script src="js/playlist-progress.js?v=2026.12.26.65"></script>
-<script src="js/history-nav.js?v=2026.12.26.65"></script>
+<script src="js/config.js?v=2026.12.26.66"></script>
+<script src="js/phone-store.js?v=2026.12.26.66"></script>
+<script src="js/crypto-relay.js?v=2026.12.26.66"></script>
+<script src="js/country.js?v=2026.12.26.66"></script>
+<script src="js/topics.js?v=2026.12.26.66"></script>
+<script src="js/channel-display.js?v=2026.12.26.66"></script>
+<script src="js/demo-art.js?v=2026.12.26.66"></script>
+<script src="js/poster.js?v=2026.12.26.66"></script>
+<script src="js/sample-data.js?v=2026.12.26.66"></script>
+<script src="js/qr.js?v=2026.12.26.66"></script>
+<script src="js/pairing-state.js?v=2026.12.26.66"></script>
+<script src="js/playlist-progress.js?v=2026.12.26.66"></script>
+<script src="js/history-nav.js?v=2026.12.26.66"></script>
 <script>
 "use strict";
 /* Bundled demo: 32 invented example cards (js/sample-data.js, shared
@@ -1428,6 +1434,8 @@ async function refreshAccountInfo(devices){
 let pendingTotpLogin=null; // {kind:"oauth",code} | {kind:"magic",token}
 function showLoginTotpStep(pending){
   pendingTotpLogin=pending;
+  $("authSignInOptions").classList.add("hidden");
+  $("loginTotpResetEmailBox").classList.add("hidden");
   $("loginTotpStep").classList.remove("hidden");
   $("loginTotpCode").value="";
   const accountTab=document.querySelector('nav button[data-tab="account"]');
@@ -1439,6 +1447,7 @@ function showLoginTotpStep(pending){
 function hideLoginTotpStep(){
   pendingTotpLogin=null;
   $("loginTotpStep").classList.add("hidden");
+  $("authSignInOptions").classList.remove("hidden");
   $("loginTotpCode").value="";
 }
 async function finishSignIn(data){
@@ -1482,17 +1491,27 @@ async function submitLoginTotp(){
   }
 }
 $("loginTotpBtn").onclick = submitLoginTotp;
-$("loginTotpEmailBtn").onclick = async () => {
-  const email=$("authEmail").value.trim();
-  if(!email){ $("authStatus").className="status err";
-    $("authStatus").textContent="Enter your account email above first, then tap this again."; return; }
+async function sendLoginTotpResetEmail(){
+  const email=($("loginTotpResetEmail").value.trim() || $("authEmail").value.trim());
   $("authStatus").className="status"; $("authStatus").textContent="…";
   try {
     await apiCall("/auth/totp/reset/email/request",
       {method:"POST",body:JSON.stringify({email})},null);
     $("authStatus").textContent="If that email has a Kanalisto account with two-factor on, a reset link is on its way (valid 30 minutes). Open it, confirm, then set up a new authenticator entry.";
   } catch(e){ $("authStatus").className="status err"; $("authStatus").textContent=e.message; }
+}
+$("loginTotpEmailBtn").onclick = () => {
+  if($("authEmail").value.trim()){ sendLoginTotpResetEmail(); return; }
+  $("loginTotpResetEmailBox").classList.remove("hidden");
+  $("loginTotpResetEmail").focus();
 };
+$("loginTotpResetSendBtn").onclick = () => {
+  if(!$("loginTotpResetEmail").value.trim()){ $("authStatus").className="status err";
+    $("authStatus").textContent="Enter your account email first."; return; }
+  sendLoginTotpResetEmail();
+};
+$("loginTotpBackBtn").onclick = () => { hideLoginTotpStep();
+  $("authStatus").className="status"; $("authStatus").textContent=""; };
 $("loginTotpCode").addEventListener("keydown",e=>{ if(e.key==="Enter") submitLoginTotp(); });
 async function requestMagicLink(){
   const email = $("authEmail").value.trim();
@@ -3525,7 +3544,7 @@ $("saveCustomizeBtn").onclick=async()=>{
 <script>
 (function registerKanalistoServiceWorker(){
   if(!("serviceWorker" in navigator)) return;
-  var build = "2026.12.26.65";
+  var build = "2026.12.26.66";
   var hadController = !!navigator.serviceWorker.controller;
   var reloadKey = "kanalisto_sw_reloaded_" + build;
   navigator.serviceWorker.addEventListener("controllerchange", function() {
@@ -3544,6 +3563,6 @@ $("saveCustomizeBtn").onclick=async()=>{
     .catch(function() {});
 })();
 </script>
-<script src="install.js?v=2026.12.26.65" defer></script>
+<script src="install.js?v=2026.12.26.66" defer></script>
 </body>
 </html>

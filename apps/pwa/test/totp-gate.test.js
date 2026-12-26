@@ -24,7 +24,7 @@ test('admin 2FA gate: forced overlay, QR, copy secret, otpauth, recovery', () =>
   assert.ok(html.includes('id="totpSavedCheck"'));
   assert.ok(html.includes('checkTotpGate()')); // existing sessions prompted on load
   assert.ok(html.includes('totp_setup_required'));
-  assert.ok(html.includes('Kanalisto build 2026.12.26.65'));
+  assert.ok(html.includes('Kanalisto build 2026.12.26.66'));
   // Invalid-code fixes: spaced codes stripped, restart rotates secret.
   assert.ok(html.includes('id="totpGateRestartBtn">Start again — new secret</button>'));
   assert.ok(html.includes('$("totpGateRestartBtn").onclick = startTotpSetup'));
@@ -72,4 +72,15 @@ test('sign-in 2FA step is in-page (no prompt) and Remote prompt follows session'
   // change), not only on tab switch, so it cannot go stale after login.
   assert.ok(html.includes('promptCard.classList.toggle("hidden", !!session)'));
   assert.ok(html.includes('sign in on the Account tab and pairing finishes automatically'));
+});
+
+test('login 2FA step hides providers/email, only code verify reset back', () => {
+  assert.ok(html.includes('id="authSignInOptions"'));
+  assert.ok(html.indexOf('id="authSignInOptions"') < html.indexOf('id="googleLoginBtn"'));
+  assert.ok(html.indexOf('id="magicLinkBtn"') < html.indexOf('id="loginTotpStep"'));
+  assert.ok(html.includes('$("authSignInOptions").classList.add("hidden")'));
+  assert.ok(html.includes('$("authSignInOptions").classList.remove("hidden")'));
+  assert.ok(html.includes('id="loginTotpBackBtn">Back</button>'));
+  assert.ok(html.includes('$("loginTotpBackBtn").onclick'));
+  assert.ok(html.includes('id="loginTotpResetEmailBox" class="hidden"'));
 });

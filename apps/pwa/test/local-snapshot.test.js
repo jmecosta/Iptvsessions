@@ -35,7 +35,7 @@ test('snapshot sync: phone key, request command, poll, ack-delete', () => {
   // showRemote (login/pair path) triggers the sync; account TV adopted.
   assert.ok(html.includes('ensureSnapshot({})'));
   assert.ok(html.includes('bestAccountDevice(data.devices)'));
-  assert.ok(html.includes('js/phone-store.js?v=2026.12.26.65'));
+  assert.ok(html.includes('js/phone-store.js?v=2026.12.26.66'));
   assert.ok(sw.includes('phone-store.js'));
 });
 
@@ -198,7 +198,7 @@ test('phone store: non-extractable AES key, ciphertext at rest', async () => {
 });
 
 test('PWA build bumped for demo/thumbnail fix', () => {
-  assert.ok(html.includes('Kanalisto build 2026.12.26.65'));
+  assert.ok(html.includes('Kanalisto build 2026.12.26.66'));
 });
 
 test('email UI hidden until mailer configured', () => {
@@ -211,11 +211,9 @@ test('email UI hidden until mailer configured', () => {
 
 test('privacy card + opt-in popularity prompt in Account', () => {
   assert.ok(html.includes('id="privacyCard"'));
-  assert.ok(html.includes('Help improve “Popular in your list”?'));
-  assert.ok(html.includes('Optional and off by default'));
-  assert.ok(html.includes('never a title, group, credentials, provider, stream address or exact play time'));
-  assert.ok(html.includes('Turn it off again here any time'));
-  assert.ok(html.includes('never catalogue metadata or card details (Paddle handles payment)'));
+  assert.ok(html.includes('Your playlist and catalogue stay on your TV and phone'));
+  assert.ok(html.includes('optional, anonymous and off by default'));
+  assert.ok(!html.includes('Help improve “Popular in your list”?'));
   // Toggle lives in the Account privacy card, not buried in Advanced.
   assert.ok(html.indexOf('id="privacyCard"') < html.indexOf('id="trendingToggle"'));
   assert.ok(html.indexOf('id="trendingToggle"') < html.indexOf('id="view-admin"'));
