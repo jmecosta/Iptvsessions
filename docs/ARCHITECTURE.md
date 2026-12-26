@@ -282,3 +282,17 @@ credentials stay on the TV.
   headers/status/content-type/kind/bytes/redirects/segment) and the
   proxy attempt results across prepares — safe fields only, never
   URL/host/credentials.
+
+## Bring-your-own sources (0.6.60)
+
+Beyond M3U/Xtream, the phone can add Plex, Jellyfin/Emby, YouTube
+(channel/playlist RSS, embed playback), Twitch (embed), legal FAST
+HLS/M3U, RSS/podcast feeds and DLNA/NAS ContentDirectory. Configs
+(server URL, login, token) travel phone→TV end-to-end encrypted via
+the existing relay and live only in the TV encrypted vault; rows
+carry `{sourceToken}` placeholders injected at play time. The TV
+fetches each source directly and merges titles into the unified
+catalogue (Home rail per source, unified search, encrypted phone
+snapshot). Backend stores no source metadata, hosts or credentials.
+Netflix/HBO-style services have no public API/DRM playback and are
+not integrated.

@@ -59,7 +59,8 @@
     } catch (e) { url = ''; }
     if (!/^https?:\/\//i.test(url) || url.length > 2048 ||
         url.indexOf('example.com') >= 0 ||
-        url.indexOf('{username}') >= 0 || url.indexOf('{password}') >= 0)
+        url.indexOf('{username}') >= 0 || url.indexOf('{password}') >= 0 ||
+        url.indexOf('{sourceToken}') >= 0)
       return null;
     return url;
   }

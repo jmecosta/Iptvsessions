@@ -137,5 +137,5 @@ test('0.6.50 app/service wiring: Luna first, gated, cached, 1 socket', () => {
   assert.match(proxy, /maxSockets: 1/);
   assert.doesNotMatch(proxy, /maxSockets: 2/);
   assert.equal(JSON.parse(read('apps/webos/appinfo.json')).version,
-    '0.6.59');
+    '0.6.60');
 });

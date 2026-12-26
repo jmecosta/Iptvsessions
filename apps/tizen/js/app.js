@@ -56,7 +56,7 @@ if(kanalistoConfigured&&startCacheSnapshot&&startCacheSnapshot.rows.length){
  source='Your catalogue';}
 $('apiBase').value=localStorage.getItem('kanalisto.apiBase')||'';
 var DEFAULT_API=(window.KANALISTO_CONFIG&&window.KANALISTO_CONFIG.apiBaseDefault)||'https://kanalisto.onrender.com';
-var providerBase='',tvUsername='',tvPassword='',
+var providerBase='',tvUsername='',tvPassword='',sourceConfigs=[],sourceRows=[],
  onboardingBusy=false, pairingExpiresAt=0, hasPairCode=false, recovering=false, creatingPairing=false;
 /* Credential-free pairing: credentials + provider base live ONLY on this TV. */
 var deviceId=localStorage.getItem('kanalisto.deviceId')||'',
@@ -398,7 +398,7 @@ function search(){enforceCountrySelection();
   if(!visibleChannel(c)||!inSection(c))return false;
   if(section==='home'&&!q&&channelKind(c)!=='live')return false;
   if(countryApplies()&&country!=='All'&&channelKind(c)==='live'&&
-   (c.country||'OTHER')!==country)return false;
+   !c.sourceType&&(c.country||'OTHER')!==country)return false;
   if(group!=='All'&&topicOf(c)!==group&&
    channelGroups(c).indexOf(group)<0&&
    channelGenres(c).indexOf(group)<0)return false;
@@ -631,7 +631,7 @@ function railHtml(title,items,row,compact,portrait){
  return '<section class="rail'+(compact?' railCompact':'')+'"><h2 class="railTitle">'+KanalistoPoster.esc(title)+'</h2><div class="railRow">'+
   items.map(function(it,i){
    /* Home rails are compact for live logos, but movies/series
-      must never shrink into landscape thumbs (0.6.59 screenshot):
+      must never shrink into landscape thumbs (0.6.60 screenshot):
       VOD always gets the full portrait poster, even in Continue
       watching / Popular. Mixed rails align at the top. */
    var itemPortrait=!!portrait||channelKind(it.channel)!=='live';
@@ -917,8 +917,15 @@ function renderHome(){
   var homeRails=[
    ['Recent',recentItems('live')],
    ['Favourites',favouriteItems()],
-   ['Continue watching',recentItems('vod')],
-   ['Popular in your list',trendItems.slice(0,20)]];
+   ['Continue watching',recentItems('vod')]];
+  /* Bring-your-own sources (0.6.60): one rail per source, titles
+     matched locally; unified search spans them via the catalogue. */
+  (sourceConfigs||[]).forEach(function(cfg){
+   var items=catalogue.filter(function(c){
+    return c.sourceId===cfg.id;}).slice(0,20)
+    .map(function(c){return {channel:c,meta:cardMeta(c)};});
+   if(items.length)homeRails.push([cfg.name,items]);});
+  homeRails.push(['Popular in your list',trendItems.slice(0,20)]);
   var homeHtml='',homeRow=0;
   homeRails.forEach(function(def){
    if(def[1].length)
@@ -1018,6 +1025,11 @@ function inject(url,u,p){return (url||'').split('{username}').join(encodeURIComp
  .split('{password}').join(encodeURIComponent(p||''));}
 function buildStreamUrl(c){var tpl=c.streamUrlTemplate||c.url||'';
  var url=tpl.charAt(0)==='/'?providerBase.replace(/\/$/,'')+tpl:tpl;
+ if(url.indexOf('{sourceToken}')>-1){
+  var cfg=(sourceConfigs||[]).filter(function(x){
+   return x.id===c.sourceId;})[0];
+  url=url.split('{sourceToken}').join(
+   encodeURIComponent((cfg&&(cfg.token||cfg.apiKey))||''));}
  return inject(url,tvUsername,tvPassword);}
 function openQualityPicker(c){
  if(!c||!c.variants||c.variants.length<2){
@@ -1213,6 +1225,8 @@ function play(c,explicitQuality,focusId,opts){opts=opts||{};
  $('playerQualityLabel').textContent=(c.qualityLabel||'Quality')+
   (c.variants&&c.variants.length>1?' ('+c.variants.length+')':'');
  renderPlayerOverlay();
+ if(c.embedUrl){showEmbed(c);return;}
+ hideEmbed();
  startPlayback(c,explicitQuality);
  /* Prefetched/cached cues paint now (0.6.51), not after stable
     playback; Luna discovery/select proceeds in parallel. */
@@ -2726,7 +2740,7 @@ function togglePlayPause(){
   else v.pause();
   reportState('paused');}
  showPlayerOverlay('playerPlayPause');}
-function closePlayer(){saveResumePosition(true);playAttempt++;userPaused=false;closeChannelList();streamDiag([]);activeSubKey='';externalSubs=[];pendingSubtitleTrack=null;subtitleGraceUntil=0;playbackRecovering=false;stopSubtitleRenderer();clearExternalTrackEl();$('freezeFrame').classList.add('hidden');
+function closePlayer(){hideEmbed();saveResumePosition(true);playAttempt++;userPaused=false;closeChannelList();streamDiag([]);activeSubKey='';externalSubs=[];pendingSubtitleTrack=null;subtitleGraceUntil=0;playbackRecovering=false;stopSubtitleRenderer();clearExternalTrackEl();$('freezeFrame').classList.add('hidden');
  hidePlayerOverlay();
  var v=$('video');$('playerPoster').classList.add('hidden');
   teardownVideo(v);reportState('stopped');
@@ -2792,6 +2806,12 @@ try{
   else if(ev==='play'||ev==='playing'){scheduleOverlayHide();
    scheduleChannelListHide();}});});
 /* Public HLS test stream: verifies native player without provider. */
+var refreshSourcesBtn=$('refreshSourcesBtn');
+if(refreshSourcesBtn)refreshSourcesBtn.onclick=function(){
+ $('settingsStatus').textContent='Refreshing your sources\u2026';
+ refreshSources().then(function(rows){
+  $('settingsStatus').textContent=rows.length+
+   ' titles from your sources.';});};
 var testStreamBtn=$('testStreamBtn');
 if(testStreamBtn)testStreamBtn.onclick=function(){
  play({name:'Test stream (Mux Big Buck Bunny)',displayName:'Test stream',
@@ -2800,6 +2820,62 @@ if(testStreamBtn)testStreamBtn.onclick=function(){
 
 /* No playlist import on the TV: the phone adds it (see onboarding below).
    Sample/demo catalogue is secondary only. */
+function showEmbed(c){
+ var box=$('embedBox');if(!box)return;
+ teardownVideo($('video'));
+ box.innerHTML='<iframe class="embedFrame" src="'+
+  String(c.embedUrl).replace(/"/g,'')+
+  '" allow="autoplay; fullscreen" allowfullscreen></iframe>';
+ box.classList.remove('hidden');
+ $('playNote').textContent='Playing in '+
+  (c.sourceType==='twitch'?'Twitch':'YouTube')+
+  ' player. Back returns to Kanalisto.';
+ showPlayerOverlay('closePlayer');}
+function hideEmbed(){var box=$('embedBox');
+ if(box){box.innerHTML='';box.classList.add('hidden');}}
+/* Bring-your-own sources (0.6.60): configs in the encrypted vault,
+   rows merged into the unified catalogue (Home rails + search).
+   Backend sees only the encrypted relay that delivered the config. */
+function persistSourceConfigs(){
+ if(window.KanalistoSecureStore)
+  KanalistoSecureStore.set('sources',sourceConfigs);
+ renderSourceSettings();}
+function renderSourceSettings(){
+ var el=$('sourceList');if(!el)return;
+ el.textContent=sourceConfigs.length?sourceConfigs.map(function(c){
+  return c.name+' ('+c.type+')';}).join(' \u00b7 '):
+  'No extra sources yet. Add Plex, Jellyfin, YouTube, Twitch, FAST, RSS or DLNA from your phone: Playlist tab.';}
+function refreshSources(){
+ if(!window.KanalistoSources||!sourceConfigs.length)
+  return Promise.resolve([]);
+ var chain=Promise.resolve([]);
+ sourceConfigs.forEach(function(cfg){
+  chain=chain.then(function(acc){
+   return KanalistoSources.fetchSource(cfg,null,
+    function(token,userId){cfg.token=token;cfg.userId=userId;
+     persistSourceConfigs();})
+   .then(function(rows){return acc.concat(rows);})
+   .catch(function(){return acc;});});});
+ return chain.then(function(rows){
+  sourceRows=rows;
+  if(rows.length){
+   if(catalogue.length&&!/^(Demo|Sample)/.test(source))
+    mergeCatalogueBehind(rows);
+   else setCatalogue(rows,'Your catalogue');
+   scheduleSnapshotUpload();}
+  renderSourceSettings();
+  return rows;});}
+function addSourceConfig(raw){
+ var cfg=KanalistoSources.normalizeConfig(raw);
+ sourceConfigs=sourceConfigs.filter(function(c){
+  return c.id!==cfg.id;}).concat([cfg]);
+ persistSourceConfigs();
+ setPairStatus('Loading '+cfg.name+' on this TV\u2026');
+ return refreshSources().then(function(rows){
+  var mine=rows.filter(function(r){return r.sourceId===cfg.id;});
+  if(!mine.length)throw new Error(
+   'Source added but no titles found. Check server address/login on your phone.');
+  return mine;});}
 function setCatalogue(list,label){if(!list.length)throw new Error('No channels found.');
  pendingInitialRows=null;
  if(list!==catalogue||!catalogueIndex.size()){
@@ -3195,6 +3271,11 @@ function processPlaylist(){
    return apiRetry('/devices/'+deviceId+'/credential-relay/ack',
     {method:'POST',body:JSON.stringify({relayId:relay.relayId})}).catch(function(){})
    .then(function(){
+    if(payload.sourceRemove){
+     sourceConfigs=sourceConfigs.filter(function(c){
+      return c.id!==payload.sourceRemove;});
+     persistSourceConfigs();return [];}
+    if(payload.sourceConfig)return addSourceConfig(payload.sourceConfig);
     if(purpose==='encrypted-import'||Array.isArray(payload.channels)){
      if(payload.localLogos)mergeLogos(payload.localLogos);
      return payload.channels||[];}
@@ -3218,6 +3299,8 @@ function processPlaylist(){
    return null;}
   if(catalogue.length>250&&rows.length>=catalogueIndex.rawCount())
    mergeCatalogueBehind(rows);
+  else if(rows.length&&rows[0].sourceType&&catalogue.length&&
+   !/^(Demo|Sample)/.test(source))mergeCatalogueBehind(rows);
   else setCatalogue(rows,'Your catalogue');
   localStorage.setItem('kanalisto.ready','1');
   setPairStatus('Ready — '+catalogue.length+' channels.');
@@ -3443,7 +3526,7 @@ if(diagnosticsToggle)diagnosticsToggle.onclick=function(){
 renderDiagnosticsToggle();
 /* Settings > Account: paired account email, device, catalogue, versions,
    storage mode. No credentials are ever shown. */
-var APP_VERSION='0.6.59';
+var APP_VERSION='0.6.60';
 /* Installed version visible everywhere: header (home/browse), side rail,
    pairing screen, settings About. Service version appended when it answers. */
 function renderVersionBadges(serviceVersion){
@@ -3975,7 +4058,8 @@ function initSecureStorage(){
    KanalistoSecureStore.get('password'),
    KanalistoSecureStore.get('deviceToken'),
    KanalistoSecureStore.get('prefs'),
-   KanalistoSecureStore.get('favourites')]);
+   KanalistoSecureStore.get('favourites'),
+   KanalistoSecureStore.get('sources')]);
  }).then(function(vals){
   providerBase=vals[0]||providerBase;
   tvUsername=vals[1]||tvUsername;
@@ -3993,6 +4077,7 @@ function initSecureStorage(){
    KanalistoSecureStore.set('prefs',
     {prefs:prefs,updatedAt:prefsUpdatedAt});}
   try{localStorage.removeItem('kanalisto.prefs');}catch(e){}
+  if(Array.isArray(vals[6]))sourceConfigs=vals[6];
   if(Array.isArray(vals[5]))favourites=vals[5];
   else if(favourites&&favourites.length)
    KanalistoSecureStore.set('favourites',favourites);
@@ -4027,5 +4112,6 @@ $('bootHomeBtn').onclick=function(){
    'Demo catalogue (fake channels)');showView('browse',homeFocusId());
   if(deviceId){pollCommands();pollOnboarding();pollPreferences();}
   else createPairing();}};
-initSecureStorage().then(function(){bootRestore();});
+initSecureStorage().then(function(){bootRestore();
+ setTimeout(function(){refreshSources();},4000);});
 })();
