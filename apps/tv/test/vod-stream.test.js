@@ -72,7 +72,7 @@ test('0.6.24 proxy file: identity encoding, long inactivity, abort EOF', () => {
   assert.match(proxy, /status === 206 && upstreamHeaders\['content-range'\]/);
   assert.match(proxy, /req\.method === 'HEAD' && isFileTarget\(target\)/);
   const appinfo = JSON.parse(read('apps/webos/appinfo.json'));
-  assert.equal(appinfo.version, '0.6.90');
+  assert.equal(appinfo.version, '0.6.91');
 });
 
 test('0.6.24 country flags dropdown/chips, code badge fallback', () => {
@@ -175,14 +175,14 @@ test('0.6.38 VOD probe uses movie/series path, never live, fast fail', async () 
   assert.match(tvSvc, /'hls' \}, 4000\)/);
 });
 
-test('0.6.38 Back hides visible player controls before exiting', () => {
+test('0.6.38 Back hides visible player controls before minimizing', () => {
   const js = read('apps/webos/js/app.js');
   const back = js.slice(js.indexOf('function handleBack()'),
     js.indexOf("$('exitStayBtn').onclick"));
   const listAt = back.indexOf('if(channelListOpen)');
   const controlsAt = back.indexOf(
-    'if(playerOpen()&&overlayVisible){hidePlayerOverlay();return;}');
-  const exitAt = back.indexOf('if(playerOpen()){closePlayer();return;}');
+    'if(playerFullscreen()&&overlayVisible){hidePlayerOverlay();return;}');
+  const exitAt = back.indexOf('if(playerFullscreen()){minimizePlayer();return;}');
   assert.ok(listAt >= 0 && controlsAt > listAt && exitAt > controlsAt,
-    'list, then controls, then exit player');
+    'list, then controls, then minimize player');
 });

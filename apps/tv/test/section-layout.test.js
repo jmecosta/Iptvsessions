@@ -19,5 +19,5 @@ test('section order: homeRails, recentRail, gridSection',()=>{
  const at=id=>html.indexOf('id="'+id+'"');
  assert.ok(at('homeRails')<at('recentRail'));
  assert.ok(at('recentRail')<at('gridSection'));
- assert.equal(JSON.parse(read('apps/webos/appinfo.json')).version,'0.6.90');
+ assert.equal(JSON.parse(read('apps/webos/appinfo.json')).version,'0.6.91');
 });

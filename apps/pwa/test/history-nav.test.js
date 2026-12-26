@@ -46,7 +46,7 @@ test('PWA wiring: history module, Remote open loads Customize', () => {
   for (const needle of ['js/history-nav.js', 'popstate', 'historyNav.goTab',
     'historyNav.openSheet("scan")', 'historyNav.openSheet("player")',
     'customizeRetryBtn', 'customizeLoadStatus', 'bestAccountDevice',
-    'Loading countries & topics', 'Kanalisto build 2026.12.26.84'])
+    'Loading countries & topics', 'Kanalisto build 2026.12.26.85'])
     assert.ok(html.includes(needle), needle);
   assert.ok(sw.includes('history-nav.js'));
   assert.ok(html.includes('if(tab==="remote"'));

@@ -86,5 +86,5 @@ test('app exempts source live rows from country prefs, native Plex only', () => 
     'apps/webos-service/com.kanalisto.app.service/service.js');
   assert.match(svc, /maxBytes: 16 \* 1024 \* 1024/);
   assert.equal(JSON.parse(read('apps/webos/appinfo.json')).version,
-    '0.6.90');
+    '0.6.91');
 });

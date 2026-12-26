@@ -51,10 +51,10 @@ test('list auto-opens on live play, zap keeps it, dismissed stays shut',()=>{
  // VOD never gets the channel list.
  assert.match(app,/else\{closeChannelList\(\);/);});
 
-test('Back closes list before player; D-pad/OK zap from list',()=>{
+test('Back closes list before minimizing player; D-pad/OK zap from list',()=>{
  const back=app.slice(app.indexOf('function handleBack()'));
  assert.ok(back.indexOf('if(channelListOpen)')<
-  back.indexOf('if(playerOpen()){closePlayer()'));
+  back.indexOf('if(playerFullscreen()){minimizePlayer()'));
  assert.match(app,/e\.keyCode===38\)\{moveChannelList\(-1\)/);
  assert.match(app,/e\.keyCode===40\)\{moveChannelList\(1\)/);
  assert.match(app,/zapFromChannelList\(channelListFocus\)/);
@@ -110,9 +110,9 @@ test('debug/Timing hidden unless diagnostics enabled in Settings',()=>{
  assert.match(app,/playNote'\)\.textContent='Playback failed/);});
 
 test('version 0.6.52',()=>{
- assert.equal(JSON.parse(read('apps/webos/appinfo.json')).version,'0.6.90');
- assert.match(html,/0\.6\.90/);
- assert.match(app,/APP_VERSION='0\.6\.90'/);});
+ assert.equal(JSON.parse(read('apps/webos/appinfo.json')).version,'0.6.91');
+ assert.match(html,/0\.6\.91/);
+ assert.match(app,/APP_VERSION='0\.6\.91'/);});
 
 test('Home rails only: Recent, Favourites, Continue, Trending',()=>{
  const order=[app.indexOf("['Recent',recentItems('live')]"),

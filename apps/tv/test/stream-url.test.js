@@ -207,7 +207,7 @@ test('0.6.3 player overlay icons auto-hide, no bottom bar/native controls', () =
   assert.match(js, /wasHidden&&\(e\.keyCode===13/);
   assert.match(js, /showPlayerOverlay\(focusId\|\|'playerPlayPause'\)/);
   // Actions: back, zap, play/pause, favourite, quality; remote reuses zap.
-  assert.match(js, /\$\('closePlayer'\)\.onclick=closePlayer;/);
+  assert.match(js, /\$\('closePlayer'\)\.onclick=minimizePlayer;/);
   assert.match(js, /\$\('playerPrev'\)\.onclick=function\(\)\{zapChannel\(-1/);
   assert.match(js, /\$\('playerNext'\)\.onclick=function\(\)\{zapChannel\(1/);
   assert.match(js, /\$\('playerPlayPause'\)\.onclick=togglePlayPause;/);
@@ -221,7 +221,7 @@ test('0.6.3 player overlay icons auto-hide, no bottom bar/native controls', () =
   assert.match(css, /video\{position:absolute;inset:0;width:100vw;height:100vh/);
   const appinfo = JSON.parse(fs.readFileSync(
     path.join(root, 'apps/webos/appinfo.json'), 'utf8'));
-  assert.equal(appinfo.version, '0.6.90');
+  assert.equal(appinfo.version, '0.6.91');
 });
 
 test('0.6.5 stream watchdog: stall detect, backoff, next variant', () => {
@@ -271,7 +271,7 @@ test('0.6.5 stream watchdog: stall detect, backoff, next variant', () => {
   assert.match(js, /if\(ev==='pause'&&userPaused\)showPlayerOverlay\(\)/);
   const appinfo = JSON.parse(fs.readFileSync(
     path.join(root, 'apps/webos/appinfo.json'), 'utf8'));
-  assert.equal(appinfo.version, '0.6.90');
+  assert.equal(appinfo.version, '0.6.91');
 });
 
 test('0.6.5 movies/series + topics + nav perf guards', () => {
@@ -318,7 +318,7 @@ test('0.6.7 boot loading-only, pair only unpaired, back/exit, sections', () => {
   assert.match(js, /hasLocalConfig/);
   assert.match(js, /bootHomeUnavailable/);
   assert.match(js, /function handleBack\(\)/);
-  assert.match(js, /playerOpen\(\)\)\{closePlayer\(\);return;\}/);
+  assert.match(js, /playerFullscreen\(\)\)\{minimizePlayer\(\);return;\}/);
   assert.match(js, /exitConfirm/);
   assert.match(js, /popstate/);
   assert.match(js, /freezeFrame/);

@@ -1,5 +1,5 @@
 'use strict';
-/* 0.6.90 reports: Twitch still no connect/content; YouTube
+/* 0.6.91 reports: Twitch still no connect/content; YouTube
    channels unsubscribed from still visible. Root causes: source
    sync only merged configs/rows (nothing ever pruned), Twitch
    rows merged into same-name playlist cards, and the phone could
@@ -100,5 +100,5 @@ test('authoritative sync + stale pairing resolution are wired', () => {
   assert.doesNotMatch(pwa, /No followed channels found/);
   assert.doesNotMatch(pwa, /No subscriptions found on that Google/);
   assert.equal(JSON.parse(read('apps/webos/appinfo.json')).version,
-    '0.6.90');
+    '0.6.91');
 });

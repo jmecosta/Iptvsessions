@@ -160,6 +160,18 @@
       return true;
     }
 
+    /* Mini player (0.6.91): AVPlay is a hardware plane, so PiP is a
+       display-rect move, not CSS. Fullscreen rect restored on expand
+       and on every play(). */
+    function setDisplayRect(x, y, w, h) {
+      var a = av();
+      if (!a || typeof a.setDisplayRect !== 'function') return false;
+      return tryCall(function () {
+        a.setDisplayRect(Math.round(x), Math.round(y),
+          Math.round(w), Math.round(h));
+      });
+    }
+
     function paused() {
       var s = state();
       if (s === 'PAUSED') return true;
@@ -276,7 +288,8 @@
       state: state,
       tracks: tracks,
       selectTextTrack: selectTextTrack,
-      selectAudioTrack: selectAudioTrack
+      selectAudioTrack: selectAudioTrack,
+      setDisplayRect: setDisplayRect
     };
   }
 
