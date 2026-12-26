@@ -259,9 +259,9 @@ credentials stay on the TV.
   `encodeURI(JSON.stringify({mediaTransportType:"HLS",option:{...}}))`
   (LG mediaOption guide). No DRM/Widevine block is set for clear
   bring-your-own streams. Chain per variant: proxy HLS native ->
-  proxy HLS hls.js/MSE (bundled `hls.light.min.js` 1.5.18,
-  Apache-2.0, license in `apps/webos/js/vendor/`) -> direct HLS
-  native -> direct HLS MSE -> proxy TS -> direct TS/bare.
+  direct HLS native -> proxy TS -> direct TS/bare. Native-only since
+  0.6.34 (no hls.js/MSE); the unused bundled hls.js copy was removed
+  in 0.6.68 — see `THIRD-PARTY-NOTICES.md`.
 - Proxy diagnostics reset on every `prepareStream`, are polled live
   during proxy attempts, and always render status/code/content-type/
   request/playlist/segment/byte counters (or "player has not

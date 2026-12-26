@@ -57,6 +57,17 @@ Kanalisto is a **bring-your-own-playlist speed tool**:
 - "Kanalisto" itself is not trademark-cleared; a quick web search found no
   exact conflict, which is not legal clearance.
 
+## Open-source licenses
+
+- Kanalisto code is proprietary (`LICENSE`); the TV/phone apps bundle
+  **no third-party code** (unused hls.js removed in TV 0.6.68).
+- Backend runtime npm dependencies are permissive only (MIT, MIT-0,
+  ISC — `nodemailer`, `pg` tree); dev-only test dependencies are never
+  redistributed. Paddle.js is loaded from Paddle's CDN under Paddle's
+  terms, never copied in. Full inventory: `THIRD-PARTY-NOTICES.md`,
+  reviewed 2026-12-26 against the lockfile. Keep it updated with every
+  dependency change; copyleft needs an explicit owner decision.
+
 ## User responsibility
 
 Users are responsible for having the rights to any playlist they import and

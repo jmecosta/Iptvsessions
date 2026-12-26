@@ -76,6 +76,15 @@ in an HTTP route/UI handler, stop and refactor instead.
   lists, audited actions. Facebook login stays disabled/hidden until
   explicitly re-enabled.
 
+## Third-party licenses
+
+- Record every dependency/vendored file in `THIRD-PARTY-NOTICES.md` in
+  the same change (name, version, license). Apps bundle no third-party
+  code today — keep it that way unless recorded with its license text.
+- Permissive licenses (MIT/ISC/BSD/Apache-2.0 with notices) are fine;
+  copyleft (GPL/AGPL/LGPL) needs an explicit owner decision first.
+- Hosted scripts (e.g. Paddle.js from its CDN) are never copied in.
+
 ## Private code
 
 This repository is private and proprietary (see `LICENSE`). Keep it private.

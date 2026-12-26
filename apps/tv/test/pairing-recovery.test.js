@@ -1,5 +1,5 @@
 'use strict';
-/* 0.6.67: catalogue local but not paired / prefs All screenshot.
+/* 0.6.68: catalogue local but not paired / prefs All screenshot.
    Vault key flip must not destroy pairing or Portugal prefs. */
 const test=require('node:test');const assert=require('node:assert/strict');
 const fs=require('node:fs');const path=require('node:path');
@@ -24,8 +24,8 @@ test('phone resends saved prefs encrypted after re-pair claim',()=>{
  assert.match(html,/pullSyncPreferences\(\)/);
  assert.match(html,/encryptForTv\(/);
 });
-test('version 0.6.67 / PWA .53',()=>{
- assert.equal(JSON.parse(read('apps/webos/appinfo.json')).version,'0.6.67');
- assert.match(read('apps/tizen/config.xml'),/version="0\.6\.67"/);
- assert.match(read('apps/pwa/index.html'),/2026\.12\.26\.53/);
+test('version 0.6.68 / PWA .55',()=>{
+ assert.equal(JSON.parse(read('apps/webos/appinfo.json')).version,'0.6.68');
+ assert.match(read('apps/tizen/config.xml'),/version="0\.6\.68"/);
+ assert.match(read('apps/pwa/index.html'),/2026\.12\.26\.55/);
 });

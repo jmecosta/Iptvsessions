@@ -3556,7 +3556,7 @@ function pollOnboarding(){
     :'Phone paired. Add your playlist on the phone: Remote → Add playlist.');
   }else if(st.onboardingStatus==='loading_playlist'||
    st.onboardingStatus==='loading_catalogue'||st.credentialRelayPending){
-   /* Backend status is loading_playlist (0.6.67 fix: TV waited for
+   /* Backend status is loading_playlist (0.6.68 fix: TV waited for
       loading_catalogue forever, relay never picked up after re-pair).
       credentialRelayPending also triggers pickup in any state. */
    processPlaylist();
@@ -3680,7 +3680,7 @@ if(diagnosticsToggle)diagnosticsToggle.onclick=function(){
 renderDiagnosticsToggle();
 /* Settings > Account: paired account email, device, catalogue, versions,
    storage mode. No credentials are ever shown. */
-var APP_VERSION='0.6.67';
+var APP_VERSION='0.6.68';
 /* Installed version visible everywhere: header (home/browse), side rail,
    pairing screen, settings About. Service version appended when it answers. */
 function renderVersionBadges(serviceVersion){

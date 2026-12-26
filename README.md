@@ -79,4 +79,4 @@ See each app's README for free developer-mode install:
 
 ## Ownership
 
-Private/proprietary project owned by Jorge. All rights reserved — see `LICENSE`. Keep this repository private until a deliberate open-source decision is made.
+Private/proprietary project owned by Jorge. All rights reserved — see `LICENSE`. Keep this repository private until a deliberate open-source decision is made. Third-party software and licenses are recorded in [`THIRD-PARTY-NOTICES.md`](THIRD-PARTY-NOTICES.md): the TV/phone apps bundle no third-party code; backend npm dependencies are permissive (MIT/MIT-0/ISC).
