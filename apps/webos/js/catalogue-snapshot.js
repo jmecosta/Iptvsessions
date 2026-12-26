@@ -55,6 +55,12 @@
     var year = Number(c.year || c.releaseYear || 0) ||
       (kind !== 'live' && helpers.yearOf ? helpers.yearOf(c) : 0);
     if (year > 0) row.year = year;
+    /* Video metadata (author/date/views/duration) rides inside the
+       ciphertext so phone cards match TV cards. */
+    if (c.author) row.author = String(c.author).slice(0, 80);
+    if (Number(c.publishedAt) > 0) row.publishedAt = Number(c.publishedAt);
+    if (Number(c.views) > 0) row.views = Number(c.views);
+    if (Number(c.duration) > 0) row.duration = Number(c.duration);
     return row;
   }
   function logoOf(c, helpers) {

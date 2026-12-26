@@ -1,5 +1,5 @@
 'use strict';
-/* Snapshot none / phone waiting forever (0.6.83): uploader silently
+/* Snapshot none / phone waiting forever (0.6.84): uploader silently
    gave up on no phone key / empty rows / failed chunk, and a snapshot
    scheduled during playback only flushed on player close. */
 const test=require('node:test');const assert=require('node:assert/strict');
@@ -37,5 +37,5 @@ test('pending snapshot flushes while playing; phone auto-retries',()=>{
  assert.match(pwa,/snapshotRetryTimer=setTimeout/);
  assert.match(pwa,/registerPhoneKey\(true\)\.catch/);
  assert.match(pwa,/Phone key refreshed/);
- assert.equal(JSON.parse(read('apps/webos/appinfo.json')).version,'0.6.83');
+ assert.equal(JSON.parse(read('apps/webos/appinfo.json')).version,'0.6.84');
 });

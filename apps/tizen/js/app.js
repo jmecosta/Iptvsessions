@@ -301,7 +301,28 @@ function channelGenres(c){var seen={},out=[];
  channelGroups(c).forEach(function(g){var clean=cleanGenre(g);
   if(clean!=='Other'&&!seen[clean]){seen[clean]=1;out.push(clean);}});
  return out;}
+function relativeAge(ms){var s=Math.max(0,(Date.now()-ms)/1000);
+ if(s<3600)return Math.max(1,Math.floor(s/60))+'m ago';
+ if(s<86400)return Math.floor(s/3600)+'h ago';
+ if(s<86400*30)return Math.floor(s/86400)+'d ago';
+ if(s<86400*365)return Math.floor(s/(86400*30))+'mo ago';
+ return Math.floor(s/(86400*365))+'y ago';}
+function formatViews(n){n=Number(n)||0;
+ if(n>=1e6)return (n/1e6).toFixed(1).replace(/\.0$/,'')+'M views';
+ if(n>=1e3)return (n/1e3).toFixed(1).replace(/\.0$/,'')+'k views';
+ return n?n+' views':'';}
+function formatDuration(sec){sec=Math.round(Number(sec)||0);if(!sec)return '';
+ var h=Math.floor(sec/3600),m=Math.floor(sec%3600/60),s=sec%60;
+ return (h?h+':'+('0'+m).slice(-2):m)+':'+('0'+s).slice(-2);}
 function cardMeta(c){if(c._cardMeta)return c._cardMeta;
+ if(channelKind(c)==='videos'||c.kind==='video'){
+  var parts=[];
+  if(c.author)parts.push(c.author);
+  if(c.publishedAt)parts.push(relativeAge(c.publishedAt));
+  var v=formatViews(c.views);if(v)parts.push(v);
+  var d=formatDuration(c.duration);if(d)parts.push(d);
+  c._cardMeta=parts.length?parts.join(' \u00b7 '):'Video';
+  return c._cardMeta;}
  c._cardMeta=channelKind(c)==='live'?topicOf(c):
  (channelGenres(c)[0]||(channelKind(c)==='movies'?'Movie':
   channelKind(c)==='series'?'Series':'Video'));
@@ -321,7 +342,12 @@ function updateBrowseChrome(){
 function visibleChannel(c){
  if(c._visAt===prefsVersion)return c._visCache;
  var v=visibleChannelNow(c);c._visAt=prefsVersion;c._visCache=v;return v;}
+function isHiddenItem(c){
+ var hidden=prefs.hiddenItems;if(!hidden||!hidden.length)return false;
+ return hidden.indexOf(c.id)>=0||hidden.indexOf(fold(c.name))>=0||
+  hidden.indexOf(fold(c.displayName||''))>=0;}
 function visibleChannelNow(c){
+ if(isHiddenItem(c))return false;
  if(prefs.hiddenGroups&&channelGroups(c).every(function(g){
   return prefs.hiddenGroups.indexOf(g)>=0;}))return false;
  if(prefs.hiddenTopics&&prefs.hiddenTopics.indexOf(topicOf(c))>=0)return false;
@@ -4012,7 +4038,7 @@ if(diagnosticsToggle)diagnosticsToggle.onclick=function(){
 renderDiagnosticsToggle();
 /* Settings > Account: paired account email, device, catalogue, versions,
    storage mode. No credentials are ever shown. */
-var APP_VERSION='0.6.83';
+var APP_VERSION='0.6.84';
 /* Installed version visible everywhere: header (home/browse), side rail,
    pairing screen, settings About. Service version appended when it answers. */
 function renderVersionBadges(serviceVersion){

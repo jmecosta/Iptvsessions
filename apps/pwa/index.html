@@ -9,12 +9,12 @@
 <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
 <meta name="apple-mobile-web-app-title" content="Kanalisto">
 <meta name="description" content="Kanalisto — bring-your-own-playlist IPTV player. No channels included; your list stays on your TV and phone.">
-<meta name="kanalisto-build" content="2026.12.26.74">
+<meta name="kanalisto-build" content="2026.12.26.75">
 <title>Kanalisto</title>
-<link rel="manifest" href="manifest.webmanifest?v=2026.12.26.74">
-<link rel="icon" type="image/png" sizes="32x32" href="favicon-32.png?v=2026.12.26.74">
-<link rel="icon" type="image/png" sizes="16x16" href="favicon-16.png?v=2026.12.26.74">
-<link rel="apple-touch-icon" sizes="180x180" href="apple-touch-icon.png?v=2026.12.26.74">
+<link rel="manifest" href="manifest.webmanifest?v=2026.12.26.75">
+<link rel="icon" type="image/png" sizes="32x32" href="favicon-32.png?v=2026.12.26.75">
+<link rel="icon" type="image/png" sizes="16x16" href="favicon-16.png?v=2026.12.26.75">
+<link rel="apple-touch-icon" sizes="180x180" href="apple-touch-icon.png?v=2026.12.26.75">
 <style>
 :root{--bg:#070b14;--card:#141b24;--card2:#1a2431;--text:#f2f6fb;--muted:#9fb0c3;--accent:#e50914;--accent2:#ff4d4d;--line:#263244;--danger:#f87171}
 *{box-sizing:border-box}html,body{margin:0;background:var(--bg);color:var(--text);font-family:system-ui,-apple-system,Segoe UI,Roboto,Helvetica,Arial,sans-serif}
@@ -239,6 +239,8 @@ nav button.on{color:#ff4d4d}
 .customMove button:disabled{opacity:.28;cursor:default}
 .customMove svg{width:16px;height:16px;display:block}
 .customRow .grow{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.customThumb{flex:0 0 auto;width:72px;height:42px;border-radius:8px;object-fit:cover;background:#0b1220}
+.customRow .rowBtn.on{background:var(--accent);border-color:var(--accent);color:#fff}
 .customRow .rowBtn{flex:0 0 auto;background:rgba(255,255,255,.06);border:1px solid var(--line);color:var(--text);border-radius:9px;padding:8px 12px;font-size:13.5px;font-weight:650;cursor:pointer}
 .countryFlag{display:inline-block;margin-right:2px;font-size:16px;line-height:1;vertical-align:-2px}.countryBadge{display:inline-block;min-width:34px;text-align:center;background:rgba(255,255,255,.12);border-radius:6px;padding:2px 6px;font-weight:700;font-size:12px;margin-right:8px}
 .totpGate{position:fixed;inset:0;z-index:60;background:rgba(3,6,12,.92);overflow:auto;padding:18px 14px calc(18px + env(safe-area-inset-bottom))}
@@ -525,10 +527,14 @@ nav button.on{color:#ff4d4d}
       <button class="btn secondary small" id="groupSelectAll">Select all</button>
       <button class="btn secondary small" id="groupSelectNone">Select none</button></div>
       <div id="customGroups" class="customList"></div>
-      <h3>Favourites</h3>
-      <input id="customFavSearch" type="search" placeholder="Search channels to favourite…" autocomplete="off">
+      <h3>Your content</h3>
+      <p class="meta">Search anything — title, author or source. ★ favourite, Hide removes it from TV + phone. Reorder favourites with ↑↓. Save to TV applies it.</p>
+      <input id="customFavSearch" type="search" placeholder="Search title, author, source…" autocomplete="off">
       <div id="customFavResults" class="customList"></div>
+      <h3>Favourites</h3>
       <div id="customFavs" class="customList"></div>
+      <h3>Hidden</h3>
+      <div id="customHidden" class="customList"></div>
       <div class="customSaveBar"><button class="btn" id="saveCustomizeBtn">Save to TV</button></div>
       <div id="customizeStatus" class="status" role="status"></div>
     </div>
@@ -682,7 +688,7 @@ nav button.on{color:#ff4d4d}
       </div>
     </div>
   </section>
-  <footer class="buildFooter">Kanalisto build 2026.12.26.74</footer>
+  <footer class="buildFooter">Kanalisto build 2026.12.26.75</footer>
 </main>
 
 <div id="totpEmailResetLanding" class="totpGate hidden" role="dialog" aria-modal="true" aria-labelledby="totpEmailResetTitle">
@@ -745,19 +751,19 @@ nav button.on{color:#ff4d4d}
   <button data-tab="pricing"><span>€</span>Pricing</button>
 </nav>
 
-<script src="js/config.js?v=2026.12.26.74"></script>
-<script src="js/phone-store.js?v=2026.12.26.74"></script>
-<script src="js/crypto-relay.js?v=2026.12.26.74"></script>
-<script src="js/country.js?v=2026.12.26.74"></script>
-<script src="js/topics.js?v=2026.12.26.74"></script>
-<script src="js/channel-display.js?v=2026.12.26.74"></script>
-<script src="js/demo-art.js?v=2026.12.26.74"></script>
-<script src="js/poster.js?v=2026.12.26.74"></script>
-<script src="js/sample-data.js?v=2026.12.26.74"></script>
-<script src="js/qr.js?v=2026.12.26.74"></script>
-<script src="js/pairing-state.js?v=2026.12.26.74"></script>
-<script src="js/playlist-progress.js?v=2026.12.26.74"></script>
-<script src="js/history-nav.js?v=2026.12.26.74"></script>
+<script src="js/config.js?v=2026.12.26.75"></script>
+<script src="js/phone-store.js?v=2026.12.26.75"></script>
+<script src="js/crypto-relay.js?v=2026.12.26.75"></script>
+<script src="js/country.js?v=2026.12.26.75"></script>
+<script src="js/topics.js?v=2026.12.26.75"></script>
+<script src="js/channel-display.js?v=2026.12.26.75"></script>
+<script src="js/demo-art.js?v=2026.12.26.75"></script>
+<script src="js/poster.js?v=2026.12.26.75"></script>
+<script src="js/sample-data.js?v=2026.12.26.75"></script>
+<script src="js/qr.js?v=2026.12.26.75"></script>
+<script src="js/pairing-state.js?v=2026.12.26.75"></script>
+<script src="js/playlist-progress.js?v=2026.12.26.75"></script>
+<script src="js/history-nav.js?v=2026.12.26.75"></script>
 <script>
 "use strict";
 /* Bundled demo: 32 invented example cards (js/sample-data.js, shared
@@ -768,7 +774,7 @@ function setChannels(list){list.forEach(c=>KanalistoCountry.annotate(c));
   const out=KanalistoDisplay.dedupe(list);
   out.forEach(c=>{ c._kind=KanalistoTopics.kindOf(c);
     c._topic=c.topic||KanalistoTopics.topicOf(c);
-    c._search=((c.displayName||c.name)+" "+c.name+" "+(c.group||"")+" "+(KanalistoTopics.sourceLabel?KanalistoTopics.sourceLabel(c):"")).toLowerCase(); });
+    c._search=((c.displayName||c.name)+" "+c.name+" "+(c.group||"")+" "+(c.author||"")+" "+(c.sourceType||"")+" "+(KanalistoTopics.sourceLabel?KanalistoTopics.sourceLabel(c):"")).toLowerCase(); });
   return out;}
 let channels = setChannels(sampleChannels());
 /* Browse source: 'demo' fake sample only, or 'snapshot' = the slim
@@ -834,17 +840,39 @@ const esc = s => String(s).replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&
 function groups(){
   return ["All", ...snapshotGroups.slice(0,40).map(g=>g.name)];
 }
+let hiddenItems=[];
+function itemKey(c){return String(c.id||c.name||"").toLowerCase();}
+function isHiddenItem(c){const h=new Set(hiddenItems.map(x=>String(x).toLowerCase()));
+  return h.has(itemKey(c))||h.has(String(c.name||"").toLowerCase());}
+function relativeAge(ms){const s=Math.max(0,(Date.now()-ms)/1000);
+  if(s<3600)return Math.max(1,Math.floor(s/60))+"m ago";
+  if(s<86400)return Math.floor(s/3600)+"h ago";
+  if(s<86400*30)return Math.floor(s/86400)+"d ago";
+  if(s<86400*365)return Math.floor(s/(86400*30))+"mo ago";
+  return Math.floor(s/(86400*365))+"y ago";}
+function cardMeta(c){
+  if((c._kind||KanalistoTopics.kindOf(c))==="video"||c.kind==="video"){
+    const parts=[];
+    if(c.author)parts.push(c.author);
+    if(c.publishedAt)parts.push(relativeAge(c.publishedAt));
+    if(c.views)parts.push(c.views>=1e6?(c.views/1e6).toFixed(1).replace(/\.0$/,"")+"M views":c.views>=1e3?(c.views/1e3).toFixed(1).replace(/\.0$/,"")+"k views":c.views+" views");
+    if(c.duration){const d=Math.round(c.duration),h=Math.floor(d/3600),m=Math.floor(d%3600/60),s=d%60;
+      parts.push((h?h+":"+String(m).padStart(2,"0"):m)+":"+String(s).padStart(2,"0"));}
+    return parts.length?parts.join(" · "):"Video";}
+  return c.group||"Other";}
 function filtered(){
-  const q=query.trim().toLowerCase();
+  const qtoks=query.trim().toLowerCase().split(/\s+/).filter(Boolean);
   return channels.filter(c=>{
+    if(isHiddenItem(c))return false;
     const kind=c._kind||KanalistoTopics.kindOf(c);
     return (activeKind==="all"||kind===activeKind)
       &&(activeTopic==="All"||(c._topic||KanalistoTopics.topicOf(c))===activeTopic)
       &&(kind!=="live"||activeCountry==="All"||(c.country||"OTHER")===activeCountry)
       &&(activeGroup==="All"||c.group===activeGroup
         ||(c.variants&&c.variants.some(v=>v.group===activeGroup)))
-      &&(!q||(c._search||"").includes(q));
-  });
+      &&qtoks.every(t=>(c._search||"").includes(t));
+  }).sort((a,b)=>activeKind==="video"
+    ?(b.publishedAt||0)-(a.publishedAt||0):0);
 }
 function renderKindChips(){
   const kinds=[["all","All"],["live","Live"],["movie","Movies"],["series","Series"],["video","Videos"]];
@@ -926,7 +954,7 @@ function toggleFavourite(c){
 function renderHome(){
   $("list").classList.add("hidden"); $("home").classList.remove("hidden");
   const trendItems=trending.slice(0,20).map(t=>({channel:t.channel,
-    meta:t.channel.group, plays:t.plays||0,
+    meta:cardMeta(t.channel), plays:t.plays||0,
     badge:"▶ "+KanalistoPoster.formatPlays(t.plays)}));
   const hero=(trending[0]&&trending[0].channel)||
     (recent[0]&&findChannel(recent[0].name,recent[0].group))||
@@ -946,8 +974,9 @@ function renderHome(){
   rails+=railHtml("Continue watching", recent.map(r=>{const c=findChannel(r.name,r.group);
     return c?{channel:c,meta:c.group}:null;}).filter(Boolean).slice(0,20));
   const favSet=new Set(favourites.map(f=>String(f).toLowerCase()));
-  rails+=railHtml("My List", channels.filter(c=>favSet.has(c.name.toLowerCase()))
-    .map(c=>({channel:c,meta:c.group})).slice(0,20));
+  rails+=railHtml("My List", favourites.map(f=>channels.find(c=>
+      c.name.toLowerCase()===String(f).toLowerCase()&&!isHiddenItem(c)))
+    .filter(Boolean).map(c=>({channel:c,meta:cardMeta(c)})).slice(0,20));
   /* Unified UX: Live/Movies/Series/Videos rails mixed across
      every source (playlist, Plex, YouTube, Twitch, FAST, RSS,
      DLNA), round-robin so sources interleave; provenance is the
@@ -956,6 +985,7 @@ function renderHome(){
   .forEach(([title,kind])=>{
     const bySource={}; const order=[];
     channels.forEach(c=>{
+      if(isHiddenItem(c))return;
       if((c._kind||KanalistoTopics.kindOf(c))!==kind)return;
       if(kind==="live"&&activeCountry!=="All"&&!c.sourceType&&(c.country||"OTHER")!==activeCountry)return;
       const src=c.sourceType||"playlist";
@@ -965,7 +995,7 @@ function renderHome(){
     while(items.length<20){ let added=false;
       for(const src of order){ if(items.length>=20)break;
         const list=bySource[src];
-        if(round<list.length){items.push({channel:list[round],meta:list[round].group});added=true;} }
+        if(round<list.length){items.push({channel:list[round],meta:cardMeta(list[round])});added=true;} }
       if(!added)break; round++; }
     if(items.length)rails+=railHtml(title,items);});
   $("rails").innerHTML=rails; bindPosters($("rails"));
@@ -985,7 +1015,7 @@ function render(){
   if(!query.trim() && activeGroup==="All" && activeKind==="all" && activeTopic==="All"){ renderHome(); }
   else{
     $("home").classList.add("hidden"); $("list").classList.remove("hidden");
-    $("list").innerHTML = rows.slice(0,localLimit).map(c=>KanalistoPoster.cardHtml(c,{meta:(c.group||"Other")+(c.variants&&c.variants.length>1?" · "+c.variants.length+" qualities":"")})).join("")
+    $("list").innerHTML = rows.slice(0,localLimit).map(c=>KanalistoPoster.cardHtml(c,{meta:cardMeta(c)+(c.variants&&c.variants.length>1?" · "+c.variants.length+" qualities":"")})).join("")
       || '<p class="meta">No channels match.</p>';
     bindPosters($("list"));
   }
@@ -3744,6 +3774,8 @@ async function loadCustomize(force){
       ? savedPrefs : {favourites:favourites.slice()};
     if(!Array.isArray(customPrefs.favourites))
       customPrefs.favourites=favourites.slice();
+    if(!Array.isArray(customPrefs.hiddenItems))customPrefs.hiddenItems=[];
+    hiddenItems=customPrefs.hiddenItems.slice();
     customLoadedFor=deviceId;
     if(customPrefs.defaultCountry) activeCountry=customPrefs.defaultCountry;
     renderCustomize(); render();
@@ -3865,33 +3897,76 @@ function renderCustomGroups(){
     customPrefs.hiddenGroups=hidden;
   });
 }
+function customThumb(c){
+  const url=c?KanalistoPoster.logoUrl(c,{}):"";
+  return url?'<img class="customThumb" src="'+esc(url)+'" alt="" loading="lazy" onerror="this.remove()">':"";
+}
+function findByName(name){
+  return channels.find(c=>c.name.toLowerCase()===String(name).toLowerCase())||null;
+}
 function renderCustomFavs(){
   const favs=customPrefs.favourites||[];
-  $("customFavs").innerHTML=favs.length?favs.map((name,i)=>
-    '<div class="customRow"><span class="grow">★ '+esc(name)+'</span>'+
-    '<button class="rowBtn" data-fav-remove="'+i+'">Remove</button></div>').join("")
+  $("customFavs").innerHTML=favs.length?favs.map((name,i)=>{
+    const c=findByName(name);
+    return '<div class="customRow">'+customThumb(c)+
+    '<span class="grow">★ '+esc(c?(c.displayName||c.name):name)+
+    (c?'<small> '+esc(cardMeta(c))+'</small>':"")+'</span>'+
+    customMoveButtons("fav",i,favs.length,name)+
+    '<button class="rowBtn" data-fav-remove="'+i+'">Remove</button></div>';}).join("")
     :'<p class="meta">No favourites yet — search above.</p>';
   document.querySelectorAll("[data-fav-remove]").forEach(b=>b.onclick=()=>{
     customPrefs.favourites.splice(+b.dataset.favRemove,1);renderCustomFavs();});
+  document.querySelectorAll("[data-fav-up]").forEach(b=>b.onclick=()=>{
+    customPrefs.favourites=moveItem(customPrefs.favourites,+b.dataset.favUp,-1);renderCustomFavs();});
+  document.querySelectorAll("[data-fav-down]").forEach(b=>b.onclick=()=>{
+    customPrefs.favourites=moveItem(customPrefs.favourites,+b.dataset.favDown,1);renderCustomFavs();});
+  const hidden=customPrefs.hiddenItems||[];
+  $("customHidden").innerHTML=hidden.length?hidden.map((key,i)=>{
+    const c=channels.find(x=>itemKey(x)===String(key).toLowerCase())||findByName(key);
+    return '<div class="customRow off">'+customThumb(c)+
+    '<span class="grow">'+esc(c?(c.displayName||c.name):key)+'</span>'+
+    '<button class="rowBtn" data-hidden-remove="'+i+'">Unhide</button></div>';}).join("")
+    :'<p class="meta">Nothing hidden.</p>';
+  document.querySelectorAll("[data-hidden-remove]").forEach(b=>b.onclick=()=>{
+    customPrefs.hiddenItems.splice(+b.dataset.hiddenRemove,1);
+    hiddenItems=customPrefs.hiddenItems.slice();renderCustomFavs();render();});
 }
 $("customGroupSearch").addEventListener("input",renderCustomGroups);
 let favSearchTimer=null;
+function renderCustomSearch(){
+    const qtoks=$("customFavSearch").value.trim().toLowerCase().split(/\s+/).filter(Boolean);
+    if(!qtoks.length || !customPrefs){ $("customFavResults").innerHTML=""; return; }
+    const favs=(customPrefs.favourites||[]).map(f=>String(f).toLowerCase());
+    const hidden=(customPrefs.hiddenItems||[]).map(f=>String(f).toLowerCase());
+    const results=channels.filter(c=>qtoks.every(tok=>(c._search||"").includes(tok))).slice(0,30);
+    $("customFavResults").innerHTML=results.length?results.map((c,i)=>{
+      const isFav=favs.includes(c.name.toLowerCase());
+      const isHidden=hidden.includes(itemKey(c))||hidden.includes(c.name.toLowerCase());
+      return '<div class="customRow'+(isHidden?" off":"")+'">'+customThumb(c)+
+      '<span class="grow">'+esc(c.displayName||c.name)+
+      '<small> '+esc(cardMeta(c))+'</small></span>'+
+      '<button class="rowBtn'+(isFav?" on":"")+'" data-org-fav="'+i+'">'+(isFav?"★":"☆")+'</button>'+
+      '<button class="rowBtn'+(isHidden?" on":"")+'" data-org-hide="'+i+'">'+(isHidden?"Hidden":"Hide")+'</button></div>';}).join("")
+      :'<p class="meta">No match — try title, author or source (e.g. youtube).</p>';
+    document.querySelectorAll("[data-org-fav]").forEach(b=>b.onclick=()=>{
+      const c=results[+b.dataset.orgFav]; if(!c)return;
+      customPrefs.favourites=customPrefs.favourites||[];
+      const at=customPrefs.favourites.findIndex(f=>String(f).toLowerCase()===c.name.toLowerCase());
+      if(at>=0)customPrefs.favourites.splice(at,1); else customPrefs.favourites.push(c.name);
+      renderCustomFavs(); renderCustomSearch();
+    });
+    document.querySelectorAll("[data-org-hide]").forEach(b=>b.onclick=()=>{
+      const c=results[+b.dataset.orgHide]; if(!c)return;
+      customPrefs.hiddenItems=customPrefs.hiddenItems||[];
+      const at=customPrefs.hiddenItems.findIndex(f=>String(f).toLowerCase()===itemKey(c));
+      if(at>=0)customPrefs.hiddenItems.splice(at,1); else customPrefs.hiddenItems.push(itemKey(c));
+      hiddenItems=customPrefs.hiddenItems.slice();
+      renderCustomFavs(); renderCustomSearch(); render();
+    });
+}
 $("customFavSearch").addEventListener("input",()=>{
   clearTimeout(favSearchTimer);
-  favSearchTimer=setTimeout(()=>{
-    const q=$("customFavSearch").value.trim().toLowerCase();
-    if(!q || !customPrefs){ $("customFavResults").innerHTML=""; return; }
-    const results=channels.filter(c=>(c._search||"").includes(q)).slice(0,30);
-    $("customFavResults").innerHTML=results.map(c=>
-      '<div class="customRow"><span class="grow">'+esc((c.flag||"")+" "+c.name)+
-      '<small> '+esc(c.group||"")+'</small></span>'+
-      '<button class="rowBtn" data-fav-add="'+esc(c.name)+'">★ Add</button></div>').join("");
-    document.querySelectorAll("[data-fav-add]").forEach(b=>b.onclick=()=>{
-      customPrefs.favourites=customPrefs.favourites||[];
-      if(!customPrefs.favourites.includes(b.dataset.favAdd))customPrefs.favourites.push(b.dataset.favAdd);
-      renderCustomFavs();
-    });
-  },200);
+  favSearchTimer=setTimeout(renderCustomSearch,200);
 });
 $("customCountrySearch").addEventListener("input",renderCustomize);
 $("customTopicSearch").addEventListener("input",renderCustomTopics);
@@ -3944,6 +4019,7 @@ $("saveCustomizeBtn").onclick=async()=>{
     if(customPrefs.defaultCountry) activeCountry=customPrefs.defaultCountry;
     renderCustomize(); render();
     favourites=(customPrefs.favourites||[]).map(f=>String(f).toLowerCase());
+    hiddenItems=(customPrefs.hiddenItems||[]).slice();
     persistLocalLists();
     $("customizeStatus").className="status";
     $("customizeStatus").textContent="Saved to your TV + synced country/topic choices "+
@@ -3965,7 +4041,7 @@ $("saveCustomizeBtn").onclick=async()=>{
 <script>
 (function registerKanalistoServiceWorker(){
   if(!("serviceWorker" in navigator)) return;
-  var build = "2026.12.26.74";
+  var build = "2026.12.26.75";
   var hadController = !!navigator.serviceWorker.controller;
   var reloadKey = "kanalisto_sw_reloaded_" + build;
   navigator.serviceWorker.addEventListener("controllerchange", function() {
@@ -3987,6 +4063,6 @@ $("saveCustomizeBtn").onclick=async()=>{
     .catch(function() {});
 })();
 </script>
-<script src="install.js?v=2026.12.26.74" defer></script>
+<script src="install.js?v=2026.12.26.75" defer></script>
 </body>
 </html>

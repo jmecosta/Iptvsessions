@@ -237,6 +237,18 @@
       if (existing) {
         var vid = (c.name || '') + '|' + (c.group || '') + '|' +
           (c.streamUrlTemplate || c.url || '');
+        /* Refresh metadata on the display (0.6.84): a re-fetched
+           YouTube row carries thumbnail/author/date the persisted
+           row lacked; without this the card kept initials forever. */
+        ['author', 'publishedAt', 'views', 'duration', 'description',
+         'embedUrl', 'sourceType'].forEach(function (f) {
+          if (c[f] && !existing[f]) existing[f] = c[f]; });
+        if (c.logo && (!existing.logo ||
+            /youtube\.com\/(v\/|watch)/.test(String(existing.logo))))
+          existing.logo = c.logo;
+        if (c.author && (!existing.group || existing.group === 'Videos'))
+          existing.group = c.author;
+        delete existing._cardMeta; delete existing._gfold;
         var dup = existing.variants.some(function (v) {
           return ((v.name || '') + '|' + (v.group || '') + '|' +
             (v.streamUrlTemplate || v.url || '')) === vid; });

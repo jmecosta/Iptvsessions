@@ -92,12 +92,25 @@
     if (!q) return 1;
     if (n === q) return 100;
     if (n.indexOf(q) === 0) return 80;
+    /* Title + author + source (0.6.84): every query token must hit
+       title/author/group/source, in any order — "youtube chonzsky"
+       and "chonzsky christmas" both match. Phrase-only matching
+       returned no results in Videos. */
+    var hay = n + ' ' + g;
+    var qtoks = q.split(/[^a-z0-9]+/).filter(Boolean);
     var toks = n.split(/[^a-z0-9]+/);
-    for (var i = 0; i < toks.length; i++)
-      if (toks[i].indexOf(q) === 0) return 60;
-    if (n.indexOf(q) > -1) return 40;
-    if (g.indexOf(q) > -1) return 20;
-    return 0;
+    var total = 0;
+    for (var j = 0; j < qtoks.length; j++) {
+      var qt = qtoks[j], best = 0;
+      for (var i = 0; i < toks.length; i++)
+        if (toks[i].indexOf(qt) === 0) { best = 60; break; }
+      if (!best && n.indexOf(qt) > -1) best = 40;
+      if (!best && g.indexOf(qt) > -1) best = 20;
+      if (!best) return 0;
+      total += best;
+    }
+    if (hay.indexOf(q) > -1) total += 10;
+    return total;
   }
 
   function create(deps) {
@@ -124,7 +137,8 @@
     function indexDisplay(c) {
       c._kind = kindOf(c);
       c._fold = fold((c.displayName || c.name) + ' ' + c.name);
-      c._gfold = fold(c.group);
+      c._gfold = fold((c.group || '') + ' ' + (c.author || '') +
+        ' ' + (c.sourceType || ''));
       kindCounts[c._kind]++;
       byKind[c._kind].push(c);
       if (c._kind === 'live') {
@@ -170,7 +184,8 @@
         if (at >= 0) oldPool.splice(at, 1);
         (liveByCountry[code] || (liveByCountry[code] = [])).push(c);
       }
-      c._gfold = fold(c.group);
+      c._gfold = fold((c.group || '') + ' ' + (c.author || '') +
+        ' ' + (c.sourceType || ''));
       indexTokens(c);
     }
 
@@ -238,6 +253,9 @@
         if (s > 0) scored.push({ c: c, s: s });
       }
       if (q) scored.sort(function (a, b) { return b.s - a.s; });
+      else if (hint && hint.kind === 'videos')
+        scored.sort(function (a, b) {
+          return (b.c.publishedAt || 0) - (a.c.publishedAt || 0); });
       else if (hint && (hint.kind === 'movies' || hint.kind === 'series'))
         /* Default VOD browse (incl. genre filter): latest first.
            Sorted once here so the filtered cache serves it; typed

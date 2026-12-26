@@ -36,6 +36,14 @@
   function logoUrl(channel, opts) {
     opts = opts || {};
     if (!channel) return '';
+    /* Repair rows persisted before 0.6.84: YouTube "logo" was the
+       watch page (media:content url), never an image. Derive the
+       canonical thumbnail from the embed id instead. */
+    var yt = /youtube\.com\/embed\/([A-Za-z0-9_-]+)/
+      .exec(String(channel.embedUrl || ''));
+    if (yt && (!channel.logo ||
+        /youtube\.com\/(v\/|watch)/.test(String(channel.logo))))
+      return 'https://i.ytimg.com/vi/' + yt[1] + '/hqdefault.jpg';
     if (channel.logo && /^https?:\/\//i.test(channel.logo)
         && channel.logo.indexOf('example.com') === -1) return channel.logo;
     if (channel.logo && opts.providerBase &&

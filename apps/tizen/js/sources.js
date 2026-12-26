@@ -83,6 +83,10 @@
       group: fields.group || KIND_GROUP[kind] || 'Videos', kind: kind,
       country: 'OTHER', sourceType: cfg.type, sourceId: cfg.id,
       year: fields.year || 0, logo: fields.logo || '',
+      author: fields.author || '',
+      publishedAt: fields.publishedAt || 0,
+      views: fields.views || 0, duration: fields.duration || 0,
+      description: fields.description || '',
       streamUrlTemplate: fields.stream || '',
       embedUrl: fields.embed || ''
     };
@@ -105,18 +109,48 @@
   }
 
   /* --- parsers (pure, unit-tested with fake data) --- */
+  function parseDateMs(s) {
+    var ms = Date.parse(String(s || ''));
+    return isFinite(ms) && ms > 0 ? ms : 0;
+  }
+  function parseDurationSec(s) {
+    s = String(s || '').trim();
+    if (/^\d+$/.test(s)) return Number(s) || 0;
+    var parts = s.split(':').map(Number);
+    if (parts.some(function (n) { return !isFinite(n); })) return 0;
+    return parts.reduce(function (a, n) { return a * 60 + n; }, 0);
+  }
   function parseYoutubeFeed(cfg, text) {
     var out = [], entries = String(text || '').split(/<entry>/).slice(1);
     entries.forEach(function (e) {
       var vid = xmlText(e, 'yt:videoId');
       var title = xmlText(e, 'title');
       if (!vid || !title) return;
-      var thumb = attr(e, 'url');
+      /* Real feeds put <media:content url="youtube.com/v/ID"> BEFORE
+         <media:thumbnail>: taking the first url= grabbed the watch
+         page as the "thumbnail", so every card fell back to
+         initials (0.6.84). Thumbnail element only, else the
+         canonical ytimg URL for the video id. */
+      var tm = /<media:thumbnail[^>]*url="([^"]+)"/i.exec(e);
+      var thumb = tm ? decodeXml(tm[1]) : '';
+      if (!/^https:\/\//.test(thumb))
+        thumb = 'https://i.ytimg.com/vi/' + vid + '/hqdefault.jpg';
+      var author = xmlText(e, 'name');
+      var viewsM = /<media:statistics[^>]*views="(\d+)"/i.exec(e);
+      var durM = /<media:content[^>]*duration="(\d+)"/i.exec(e);
       out.push(row(cfg, { id: vid, name: title, kind: 'video',
-        logo: /^https:\/\//.test(thumb) ? thumb : '',
+        logo: thumb, author: author, group: author || 'Videos',
+        publishedAt: parseDateMs(xmlText(e, 'published') ||
+          xmlText(e, 'updated')),
+        views: viewsM ? Number(viewsM[1]) || 0 : 0,
+        duration: durM ? Number(durM[1]) || 0 : 0,
+        description: xmlText(e, 'media:description').slice(0, 280),
         embed: 'https://www.youtube.com/embed/' + vid +
           '?autoplay=1&rel=0' }));
     });
+    /* Newest first: subscriptions are a feed, not a catalogue. */
+    out.sort(function (a, b) {
+      return (b.publishedAt || 0) - (a.publishedAt || 0); });
     return out.slice(0, CAP);
   }
   function parseRss(cfg, text) {
@@ -129,8 +163,15 @@
       if (!title || !isHttp(url)) return;
       var img = /<media:thumbnail[^>]*url="([^"]+)"/i.exec(it) ||
         /<itunes:image[^>]*href="([^"]+)"/i.exec(it);
+      var author = xmlText(it, 'itunes:author') ||
+        xmlText(it, 'dc:creator');
       out.push(row(cfg, { id: url, name: title, kind: 'video',
-        logo: img ? decodeXml(img[1]) : '', stream: url }));
+        logo: img ? decodeXml(img[1]) : '', stream: url,
+        author: author, group: author || 'Videos',
+        publishedAt: parseDateMs(xmlText(it, 'pubDate')),
+        duration: parseDurationSec(xmlText(it, 'itunes:duration')),
+        description: xmlText(it, 'description')
+          .replace(/<[^>]+>/g, '').slice(0, 280) }));
     });
     return out.slice(0, CAP);
   }
