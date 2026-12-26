@@ -29,7 +29,7 @@ test('recent/favourites cached, videos recent exact kind',()=>{
 test('source batch one relay + parallel refresh',()=>{
  assert.match(app,/function addSourceConfigs/);
  assert.match(app,/payload\.sourceConfigs/);
- assert.match(app,/Math\.min\(6,configs\.length\)/);
+ assert.match(app,/Math\.min\(2,configs\.length\)/);
  const pwa=read('apps/pwa/index.html');
  assert.ok(pwa.includes('{ sourceConfigs: configs }'));
  assert.ok(!pwa.includes('sourceConfig: configs[i]'));

@@ -211,6 +211,36 @@ function indexRows(rows){
  catalogue=catalogueIndex.list();
  result.added.forEach(function(c){applyRememberedQuality(c);});
  return result;}
+/* Responsiveness rule (0.6.76): NO background job may hold the main
+   thread. Indexing/merging/slimming tens of thousands of rows in
+   one synchronous pass froze the whole app (remote dead, paint
+   stuck) — every heavy loop now runs in <=8ms slices and yields
+   to input/paint between slices. Foreground (play, focus) always
+   wins; background work just takes a few frames longer. */
+function yieldUi(){return new Promise(function(r){setTimeout(r,0);});}
+function chunkedEach(items,fn){
+ items=items||[];var i=0;
+ function step(){
+  var start=Date.now();
+  while(i<items.length){
+   fn(items[i],i);i++;
+   if((i&63)===0&&Date.now()-start>=8)break;}
+  if(i<items.length)return yieldUi().then(step);
+  return Promise.resolve();}
+ return step();}
+var catalogueGen=0;
+function indexRowsChunked(rows,gen){
+ rows=rows||[];var i=0;
+ function step(){
+  if(gen!=null&&gen!==catalogueGen)return Promise.resolve(false);
+  var start=Date.now();
+  while(i<rows.length){
+   var slice=rows.slice(i,i+250);i+=slice.length;
+   indexRows(slice);
+   if(Date.now()-start>=8)break;}
+  if(i<rows.length)return yieldUi().then(step);
+  return Promise.resolve(true);}
+ return step();}
 function annotateAll(){
  if(pendingInitialRows){var rows=pendingInitialRows;
   pendingInitialRows=null;indexRows(rows);}
@@ -351,7 +381,8 @@ function groups(){
   var order={};orderList.forEach(function(g,i){order[g]=i;});
   out.sort(function(a,b){if(a==='All')return -1;if(b==='All')return 1;
    return (order[a]==null?999:order[a])-(order[b]==null?999:order[b]);});}
- return out.slice(0,25);});}
+ return out.slice(0,25);},{kind:section==='home'?'live':section,
+  country:country!=='All'?country:null});}
 function renderCountries(){var box=$('countryRow');if(!box)return;box.innerHTML='';
  var list=countryList(),current=null;
  enforceCountrySelection();
@@ -398,12 +429,21 @@ function recentRank(c,map){
  if(map[key]!=null)return map[key];
  var n=map['name:'+fold(c.displayName||c.name)];
  return n==null?Infinity:n;}
+var recentSortCache={key:'',list:null,src:null};
 function sortRecentFirst(list){
  if(!list||list.length<2||!(recent||[]).length)return list;
+ /* Was: map+sort of up to 25k live rows on EVERY search() call,
+    even when the filtered list came from cache (0.6.76). */
+ var key=catalogueIndex.version()+'|'+list.length+'|'+
+  (recent[0]?(recent[0].key||recent[0].name)+'@'+(recent[0].at||0):'');
+ if(recentSortCache.key===key&&recentSortCache.src===list)
+  return recentSortCache.list;
  var map=recentRankMap();
- return list.map(function(c,i){return {c:c,i:i,r:recentRank(c,map)};})
+ var out=list.map(function(c,i){return {c:c,i:i,r:recentRank(c,map)};})
   .sort(function(a,b){return (a.r-b.r)||(a.i-b.i);})
-  .map(function(x){return x.c;});}
+  .map(function(x){return x.c;});
+ recentSortCache={key:key,list:out,src:list};
+ return out;}
 function search(){enforceCountrySelection();
  var q=fold($('search').value.trim());
  var fkey=section+'|'+country+'|'+group+'|'+q;
@@ -476,8 +516,7 @@ function persistStartCache(){
   if(c&&!homeSeen[recentKey(c)]){
    homeSeen[recentKey(c)]=1;homeRows.push(c);}});
  (favourites||[]).forEach(function(key){
-  var c=catalogue.filter(function(x){
-   return channelKey(x)===key||fold(x.name)===key;})[0];
+  var c=findChannel(key,null,key);
   if(c&&!homeSeen[recentKey(c)]){
    homeSeen[recentKey(c)]=1;homeRows.push(c);}});
  if(!prefsUpdatedAt&&!preferredCountry()&&startCacheSnapshot&&
@@ -515,7 +554,8 @@ function persistStartCacheSoon(){
  startCacheTimer=setTimeout(function(){startCacheTimer=null;
   if(typeof playerOpen==='function'&&playerOpen()&&playbackRecovering){
    persistStartCacheSoon();return;}
-  persistStartCache();},delay);}
+  /* Yield first: never piggyback on a click/keypress frame. */
+  yieldUi().then(persistStartCache);},delay);}
 function startCacheDiagLine(){
  return 'Start cache: '+(startCacheSnapshot?
   startCacheSnapshot.rows.length+' channels \u00b7 '+
@@ -3067,9 +3107,11 @@ function refreshSources(){
     persistSourceConfigs();})
   .then(function(rows){buckets[i]=rows||[];})
   .catch(function(){buckets[i]=[];})
-  .then(worker);}
+  /* Yield between feeds: parsing 56 RSS feeds back-to-back (6 at
+     a time) starved input/paint (0.6.76). 2 workers + yield. */
+  .then(yieldUi).then(worker);}
  var workers=[];
- for(var w=0;w<Math.min(6,configs.length);w++)workers.push(worker());
+ for(var w=0;w<Math.min(2,configs.length);w++)workers.push(worker());
  return Promise.all(workers).then(function(){
   return buckets.reduce(function(acc,b){return acc.concat(b);},[]);})
  .then(function(rows){
@@ -3079,13 +3121,11 @@ function refreshSources(){
   else if(sourceRows.length)rows=sourceRows; /* keep persisted Videos */
   if(rows.length){
    if(catalogue.length&&!/^(Demo|Sample)/.test(source)){
-    mergeCatalogueBehind(rows);
-    /* Catalogue refresh must be visible now (0.6.73): if merge saw
-       only already-indexed rows it returns early, so re-render the
-       current section explicitly — Videos empty state becomes the
-       grid as soon as YouTube rows land. */
-    if(document.querySelector('#view-browse.active')&&!playerOpen())
-     {renderCountries();renderGroups();search();}}
+    /* Merge is chunked/async now; render when it lands so the
+       Videos empty state becomes the grid without a lock. */
+    mergeCatalogueBehind(rows).then(function(){
+     if(document.querySelector('#view-browse.active')&&!playerOpen())
+      {renderCountries();renderGroups();search();}});}
    else setCatalogue(rows,'Your catalogue');
    scheduleSnapshotUpload();}
   renderSourceSettings();
@@ -3117,10 +3157,24 @@ function addSourceConfigs(rawList){
 function addSourceConfig(raw){return addSourceConfigs([raw]);}
 function setCatalogue(list,label){if(!list.length)throw new Error('No channels found.');
  pendingInitialRows=null;
+ var gen=++catalogueGen;
  if(list!==catalogue||!catalogueIndex.size()){
   catalogueIndex=window.KanalistoCatalogueIndex.create({});
   catalogue=catalogueIndex.list();
-  indexRows(list);}
+  /* First slice paints Home now; the rest indexes in yielded
+     slices behind it (0.6.76). Indexing 52k rows synchronously
+     here was the boot/refresh lock. */
+  indexRows(list.slice(0,1000));
+  if(list.length>1000)indexRowsChunked(list.slice(1000),gen)
+   .then(function(done){
+    if(!done||gen!==catalogueGen)return;
+    cache.countryList=null;invalidateCaches();
+    persistStartCacheSoon();preloadRelevantIconsSoon();
+    if(document.querySelector('#view-browse.active')&&!playerOpen()){
+     var keep=nav.currentId();
+     renderCountries();renderGroups();search();
+     if(keep)refreshNav(keep);}
+    scheduleSnapshotUpload();});}
  invalidateCaches();source=label;group='All';gridStart=0;
  migrateRecent();
  country='All';enforceCountrySelection(true);
@@ -3170,7 +3224,11 @@ function recoverLostDevice(){
     repeated failures offer a pending re-pair code, adopted only
     once the phone claims it (account prefs + TV playlist carry). */
  lostDeviceFailures++;
- if(recovering||creatingPairing)return;
+ /* Loop fix (0.6.76): while a pending re-pair code is unclaimed,
+    polls against the OLD device keep 401ing — regenerating a code
+    on each one overwrote the pending code before the phone could
+    claim it, berserk. One code lives until claimed/expired. */
+ if(recovering||creatingPairing||pendingPairing)return;
  if(lostDeviceFailures<3){
   setPairStatus('Reconnecting to server… your pairing, playlist and settings are kept.');
   return;}
@@ -3247,7 +3305,8 @@ function clearPendingPairing(){pendingPairing=null;
 function adoptPendingPairing(){
  if(!pendingPairing)return;
  deviceId=pendingPairing.deviceId;deviceToken=pendingPairing.deviceToken;
- lostDeviceFailures=0;clearPendingPairing();
+ lostDeviceFailures=0;hasPairCode=false;pairingExpiresAt=0;
+ clearPendingPairing();
  try{localStorage.setItem('kanalisto.deviceId',deviceId);
   storeDeviceToken(deviceToken);}catch(e){}
  saveCountryPrefs();
@@ -3272,9 +3331,17 @@ function pollPendingPairing(){
     pendingPairingPolling=false;adoptPendingPairing();return;}
    setTimeout(tick,3000);
   }).catch(function(){setTimeout(tick,5000);});})();}
-function createPairing(){
+var lastPairingCreatedAt=0;
+function createPairing(force){
  if(creatingPairing)return Promise.resolve();
- creatingPairing=true;
+ /* Never regenerate a still-valid code automatically, and auto
+    regeneration is rate-limited: poll loops must not mint codes
+    berserk (0.6.76). Manual Pair button passes force. */
+ if(!force&&hasPairCode&&pairingExpiresAt>Date.now()+30000)
+  return Promise.resolve();
+ if(!force&&Date.now()-lastPairingCreatedAt<60000)
+  return Promise.resolve();
+ creatingPairing=true;lastPairingCreatedAt=Date.now();
  setPairStatus('Connecting…');
  return KanalistoCrypto.ensureTvKeyPair().then(function(record){
   return apiRetry('/pairing',{method:'POST',body:JSON.stringify({
@@ -3306,7 +3373,7 @@ function createPairing(){
  }).catch(function(e){setPairStatus(e.message);})
  .then(function(){creatingPairing=false;});
 }
-$('pairBtn').onclick=createPairing;
+$('pairBtn').onclick=function(){createPairing(true);};
 
 /* Yield between pages so paint + boot deadline timers always run,
    even while 40k rows stream in behind Home. */
@@ -3343,9 +3410,13 @@ var logosLoading=false;
 function mergeLogos(logos){
  if(!logos||!Object.keys(logos).length)return false;
  var added=0;Object.keys(logos).forEach(function(k){
-  if(localLogos[k]!==logos[k]){localLogos[k]=logos[k];added++;}});
+  if(localLogos[k]!==logos[k]){localLogos[k]=logos[k];added++;
+   /* Incremental by-name index (0.6.76): rebuilding it from all
+      ~59k keys on every 5k logo page was a repeated lock. */
+   var at=k.indexOf('|');var name=at>=0?k.slice(0,at):k;
+   if(name&&!localLogosByName[name])localLogosByName[name]=logos[k];}});
  if(!added)return false;
- rebuildLogoIndex();persistLocalLogos();persistStartCacheSoon();
+ persistLocalLogos();persistStartCacheSoon();
  preloadRelevantIconsSoon();return true;}
 /* Thumbnails: full logo URLs live only in the TV service store.
    Boot restore never fetched them (only playlist load did), and
@@ -3717,9 +3788,17 @@ function pollPreferences(){
     String(e&&e.message||e).slice(0,80);})
   .then(function(){return pollSyncPreferences();})
   .then(function(){setTimeout(tick,5000);});})();}
+var onboardingPolling=false;
 function pollOnboarding(){
- if(!deviceId)return;
- api('/devices/'+deviceId+'/onboarding').then(function(st){
+ /* Single chain (0.6.76): every boot/createPairing/adopt call
+    used to spawn another 3s poll chain, multiplying requests
+    and code regeneration. */
+ if(!deviceId||onboardingPolling)return;
+ onboardingPolling=true;
+ (function tick(){
+  if(!deviceId){onboardingPolling=false;return;}
+  api('/devices/'+deviceId+'/onboarding').then(function(st){
+  lostDeviceFailures=0;
   if(st.onboardingStatus==='waiting_pair'){
    if(!hasPairCode||(Date.now()>pairingExpiresAt&&pairingExpiresAt)){createPairing();return;}
    setPairStatus('Waiting for your phone…');
@@ -3739,7 +3818,8 @@ function pollOnboarding(){
  }).catch(function(e){
   if(isLostDevice(e))recoverLostDevice();
   else setPairStatus('Connecting… waking server if needed.');})
- .then(function(){setTimeout(pollOnboarding,3000);});
+ .then(function(){setTimeout(tick,3000);});
+ })();
 }
 /* ---- blinded trending + encrypted snapshot (zero metadata) ---- */
 var trendingEpoch=null; /* {epochId,epochKey,threshold} memory only */
@@ -3829,7 +3909,7 @@ var snapshotUploader=window.KanalistoSnapshot?
     {method:'POST',body:JSON.stringify(body)});},
   getRows:function(){
    if(/^(Demo|Sample)/.test(source))return [];
-   return KanalistoSnapshot.slimRows(catalogue,{
+   return KanalistoSnapshot.slimRowsAsync(catalogue,{
     logoOf:function(c){return window.KanalistoPoster?
      KanalistoPoster.logoUrl(c,{providerBase:providerBase,
       localLogos:localLogos,localLogosByName:localLogosByName,
@@ -3857,7 +3937,7 @@ if(diagnosticsToggle)diagnosticsToggle.onclick=function(){
 renderDiagnosticsToggle();
 /* Settings > Account: paired account email, device, catalogue, versions,
    storage mode. No credentials are ever shown. */
-var APP_VERSION='0.6.75';
+var APP_VERSION='0.6.76';
 /* Installed version visible everywhere: header (home/browse), side rail,
    pairing screen, settings About. Service version appended when it answers. */
 function renderVersionBadges(serviceVersion){
@@ -4203,31 +4283,51 @@ function bootBrowse(rows){
 /* Merge the full catalogue behind an already-open Home (first-page
    boot / cached refresh): preserve section/country/group/focus, never
    switch views, never steal focus from the player. */
+var mergeQueue=null,mergeRunning=false;
 function mergeCatalogueBehind(rows){
- /* Incremental merge: rows is the full list in stable provider
-    any order (relevant-first paging reorders between fetches):
-    index only unseen displays/variants; earlier pages are never
-    recomputed and PT rows moved to the front are never skipped. */
- if(!rows||!rows.length)return;
- if(sourceRows&&sourceRows.length&&rows!==sourceRows)rows=rows.concat(sourceRows);
- var unseen=catalogueIndex.unseenRows(rows);
- if(!unseen.length)return;
- var keepSection=section,keepCountry=country,keepGroup=group,
-  keepFocus=nav.currentId(),browseActive=
-   !!document.querySelector('#view-browse.active');
- indexRows(unseen);
- cache.countryList=null;
- source='Your catalogue';
- section=keepSection;country=keepCountry;group=keepGroup;
- enforceCountrySelection();
- try{localStorage.setItem('kanalisto.catalogueCount',String(rows.length));}
- catch(e){}
- persistStartCacheSoon();preloadRelevantIconsSoon();
- if(snapshotUploader)snapshotUploader.noteCatalogueMerge();
- scheduleTrendingRefresh();
- if(playerOpen()||!browseActive)return;
- renderCountries();renderGroups();search();
- if(keepFocus)refreshNav(keepFocus);}
+ /* Chunked merge (0.6.76): unseen-scan + index of a full 52k
+    catalogue in one synchronous pass locked the UI for seconds
+    on every boot/refresh/source sync. Now slices of 1,500 rows
+    with yields; a merge requested mid-merge queues the newest
+    rows only. Resolves when fully merged + rendered. */
+ if(!rows||!rows.length)return Promise.resolve(false);
+ if(sourceRows&&sourceRows.length&&rows!==sourceRows)
+  rows=rows.concat(sourceRows);
+ if(mergeRunning){mergeQueue=rows;return mergeRunning;}
+ var gen=catalogueGen;
+ mergeRunning=(function run(current){
+  var i=0,addedAny=false;
+  var keepSection=section,keepCountry=country,keepGroup=group,
+   keepFocus=nav.currentId(),browseActive=
+    !!document.querySelector('#view-browse.active');
+  function step(){
+   if(gen!==catalogueGen)return Promise.resolve(false);
+   var start=Date.now();
+   while(i<current.length){
+    var slice=current.slice(i,i+1500);i+=slice.length;
+    var unseen=catalogueIndex.unseenRows(slice);
+    if(unseen.length){addedAny=true;indexRows(unseen);}
+    if(Date.now()-start>=8)break;}
+   if(i<current.length)return yieldUi().then(step);
+   if(addedAny){
+    cache.countryList=null;
+    source='Your catalogue';
+    section=keepSection;country=keepCountry;group=keepGroup;
+    enforceCountrySelection();
+    try{localStorage.setItem('kanalisto.catalogueCount',
+     String(current.length));}catch(e){}
+    persistStartCacheSoon();preloadRelevantIconsSoon();
+    if(snapshotUploader)snapshotUploader.noteCatalogueMerge();
+    scheduleTrendingRefresh();
+    if(!playerOpen()&&browseActive){
+     renderCountries();renderGroups();search();
+     if(keepFocus)refreshNav(keepFocus);}}
+   if(mergeQueue){var next=mergeQueue;mergeQueue=null;
+    return run(next);}
+   mergeRunning=false;
+   return Promise.resolve(addedAny);}
+  return step();})(rows);
+ return mergeRunning;}
 /* ---- Boot splash: staged, time-boxed, never infinite (0.6.13) ----
    Full-screen splash first; main UI hidden until boot settles at
    Home (cached/service local catalogue), Pair (truly unpaired),

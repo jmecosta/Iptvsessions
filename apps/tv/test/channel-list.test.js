@@ -110,9 +110,9 @@ test('debug/Timing hidden unless diagnostics enabled in Settings',()=>{
  assert.match(app,/playNote'\)\.textContent='Playback failed/);});
 
 test('version 0.6.52',()=>{
- assert.equal(JSON.parse(read('apps/webos/appinfo.json')).version,'0.6.75');
- assert.match(html,/0\.6\.75/);
- assert.match(app,/APP_VERSION='0\.6\.75'/);});
+ assert.equal(JSON.parse(read('apps/webos/appinfo.json')).version,'0.6.76');
+ assert.match(html,/0\.6\.76/);
+ assert.match(app,/APP_VERSION='0\.6\.76'/);});
 
 test('Home rails only: Recent, Favourites, Continue, Trending',()=>{
  const order=[app.indexOf("['Recent',recentItems('live')]"),

@@ -46,9 +46,9 @@ test('0.6.28 empty Live restores instead of stuck 0; version bumped', () => {
   const app = fs.readFileSync(path.join(root, 'apps/webos/js/app.js'), 'utf8');
   assert.match(app, /Restoring your channels/);
   assert.match(app, /refreshCatalogueBehind\(\)/);
-  assert.match(app, /unseenRows\(rows\)/);
+  assert.match(app, /unseenRows\(slice\)/);
   assert.doesNotMatch(app, /rows\.slice\(catalogueIndex\.rawCount\(\)\)/);
   const appinfo = JSON.parse(fs.readFileSync(
     path.join(root, 'apps/webos/appinfo.json'), 'utf8'));
-  assert.equal(appinfo.version, '0.6.75');
+  assert.equal(appinfo.version, '0.6.76');
 });

@@ -43,13 +43,16 @@
      empty snapshot rather than caching the wrong country. */
   function selectRows(rows, prefs, annotate, limit) {
     var country = preferredCountry(prefs);
-    var out = [];
-    (rows || []).forEach(function (c) {
-      if (out.length >= (limit || MAX_ROWS) || !c || kindOf(c) !== 'live') return;
+    var out = [], max = limit || MAX_ROWS, list = rows || [];
+    /* Break once full (0.6.76): forEach walked all 52k rows on
+       every start-cache persist even after 600 were collected. */
+    for (var i = 0; i < list.length && out.length < max; i++) {
+      var c = list[i];
+      if (!c || kindOf(c) !== 'live') continue;
       if (!c.country && annotate) annotate(c);
-      if (country && (c.country || 'OTHER') !== country) return;
+      if (country && (c.country || 'OTHER') !== country) continue;
       out.push(c);
-    });
+    }
     return out;
   }
   /* Path template only: strip scheme + provider host, keep the

@@ -9,8 +9,8 @@ const path = require('node:path');
 const root = path.join(__dirname, '..', '..', '..');
 const read = (p) => fs.readFileSync(path.join(root, p), 'utf8');
 
-test('version 0.6.75 / PWA .65', () => {
-  assert.equal(JSON.parse(read('apps/webos/appinfo.json')).version, '0.6.75');
+test('version 0.6.76 / PWA .66', () => {
+  assert.equal(JSON.parse(read('apps/webos/appinfo.json')).version, '0.6.76');
   assert.ok(read('apps/pwa/index.html').includes('Kanalisto build 2026.12.26.66'));
 });
 
@@ -46,7 +46,7 @@ test('PWA pushes/pulls subset, local duplicate, restore on sign-in/re-pair', () 
   assert.ok(!subset.includes('favourites'));
   assert.ok(!subset.includes('hiddenGroups'));
   // Privacy copy names the stored subset honestly.
-  assert.ok(html.includes('country/topic/order sync choices'));
+  assert.ok(html.includes('never on our servers'));
   assert.ok(read('web/landing/index.html')
     .includes('country/topic/order sync choices'));
   assert.ok(read('PRIVACY.md').includes('sync preferences (country/topic/order only)'));

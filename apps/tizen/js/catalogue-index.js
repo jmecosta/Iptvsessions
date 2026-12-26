@@ -77,10 +77,13 @@
       .replace(/\((19|20)\d{2}\)/g, ' ').replace(/\s+/g, ' ').trim();
   }
   function compareLatest(a, b) {
+    /* Cached at index time (0.6.76): fold+regex per comparison
+       made sorting 18k movies a multi-second lock. */
     var ya = a._year == null ? (a._year = yearOf(a)) : a._year;
     var yb = b._year == null ? (b._year = yearOf(b)) : b._year;
     if (yb !== ya) return yb - ya;
-    var ta = titleKey(a), tb = titleKey(b);
+    var ta = a._titleKey == null ? (a._titleKey = titleKey(a)) : a._titleKey;
+    var tb = b._titleKey == null ? (b._titleKey = titleKey(b)) : b._titleKey;
     return ta < tb ? -1 : ta > tb ? 1 : 0;
   }
   function score(c, q) {
@@ -132,6 +135,9 @@
           name: (countryMod && countryMod.NAMES[code]) || code,
           count: 0 });
         entry.count++;
+      }
+      if (c._kind === 'movies' || c._kind === 'series') {
+        c._year = yearOf(c); c._titleKey = titleKey(c);
       }
       var nameKey = fold(c.displayName || c.name);
       (byName[nameKey] || (byName[nameKey] = [])).push(c);
@@ -245,10 +251,15 @@
       return out;
     }
 
-    function groups(key, collect) {
+    function groups(key, collect, hint) {
       var cacheKey = version + '|' + key;
       if (groupsCache[cacheKey]) return groupsCache[cacheKey];
-      var out = collect(combiner.list());
+      /* Scan only the section pool, never all 52k rows (0.6.76). */
+      var pool = combiner.list();
+      if (hint && hint.kind === 'live' && hint.country)
+        pool = liveByCountry[hint.country] || [];
+      else if (hint && byKind[hint.kind]) pool = byKind[hint.kind];
+      var out = collect(pool);
       groupsCache[cacheKey] = out;
       return out;
     }

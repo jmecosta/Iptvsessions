@@ -83,6 +83,48 @@
     return out;
   }
 
+  function yieldUi() {
+    return new Promise(function (r) { setTimeout(r, 0); });
+  }
+  /* Chunked slimming (0.6.76): 52k rows in one pass locked the TV
+     on every snapshot schedule. <=8ms slices, yields between. */
+  function slimRowsAsync(rows, helpers) {
+    rows = rows || [];
+    var seen = {}, out = [], i = 0;
+    function step() {
+      var start = Date.now();
+      while (i < rows.length) {
+        var row = slimRow(rows[i], helpers); i++;
+        if (row) {
+          var key = row.kind + '|' + row.id + '|' + row.name;
+          if (!seen[key]) { seen[key] = 1; out.push(row); }
+        }
+        if ((i & 255) === 0 && Date.now() - start >= 8) break;
+      }
+      if (i < rows.length) return yieldUi().then(step);
+      return Promise.resolve(out);
+    }
+    return step();
+  }
+  /* Chunked JSON for the rows payload: one JSON.stringify of the
+     whole catalogue was another multi-second lock. */
+  function stringifyRows(rows) {
+    var parts = ['{"rows":['], i = 0;
+    function step() {
+      var start = Date.now();
+      while (i < rows.length) {
+        var slice = rows.slice(i, i + 1000); i += slice.length;
+        parts.push(slice.map(function (r) {
+          return JSON.stringify(r); }).join(','));
+        if (i < rows.length) parts.push(',');
+        if (Date.now() - start >= 8) break;
+      }
+      if (i < rows.length) return yieldUi().then(step);
+      parts.push(']}');
+      return Promise.resolve(parts.join(''));
+    }
+    return step();
+  }
   function encodeText(text) {
     if (global.TextEncoder) return new global.TextEncoder().encode(text);
     var bin = unescape(encodeURIComponent(text));
@@ -129,8 +171,9 @@
   function buildPayload(rows, opts) {
     opts = opts || {};
     var generatedAt = opts.generatedAt || new Date().toISOString();
-    var inner = JSON.stringify({ rows: rows });
-    return gzipB64url(inner, opts.CompressionStream).then(function (data) {
+    return stringifyRows(rows).then(function (inner) {
+      return gzipB64url(inner, opts.CompressionStream);
+    }).then(function (data) {
       var prefs = countryPrefs(opts.prefs);
       if (data) {
         var gz = { version: 1, encoding: 'gzip', generatedAt: generatedAt,
@@ -216,7 +259,8 @@
         .then(function (keyData) {
           var publicKeyJwk = keyData && keyData.publicKeyJwk;
           if (!publicKeyJwk) return false;
-          var rows = deps.getRows ? deps.getRows() : [];
+          return Promise.resolve(deps.getRows ? deps.getRows() : [])
+            .then(function (rows) {
           if (!rows || !rows.length) return false;
           var payloadOpts = Object.assign({}, deps, {
             prefs: deps.getPrefs ? deps.getPrefs() : deps.prefs });
@@ -245,6 +289,7 @@
             });
             return chain.then(function () { return true; });
           });
+            });
         })
         .then(finish, function () { return finish(false); });
     }
@@ -277,6 +322,7 @@
     logoOf: logoOf,
     countryPrefs: countryPrefs,
     slimRows: slimRows,
+    slimRowsAsync: slimRowsAsync,
     buildPayload: buildPayload,
     gzipB64url: gzipB64url,
     chunkCiphertext: chunkCiphertext,

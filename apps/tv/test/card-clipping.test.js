@@ -56,10 +56,10 @@ test('0.6.41 focus manager ensureVisible, verbatim across TVs', () => {
 });
 
 test('version 0.6.52', () => {
-  assert.equal(JSON.parse(read('apps/webos/appinfo.json')).version, '0.6.75');
-  assert.match(read('apps/webos/js/app.js'), /APP_VERSION='0\.6\.75'/);
-  assert.match(read('apps/webos/index.html'), /v0\.6\.75/);
+  assert.equal(JSON.parse(read('apps/webos/appinfo.json')).version, '0.6.76');
+  assert.match(read('apps/webos/js/app.js'), /APP_VERSION='0\.6\.76'/);
+  assert.match(read('apps/webos/index.html'), /v0\.6\.76/);
   assert.equal(JSON.parse(read(
     'apps/webos-service/com.kanalisto.app.service/package.json')).version,
-    '0.6.75');
+    '0.6.76');
 });

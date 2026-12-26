@@ -114,20 +114,31 @@
      flagged stale so the caller discards it instead of caching it. */
   function computeTokens(rows, epochKey, opts) {
     opts = opts || {};
-    var chunkSize = Math.max(1, opts.chunkSize || 400);
+    var chunkSize = Math.max(1, opts.chunkSize || 200);
     var yieldFn = opts.yieldFn || function () {
       return new Promise(function (r) { setTimeout(r, 0); });
     };
     var byNormalized = {}, order = [];
-    (rows || []).forEach(function (row) {
-      var normalized = normalizeTitle(rowTitle(row));
-      if (!normalized) return;
-      if (!byNormalized[normalized]) {
-        byNormalized[normalized] = [];
-        order.push(normalized);
+    /* Normalize in yielded slices too (0.6.76): this pre-pass over
+       the whole catalogue was synchronous before chunking began. */
+    var allRows = rows || [], normAt = 0;
+    function normalizeStep() {
+      var start = Date.now();
+      while (normAt < allRows.length) {
+        var row = allRows[normAt++];
+        var normalized = normalizeTitle(rowTitle(row));
+        if (normalized) {
+          if (!byNormalized[normalized]) {
+            byNormalized[normalized] = [];
+            order.push(normalized);
+          }
+          byNormalized[normalized].push(row);
+        }
+        if ((normAt & 255) === 0 && Date.now() - start >= 8) break;
       }
-      byNormalized[normalized].push(row);
-    });
+      if (normAt < allRows.length) return yieldFn().then(normalizeStep);
+      return Promise.resolve();
+    }
     var tokenToRow = {}, rowKeyToToken = {}, normalizedToToken = {};
     var at = 0;
     function step() {
@@ -157,7 +168,7 @@
         return at < order.length ? yieldFn().then(step) : step();
       });
     }
-    return step();
+    return normalizeStep().then(step);
   }
 
   /* Map backend aggregates [{token, plays, totalPlays}] to local
