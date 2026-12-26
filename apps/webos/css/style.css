@@ -520,6 +520,11 @@ textarea.focused,textarea:focus{
  border-color:transparent!important;box-shadow:0 0 0 4px #fff}
 
 /* 0.6.73 Home rails: containment keeps one rail's paint/layout
-   off the rest; incremental DOM updates preserve scroll. */
+   off the rest; incremental DOM updates preserve scroll.
+   0.6.86: the anti-collapse min-height is Home-only. Unscoped it
+   reserved 60vh in Live/Movies/Series/Videos too, where
+   #homeRails is emptied — a huge blank gap pushed Recent and
+   the grid below the fold in every section. */
 .rail{contain:layout style}
-#homeRails{min-height:60vh}
+#view-browse.homeOnly #homeRails{min-height:60vh}
+#homeRails:empty{display:none}

@@ -11,7 +11,7 @@ and loads your channels. Demo catalogue = 200 clearly fake channels
 
 ## Parity with LG webOS (0.6.73)
 
-The Tizen app is the **same TV app** as LG webOS v0.6.85: identical
+The Tizen app is the **same TV app** as LG webOS v0.6.86: identical
 shared modules (Home rails, recycled grid pool, catalogue index,
 start-cache, player policy, subtitles, account/settings) plus two
 Samsung-only modules — `js/platform.js` (media-key registration,

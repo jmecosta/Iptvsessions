@@ -3108,10 +3108,12 @@ function persistSourceConfigs(){
  if(window.KanalistoSecureStore)
   KanalistoSecureStore.set('sources',sourceConfigs);
  renderSourceSettings();}
+var sourceErrors={};
 function renderSourceSettings(){
  var el=$('sourceList');if(!el)return;
  el.textContent=sourceConfigs.length?sourceConfigs.map(function(c){
-  return c.name+' ('+c.type+')';}).join(' \u00b7 '):
+  return c.name+' ('+c.type+')'+(sourceErrors[c.id]
+   ?' \u2014 failed: '+sourceErrors[c.id]:'');}).join(' \u00b7 '):
   'No extra sources yet. Add Plex, Jellyfin, YouTube, Twitch, FAST, RSS or DLNA from your phone: Playlist tab.';}
 var sourcesRefreshPending=false;
 /* Source feed fetch (0.6.82): YouTube/RSS feeds send NO CORS
@@ -3120,7 +3122,7 @@ var sourcesRefreshPending=false;
    Route plain GET feeds through the native TV service (no CORS);
    Samsung has no service but config.xml access origin=* lets its
    browser fetch cross-origin. POST sources (Jellyfin/DLNA) keep browser fetch; Plex GETs
-   go native with allowlisted X-Plex headers (0.6.85). */
+   go native with allowlisted X-Plex headers (0.6.86). */
 function sourceFetch(cfg){
  var nativeOk=window.KanalistoTvService&&KanalistoTvService.available()&&
   KanalistoTvService.fetchText&&
@@ -3135,7 +3137,10 @@ function sourceFetch(cfg){
    return {ok:true,status:200,
     text:function(){return Promise.resolve(text);},
     json:function(){return Promise.resolve(JSON.parse(text));}};
-  });};}
+  },function(e){
+   var m=/^http_status_(\d+)$/.exec((e&&e.code)||'');
+   if(m)return {ok:false,status:Number(m[1])};
+   return browserFetch();});};}
 function refreshSources(){
  if(typeof playerOpen==='function'&&playerOpen()){
   /* Never fetch/merge/render 56 source feeds while a stream is
@@ -3155,8 +3160,10 @@ function refreshSources(){
   return KanalistoSources.fetchSource(cfg,sourceFetch(cfg),
    function(token,userId){cfg.token=token;cfg.userId=userId;
     persistSourceConfigs();})
-  .then(function(rows){buckets[i]=rows||[];})
-  .catch(function(){buckets[i]=[];})
+  .then(function(rows){buckets[i]=rows||[];
+   delete sourceErrors[cfg.id];})
+  .catch(function(e){buckets[i]=[];
+   sourceErrors[cfg.id]=(e&&e.code)||'source_unreachable';})
   /* Yield between feeds: parsing 56 RSS feeds back-to-back (6 at
      a time) starved input/paint (0.6.76). 2 workers + yield. */
   .then(yieldUi).then(worker);}
@@ -3199,8 +3206,11 @@ function addSourceConfigs(rawList){
   if(!mine.length&&sourcesRefreshPending){
    setPairStatus('Sources saved \u2014 loading when playback closes.');
    return mine;}
-  if(!mine.length)throw new Error(
-   'Source added but no titles found. Check server address/login on your phone.');
+  if(!mine.length){
+   var detail=cfgs.map(function(c){
+    return c.name+': '+(sourceErrors[c.id]||'no titles');}).join('; ');
+   throw new Error('Source synced but no content loaded ('+detail+
+    ').');}
   setPairStatus('Ready \u2014 '+mine.length+' titles from '+
    cfgs.length+(cfgs.length>1?' sources.':' source.'));
   return mine;});}
@@ -4038,7 +4048,7 @@ if(diagnosticsToggle)diagnosticsToggle.onclick=function(){
 renderDiagnosticsToggle();
 /* Settings > Account: paired account email, device, catalogue, versions,
    storage mode. No credentials are ever shown. */
-var APP_VERSION='0.6.85';
+var APP_VERSION='0.6.86';
 /* Installed version visible everywhere: header (home/browse), side rail,
    pairing screen, settings About. Service version appended when it answers. */
 function renderVersionBadges(serviceVersion){

@@ -122,3 +122,16 @@ test('plex free providers: vod hubs + epg live, no owned server', async () => {
   assert.equal(JSON.stringify([vodRows, liveRows])
     .includes('SECRETTOKEN'), false);
 });
+
+test('plex provider error is visible, not silent source_empty', async () => {
+  const cfg = S.normalizeConfig({ type: 'plex', name: 'Plex Free',
+    url: 'https://vod.provider.plex.tv', token: 'fake-token',
+    provider: 'vod' });
+  const deny = () => Promise.resolve({ ok: false, status: 401 });
+  await assert.rejects(S.fetchSource(cfg, deny),
+    e => e.code === 'source_http_401');
+  const empty = () => Promise.resolve({ ok: true, status: 200,
+    json: () => Promise.resolve({ MediaContainer: {} }) });
+  await assert.rejects(S.fetchSource(cfg, empty),
+    e => e.code === 'source_empty');
+});

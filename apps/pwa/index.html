@@ -9,12 +9,12 @@
 <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
 <meta name="apple-mobile-web-app-title" content="Kanalisto">
 <meta name="description" content="Kanalisto — bring-your-own-playlist IPTV player. No channels included; your list stays on your TV and phone.">
-<meta name="kanalisto-build" content="2026.12.26.76">
+<meta name="kanalisto-build" content="2026.12.26.77">
 <title>Kanalisto</title>
-<link rel="manifest" href="manifest.webmanifest?v=2026.12.26.76">
-<link rel="icon" type="image/png" sizes="32x32" href="favicon-32.png?v=2026.12.26.76">
-<link rel="icon" type="image/png" sizes="16x16" href="favicon-16.png?v=2026.12.26.76">
-<link rel="apple-touch-icon" sizes="180x180" href="apple-touch-icon.png?v=2026.12.26.76">
+<link rel="manifest" href="manifest.webmanifest?v=2026.12.26.77">
+<link rel="icon" type="image/png" sizes="32x32" href="favicon-32.png?v=2026.12.26.77">
+<link rel="icon" type="image/png" sizes="16x16" href="favicon-16.png?v=2026.12.26.77">
+<link rel="apple-touch-icon" sizes="180x180" href="apple-touch-icon.png?v=2026.12.26.77">
 <style>
 :root{--bg:#070b14;--card:#141b24;--card2:#1a2431;--text:#f2f6fb;--muted:#9fb0c3;--accent:#e50914;--accent2:#ff4d4d;--line:#263244;--danger:#f87171}
 *{box-sizing:border-box}html,body{margin:0;background:var(--bg);color:var(--text);font-family:system-ui,-apple-system,Segoe UI,Roboto,Helvetica,Arial,sans-serif}
@@ -44,7 +44,11 @@ p,li{color:var(--muted);line-height:1.5}label{display:block;font-size:13px;color
 .btn.secondary{background:var(--card2);color:var(--text);border:1px solid var(--line)}
 .btn:disabled{opacity:.5}
 .status{font-size:14px;margin-top:10px;color:var(--accent2);word-break:break-word}.status.err{color:var(--danger)}
-#verdictBanner{position:fixed;left:12px;right:12px;bottom:84px;z-index:120;background:#151d2e;color:#eef2f8;border:1px solid #24314a;border-radius:14px;padding:14px 16px;font-weight:700;box-shadow:0 18px 42px rgba(0,0,0,.45);display:flex;gap:12px;align-items:center;justify-content:space-between}
+/* Verdict banner must never lock the app (0.6.86 report: after
+   Twitch sync the App/Privacy area under it could not be pressed):
+   click-through except its own buttons, capped height. */
+#verdictBanner{position:fixed;left:12px;right:12px;bottom:84px;z-index:120;background:#151d2e;color:#eef2f8;border:1px solid #24314a;border-radius:14px;padding:14px 16px;font-weight:700;box-shadow:0 18px 42px rgba(0,0,0,.45);display:flex;gap:12px;align-items:center;justify-content:space-between;pointer-events:none;max-height:22dvh;overflow:auto}
+#verdictBanner button{pointer-events:auto}
 #verdictBanner.err{border-color:var(--danger);color:#fecaca}
 #verdictBanner button{flex:0 0 auto}
 .addProgress{margin-top:14px;border:1px solid var(--line);border-radius:14px;padding:14px;background:var(--card2)}
@@ -688,7 +692,7 @@ nav button.on{color:#ff4d4d}
       </div>
     </div>
   </section>
-  <footer class="buildFooter">Kanalisto build 2026.12.26.76</footer>
+  <footer class="buildFooter">Kanalisto build 2026.12.26.77</footer>
 </main>
 
 <div id="totpEmailResetLanding" class="totpGate hidden" role="dialog" aria-modal="true" aria-labelledby="totpEmailResetTitle">
@@ -751,19 +755,19 @@ nav button.on{color:#ff4d4d}
   <button data-tab="pricing"><span>€</span>Pricing</button>
 </nav>
 
-<script src="js/config.js?v=2026.12.26.76"></script>
-<script src="js/phone-store.js?v=2026.12.26.76"></script>
-<script src="js/crypto-relay.js?v=2026.12.26.76"></script>
-<script src="js/country.js?v=2026.12.26.76"></script>
-<script src="js/topics.js?v=2026.12.26.76"></script>
-<script src="js/channel-display.js?v=2026.12.26.76"></script>
-<script src="js/demo-art.js?v=2026.12.26.76"></script>
-<script src="js/poster.js?v=2026.12.26.76"></script>
-<script src="js/sample-data.js?v=2026.12.26.76"></script>
-<script src="js/qr.js?v=2026.12.26.76"></script>
-<script src="js/pairing-state.js?v=2026.12.26.76"></script>
-<script src="js/playlist-progress.js?v=2026.12.26.76"></script>
-<script src="js/history-nav.js?v=2026.12.26.76"></script>
+<script src="js/config.js?v=2026.12.26.77"></script>
+<script src="js/phone-store.js?v=2026.12.26.77"></script>
+<script src="js/crypto-relay.js?v=2026.12.26.77"></script>
+<script src="js/country.js?v=2026.12.26.77"></script>
+<script src="js/topics.js?v=2026.12.26.77"></script>
+<script src="js/channel-display.js?v=2026.12.26.77"></script>
+<script src="js/demo-art.js?v=2026.12.26.77"></script>
+<script src="js/poster.js?v=2026.12.26.77"></script>
+<script src="js/sample-data.js?v=2026.12.26.77"></script>
+<script src="js/qr.js?v=2026.12.26.77"></script>
+<script src="js/pairing-state.js?v=2026.12.26.77"></script>
+<script src="js/playlist-progress.js?v=2026.12.26.77"></script>
+<script src="js/history-nav.js?v=2026.12.26.77"></script>
 <script>
 "use strict";
 /* Bundled demo: 32 invented example cards (js/sample-data.js, shared
@@ -3217,8 +3221,10 @@ function showVerdict(msg, err, sticky){
   $("verdictText").textContent = msg;
   bar.className = err ? "err" : "";
   clearTimeout(verdictTimer);
-  if(!sticky) verdictTimer = setTimeout(() => bar.classList.add("hidden"),
-    err ? 30000 : 15000);
+  /* Sticky progress verdicts still auto-dismiss: a hung TV wait
+     must not leave a permanent overlay over the app. */
+  verdictTimer = setTimeout(() => bar.classList.add("hidden"),
+    sticky ? 25000 : err ? 30000 : 15000);
 }
 $("verdictCloseBtn").onclick = () => $("verdictBanner").classList.add("hidden");
 $("verdictViewBtn").onclick = () => {
@@ -4050,7 +4056,7 @@ $("saveCustomizeBtn").onclick=async()=>{
 <script>
 (function registerKanalistoServiceWorker(){
   if(!("serviceWorker" in navigator)) return;
-  var build = "2026.12.26.76";
+  var build = "2026.12.26.77";
   var hadController = !!navigator.serviceWorker.controller;
   var reloadKey = "kanalisto_sw_reloaded_" + build;
   navigator.serviceWorker.addEventListener("controllerchange", function() {
@@ -4072,6 +4078,6 @@ $("saveCustomizeBtn").onclick=async()=>{
     .catch(function() {});
 })();
 </script>
-<script src="install.js?v=2026.12.26.76" defer></script>
+<script src="install.js?v=2026.12.26.77" defer></script>
 </body>
 </html>

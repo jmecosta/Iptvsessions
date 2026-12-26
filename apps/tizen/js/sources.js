@@ -36,7 +36,7 @@
       password: String(raw.password || ''),
       token: String(raw.token || '').trim(),
       userId: String(raw.userId || '').trim(),
-      /* Plex free providers (0.6.85): 'vod' = free movies/shows,
+      /* Plex free providers (0.6.86): 'vod' = free movies/shows,
          'epg' = free Live TV, '' = user's own server. Inferred
          from the provider host so older configs still work. */
       provider: String(raw.provider || '').trim().toLowerCase(),
@@ -365,7 +365,7 @@
       { headers: plexHeaders(cfg) })
       .then(function (r) { return r.json(); });
   }
-  function fetchPlexSections(cfg, fetchImpl) {
+  function fetchPlexSections(cfg, fetchImpl, onError) {
     return plexJson(cfg, fetchImpl, '/library/sections')
     .then(function (data) {
       var dirs = (data && data.MediaContainer &&
@@ -380,11 +380,12 @@
             '&X-Plex-Container-Size=500')
           .then(function (j) {
             return acc.concat(plexHubRows(cfg, j));
-          }).catch(function () { return acc; });
+          }).catch(function (e) {
+            if (onError) onError(e); return acc; });
         });
       });
       return chain;
-    }).catch(function () { return []; });
+    }).catch(function (e) { if (onError) onError(e); return []; });
   }
   /* Expand free-VOD shows to episodes (a show row alone cannot
      play): children, then first season's children if needed. */
@@ -423,9 +424,13 @@
     });
   }
   function fetchPlex(cfg, fetchImpl) {
+    var firstError = null;
+    var noteError = function (e) {
+      if (!firstError && e && e.code) firstError = e; };
     if (!cfg.provider) {
-      return fetchPlexSections(cfg, fetchImpl).then(function (rows) {
-        if (!rows.length) throw fail('source_empty');
+      return fetchPlexSections(cfg, fetchImpl, noteError)
+      .then(function (rows) {
+        if (!rows.length) throw firstError || fail('source_empty');
         return dedupeRows(rows);
       });
     }
@@ -440,18 +445,22 @@
       chain = chain.then(function (acc) {
         return plexJson(cfg, fetchImpl, p).then(function (j) {
           return acc.concat(plexHubRows(cfg, j));
-        }).catch(function () { return acc; });
+        }).catch(function (e) { noteError(e); return acc; });
       });
     });
     return chain.then(function (rows) {
-      return fetchPlexSections(cfg, fetchImpl).then(function (more) {
+      return fetchPlexSections(cfg, fetchImpl, noteError)
+      .then(function (more) {
         return dedupeRows(rows.concat(more));
       });
     }).then(function (rows) {
       return expandPlexShows(cfg, fetchImpl, rows);
     }).then(function (rows) {
       rows = dedupeRows(rows);
-      if (!rows.length) throw fail('source_empty');
+      /* Visible verdict (0.6.86): Plex synced but no content was
+         a silent source_empty — every hub/section error was
+         swallowed. Report the real provider error code. */
+      if (!rows.length) throw firstError || fail('source_empty');
       return rows;
     });
   }

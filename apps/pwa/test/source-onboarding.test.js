@@ -9,7 +9,7 @@ test('source onboarding: card per source, no dropdown', () => {
   for (const t of ['playlist','youtube','plex','jellyfin','emby','twitch','fast','rss','dlna'])
     assert.ok(html.includes(`data-source="${t}"`), t);
   assert.ok(!html.includes('id="sourceType"'));
-  assert.ok(html.includes('Kanalisto build 2026.12.26.76'));
+  assert.ok(html.includes('Kanalisto build 2026.12.26.77'));
   // Compact premium grid: 4 across, own-drawn brand-colour glyphs, no letter tiles
   assert.ok(html.includes('grid-template-columns:repeat(3,1fr)'));
   // Playlist is an equal provider card; tap opens its setup detail
@@ -181,4 +181,10 @@ test('source batch is ONE relay (single-slot relay must not overwrite)', () => {
   assert.ok(html.includes('{ sourceConfig: configs[0] }'));
   assert.ok(!html.includes('sourceConfig: configs[i]'));
   assert.ok(html.includes('your TV is loading them now'));
+});
+
+test('verdict banner never locks the app', () => {
+  assert.match(html, /#verdictBanner\{[^}]*pointer-events:none/);
+  assert.match(html, /#verdictBanner button\{pointer-events:auto\}/);
+  assert.match(html, /sticky \? 25000/);
 });

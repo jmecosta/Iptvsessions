@@ -156,7 +156,12 @@
   function fetchText(url, headers) {
     return call('fetchText', { url: url, headers: headers || {} }, 30000)
       .then(function (r) { return r && typeof r.text === 'string' ? r.text : null; })
-      .catch(function () { return null; });
+      .catch(function (e) {
+        /* HTTP status from the provider is a real verdict, not
+           "service unavailable": propagate it (0.6.86) instead of
+           falling back to a CORS-blocked browser fetch. */
+        if (e && /^http_status_\d+$/.test(e.code || '')) throw e;
+        return null; });
   }
   function getStreamDiagnostics() {
     return call('getStreamDiagnostics', {}, 5000)

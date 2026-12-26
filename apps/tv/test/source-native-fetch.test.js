@@ -57,10 +57,10 @@ test('TV routes youtube/rss/fast GET feeds via native service', () => {
   for (const app of ['webos', 'tizen']) {
     const js = read('apps/' + app + '/js/app.js');
     const tvs = read('apps/' + app + '/js/tv-service.js');
-    assert.match(tvs, /function fetchText\(url\)/, app);
+    assert.match(tvs, /function fetchText\(url, headers\)/, app);
     assert.match(tvs, /fetchText: fetchText/, app);
     assert.match(js, /function sourceFetch\(cfg\)/, app);
-    assert.match(js, /\^\(youtube\|rss\|fast\)\$/, app);
+    assert.match(js, /\^\(youtube\|rss\|fast\|plex\)\$/, app);
     assert.match(js, /fetchSource\(cfg,sourceFetch\(cfg\)/, app);
     /* Samsung fallback: cross-origin access stays declared. */
   }
