@@ -512,3 +512,8 @@ textarea.focused,textarea:focus{
 .chip.on.focused,.chip.on:focus{border-color:transparent!important}
 .toolbar .searchInput.focused,.toolbar .searchInput:focus{
  border-color:transparent!important;box-shadow:0 0 0 4px #fff}
+
+/* 0.6.73 Home rails: containment keeps one rail's paint/layout
+   off the rest; incremental DOM updates preserve scroll. */
+.rail{contain:layout style}
+#homeRails{min-height:60vh}

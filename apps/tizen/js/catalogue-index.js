@@ -298,6 +298,13 @@
       },
       version: function () { return version; },
       kindCounts: function () { return kindCounts; },
+      /* Home rails scan only their kind pool (live: chosen-country
+         pool), never the whole 52k catalogue per rail (0.6.73). */
+      pool: function (kind, country) {
+        if (kind === 'live' && country && country !== 'All')
+          return liveByCountry[country] || [];
+        return byKind[kind] || [];
+      },
       poolSize: function (hint) {
         if (hint && hint.kind === 'live' && hint.country)
           return (liveByCountry[hint.country] || []).length;

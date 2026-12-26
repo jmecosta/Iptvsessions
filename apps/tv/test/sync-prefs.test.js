@@ -9,9 +9,9 @@ const path = require('node:path');
 const root = path.join(__dirname, '..', '..', '..');
 const read = (p) => fs.readFileSync(path.join(root, p), 'utf8');
 
-test('version 0.6.72 / PWA .63', () => {
-  assert.equal(JSON.parse(read('apps/webos/appinfo.json')).version, '0.6.72');
-  assert.ok(read('apps/pwa/index.html').includes('Kanalisto build 2026.12.26.63'));
+test('version 0.6.73 / PWA .63', () => {
+  assert.equal(JSON.parse(read('apps/webos/appinfo.json')).version, '0.6.73');
+  assert.ok(read('apps/pwa/index.html').includes('Kanalisto build 2026.12.26.64'));
 });
 
 test('TV polls sync prefs, merges subset, seeds from local duplicate', () => {

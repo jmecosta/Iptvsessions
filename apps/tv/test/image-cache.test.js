@@ -57,7 +57,7 @@ test('0.6.24 broken img: initials fallback, no outline, persistent broken set', 
 test('0.6.36 preload Home rails artwork into service cache', () => {
   const app = read('apps/webos/js/app.js');
   assert.match(app, /function preloadArtwork\(channels\)/);
-  assert.match(app, /preloadArtwork\(homeRails\.reduce/);
+  assert.match(app, /preloadArtwork\(visibleArt\)/);
   assert.match(app, /recentItems\('live'\)/);
   assert.match(app, /favouriteItems\(\)/);
   const proxy = read(
@@ -70,5 +70,5 @@ test('0.6.36 preload Home rails artwork into service cache', () => {
   assert.match(service, /new StreamProxy\(\{ store: store \}\)/);
   assert.match(service, /imageCache\.stats\(\)/);
   const appinfo = JSON.parse(read('apps/webos/appinfo.json'));
-  assert.equal(appinfo.version, '0.6.72');
+  assert.equal(appinfo.version, '0.6.73');
 });

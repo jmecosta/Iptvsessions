@@ -3,8 +3,8 @@ const root=path.join(__dirname,'../../..');
 const player=require(path.join(root,'apps/webos/js/player.js'));
 const app=fs.readFileSync(path.join(root,'apps/webos/js/app.js'),'utf8');
 test('silent candidate fails fast, progressing buffer gets time',()=>{
- assert.equal(player.startTimeout(false,false),5000);
- assert.equal(player.startTimeout(false,true),10000);
+ assert.equal(player.startTimeout(false,false),4000);
+ assert.equal(player.startTimeout(false,true),7000);
  assert.equal(player.startTimeout(true,false),6000);
  assert.equal(player.startTimeout(true,true),12000);});
 test('unknown VOD container forces Starfish selection',()=>{
@@ -17,4 +17,4 @@ test('direct starts synchronously, proxy lazy, local profile cache',()=>{
  assert.doesNotMatch(app,/Promise\.all\(jobs\)/);
  assert.match(app,/Interleave variants/);});
 test('version 0.6.52',()=>{
- assert.equal(JSON.parse(fs.readFileSync(path.join(root,'apps/webos/appinfo.json'),'utf8')).version,'0.6.72');});
+ assert.equal(JSON.parse(fs.readFileSync(path.join(root,'apps/webos/appinfo.json'),'utf8')).version,'0.6.73');});

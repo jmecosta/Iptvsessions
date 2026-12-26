@@ -9,7 +9,7 @@ test('source onboarding: card per source, no dropdown', () => {
   for (const t of ['playlist','youtube','plex','jellyfin','emby','twitch','fast','rss','dlna'])
     assert.ok(html.includes(`data-source="${t}"`), t);
   assert.ok(!html.includes('id="sourceType"'));
-  assert.ok(html.includes('Kanalisto build 2026.12.26.63'));
+  assert.ok(html.includes('Kanalisto build 2026.12.26.64'));
   // Compact premium grid: 4 across, own-drawn brand-colour glyphs, no letter tiles
   assert.ok(html.includes('grid-template-columns:repeat(3,1fr)'));
   // Playlist is an equal provider card; tap opens its setup detail
@@ -129,4 +129,11 @@ test('one-click twitch/plex/jellyfin, url-only fast/rss/dlna, no backend tokens'
   }
   const emby = html.slice(html.indexOf('emby:{'), html.indexOf('fast:{'));
   assert.ok(emby.includes('url:true') && emby.includes('user:true'));
+});
+
+test('source batch is ONE relay (single-slot relay must not overwrite)', () => {
+  assert.ok(html.includes('{ sourceConfigs: configs }'));
+  assert.ok(html.includes('{ sourceConfig: configs[0] }'));
+  assert.ok(!html.includes('sourceConfig: configs[i]'));
+  assert.ok(html.includes('your TV is loading them now'));
 });

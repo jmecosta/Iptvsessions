@@ -117,20 +117,25 @@ test('onboarding: pair -> encrypted-import -> TV decrypts, ready', async () => {
   assert.equal(app.onboardingService.markReady(tv.deviceId).onboardingStatus, 'ready');
 });
 
-test('encrypted-import ciphertext cap is large; tv-fetch stays small', async () => {
+test('ciphertext caps: tv-fetch fits a source batch, still bounded', async () => {
   const app = makeApp();
   const { publicJwk } = await rsaKeypair();
   const { tv, user } = await pairedTv(app, publicJwk);
-  const big = 'A'.repeat(100000); // > 8192, valid base64url shape
+  const big = 'A'.repeat(100000); // batch-sized, valid base64url shape
   const ok = app.credentialRelayService.upload(tv.deviceId, user.id, {
     purpose: 'encrypted-import', algorithm: 'RSA-OAEP-256+A256GCM',
     wrappedKey: 'AAAA', iv: 'AAAA', ciphertext: big,
   });
   assert.ok(ok.relayId);
-  assert.throws(() => app.credentialRelayService.upload(tv.deviceId, user.id, {
+  const batch = app.credentialRelayService.upload(tv.deviceId, user.id, {
     purpose: 'tv-fetch', algorithm: 'RSA-OAEP-256+A256GCM',
     wrappedKey: 'AAAA', iv: 'AAAA', ciphertext: big,
-  }), /max 8192/);
+  });
+  assert.ok(batch.relayId, '200-subscription batch fits tv-fetch');
+  assert.throws(() => app.credentialRelayService.upload(tv.deviceId, user.id, {
+    purpose: 'tv-fetch', algorithm: 'RSA-OAEP-256+A256GCM',
+    wrappedKey: 'AAAA', iv: 'AAAA', ciphertext: 'A'.repeat(200000),
+  }), /max 131072/);
   assert.throws(() => app.credentialRelayService.upload(tv.deviceId, user.id, {
     purpose: 'credentials', algorithm: 'RSA-OAEP-256+A256GCM',
     wrappedKey: 'AAAA', iv: 'AAAA', ciphertext: 'AAAA',

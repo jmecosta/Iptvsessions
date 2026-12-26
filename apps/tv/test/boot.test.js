@@ -70,7 +70,7 @@ test('0.6.13 splash full-screen staged, deadline, retry/home fallback', () => {
   assert.equal(Boot.TIMEOUTS.backendPageMs, undefined);
   const appinfo = JSON.parse(fs.readFileSync(
     path.join(root, 'apps/webos/appinfo.json'), 'utf8'));
-  assert.equal(appinfo.version, '0.6.72');
+  assert.equal(appinfo.version, '0.6.73');
 });
 
 test('0.6.13 paging ends on short/empty page, actual total (35000/40000)', () => {

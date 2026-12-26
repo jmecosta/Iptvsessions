@@ -66,12 +66,12 @@ test('auto-hide only when untouched and actually playing',()=>{
 
 test('recent first only Home/Live main pages, search keeps relevance',()=>{
  assert.match(app,/function sortRecentFirst\(list\)/);
- assert.match(app,/if\(!q&&\(section==='home'\|\|section==='live'\)\)\s*filtered=sortRecentFirst\(filtered\.slice\(\)\)/);
+ assert.match(app,/if\(!q&&section==='live'\)\s*filtered=sortRecentFirst\(filtered\.slice\(\)\)/);
  // Overlay must NOT recent-sort: no sortRecentFirst in liveChannelList.
  const list=app.slice(app.indexOf('function liveChannelList()'),
   app.indexOf('function channelListCurrentIndex()'));
  assert.doesNotMatch(list,/sortRecentFirst/);
- assert.match(list,/KanalistoChannelList\.stableOrder\(base,catalogue\)/);
+ assert.match(list,/catalogueIndex\.pool\('live',country\)/); // pool = catalogue order, no sort
  // Current missing from the list is appended, never moved to top.
  assert.match(list,/base=base\.concat\(\[current\]\)/);
  assert.doesNotMatch(list,/\[current\]\.concat\(base\)/);
@@ -110,15 +110,15 @@ test('debug/Timing hidden unless diagnostics enabled in Settings',()=>{
  assert.match(app,/playNote'\)\.textContent='Playback failed/);});
 
 test('version 0.6.52',()=>{
- assert.equal(JSON.parse(read('apps/webos/appinfo.json')).version,'0.6.72');
- assert.match(html,/0\.6\.72/);
- assert.match(app,/APP_VERSION='0\.6\.72'/);});
+ assert.equal(JSON.parse(read('apps/webos/appinfo.json')).version,'0.6.73');
+ assert.match(html,/0\.6\.73/);
+ assert.match(app,/APP_VERSION='0\.6\.73'/);});
 
 test('Home rails only: Recent, Favourites, Continue, Trending',()=>{
  const order=[app.indexOf("['Recent',recentItems('live')]"),
   app.indexOf("['Favourites',favouriteItems()]"),
   app.indexOf("['Continue watching',recentItems('vod')]"),
-  app.indexOf("['Popular in your list',trendItems.slice(0,20)]")];
+  app.indexOf("['Popular in your list',trendItems.slice(0,14)]")];
  assert.ok(order.every(i=>i>=0));
  assert.deepEqual(order,order.slice().sort((a,b)=>a-b));
  // No country/search/chips chrome on Home; Search lands on Live.

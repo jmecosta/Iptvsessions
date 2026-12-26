@@ -393,7 +393,7 @@
     /* Fast fail (0.6.38): a silent movie candidate gets 6s, one
        with bytes/metadata 12s. The old 10s/25s per candidate over
        a 10-candidate chain was the ~60s Donnie Darko start. */
-    return vod ? (progress ? 12000 : 6000) : (progress ? 10000 : 5000);
+    return vod ? (progress ? 12000 : 6000) : (progress ? 7000 : 4000);
   }
   /* Whole start budget before giving up/re-probing: no candidate
      chain may sit near a minute again. */

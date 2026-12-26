@@ -9,7 +9,9 @@ const app = read('apps/webos/js/app.js');
 
 test('0.6.40 Movies/Series sections lead with a Recent rail', () => {
   /* Exact-kind recent lookup, deduped, most-recent first. */
-  assert.match(app, /kind==='movies'\|\|kind==='series'\)&&k!==kind/);
+  assert.match(app, /kind!=='live'&&kind!=='vod'&&k!==kind/);
+  // Videos Recent is exact-kind too: live channels never leak in.
+  assert.match(app, /live never leaks into Videos/);
   assert.match(app, /if\(seen\[recentKey\(c\)\]\)return;/);
   /* Rail rendered inside each VOD section above the grid. */
   assert.match(app, /var recentVod=recentItems\(section\);/);
@@ -24,7 +26,7 @@ test('0.6.40 Movies/Series sections lead with a Recent rail', () => {
 
 test('0.6.40 episode play records parent series in Recent', () => {
   assert.match(app, /var recentChannel=\(c\._episode&&seriesContext&&seriesContext\.series\)/);
-  assert.match(app, /key:recentKey\(recentChannel\)/);
+  assert.match(app, /key:newRecentKey/);
   /* Legacy "Title S1E2" entries resolve to the parent series. */
   assert.match(app, /function recentLookupName\(name\)/);
   assert.match(app, /replace\(\/\\s\+S\\d\+E\\d\+\$\/i,''\)/);
@@ -34,10 +36,10 @@ test('0.6.40 episode play records parent series in Recent', () => {
 });
 
 test('version 0.6.52', () => {
-  assert.equal(JSON.parse(read('apps/webos/appinfo.json')).version, '0.6.72');
-  assert.match(app, /APP_VERSION='0\.6\.72'/);
-  assert.match(read('apps/webos/index.html'), /v0\.6\.72/);
+  assert.equal(JSON.parse(read('apps/webos/appinfo.json')).version, '0.6.73');
+  assert.match(app, /APP_VERSION='0\.6\.73'/);
+  assert.match(read('apps/webos/index.html'), /v0\.6\.73/);
   assert.equal(JSON.parse(read(
     'apps/webos-service/com.kanalisto.app.service/package.json')).version,
-    '0.6.72');
+    '0.6.73');
 });

@@ -22,9 +22,11 @@ const {
 
 const RELAY_TTL_MS = 10 * 60 * 1000;
 const PURPOSES = ['tv-fetch', 'encrypted-import'];
-// Credential-sized payloads (tv-fetch) stay small; encrypted-import
-// carries a whole catalogue inside the ciphertext (body limit is 25 MB).
-const MAX_CIPHERTEXT_CHARS = { 'tv-fetch': 8192, 'encrypted-import': 20 * 1000 * 1000 };
+// tv-fetch carries a playlist login OR a batch of source configs
+// (up to 200 YouTube/Twitch subscriptions in one relay, ~64k chars
+// ciphertext); encrypted-import carries a whole catalogue inside
+// the ciphertext (body limit is 25 MB).
+const MAX_CIPHERTEXT_CHARS = { 'tv-fetch': 131072, 'encrypted-import': 20 * 1000 * 1000 };
 
 class CredentialRelayService {
   constructor({ relayRepository, deviceRepository, now = () => Date.now(), ttlMs = RELAY_TTL_MS }) {

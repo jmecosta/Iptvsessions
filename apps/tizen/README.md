@@ -9,9 +9,9 @@ enter the code, add your playlist there — the TV decrypts its login locally
 and loads your channels. Demo catalogue = 200 clearly fake channels
 (`example.com` URLs) that will not play, behind a secondary button.
 
-## Parity with LG webOS (0.6.72)
+## Parity with LG webOS (0.6.73)
 
-The Tizen app is the **same TV app** as LG webOS v0.6.72: identical
+The Tizen app is the **same TV app** as LG webOS v0.6.73: identical
 shared modules (Home rails, recycled grid pool, catalogue index,
 start-cache, player policy, subtitles, account/settings) plus two
 Samsung-only modules — `js/platform.js` (media-key registration,

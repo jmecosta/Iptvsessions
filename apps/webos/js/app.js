@@ -417,6 +417,20 @@ function search(){enforceCountrySelection();
  /* Home "All" is the flat live-channel list for the chosen country
     (Portugal: ~450, not 27,949 with every movie/series mixed in);
     movies/series live in their sections, typed search spans kinds. */
+ /* Home fast path (0.6.73): rails never use `filtered`, yet every
+    search()/merge/prefs tick filtered+recent-sorted up to 25k live
+    rows before rebuilding Home — the "shows stuff, then tucked to
+    Recent/Live, slow" jank. Home only needs counts + rails. */
+ if(section==='home'&&!q){
+  filtered=[];
+  var hkc=kindCounts();
+  $('timing').textContent=hkc.live.toLocaleString()+' channels';
+  $('searchLabel').textContent='Search\u2026';
+  $('stats').textContent=hkc.live.toLocaleString()+' live \u00b7 '+
+   hkc.movies.toLocaleString()+' movies \u00b7 '+
+   hkc.series.toLocaleString()+' series \u00b7 '+
+   (hkc.videos||0).toLocaleString()+' videos';
+  renderHome();refreshNav();return;}
  var hint=q?null:(isVodSection()||section==='videos')?{kind:section}
   :{kind:'live',country:country!=='All'?country:null};
  filtered=catalogueIndex.query(fkey+'|'+prefsVersion,q,function(c){
@@ -428,7 +442,7 @@ function search(){enforceCountrySelection();
    channelGroups(c).indexOf(group)<0&&
    channelGenres(c).indexOf(group)<0)return false;
   return true;},hint);
- if(!q&&(section==='home'||section==='live'))
+ if(!q&&section==='live')
   filtered=sortRecentFirst(filtered.slice());
  $('timing').textContent=filtered.length.toLocaleString()+' channels';
  $('searchLabel').textContent=$('search').value.trim()||'Search\u2026';
@@ -494,8 +508,14 @@ function persistStartCache(){
   }else KanalistoStartCache.save(localStorage,snap);}}
 function persistStartCacheSoon(){
  if(startCacheTimer)return;
+ /* Never scan/stringify/encrypt the catalogue 250ms after Play:
+    that froze the UI while the stream was loading (0.6.73).
+    Defer until playback settles; recent itself is already saved. */
+ var delay=(typeof playerOpen==='function'&&playerOpen())?6000:250;
  startCacheTimer=setTimeout(function(){startCacheTimer=null;
-  persistStartCache();},250);}
+  if(typeof playerOpen==='function'&&playerOpen()&&playbackRecovering){
+   persistStartCacheSoon();return;}
+  persistStartCache();},delay);}
 function startCacheDiagLine(){
  return 'Start cache: '+(startCacheSnapshot?
   startCacheSnapshot.rows.length+' channels \u00b7 '+
@@ -843,6 +863,7 @@ function prefetchGridArtworkSoon(){
    viewport offset so it lands pixel-identical. */
 var browseSnapshot=null;
 var recentRailCache={key:'',html:''};
+var homeRailDom={};
 function posterElFor(c){
  var key=c&&(c.displayKey||'');
  var els=document.querySelectorAll('.poster');
@@ -902,10 +923,17 @@ function homeFocusId(){
   if(cards[i].offsetParent!==null){card=cards[i];break;}
  if(card)return card.getAttribute('data-focus-id');
  return section==='home'?'side-home':'searchBtn';}
-/* kind: 'live' | 'vod' (movies+series, Home Continue watching) |
-   'movies' | 'series' (Recent rail inside each VOD section).
+/* kind: 'live' | 'vod' (movies+series+videos, Home Continue
+   watching) | 'movies' | 'series' | 'videos' (Recent rail inside
+   each section — exact kind only, live never leaks into Videos).
    Most-recent first, one card per combined title. */
+var recentItemsCache={key:'',byKind:{}};
 function recentItems(kind){
+ var cacheKey=catalogueIndex.version()+'|'+
+  (recent||[]).map(function(r){return r.key||r.name;}).join(',');
+ if(recentItemsCache.key!==cacheKey)
+  recentItemsCache={key:cacheKey,byKind:{}};
+ if(recentItemsCache.byKind[kind])return recentItemsCache.byKind[kind];
  var seen={},out=[];
  migrateRecent().forEach(function(r){
   var c=findChannel(recentLookupName(r.name),r.group,r.key)||
@@ -914,38 +942,62 @@ function recentItems(kind){
   var k=channelKind(c);
   if(kind==='live'&&k!=='live')return;
   if(kind==='vod'&&k==='live')return;
-  if((kind==='movies'||kind==='series')&&k!==kind)return;
+  if(kind!=='live'&&kind!=='vod'&&k!==kind)return;
   if(seen[recentKey(c)])return;
   seen[recentKey(c)]=1;
   var rm=k!=='live'?resumeMeta(c):'';
   out.push({channel:c,meta:rm||cardMeta(c),
    badge:rm?'Continue':''});});
- return out.slice(0,20);}
+ out=out.slice(0,14);
+ recentItemsCache.byKind[kind]=out;
+ return out;}
+var favouriteItemsCache={key:'',items:null};
 function favouriteItems(){
+ var cacheKey=catalogueIndex.version()+'|'+(favourites||[]).join(',');
+ if(favouriteItemsCache.key===cacheKey&&favouriteItemsCache.items)
+  return favouriteItemsCache.items;
  var seen={},out=[];
  (favourites||[]).forEach(function(key){
-  var c=catalogue.filter(function(x){
+  /* Index lookup first; full scan only as legacy-key fallback.
+     Was catalogue.filter per favourite on every Home render. */
+  var c=findChannel(key,null,key)||catalogue.filter(function(x){
    return channelKey(x)===key||fold(x.name)===key;})[0];
   if(c&&!seen[recentKey(c)]){seen[recentKey(c)]=1;
    out.push({channel:c,meta:cardMeta(c)});}});
- return out.slice(0,20);}
+ out=out.slice(0,14);
+ favouriteItemsCache={key:cacheKey,items:out};
+ return out;}
 /* Mixed category rail: round-robin across sources so a Plex movie
    sits between playlist movies, a YouTube video between RSS/DLNA
    videos, Twitch/FAST between playlist channels. Cached per
    catalogue/prefs version — Home re-renders often, catalogue is 50k+. */
 var mixedRailCache={key:'',rails:{}};
 function mixedCategoryItems(kind,limit){
- var key=catalogue.length+'|'+prefsVersion+'|'+country;
+ var key=catalogueIndex.version()+'|'+prefsVersion+'|'+country+'|'+
+  (sourceConfigs||[]).length;
  if(mixedRailCache.key!==key)mixedRailCache={key:key,rails:{}};
  if(mixedRailCache.rails[kind])return mixedRailCache.rails[kind];
+ /* Kind pool only (live: chosen country), early exit once every
+    expected source bucket is full — was 4 full 52k catalogue scans
+    per Home rebuild (0.6.73). */
+ var pool=catalogueIndex.pool?catalogueIndex.pool(kind,country):catalogue;
+ var expected={playlist:1};
+ (sourceConfigs||[]).forEach(function(c){expected[c.type]=1;});
  var bySource={},order=[];
- catalogue.forEach(function(c){
-  if(channelKind(c)!==kind||!visibleChannel(c))return;
+ for(var pi=0;pi<pool.length;pi++){
+  var c=pool[pi];
+  if(channelKind(c)!==kind)continue;
   if(kind==='live'&&country!=='All'&&!c.sourceType&&
-   (c.country||'OTHER')!==country)return;
+   (c.country||'OTHER')!==country)continue;
   var src=c.sourceType||'playlist';
+  if(bySource[src]&&bySource[src].length>=limit)continue;
+  if(!visibleChannel(c))continue;
   if(!bySource[src]){bySource[src]=[];order.push(src);}
-  if(bySource[src].length<limit)bySource[src].push(c);});
+  bySource[src].push(c);
+  var full=true;
+  for(var e in expected)
+   if(!bySource[e]||bySource[e].length<limit){full=false;break;}
+  if(full)break;}
  var out=[],round=0;
  while(out.length<limit){
   var added=false;
@@ -993,34 +1045,66 @@ function renderHome(){
      per-source rails or sections. Demo follows the same rails. */
   [['Live now','live'],['Movies','movies'],['Series','series'],
    ['Videos','videos']].forEach(function(def){
-   var items=mixedCategoryItems(def[1],20);
+   var items=mixedCategoryItems(def[1],14);
    if(items.length)homeRails.push([def[0],items]);});
-  homeRails.push(['Popular in your list',trendItems.slice(0,20)]);
-  var homeHtml='',homeRow=0;
+  homeRails.push(['Popular in your list',trendItems.slice(0,14)]);
+  /* Incremental rail DOM (0.6.73): full innerHTML rebuild on every
+     merge/prefs/trending tick collapsed Home height, reset scroll
+     to Recent/Live and re-decoded every poster. Keep each rail's
+     element; replace only rails whose signature changed, preserve
+     scroll + focus, preload only the visible head of each rail. */
+  var container=$('homeRails'),homeScroll=$('home').scrollTop;
+  var wanted={},homeRow=0,visibleArt=[];
   homeRails.forEach(function(def){
-   if(def[1].length)
-    homeHtml+=railHtml(def[0],def[1],homeRow++,true);});
-  if(!homeHtml){
-   homeHtml='<div class="emptyState"><h2>Nothing here yet</h2>'+
+   if(!def[1].length)return;
+   var title=def[0],row=homeRow++;
+   wanted[title]=1;
+   var sig=row+'|'+def[1].map(function(it){
+    return recentKey(it.channel)+'~'+(it.meta||'')+'~'+(it.badge||'');
+   }).join(',');
+   var entry=homeRailDom[title];
+   if(!entry||entry.sig!==sig){
+    var holder=document.createElement('div');
+    holder.innerHTML=railHtml(title,def[1],row,true);
+    var el=holder.firstChild;
+    if(entry&&entry.el.parentNode===container)
+     container.replaceChild(el,entry.el);
+    else container.appendChild(el);
+    entry={sig:sig,el:el};homeRailDom[title]=entry;
+    visibleArt=visibleArt.concat(def[1].slice(0,8).map(
+     function(it){return it.channel;}));}
+   /* Keep rail order without touching unchanged rails. */
+   if(container.children[row]!==entry.el)
+    container.insertBefore(entry.el,container.children[row]||null);});
+  Object.keys(homeRailDom).forEach(function(title){
+   if(!wanted[title]){
+    var el=homeRailDom[title].el;
+    if(el.parentNode===container)container.removeChild(el);
+    delete homeRailDom[title];}});
+  if(!Object.keys(wanted).length&&!homeRailDom.__empty){
+   container.innerHTML='<div class="emptyState"><h2>Nothing here yet</h2>'+
     '<p>Watch a channel and it will show up here.</p>'+
     '<button id="homeLiveBtn" class="focusable primary" '+
     'data-nav-row="hero" data-nav-order="20" '+
-    'data-focus-id="homeLiveBtn">Browse Live TV</button></div>';}
-  $('homeRails').innerHTML=homeHtml;
+    'data-focus-id="homeLiveBtn">Browse Live TV</button></div>';
+   homeRailDom={__empty:{sig:'empty',el:container.firstChild}};
+   var hlb=$('homeLiveBtn');
+   if(hlb)hlb.onclick=function(){setSection('live');};}
+  else if(Object.keys(wanted).length&&homeRailDom.__empty){
+   container.innerHTML='';homeRailDom={};
+   renderHome();return;}
+  if($('home').scrollTop!==homeScroll)$('home').scrollTop=homeScroll;
   $('recentRail').innerHTML='';recentRailCache={key:'',html:''};
   $('gridSection').classList.add('hidden');
   bindPosters($('rails'));
-  var hlb=$('homeLiveBtn');
-  if(hlb)hlb.onclick=function(){setSection('live');};
-  preloadArtwork(homeRails.reduce(function(all,def){
-   return all.concat(def[1].map(function(it){return it.channel;}));},[]));
+  if(visibleArt.length)preloadArtwork(visibleArt);
   return;}
  /* Live/Movies/Series: flat combined grid, filtered by the
     country dropdown + topic chips + Customize prefs. Movies and
     Series lead with a Recent rail of watched titles of that kind
     (0.6.40), then the latest-first grid below. */
  var win=gridWindow(),grid=filtered.slice(win.start,win.rendered);
- $('homeRails').innerHTML='';
+ $('homeRails').innerHTML='';homeRailDom={};
  var emptyHtml='';
  if(isVodSection()||section==='videos'){
   /* Recent rail cached across page shifts (0.6.47) and kept in
@@ -1053,7 +1137,7 @@ function renderHome(){
    '<button id="emptyRefreshBtn" class="focusable primary" data-nav-row="hero" '+
    'data-nav-order="20" data-focus-id="emptyRefreshBtn">Refresh playlist</button></div>';}
  if(emptyHtml||!grid.length){
-  $('homeRails').innerHTML=emptyHtml;
+  $('homeRails').innerHTML=emptyHtml;homeRailDom={};
   $('gridSection').classList.add('hidden');
  }else{
   $('gridSection').classList.remove('hidden');
@@ -1278,12 +1362,12 @@ function play(c,explicitQuality,focusId,opts){opts=opts||{};
     parent series, so Series Recent / Continue watching find it. */
  var recentChannel=(c._episode&&seriesContext&&seriesContext.series)
   ?seriesContext.series:c;
+ var newRecentKey=recentKey(recentChannel);
  recent=[{name:recentChannel.name,group:recentChannel.group||'',
-  key:recentKey(recentChannel),at:Date.now()}].concat(
+  key:newRecentKey,at:Date.now()}].concat(
   recent.filter(function(r){
-   var rc=findChannel(recentLookupName(r.name),r.group,r.key);
-   return (rc?recentKey(rc):(r.key||fold(r.name)))!==
-    recentKey(recentChannel);})).slice(0,60);
+   return (r.key||fold(recentLookupName(r.name)))!==newRecentKey;
+  })).slice(0,60);
  recentMigratedVersion=catalogueIndex.version();
  localStorage.setItem('kanalisto.recent',JSON.stringify(recent));
  persistStartCacheSoon();
@@ -1297,16 +1381,23 @@ function play(c,explicitQuality,focusId,opts){opts=opts||{};
  renderPlayerOverlay();
  if(c.embedUrl){showEmbed(c);return;}
  hideEmbed();
- startPlayback(c,explicitQuality);
- /* Prefetched/cached cues paint now (0.6.51), not after stable
-    playback; Luna discovery/select proceeds in parallel. */
- if(channelKind(c)!=='live')autoApplySubtitles();
- /* Channel list over the stream while it loads (0.6.35): browse/zap
-    without leaving the player. Zap keys keep it only if already
-    open, so Back-dismissed list never pops back over the picture. */
+ /* Nonblocking start (0.6.73): paint Loading + overlay first, then
+    start the pipeline next frame. Synchronous probe/candidate/
+    channel-list work in the click handler locked the UI and Back
+    felt dead while DAZN loaded. Stale deferred starts (zap/close
+    in between) are dropped. */
+ var deferAttempt=playAttempt;
+ var deferPlay=window.requestAnimationFrame||
+  function(fn){setTimeout(fn,16);};
+ deferPlay(function(){setTimeout(function(){
+  if(deferAttempt!==playAttempt||!playerOpen()||current!==c)return;
+  startPlayback(c,explicitQuality);
+  if(channelKind(c)!=='live')autoApplySubtitles();
+ },0);});
  if(channelKind(c)==='live'&&!opts.suppressList){
-  openChannelList(!opts.keepList);
-  showPlayerOverlay();}
+  deferPlay(function(){
+   if(deferAttempt!==playAttempt||!playerOpen()||current!==c)return;
+   openChannelList(!opts.keepList);showPlayerOverlay();});}
  else{closeChannelList();
   showPlayerOverlay(focusId||'playerPlayPause');}}
 /* Playback fallback chain (0.6.34 native-only), per variant in strict
@@ -1432,6 +1523,7 @@ function startPlayback(channel,explicitQuality){
    if(reason)recover(reason);
   },1000);}
  function diag(cand,extra){
+  if(!showDiagnostics)return; /* no DOM/canPlay work while loading */
   /* Debug/Timing hidden by default (0.6.50): shown only when
      diagnostics are enabled in Settings, never auto-forced on
      failure — that overlay covered the picture. */
@@ -1454,7 +1546,7 @@ function startPlayback(channel,explicitQuality){
    extra||''
   ].concat(probeLines).concat(proxyAttemptLines));}
  function pollProxy(cand){
-  if(!cand.proxy||!window.KanalistoTvService)return null;
+  if(!showDiagnostics||!cand.proxy||!window.KanalistoTvService)return null;
   function tick(){
    KanalistoTvService.getStreamDiagnostics().then(function(d){
     if(token!==playAttempt)return;
@@ -1534,16 +1626,16 @@ function startPlayback(channel,explicitQuality){
    try{
     if(avplayActive)return; /* no canvas capture from AVPlay plane */
     if(!v.videoWidth||v.readyState<3||v.paused)return;
-    if(Date.now()-lastSnapAt<4000)return;
+    if(Date.now()-lastSnapAt<15000)return;
     var c=document.createElement('canvas');
-    c.width=Math.min(960,v.videoWidth);
+    c.width=Math.min(480,v.videoWidth);
     c.height=Math.round(c.width*v.videoHeight/v.videoWidth);
     var ctx=c.getContext('2d');ctx.drawImage(v,0,0,c.width,c.height);
     var d=ctx.getImageData(0,0,Math.min(64,c.width),Math.min(36,c.height)).data,sum=0;
     for(var i=0;i<d.length;i+=16)sum+=d[i]+d[i+1]+d[i+2];
     if(sum/(d.length/16)<24)return; /* black frame: keep old/poster */
     lastSnapAt=Date.now();
-    $('freezeFrame').src=c.toDataURL('image/jpeg',0.7);
+    $('freezeFrame').src=c.toDataURL('image/jpeg',0.55);
    }catch(e){}}
   function freezeFrame(){snapshot();showCover();}
   function recover(reason){
@@ -1664,7 +1756,7 @@ function startPlayback(channel,explicitQuality){
    lastVideoAdvanceAt=Date.now();lastVideoTime=engineTime();if(coverDelayTimer){clearTimeout(coverDelayTimer);
     coverDelayTimer=null;}hideCoverSoon();snapshot();
    if(snapTimer)clearInterval(snapTimer);
-   snapTimer=setInterval(snapshot,4000);
+   snapTimer=setInterval(snapshot,15000);
    diag(cand,'Playing');
    if(!showDiagnostics)setTimeout(function(){
     if(token===playAttempt&&timing.playingMs!==null)
@@ -1837,12 +1929,19 @@ function startPlayback(channel,explicitQuality){
   var perVariant=variants.map(function(variant){
    return profile?profileCandidates(variant,profile)
     :fallbackCandidates(variant);});
-  var seen={},ordered=[],max=0;
-  perVariant.forEach(function(c){max=Math.max(max,c.length);});
-  for(var i=0;i<max;i++)perVariant.forEach(function(cands){
-   var c=cands[i];if(!c)return;
+  /* Order (0.6.73): each variant's direct+proxy pair before the
+     next variant. Pure interleave tried every DAZN quality direct
+     first (headers rejected, 5s each) and burned the whole start
+     budget before the proxy candidate that actually works. */
+  var seen={},ordered=[];
+  function pushCand(c){
+   if(!c)return;
    var key=c.engine+'|'+(c.proxy?'proxy|':'')+(c.url||c.upstream);
-   if(seen[key])return;seen[key]=1;ordered.push(c);});
+   if(seen[key])return;seen[key]=1;ordered.push(c);}
+  perVariant.forEach(function(cands){
+   pushCand(cands[0]);pushCand(cands[1]);});
+  perVariant.forEach(function(cands){
+   cands.slice(2).forEach(pushCand);});
   list=ordered.slice(0,vodPlay?8:12);idx=0;attempt();}
  function localProfileKey(){
   var u=buildStreamUrl(variants[0]||channel),host='';
@@ -2670,25 +2769,29 @@ function hidePlayerOverlay(){
    Jorge is browsing it. Reopen via Channels button. */
 var channelListOpen=false,channelListItems=[],channelListFocus=0,
  channelListAuto=false,channelListTouched=false,channelListTimer=null;
+var channelListCache={key:'',items:null};
 function liveChannelList(){
- var base=(filtered||[]).filter(function(c){
-  return channelKind(c)==='live';});
- var at=window.KanalistoChannelList
-  ?KanalistoChannelList.indexOfCurrent(base,current,fold):-1;
- if(at<0){
-  base=catalogue.filter(function(c){
-   return channelKind(c)==='live'&&visibleChannel(c)&&
-    (country==='All'||(c.country||'OTHER')===country||
-     (current&&(c.country||'OTHER')===(current.country||'OTHER')));});
-  at=window.KanalistoChannelList
-   ?KanalistoChannelList.indexOfCurrent(base,current,fold):-1;}
- if(at<0&&current&&channelKind(current)==='live')
+ /* Kind/country pool + cache (0.6.73): was catalogue.filter over
+    52k rows + stableOrder map/sort on every Play from Home. Pool
+    is already catalogue order; visible filter is the only scan. */
+ var cacheKey=catalogueIndex.version()+'|'+prefsVersion+'|'+country+
+  '|'+(current&&(current.country||'OTHER'));
+ if(channelListCache.key===cacheKey&&channelListCache.items)
+  return channelListCache.items;
+ var pool=catalogueIndex.pool
+  ?catalogueIndex.pool('live',country):catalogue;
+ var base=pool.filter(function(c){
+  return channelKind(c)==='live'&&visibleChannel(c)&&
+   (country==='All'||!c.sourceType&&(c.country||'OTHER')===country||
+    c.sourceType||(current&&(c.country||'OTHER')===
+     (current.country||'OTHER')));});
+ if(current&&channelKind(current)==='live'&&
+    base.indexOf(current)<0&&
+    !base.some(function(c){return c.displayKey&&
+     c.displayKey===current.displayKey;}))
   base=base.concat([current]);
- /* Stable catalogue order, not the recent-first order of the
-    Home/Live grid this was opened from. */
- return window.KanalistoChannelList
-  ?KanalistoChannelList.stableOrder(base,catalogue)
-  :base.slice();}
+ channelListCache={key:cacheKey,items:base};
+ return base;}
 function channelListCurrentIndex(){
  return window.KanalistoChannelList
   ?KanalistoChannelList.indexOfCurrent(channelListItems,current,fold):-1;}
@@ -2776,7 +2879,8 @@ function zapFromChannelList(i){
  if(i===channelListCurrentIndex()){closeChannelList('playerPlayPause');return;}
  play(c,false,null,{keepList:true});}
 function zapChannel(dir,focusId){
- var list=filtered.length?filtered:catalogue;
+ var list=channelListItems.length?channelListItems:
+  filtered.length?filtered:liveChannelList();
  if(!list.length)return;
  var i=current?list.indexOf(current):-1;
  i=(i+dir+list.length)%list.length;
@@ -2918,34 +3022,61 @@ function renderSourceSettings(){
 function refreshSources(){
  if(!window.KanalistoSources||!sourceConfigs.length)
   return Promise.resolve([]);
- var chain=Promise.resolve([]);
- sourceConfigs.forEach(function(cfg){
-  chain=chain.then(function(acc){
-   return KanalistoSources.fetchSource(cfg,null,
-    function(token,userId){cfg.token=token;cfg.userId=userId;
-     persistSourceConfigs();})
-   .then(function(rows){return acc.concat(rows);})
-   .catch(function(){return acc;});});});
- return chain.then(function(rows){
+ /* Parallel pool (0.6.73): 56 YouTube subscriptions fetched one by
+    one took minutes and looked like nothing arrived; 6 at a time,
+    config order preserved, one bad feed never blocks the rest. */
+ var configs=sourceConfigs.slice(),buckets=configs.map(function(){return[];});
+ var next=0;
+ function worker(){
+  if(next>=configs.length)return Promise.resolve();
+  var i=next++,cfg=configs[i];
+  return KanalistoSources.fetchSource(cfg,null,
+   function(token,userId){cfg.token=token;cfg.userId=userId;
+    persistSourceConfigs();})
+  .then(function(rows){buckets[i]=rows||[];})
+  .catch(function(){buckets[i]=[];})
+  .then(worker);}
+ var workers=[];
+ for(var w=0;w<Math.min(6,configs.length);w++)workers.push(worker());
+ return Promise.all(workers).then(function(){
+  return buckets.reduce(function(acc,b){return acc.concat(b);},[]);})
+ .then(function(rows){
   sourceRows=rows;
   if(rows.length){
-   if(catalogue.length&&!/^(Demo|Sample)/.test(source))
+   if(catalogue.length&&!/^(Demo|Sample)/.test(source)){
     mergeCatalogueBehind(rows);
+    /* Catalogue refresh must be visible now (0.6.73): if merge saw
+       only already-indexed rows it returns early, so re-render the
+       current section explicitly — Videos empty state becomes the
+       grid as soon as YouTube rows land. */
+    if(document.querySelector('#view-browse.active')&&!playerOpen())
+     {renderCountries();renderGroups();search();}}
    else setCatalogue(rows,'Your catalogue');
    scheduleSnapshotUpload();}
   renderSourceSettings();
   return rows;});}
-function addSourceConfig(raw){
- var cfg=KanalistoSources.normalizeConfig(raw);
+function addSourceConfigs(rawList){
+ /* Batch (0.6.73): YouTube/Twitch sync sends every subscription in
+    ONE encrypted relay. The relay is single-slot, so one relay per
+    channel overwrote all but the last before the TV polled. */
+ var cfgs=(rawList||[]).map(function(raw){
+  return KanalistoSources.normalizeConfig(raw);});
+ if(!cfgs.length)throw new Error('No sources received.');
+ var ids={};cfgs.forEach(function(c){ids[c.id]=1;});
  sourceConfigs=sourceConfigs.filter(function(c){
-  return c.id!==cfg.id;}).concat([cfg]);
+  return !ids[c.id];}).concat(cfgs);
  persistSourceConfigs();
- setPairStatus('Loading '+cfg.name+' on this TV\u2026');
+ setPairStatus(cfgs.length>1
+  ?'Loading '+cfgs.length+' sources on this TV\u2026'
+  :'Loading '+cfgs[0].name+' on this TV\u2026');
  return refreshSources().then(function(rows){
-  var mine=rows.filter(function(r){return r.sourceId===cfg.id;});
+  var mine=rows.filter(function(r){return ids[r.sourceId];});
   if(!mine.length)throw new Error(
    'Source added but no titles found. Check server address/login on your phone.');
+  setPairStatus('Ready \u2014 '+mine.length+' titles from '+
+   cfgs.length+(cfgs.length>1?' sources.':' source.'));
   return mine;});}
+function addSourceConfig(raw){return addSourceConfigs([raw]);}
 function setCatalogue(list,label){if(!list.length)throw new Error('No channels found.');
  pendingInitialRows=null;
  if(list!==catalogue||!catalogueIndex.size()){
@@ -3355,6 +3486,8 @@ function processPlaylist(){
      sourceConfigs=sourceConfigs.filter(function(c){
       return c.id!==payload.sourceRemove;});
      persistSourceConfigs();return [];}
+    if(Array.isArray(payload.sourceConfigs))
+     return addSourceConfigs(payload.sourceConfigs);
     if(payload.sourceConfig)return addSourceConfig(payload.sourceConfig);
     if(purpose==='encrypted-import'||Array.isArray(payload.channels)){
      if(payload.localLogos)mergeLogos(payload.localLogos);
@@ -3679,7 +3812,7 @@ if(diagnosticsToggle)diagnosticsToggle.onclick=function(){
 renderDiagnosticsToggle();
 /* Settings > Account: paired account email, device, catalogue, versions,
    storage mode. No credentials are ever shown. */
-var APP_VERSION='0.6.72';
+var APP_VERSION='0.6.73';
 /* Installed version visible everywhere: header (home/browse), side rail,
    pairing screen, settings About. Service version appended when it answers. */
 function renderVersionBadges(serviceVersion){
