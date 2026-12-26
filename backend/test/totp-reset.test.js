@@ -307,3 +307,36 @@ test('reset email: clear 503 when mailer not configured; rate limited when confi
     })).status, 400);
   } finally { app2.server.close(); }
 });
+
+test('signed-out lockout: reset email by address, generic response', async () => {
+  const sent = [];
+  const mailer = {
+    async sendEmailVerification() { return { queued: true }; },
+    async sendTotpReset(msg) { sent.push(msg); return { queued: true }; },
+    async sendPasswordReset() { return { queued: true }; },
+  };
+  const app = await start({ mailer, publicBaseUrl: 'https://kanalisto.example' });
+  try {
+    await registerWithTotp(app, 'locked-out@example.fi');
+    const known = await call(app.base, '/auth/totp/reset/email/request', {
+      method: 'POST', body: { email: 'locked-out@example.fi' },
+    });
+    assert.equal(known.status, 200);
+    assert.deepEqual(known.json, { ok: true });
+    assert.equal(sent.length, 1);
+    // Unknown address: identical generic response, nothing sent.
+    const unknown = await call(app.base, '/auth/totp/reset/email/request', {
+      method: 'POST', body: { email: 'nobody@example.fi' },
+    });
+    assert.equal(unknown.status, 200);
+    assert.deepEqual(unknown.json, { ok: true });
+    assert.equal(sent.length, 1);
+    // The emailed link completes the reset into mandatory setup.
+    const linkToken = new URL(sent[0].resetUrl).searchParams.get('totp_reset');
+    const confirm = await call(app.base, '/auth/totp/reset/email/confirm', {
+      method: 'POST', body: { token: linkToken },
+    });
+    assert.equal(confirm.status, 200);
+    assert.equal(confirm.json.user.totpSetupRequired, true);
+  } finally { app.server.close(); }
+});

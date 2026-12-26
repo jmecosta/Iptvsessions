@@ -19,7 +19,7 @@ test('mandatory 2FA gate: forced overlay, QR, copy secret, otpauth, recovery', (
   assert.ok(html.includes('id="totpSavedCheck"'));
   assert.ok(html.includes('checkTotpGate()')); // existing sessions prompted on load
   assert.ok(html.includes('totp_setup_required'));
-  assert.ok(html.includes('Kanalisto build 2026.12.26.50'));
+  assert.ok(html.includes('Kanalisto build 2026.12.26.51'));
   // Invalid-code fixes: spaced codes stripped, restart rotates secret.
   assert.ok(html.includes('id="totpGateRestartBtn">Start again — new secret</button>'));
   assert.ok(html.includes('$("totpGateRestartBtn").onclick = startTotpSetup'));
@@ -53,4 +53,18 @@ test('reset 2FA by email: send button + landing confirm (open does not reset)', 
   assert.ok(html.includes('handleTotpResetEmailCallback()'));
   assert.ok(html.includes('apiCall("/auth/totp/reset/email/confirm"'));
   assert.ok(html.includes('applyTotpReset(data); // fresh session -> mandatory setup gate'));
+});
+
+test('sign-in 2FA step is in-page (no prompt) and Remote prompt follows session', () => {
+  assert.ok(html.includes('id="loginTotpStep"'));
+  assert.ok(html.includes('id="loginTotpCode"'));
+  assert.ok(html.includes('id="loginTotpBtn">Verify &amp; sign in</button>'));
+  assert.ok(html.includes('showLoginTotpStep({kind:"password",path,email,password})'));
+  assert.ok(html.includes('showLoginTotpStep({kind:"oauth",code})'));
+  assert.ok(!html.includes('prompt("Enter your 6-digit two-factor code'));
+  assert.ok(html.includes('async function finishSignIn(data)'));
+  // Remote "Sign in first" card is toggled by showRemote (every auth
+  // change), not only on tab switch, so it cannot go stale after login.
+  assert.ok(html.includes('promptCard.classList.toggle("hidden", !!session)'));
+  assert.ok(html.includes('sign in on the Account tab and pairing finishes automatically'));
 });

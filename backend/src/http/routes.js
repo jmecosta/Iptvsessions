@@ -316,6 +316,11 @@ function createRouter({ authService, oauthService, pairingService, remoteService
         return sendJson(req, res, 200,
           await authService.requestTotpResetEmail(user.id, { sourceKey }));
       }
+      if (req.method === 'POST' && url.pathname === '/auth/totp/reset/email/request') {
+        const data = await readJson(req).catch(() => ({}));
+        return sendJson(req, res, 200,
+          await authService.requestTotpResetEmailByEmail(data.email, { sourceKey }));
+      }
       if (req.method === 'POST' && url.pathname === '/auth/totp/reset/email/confirm') {
         const data = await readJson(req);
         return sendJson(req, res, 200,

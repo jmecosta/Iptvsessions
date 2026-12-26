@@ -412,6 +412,20 @@ class AuthService {
     if (this.audit) this.audit.log('account.totp_reset', { userId: user.id, outcome: 'ok:email_requested' });
     return { sent: true, expiresInMinutes: 30 };
   }
+  // Signed-out lockout recovery: account has 2FA on but the user lost
+  // the authenticator entry and has no session/recovery code. Generic
+  // response always (no account enumeration); the single-use link to
+  // the account mailbox is the proof, same as a password reset.
+  async requestTotpResetEmailByEmail(email, { sourceKey = 'unknown' } = {}) {
+    const normalized = normalizeEmail(email);
+    const user = EMAIL_RE.test(normalized)
+      ? this.users.getUserByEmailHash(this.protector.emailHash(normalized)) : null;
+    if (user && user.totpEnabled && !user.disabled && this.mailerConfigured()) {
+      try { await this.requestTotpResetEmail(user.id, { sourceKey }); }
+      catch { /* rate limit / send failure: stay generic */ }
+    }
+    return { ok: true };
+  }
   confirmTotpResetEmail(token, { sourceKey = 'unknown' } = {}) {
     const limitKey = `totp-reset-email-confirm:${this.protector.sourceHash(sourceKey)}`;
     if (this.loginLimiter.isLimited(limitKey)) {

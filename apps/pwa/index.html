@@ -9,12 +9,12 @@
 <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
 <meta name="apple-mobile-web-app-title" content="Kanalisto">
 <meta name="description" content="Kanalisto — bring-your-own-playlist IPTV player. No channels included; your list stays on your TV and phone.">
-<meta name="kanalisto-build" content="2026.12.26.50">
+<meta name="kanalisto-build" content="2026.12.26.51">
 <title>Kanalisto</title>
-<link rel="manifest" href="manifest.webmanifest?v=2026.12.26.50">
-<link rel="icon" type="image/png" sizes="32x32" href="favicon-32.png?v=2026.12.26.50">
-<link rel="icon" type="image/png" sizes="16x16" href="favicon-16.png?v=2026.12.26.50">
-<link rel="apple-touch-icon" sizes="180x180" href="apple-touch-icon.png?v=2026.12.26.50">
+<link rel="manifest" href="manifest.webmanifest?v=2026.12.26.51">
+<link rel="icon" type="image/png" sizes="32x32" href="favicon-32.png?v=2026.12.26.51">
+<link rel="icon" type="image/png" sizes="16x16" href="favicon-16.png?v=2026.12.26.51">
+<link rel="apple-touch-icon" sizes="180x180" href="apple-touch-icon.png?v=2026.12.26.51">
 <style>
 :root{--bg:#070b14;--card:#141b24;--card2:#1a2431;--text:#f2f6fb;--muted:#9fb0c3;--accent:#e50914;--accent2:#ff4d4d;--line:#263244;--danger:#f87171}
 *{box-sizing:border-box}html,body{margin:0;background:var(--bg);color:var(--text);font-family:system-ui,-apple-system,Segoe UI,Roboto,Helvetica,Arial,sans-serif}
@@ -426,6 +426,14 @@ nav button.on{color:#ff4d4d}
         <button class="btn secondary" id="registerBtn">Create account</button>
         <button class="btn secondary" id="googleLoginBtn" disabled>Continue with Google</button>
         <p class="meta" id="socialStatus"></p>
+        <div id="loginTotpStep" class="hidden">
+          <h3>Two-factor code</h3>
+          <p class="meta">Enter the 6-digit code from your authenticator app, or a recovery code. Deleted your authenticator entry? Use a recovery code, or sign in with Google and reset 2FA from Account.</p>
+          <label for="loginTotpCode">Authenticator or recovery code</label>
+          <input id="loginTotpCode" class="totpCode" autocomplete="one-time-code" placeholder="123 456">
+          <button class="btn" id="loginTotpBtn">Verify &amp; sign in</button>
+          <button class="btn secondary" id="loginTotpEmailBtn">Lost authenticator? Email me a reset link</button>
+        </div>
       </div>
       <div id="authLoggedIn" class="hidden">
         <p>Signed in as <b id="authWho"></b></p>
@@ -500,7 +508,7 @@ nav button.on{color:#ff4d4d}
       <details><summary>Why is my TV app search slow?</summary><p>Huge playlists are downloaded and searched locally on weak TV hardware. Kanalisto's TV app indexes your list once on the TV and sends your phone an encrypted snapshot, so search is instant on both.</p></details>
     </div>
   </section>
-  <footer class="buildFooter">Kanalisto build 2026.12.26.50</footer>
+  <footer class="buildFooter">Kanalisto build 2026.12.26.51</footer>
 </main>
 
 <div id="totpEmailResetLanding" class="totpGate hidden" role="dialog" aria-modal="true" aria-labelledby="totpEmailResetTitle">
@@ -553,19 +561,19 @@ nav button.on{color:#ff4d4d}
   <button data-tab="pricing"><span>€</span>Pricing</button>
 </nav>
 
-<script src="js/config.js?v=2026.12.26.50"></script>
-<script src="js/phone-store.js?v=2026.12.26.50"></script>
-<script src="js/crypto-relay.js?v=2026.12.26.50"></script>
-<script src="js/country.js?v=2026.12.26.50"></script>
-<script src="js/topics.js?v=2026.12.26.50"></script>
-<script src="js/channel-display.js?v=2026.12.26.50"></script>
-<script src="js/demo-art.js?v=2026.12.26.50"></script>
-<script src="js/poster.js?v=2026.12.26.50"></script>
-<script src="js/sample-data.js?v=2026.12.26.50"></script>
-<script src="js/qr.js?v=2026.12.26.50"></script>
-<script src="js/pairing-state.js?v=2026.12.26.50"></script>
-<script src="js/playlist-progress.js?v=2026.12.26.50"></script>
-<script src="js/history-nav.js?v=2026.12.26.50"></script>
+<script src="js/config.js?v=2026.12.26.51"></script>
+<script src="js/phone-store.js?v=2026.12.26.51"></script>
+<script src="js/crypto-relay.js?v=2026.12.26.51"></script>
+<script src="js/country.js?v=2026.12.26.51"></script>
+<script src="js/topics.js?v=2026.12.26.51"></script>
+<script src="js/channel-display.js?v=2026.12.26.51"></script>
+<script src="js/demo-art.js?v=2026.12.26.51"></script>
+<script src="js/poster.js?v=2026.12.26.51"></script>
+<script src="js/sample-data.js?v=2026.12.26.51"></script>
+<script src="js/qr.js?v=2026.12.26.51"></script>
+<script src="js/pairing-state.js?v=2026.12.26.51"></script>
+<script src="js/playlist-progress.js?v=2026.12.26.51"></script>
+<script src="js/history-nav.js?v=2026.12.26.51"></script>
 <script>
 "use strict";
 /* Bundled demo: 32 invented example cards (js/sample-data.js, shared
@@ -853,7 +861,7 @@ function applyTab(tab){
   document.querySelectorAll("nav button").forEach(x=>x.classList.toggle("on",x.dataset.tab===tab));
   document.querySelectorAll(".view").forEach(v=>v.classList.toggle("on",v.id==="view-"+tab));
   window.scrollTo(0,0);
-  if(tab==="remote"){ const p=$("remoteAuthPrompt"); if(p) p.classList.toggle("hidden", !!(typeof session!=="undefined" && session)); if(typeof session!=="undefined" && session) showRemote(); }
+  if(tab==="remote" && typeof showRemote==="function") showRemote();
   if(tab==="account" && typeof showAuth==="function") showAuth();
   if(tab==="admin" && typeof loadAdminUsers==="function") loadAdminUsers().catch(e=>adminSay(e.message,true));
 }
@@ -998,6 +1006,7 @@ async function apiCall(path, opts = {}, token = session && session.token, attemp
 // ---- Account auth (Kanalisto account only; playlist credentials never sent) ----
 function clearSession(){
   session = null; localStorage.removeItem("kanalisto_session");
+  if(typeof hideLoginTotpStep==="function") hideLoginTotpStep();
   trending=[]; trendingRows=[]; trendingEpoch=null;
   if(catalogueMode==="snapshot") useDemo();
   closeTotpGate();
@@ -1270,6 +1279,75 @@ async function refreshAccountInfo(devices){
   }
   box.innerHTML = lines.map(esc).join("<br>");
 }
+let pendingTotpLogin=null; // {kind:"password",path,email,password} | {kind:"oauth",code}
+function showLoginTotpStep(pending){
+  pendingTotpLogin=pending;
+  $("loginTotpStep").classList.remove("hidden");
+  $("loginTotpCode").value="";
+  const accountTab=document.querySelector('nav button[data-tab="account"]');
+  if(accountTab && !$("view-account").classList.contains("on")) accountTab.click();
+  $("authStatus").className="status";
+  $("authStatus").textContent="Enter your two-factor code to finish signing in.";
+  $("loginTotpCode").focus();
+}
+function hideLoginTotpStep(){
+  pendingTotpLogin=null;
+  $("loginTotpStep").classList.add("hidden");
+  $("loginTotpCode").value="";
+}
+async function finishSignIn(data){
+  if(data.user && data.user.emailVerified === false)
+    $("authStatus").textContent = "Confirm your email to pair TVs and add playlists.";
+  session = { token: data.token, email: data.user.email, expiresAt: data.expiresAt,
+    totpEnabled: !!data.user.totpEnabled, totpSetupRequired: !!data.user.totpSetupRequired };
+  sessionExpiredReason="";
+  localStorage.setItem("kanalisto_session", JSON.stringify(session));
+  $("authPassword").value = "";
+  hideLoginTotpStep();
+  if(!(data.user && data.user.emailVerified === false)){
+    $("authStatus").textContent = ""; $("authStatus").className = "status"; }
+  showAuth(); showRemote(true);
+  if(noteTotpState(data.user)) return; // forced 2FA setup first
+  if(typeof pendingPairCode!=="undefined" && pendingPairCode) pairWithCode(pendingPairCode);
+}
+async function submitLoginTotp(){
+  if(!pendingTotpLogin) return;
+  const raw=$("loginTotpCode").value.trim();
+  if(!raw){ $("authStatus").className="status err";
+    $("authStatus").textContent="Enter the 6-digit code or a recovery code."; return; }
+  const clean=raw.replace(/[\s-]/g,"");
+  const second=/^\d{6}$/.test(clean) ? {totpCode:clean} : {recoveryCode:raw};
+  const pending=pendingTotpLogin;
+  $("authStatus").className="status"; $("authStatus").textContent="…";
+  try {
+    const data = pending.kind==="oauth"
+      ? await apiCall("/auth/oauth/exchange",{method:"POST",
+          body:JSON.stringify({code:pending.code,...second})},null)
+      : await apiCall(pending.path,{method:"POST",
+          body:JSON.stringify({email:pending.email,password:pending.password,...second})},null);
+    await finishSignIn(data);
+  } catch(e){
+    if(e.errorCode==="totp_required"){
+      $("authStatus").className="status err";
+      $("authStatus").textContent="That code did not work — check the authenticator entry and try again, or use a recovery code.";
+      $("loginTotpCode").select();
+    } else { hideLoginTotpStep();
+      $("authStatus").className="status err"; $("authStatus").textContent=e.message; }
+  }
+}
+$("loginTotpBtn").onclick = submitLoginTotp;
+$("loginTotpEmailBtn").onclick = async () => {
+  const email=$("authEmail").value.trim();
+  if(!email){ $("authStatus").className="status err";
+    $("authStatus").textContent="Enter your account email above first, then tap this again."; return; }
+  $("authStatus").className="status"; $("authStatus").textContent="…";
+  try {
+    await apiCall("/auth/totp/reset/email/request",
+      {method:"POST",body:JSON.stringify({email})},null);
+    $("authStatus").textContent="If that email has a Kanalisto account with two-factor on, a reset link is on its way (valid 30 minutes). Open it, confirm, then set up a new authenticator entry.";
+  } catch(e){ $("authStatus").className="status err"; $("authStatus").textContent=e.message; }
+};
+$("loginTotpCode").addEventListener("keydown",e=>{ if(e.key==="Enter") submitLoginTotp(); });
 async function authSubmit(path){
   const email = $("authEmail").value.trim(), password = $("authPassword").value;
   if(!email || !password){ $("authStatus").textContent = "Enter email and password."; return; }
@@ -1280,24 +1358,10 @@ async function authSubmit(path){
       data = await apiCall(path, { method: "POST", body: JSON.stringify({ email, password }) }, null);
     } catch(e) {
       if(e.errorCode !== "totp_required") throw e;
-      const totpCode = prompt("Enter your 6-digit two-factor code (or a recovery code):");
-      if(!totpCode) throw e;
-      const cleanTotp = totpCode.replace(/[\s-]/g, "");
-      const body = /^\d{6}$/.test(cleanTotp)
-        ? { email, password, totpCode: cleanTotp }
-        : { email, password, recoveryCode: totpCode.trim() };
-      data = await apiCall(path, { method: "POST", body: JSON.stringify(body) }, null);
+      showLoginTotpStep({kind:"password",path,email,password});
+      return;
     }
-    if(data.user && data.user.emailVerified === false)
-      $("authStatus").textContent = "Confirm your email to pair TVs and add playlists.";
-    session = { token: data.token, email: data.user.email, expiresAt: data.expiresAt,
-      totpEnabled: !!data.user.totpEnabled, totpSetupRequired: !!data.user.totpSetupRequired };
-    localStorage.setItem("kanalisto_session", JSON.stringify(session));
-    $("authPassword").value = "";
-    if(!(data.user && data.user.emailVerified === false)) $("authStatus").textContent = "";
-    showAuth(); showRemote(true);
-    if(noteTotpState(data.user)) return; // forced 2FA setup first
-    if(pendingPairCode) pairWithCode(pendingPairCode);
+    await finishSignIn(data);
   } catch(e){ $("authStatus").className = "status err"; $("authStatus").textContent = e.message; }
 }
 // ---- Social login (Google OAuth via backend; Facebook hidden for now) ----
@@ -1349,7 +1413,8 @@ async function handleOAuthCallback(){
   const resetCode = params.get("totp_reset_code");
   if(!code && !error && !resetCode) return;
   history.replaceState({}, "", location.pathname + location.hash);
-  if(error){ $("authStatus").textContent = error; $("authStatus").className = "status err"; return; }
+  if(error){ const t=document.querySelector('nav button[data-tab="account"]'); if(t) t.click();
+    $("authStatus").textContent = error; $("authStatus").className = "status err"; return; }
   if(resetCode){
     if(!session){ $("authStatus").textContent = "Sign in first, then reset two-factor."; return; }
     try {
@@ -1364,21 +1429,12 @@ async function handleOAuthCallback(){
       data = await apiCall("/auth/oauth/exchange", { method: "POST", body: JSON.stringify({ code }) }, null);
     } catch(e) {
       if(e.errorCode !== "totp_required") throw e;
-      const totpCode = prompt("Enter your 6-digit two-factor code (or a recovery code):");
-      if(!totpCode) throw e;
-      const cleanTotp = totpCode.replace(/[\s-]/g, "");
-      const body = /^\d{6}$/.test(cleanTotp)
-        ? { code, totpCode: cleanTotp } : { code, recoveryCode: totpCode.trim() };
-      data = await apiCall("/auth/oauth/exchange", { method: "POST", body: JSON.stringify(body) }, null);
+      showLoginTotpStep({kind:"oauth",code});
+      return;
     }
-    session = { token: data.token, email: data.user.email, expiresAt: data.expiresAt,
-      totpEnabled: !!data.user.totpEnabled, totpSetupRequired: !!data.user.totpSetupRequired };
-    localStorage.setItem("kanalisto_session", JSON.stringify(session));
-    $("authStatus").textContent = ""; $("authStatus").className = "status";
-    showAuth(); showRemote(true);
-    if(noteTotpState(data.user)) return; // forced 2FA setup first
-    if(pendingPairCode) pairWithCode(pendingPairCode);
-  } catch(e){ $("authStatus").textContent = e.message; $("authStatus").className = "status err"; }
+    await finishSignIn(data);
+  } catch(e){ const t=document.querySelector('nav button[data-tab="account"]'); if(t) t.click();
+    $("authStatus").textContent = e.message; $("authStatus").className = "status err"; }
 }
 $("loginBtn").onclick = () => authSubmit("/auth/login");
 $("registerBtn").onclick = () => authSubmit("/auth/register");
@@ -1944,6 +2000,8 @@ function renderSetup(){
    wait for a live pairing. A saved device is verified against the backend
    (free-tier restarts wipe it) and reset to pairing when stale. */
 function showRemote(forceVerify){
+  const promptCard=$("remoteAuthPrompt");
+  if(promptCard) promptCard.classList.toggle("hidden", !!session);
   renderSetup();
   $("remoteCard").classList.toggle("hidden", !session || !paired);
   if(session && paired){ if(catalogueMode==="demo") useWaiting();
@@ -1975,8 +2033,9 @@ async function pairWithCode(code){
   if(!session){
     pendingPairCode = code;
     $("pairStatus").className = "status";
-    $("pairStatus").textContent = "Code saved — sign in above and pairing finishes automatically.";
-    $("authCard").scrollIntoView({ behavior: "smooth" });
+    $("pairStatus").textContent = "Code saved — sign in on the Account tab and pairing finishes automatically.";
+    const accountTab=document.querySelector('nav button[data-tab="account"]');
+    if(accountTab) accountTab.click();
     return;
   }
   pendingPairCode = null;
@@ -2738,7 +2797,7 @@ $("saveCustomizeBtn").onclick=async()=>{
 <script>
 (function registerKanalistoServiceWorker(){
   if(!("serviceWorker" in navigator)) return;
-  var build = "2026.12.26.50";
+  var build = "2026.12.26.51";
   var hadController = !!navigator.serviceWorker.controller;
   var reloadKey = "kanalisto_sw_reloaded_" + build;
   navigator.serviceWorker.addEventListener("controllerchange", function() {
@@ -2757,6 +2816,6 @@ $("saveCustomizeBtn").onclick=async()=>{
     .catch(function() {});
 })();
 </script>
-<script src="install.js?v=2026.12.26.50" defer></script>
+<script src="install.js?v=2026.12.26.51" defer></script>
 </body>
 </html>
