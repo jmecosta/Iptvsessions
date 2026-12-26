@@ -9,7 +9,7 @@ test('source onboarding: card per source, no dropdown', () => {
   for (const t of ['playlist','youtube','plex','jellyfin','emby','twitch','fast','rss','dlna'])
     assert.ok(html.includes(`data-source="${t}"`), t);
   assert.ok(!html.includes('id="sourceType"'));
-  assert.ok(html.includes('Kanalisto build 2026.12.26.72'));
+  assert.ok(html.includes('Kanalisto build 2026.12.26.73'));
   // Compact premium grid: 4 across, own-drawn brand-colour glyphs, no letter tiles
   assert.ok(html.includes('grid-template-columns:repeat(3,1fr)'));
   // Playlist is an equal provider card; tap opens its setup detail
@@ -121,6 +121,20 @@ test('one-click twitch/plex/jellyfin, url-only fast/rss/dlna, no backend tokens'
   assert.ok(html.includes('sessionStorage.getItem("kanalisto_twitch_callback")'));
   assert.ok(html.includes('bestAccountDevice(data.devices)'));
   assert.ok(html.includes('if(window.kanalistoCallbackActive) return;'));
+  // .73: state survives PWA->browser context switch (localStorage,
+  // expiring nonce), verdict banner visible on any tab, Helix timeout
+  assert.ok(html.includes('localStorage.setItem("kanalisto_twitch_state"'));
+  assert.ok(html.includes('15*60*1000'));
+  assert.ok(html.includes('id="verdictBanner"'));
+  assert.ok(html.includes('showVerdict("Twitch signed in'));
+  assert.ok(html.includes('Twitch did not answer'));
+  assert.ok(html.includes('TV has not confirmed yet'));
+  // Snapshot: auto-retry, re-request, key-mismatch recovery, forced
+  // phone-key re-register once per boot
+  assert.ok(html.includes('snapshotRetryTimer'));
+  assert.ok(html.includes('Retrying automatically'));
+  assert.ok(html.includes('Phone key refreshed'));
+  assert.ok(html.includes('phoneKeyForcedThisBoot'));
   assert.ok(!/apiCall\([^)]*accessToken/.test(html));
   assert.ok(!html.includes('localStorage.setItem("kanalisto_twitch_token'));
   // Plex PIN/link + server discovery, manual fallback kept

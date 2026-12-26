@@ -3984,12 +3984,21 @@ var snapshotUploader=window.KanalistoSnapshot?
      KanalistoDisplay.vodYear(c.displayName||c.name):0;}});},
   getPrefs:function(){return prefs;},
   debounceMs:4000}):null;
+var snapshotPending=false,snapshotPendingTimer=null;
 function scheduleSnapshotUpload(){
  if(typeof playerOpen==='function'&&playerOpen()){
-  sourcesRefreshPending=sourcesRefreshPending; /* snapshot after close */
-  snapshotPending=true;return;}
+  /* Defer while a stream starts, but never indefinitely: a user who
+     keeps watching left the phone waiting forever (snapshot only
+     flushed on player close). Upload is chunked/yielding, so flush
+     after 45s even if still playing. */
+  snapshotPending=true;
+  if(!snapshotPendingTimer)snapshotPendingTimer=setTimeout(function(){
+   snapshotPendingTimer=null;
+   if(snapshotPending){snapshotPending=false;
+    if(snapshotUploader&&deviceId)snapshotUploader.uploadNow();}
+  },45000);
+  return;}
  if(snapshotUploader&&deviceId)snapshotUploader.schedule();}
-var snapshotPending=false;
 function uploadSnapshotNow(){
  if(snapshotUploader&&deviceId)snapshotUploader.uploadNow();}
 function renderDiagnosticsToggle(){var b=$('diagnosticsToggle');
@@ -4003,7 +4012,7 @@ if(diagnosticsToggle)diagnosticsToggle.onclick=function(){
 renderDiagnosticsToggle();
 /* Settings > Account: paired account email, device, catalogue, versions,
    storage mode. No credentials are ever shown. */
-var APP_VERSION='0.6.82';
+var APP_VERSION='0.6.83';
 /* Installed version visible everywhere: header (home/browse), side rail,
    pairing screen, settings About. Service version appended when it answers. */
 function renderVersionBadges(serviceVersion){

@@ -245,13 +245,22 @@
     var debounceMs = deps.debounceMs == null ? 4000 : deps.debounceMs;
     var timer = null, running = false, rerun = false, pending = false;
 
+    var failures = 0;
     function upload() {
       if (running) { rerun = true; return Promise.resolve(false); }
       running = true;
       pending = false;
       var finish = function (ok) {
         running = false;
+        if (ok) failures = 0;
         if (rerun) { rerun = false; schedule(0); }
+        else if (!ok && failures < 5) {
+          /* Never silently give up (2026-12-26: phone waited forever
+             with TV playing): no phone key yet, empty catalogue at
+             boot, or a failed chunk post retries with backoff. */
+          failures++;
+          schedule(Math.min(60000, 5000 * failures * failures));
+        }
         return ok;
       };
       return Promise.resolve()

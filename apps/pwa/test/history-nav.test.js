@@ -46,7 +46,7 @@ test('PWA wiring: history module, Remote open loads Customize', () => {
   for (const needle of ['js/history-nav.js', 'popstate', 'historyNav.goTab',
     'historyNav.openSheet("scan")', 'historyNav.openSheet("player")',
     'customizeRetryBtn', 'customizeLoadStatus', 'bestAccountDevice',
-    'Loading countries & topics', 'Kanalisto build 2026.12.26.72'])
+    'Loading countries & topics', 'Kanalisto build 2026.12.26.73'])
     assert.ok(html.includes(needle), needle);
   assert.ok(sw.includes('history-nav.js'));
   assert.ok(html.includes('if(tab==="remote"'));
@@ -64,4 +64,15 @@ test('Account/Admin tabs are real tabs (build 25 regression)', () => {
   for (const needle of ['data-tab="account"', 'id="view-account"',
     'id="logoutBtn"', 'Sign out', 'if(tab==="account"'])
     assert.ok(html.includes(needle), needle);
+});
+
+test('init preserves callback URL fragment (Twitch token)', () => {
+  const calls = [];
+  const history = {
+    replaceState: (st, t, url) => calls.push(url),
+    pushState: () => {}, back: () => {},
+  };
+  const nav = History.create({ history, apply: () => {} });
+  nav.init('playlist', '/app?tab=playlist#access_token=x&state=y');
+  assert.equal(calls[0], '/app?tab=playlist#access_token=x&state=y');
 });

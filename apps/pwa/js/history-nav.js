@@ -24,10 +24,14 @@
     function emit() { apply({ ...current }); }
     return {
       current: () => ({ ...current }),
-      init(tab) {
+      init(tab, url) {
         const wanted = cleanTab(tab);
         current = { tab: 'app', sheet: null };
-        history.replaceState(state('app'), '');
+        /* Preserve the real URL: replaceState(state,'') resolves to
+           the current URL minus fragment, which stripped the Twitch
+           OAuth token fragment before the callback handler (defined
+           later in the page) could read it. */
+        history.replaceState(state('app'), '', url || undefined);
         started = true;
         if (wanted !== 'app') {
           current = { tab: wanted, sheet: null };
