@@ -9,12 +9,12 @@
 <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
 <meta name="apple-mobile-web-app-title" content="Kanalisto">
 <meta name="description" content="Kanalisto — bring-your-own-playlist IPTV player. No channels included; your list stays on your TV and phone.">
-<meta name="kanalisto-build" content="2026.12.26.42">
+<meta name="kanalisto-build" content="2026.12.26.43">
 <title>Kanalisto</title>
-<link rel="manifest" href="manifest.webmanifest?v=2026.12.26.42">
-<link rel="icon" type="image/png" sizes="32x32" href="favicon-32.png?v=2026.12.26.42">
-<link rel="icon" type="image/png" sizes="16x16" href="favicon-16.png?v=2026.12.26.42">
-<link rel="apple-touch-icon" sizes="180x180" href="apple-touch-icon.png?v=2026.12.26.42">
+<link rel="manifest" href="manifest.webmanifest?v=2026.12.26.43">
+<link rel="icon" type="image/png" sizes="32x32" href="favicon-32.png?v=2026.12.26.43">
+<link rel="icon" type="image/png" sizes="16x16" href="favicon-16.png?v=2026.12.26.43">
+<link rel="apple-touch-icon" sizes="180x180" href="apple-touch-icon.png?v=2026.12.26.43">
 <style>
 :root{--bg:#070b14;--card:#141b24;--card2:#1a2431;--text:#f2f6fb;--muted:#9fb0c3;--accent:#e50914;--accent2:#ff4d4d;--line:#263244;--danger:#f87171}
 *{box-sizing:border-box}html,body{margin:0;background:var(--bg);color:var(--text);font-family:system-ui,-apple-system,Segoe UI,Roboto,Helvetica,Arial,sans-serif}
@@ -430,12 +430,11 @@ nav button.on{color:#ff4d4d}
   <section id="view-pricing" class="view">
     <div class="card"><span class="badge">7-day free trial</span>
       <h2 style="margin-top:10px">Simple pricing</h2>
-      <p>Every account starts with a 7-day free trial — no card needed. Then subscribe to keep pairing, playlists and remote control. No channels sold — ever. You bring a playlist you already have rights to use. Payment is handled by Paddle (merchant of record); card details never touch Kanalisto.</p>
+      <p>Every account starts with a 7-day free trial — no card needed. Then subscribe yearly to keep pairing, playlists and remote control on all your screens. No channels sold — ever. You bring a playlist you already have rights to use. Payment is handled by Paddle (merchant of record); card details never touch Kanalisto.</p>
       <div id="billingStatus" class="status" role="status"></div>
     </div>
     <div class="grid">
-      <div class="card"><div class="price">€1<small>/mo</small></div><p>Monthly. Fast local snapshot, instant search, phone remote.</p><button class="btn" data-checkout="monthly">Subscribe monthly</button></div>
-      <div class="card"><div class="price">€10<small>/yr</small></div><p>Yearly — about €0.83/mo. Same features, one payment.</p><button class="btn" data-checkout="yearly">Subscribe yearly</button></div>
+      <div class="card"><div class="price">€7.99<small>/year</small></div><p>Kanalisto Media Player Licence — annual-only, all your screens (multi-device). Fast local snapshot, instant search, phone remote.</p><button class="btn" data-checkout="yearly">Subscribe yearly</button></div>
     </div>
     <div class="card"><h2>FAQ</h2>
       <details><summary>Does Kanalisto include channels?</summary><p>No. It's a bring-your-own-playlist accelerator. Sample channels here are invented generic placeholders on example.com; no real channel names, logos, artwork, or playlist sources are shown.</p></details>
@@ -444,7 +443,7 @@ nav button.on{color:#ff4d4d}
       <details><summary>Why is my TV app search slow?</summary><p>Huge playlists are downloaded and searched locally on weak TV hardware. Kanalisto's TV app indexes your list once on the TV and sends your phone an encrypted snapshot, so search is instant on both.</p></details>
     </div>
   </section>
-  <footer class="buildFooter">Kanalisto build 2026.12.26.42</footer>
+  <footer class="buildFooter">Kanalisto build 2026.12.26.43</footer>
 </main>
 
 <div id="totpEmailResetLanding" class="totpGate hidden" role="dialog" aria-modal="true" aria-labelledby="totpEmailResetTitle">
@@ -497,17 +496,17 @@ nav button.on{color:#ff4d4d}
   <button data-tab="pricing"><span>€</span>Pricing</button>
 </nav>
 
-<script src="js/config.js?v=2026.12.26.42"></script>
-<script src="js/phone-store.js?v=2026.12.26.42"></script>
-<script src="js/crypto-relay.js?v=2026.12.26.42"></script>
-<script src="js/country.js?v=2026.12.26.42"></script>
-<script src="js/topics.js?v=2026.12.26.42"></script>
-<script src="js/channel-display.js?v=2026.12.26.42"></script>
-<script src="js/poster.js?v=2026.12.26.42"></script>
-<script src="js/qr.js?v=2026.12.26.42"></script>
-<script src="js/pairing-state.js?v=2026.12.26.42"></script>
-<script src="js/playlist-progress.js?v=2026.12.26.42"></script>
-<script src="js/history-nav.js?v=2026.12.26.42"></script>
+<script src="js/config.js?v=2026.12.26.43"></script>
+<script src="js/phone-store.js?v=2026.12.26.43"></script>
+<script src="js/crypto-relay.js?v=2026.12.26.43"></script>
+<script src="js/country.js?v=2026.12.26.43"></script>
+<script src="js/topics.js?v=2026.12.26.43"></script>
+<script src="js/channel-display.js?v=2026.12.26.43"></script>
+<script src="js/poster.js?v=2026.12.26.43"></script>
+<script src="js/qr.js?v=2026.12.26.43"></script>
+<script src="js/pairing-state.js?v=2026.12.26.43"></script>
+<script src="js/playlist-progress.js?v=2026.12.26.43"></script>
+<script src="js/history-nav.js?v=2026.12.26.43"></script>
 <script>
 "use strict";
 const BASES = {
@@ -2571,7 +2570,7 @@ $("saveCustomizeBtn").onclick=async()=>{
 <script>
 (function registerKanalistoServiceWorker(){
   if(!("serviceWorker" in navigator)) return;
-  var build = "2026.12.26.42";
+  var build = "2026.12.26.43";
   var hadController = !!navigator.serviceWorker.controller;
   var reloadKey = "kanalisto_sw_reloaded_" + build;
   navigator.serviceWorker.addEventListener("controllerchange", function() {
@@ -2590,6 +2589,6 @@ $("saveCustomizeBtn").onclick=async()=>{
     .catch(function() {});
 })();
 </script>
-<script src="install.js?v=2026.12.26.42" defer></script>
+<script src="install.js?v=2026.12.26.43" defer></script>
 </body>
 </html>

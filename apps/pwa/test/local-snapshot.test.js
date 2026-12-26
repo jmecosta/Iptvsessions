@@ -35,7 +35,7 @@ test('snapshot sync: phone key, request command, poll, ack-delete', () => {
   // showRemote (login/pair path) triggers the sync; account TV adopted.
   assert.ok(html.includes('ensureSnapshot({})'));
   assert.ok(html.includes('bestAccountDevice(data.devices)'));
-  assert.ok(html.includes('js/phone-store.js?v=2026.12.26.42'));
+  assert.ok(html.includes('js/phone-store.js?v=2026.12.26.43'));
   assert.ok(sw.includes('phone-store.js'));
 });
 
@@ -186,7 +186,7 @@ test('phone store: non-extractable AES key, ciphertext at rest', async () => {
 });
 
 test('PWA build unchanged (no version bump in this change)', () => {
-  assert.ok(html.includes('Kanalisto build 2026.12.26.42'));
+  assert.ok(html.includes('Kanalisto build 2026.12.26.43'));
 });
 
 test('email UI hidden until mailer configured', () => {

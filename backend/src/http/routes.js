@@ -68,7 +68,7 @@ const ENDPOINTS = [
   'POST /devices/:id/state (device token) {status} only',
   'GET /devices/:id/state (session owner or device token)',
   'GET /billing/status (session) — trial/subscription entitlement',
-  'POST /billing/checkout (session) {plan: monthly|yearly} — Paddle hosted checkout transaction, no card data',
+  'POST /billing/checkout (session) {plan: yearly} — Paddle hosted checkout transaction, no card data',
   'POST /billing/webhook/paddle — Paddle notification, signature-verified, unlocks plan',
   'GET /trending?limit=20 (session or any device token) -> {epochId, epochKey, threshold:5, trending:[{token,plays,totalPlays}]}',
   'POST /trending/play (session, consent on) {epochId, token} — blinded token only, rate limited',

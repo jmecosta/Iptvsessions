@@ -9,7 +9,7 @@ card-shaped fields (`assertNoCardData` in `backend/src/validation.js`).
 
 - Every account gets a **7-day free trial** from signup (no card).
   Legacy accounts start their 7 days at first billing check.
-- After trial: **€1/month or €10/year** via **Paddle** as
+- After trial: **€7.99/year, annual-only, multi-device (all your screens)** via **Paddle** as
   merchant of record (Paddle is legal seller, handles VAT/filing).
 - Gated when trial ends without subscription (`402 trial_expired`):
   pairing claim, playlist add/fetch, credential relay, preferences
@@ -25,7 +25,7 @@ card-shaped fields (`assertNoCardData` in `backend/src/validation.js`).
 
 ## Flow
 
-1. PWA Pricing → Subscribe → `POST /billing/checkout {plan}` (session
+1. PWA Pricing → Subscribe → `POST /billing/checkout {plan: "yearly"}` (annual-only; monthly rejected) (session
    + 2FA) → backend creates a Paddle transaction
    (`POST {sandbox-}api.paddle.com/transactions`, `custom_data`
    = account id + plan, no PII) → returns transaction id.
@@ -46,15 +46,14 @@ card-shaped fields (`assertNoCardData` in `backend/src/validation.js`).
 | `PADDLE_API_KEY` | server API key (`pdl_sdbx_apikey_…` / `pdl_live_apikey_…`) |
 | `PADDLE_CLIENT_TOKEN` | client-side token (`test_…` / `live_…`), sent to PWA |
 | `PADDLE_WEBHOOK_SECRET` | notification destination secret (`pdl_ntfset_…`) |
-| `PADDLE_PRICE_MONTHLY` | price id `pri_…` for €1/mo |
-| `PADDLE_PRICE_YEARLY` | price id `pri_…` for €10/yr |
+| `PADDLE_PRICE_YEARLY` | **new** price id `pri_…` for the €7.99/year annual licence — create a new €7.99 yearly price in Paddle and replace the old price id; monthly price/env removed |
 | `BILLING_ENFORCED` | optional `1` to force gating before keys exist |
 
 ## Paddle sandbox setup (Jorge, one-time)
 
 1. Create Paddle **sandbox** account (separate from live).
 2. Catalog → Products: "Kanalisto" (playlist player software, no
-   channels/content) → prices €1/month + €10/year → copy `pri_…`.
+   channels/content) → one price: €7.99/year annual-only → copy `pri_…` into `PADDLE_PRICE_YEARLY`.
 3. Developer tools → Authentication: API key + client-side token.
 4. Checkout settings: set default payment link
    `https://kanalisto.onrender.com/` (required before checkout opens).

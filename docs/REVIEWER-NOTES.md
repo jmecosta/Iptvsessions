@@ -52,7 +52,7 @@ are deleted by migration; legacy catalogue endpoints return 410 Gone.
 ## Paddle compliance explanation (draft)
 
 Kanalisto sells **software functionality only**: a 7-day free trial
-(no card), then €1/month or €10/year for the player/remote/sync
+(no card), then €7.99/year annual-only, multi-device (all your screens) for the player/remote/sync
 features, via Paddle hosted checkout as merchant of record. Card data
 never touches Kanalisto; we store only Paddle customer/subscription
 IDs, plan, status and period. The subscription buys no content, no

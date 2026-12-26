@@ -73,8 +73,6 @@ services:
         sync: false
       - key: PADDLE_WEBHOOK_SECRET
         sync: false
-      - key: PADDLE_PRICE_MONTHLY
-        sync: false
       - key: PADDLE_PRICE_YEARLY
         sync: false
       - key: BILLING_ENFORCED

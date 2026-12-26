@@ -89,7 +89,6 @@ class PaddleClient {
       webhookSecret: env.PADDLE_WEBHOOK_SECRET || '',
       clientToken: env.PADDLE_CLIENT_TOKEN || '',
       priceIds: {
-        monthly: env.PADDLE_PRICE_MONTHLY || '',
         yearly: env.PADDLE_PRICE_YEARLY || '',
       },
     });
@@ -97,7 +96,7 @@ class PaddleClient {
 
   get configured() {
     return !!(this.apiKey && this.clientToken
-      && (this.priceIds.monthly || this.priceIds.yearly));
+      && this.priceIds.yearly);
   }
   get webhookConfigured() { return !!this.webhookSecret; }
 

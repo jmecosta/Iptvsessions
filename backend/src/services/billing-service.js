@@ -61,7 +61,7 @@ class BillingService {
     const subscribed = ACTIVE_STATUSES.has(b.status) || periodEnd > now;
     const entitled = subscribed || inTrial || !this.enforced;
     return {
-      plan: subscribed ? (user.plan || 'monthly') : (inTrial ? 'trial' : (user.plan || 'trial')),
+      plan: subscribed ? 'yearly' : (inTrial ? 'trial' : (user.plan || 'trial')),
       status: b.status || (inTrial ? 'trialing' : 'expired'),
       trialEndsAt,
       trialDaysLeft: inTrial ? Math.ceil((Date.parse(trialEndsAt) - now) / 86400000) : 0,
@@ -76,8 +76,8 @@ class BillingService {
 
   async checkout(user, { plan } = {}) {
     assertNoCardData({ plan });
-    if (!['monthly', 'yearly'].includes(plan)) {
-      throw httpError(400, 'Choose monthly or yearly');
+    if (plan !== 'yearly') {
+      throw httpError(400, 'Annual licence only — choose yearly');
     }
     this.ensureTrial(user);
     return this.paddle.createCheckout({ userId: user.id, plan });
@@ -111,8 +111,7 @@ class BillingService {
       if (type === 'transaction.completed' && !user.billing.status) user.billing.status = 'active';
       const periodEnd = data.current_billing_period && data.current_billing_period.ends_at;
       if (periodEnd) user.billing.currentPeriodEnd = periodEnd;
-      if (custom.plan) user.plan = custom.plan;
-      else if (user.plan === 'trial' || user.plan === 'free') user.plan = 'monthly';
+      user.plan = 'yearly';
       if (type === 'subscription.canceled') user.billing.status = 'canceled';
     }
     if (event.event_id) user.billing.lastEventId = event.event_id;

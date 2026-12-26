@@ -15,7 +15,7 @@ function fakePaddle(overrides = {}) {
   return new PaddleClient({
     environment: 'sandbox', apiKey: 'pdl_sdbx_apikey_test',
     webhookSecret: SECRET, clientToken: 'test_token',
-    priceIds: { monthly: 'pri_monthly', yearly: 'pri_yearly' },
+    priceIds: { yearly: 'pri_yearly_799' },
     fetchImpl: async (url, opts) => {
       assert.match(url, /sandbox-api\.paddle\.com\/transactions/);
       const body = JSON.parse(opts.body);
@@ -79,7 +79,8 @@ test('checkout creates sandbox transaction, returns id + client token only', asy
     transactionId: 'txn_123', clientToken: 'test_token',
     environment: 'sandbox', plan: 'yearly',
   });
-  await assert.rejects(() => svc.checkout(user(repo), { plan: 'weekly' }), /monthly or yearly/);
+  await assert.rejects(() => svc.checkout(user(repo), { plan: 'monthly' }), /Annual licence only/);
+  await assert.rejects(() => svc.checkout(user(repo), { plan: 'weekly' }), /Annual licence only/);
 });
 
 test('checkout rejection surfaces safe Paddle code/detail, redacts secrets/ids', async () => {
@@ -99,7 +100,7 @@ test('checkout rejection surfaces safe Paddle code/detail, redacts secrets/ids',
     }),
   });
   await assert.rejects(
-    () => paddle.createCheckout({ userId: 'u1', plan: 'monthly' }),
+    () => paddle.createCheckout({ userId: 'u1', plan: 'yearly' }),
     (err) => {
       assert.equal(err.status, 502);
       assert.equal(err.code, 'billing_unavailable');
@@ -144,7 +145,7 @@ test('webhook: verified subscription unlocks, bad signature rejected, idempotent
 test('canceled subscription keeps access until period end, then expires', () => {
   const repo = new InMemoryUserRepository();
   const u = user(repo, {
-    plan: 'monthly',
+    plan: 'yearly',
     billing: {
       subscriptionId: 'sub_1', status: 'canceled',
       currentPeriodEnd: new Date(TRIAL_MS * 3).toISOString(),
@@ -187,7 +188,7 @@ test('HTTP: billing status/checkout/webhook + 402 gate after trial', async (t) =
   assert.ok([402, 403].includes(gated.status));
   const hookRaw = JSON.stringify({
     event_id: 'evt_http', event_type: 'subscription.activated',
-    data: { id: 'sub_http', customer_id: 'ctm_http', status: 'active', custom_data: { user_id: reg.user.id, plan: 'monthly' } },
+    data: { id: 'sub_http', customer_id: 'ctm_http', status: 'active', custom_data: { user_id: reg.user.id, plan: 'yearly' } },
   });
   const bad = await fetch(`${base}/billing/webhook/paddle`, {
     method: 'POST', headers: { 'Content-Type': 'application/json', 'Paddle-Signature': 'ts=1;h1=x' },
@@ -201,5 +202,5 @@ test('HTTP: billing status/checkout/webhook + 402 gate after trial', async (t) =
   assert.equal(good.status, 200);
   const st2 = await (await fetch(`${base}/billing/status`, { headers: auth })).json();
   assert.equal(st2.entitled, true);
-  assert.equal(st2.plan, 'monthly');
+  assert.equal(st2.plan, 'yearly');
 });
