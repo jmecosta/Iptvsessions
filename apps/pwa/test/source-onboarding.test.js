@@ -9,7 +9,7 @@ test('source onboarding: card per source, no dropdown', () => {
   for (const t of ['playlist','youtube','plex','jellyfin','emby','twitch','fast','rss','dlna'])
     assert.ok(html.includes(`data-source="${t}"`), t);
   assert.ok(!html.includes('id="sourceType"'));
-  assert.ok(html.includes('Kanalisto build 2026.12.26.57'));
+  assert.ok(html.includes('Kanalisto build 2026.12.26.58'));
   // Compact premium grid: 4 across, own-drawn brand-colour glyphs, no letter tiles
   assert.ok(html.includes('grid-template-columns:repeat(3,1fr)'));
   // Playlist is an equal provider card; tap opens its setup detail
@@ -56,4 +56,16 @@ test('parsers extract channel/playlist/twitch targets', () => {
   const tw = grab('parseTwitchInputs');
   assert.deepEqual(tw('alice\nhttps://www.twitch.tv/Bob\n@carol\nalice'),
     ['alice', 'Bob', 'carol']);
+});
+
+test('filtered playlist export is collapsed advanced inside Playlist detail', () => {
+  const detail = html.indexOf('id="addPlaylistCard"');
+  const tool = html.indexOf('id="filteredPlaylistTool"');
+  const sourceForm = html.indexOf('id="sourceForm"');
+  assert.ok(detail < tool && tool < sourceForm);
+  assert.ok(html.includes('<details class="advancedTool" id="filteredPlaylistTool">'));
+  assert.ok(!html.includes('<details class="advancedTool" id="filteredPlaylistTool" open'));
+  assert.ok(!html.includes('<h2>Filtered playlist</h2>'));
+  for (const id of ['genBtn','copyBtn','downloadBtn','output'])
+    assert.ok(html.indexOf(`id="${id}"`) > tool);
 });

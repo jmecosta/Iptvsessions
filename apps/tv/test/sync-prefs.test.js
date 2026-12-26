@@ -11,7 +11,7 @@ const read = (p) => fs.readFileSync(path.join(root, p), 'utf8');
 
 test('version 0.6.69 / PWA .56', () => {
   assert.equal(JSON.parse(read('apps/webos/appinfo.json')).version, '0.6.69');
-  assert.ok(read('apps/pwa/index.html').includes('Kanalisto build 2026.12.26.57'));
+  assert.ok(read('apps/pwa/index.html').includes('Kanalisto build 2026.12.26.58'));
 });
 
 test('TV polls sync prefs, merges subset, seeds from local duplicate', () => {
