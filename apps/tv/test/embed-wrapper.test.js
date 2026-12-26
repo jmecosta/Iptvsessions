@@ -1,5 +1,5 @@
 'use strict';
-/* YouTube Error 153 (0.6.74): TV local file origin sends no
+/* YouTube Error 153 (0.6.75): TV local file origin sends no
    Referer, so direct youtube.com/embed iframes are refused. TV
    rewrites embeds at play time to the hosted wrapper
    (/embed/#v=ID — fragment, zero backend metadata), which iframes
@@ -11,8 +11,8 @@ const path = require('node:path');
 const root = path.join(__dirname, '..', '..', '..');
 const read = (p) => fs.readFileSync(path.join(root, p), 'utf8');
 
-test('version 0.6.74 / PWA .65', () => {
-  assert.equal(JSON.parse(read('apps/webos/appinfo.json')).version, '0.6.74');
+test('version 0.6.75 / PWA .65', () => {
+  assert.equal(JSON.parse(read('apps/webos/appinfo.json')).version, '0.6.75');
   assert.ok(read('apps/pwa/index.html').includes('Kanalisto build 2026.12.26.65'));
 });
 

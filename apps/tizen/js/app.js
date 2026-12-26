@@ -1381,29 +1381,15 @@ function play(c,explicitQuality,focusId,opts){opts=opts||{};
  renderPlayerOverlay();
  if(c.embedUrl){showEmbed(c);return;}
  hideEmbed();
- /* Nonblocking start (0.6.73): paint Loading + overlay first, then
-    start the pipeline next frame. Synchronous probe/candidate/
-    channel-list work in the click handler locked the UI and Back
-    felt dead while DAZN loaded. Stale deferred starts (zap/close
-    in between) are dropped. */
- var deferAttempt=playAttempt;
- /* Race rAF against a plain timer (0.6.74): if the TV throttles
-    rAF while the player plane opens, the deferred start must
-    still run — a dropped start looks like every channel stopped. */
- function deferPlay(fn){
-  var ran=false;
-  function once(){if(ran)return;ran=true;
-   if(deferAttempt!==playAttempt||!playerOpen()||current!==c)return;
-   fn();}
-  if(window.requestAnimationFrame)
-   window.requestAnimationFrame(function(){setTimeout(once,0);});
-  setTimeout(once,120);}
- deferPlay(function(){
-  startPlayback(c,explicitQuality);
-  if(channelKind(c)!=='live')autoApplySubtitles();});
+ /* Fast path restored (0.6.75): synchronous start exactly as
+    pre-sources 0.6.59, when streams started super fast. The
+    0.6.73 deferred rAF start + proxy-first ordering + timeout
+    cuts broke IPTV; background source/snapshot work now pauses
+    during playback instead of delaying the pipeline. */
+ startPlayback(c,explicitQuality);
+ if(channelKind(c)!=='live')autoApplySubtitles();
  if(channelKind(c)==='live'&&!opts.suppressList){
-  deferPlay(function(){
-   openChannelList(!opts.keepList);showPlayerOverlay();});}
+  openChannelList(!opts.keepList);showPlayerOverlay();}
  else{closeChannelList();
   showPlayerOverlay(focusId||'playerPlayPause');}}
 /* Playback fallback chain (0.6.34 native-only), per variant in strict
@@ -1568,7 +1554,7 @@ function startPlayback(channel,explicitQuality){
   timing.candidateMs=Date.now()-playStartedAt;
   /* Start budget (0.6.38): never grind through candidates for
      ~60s. Past budget, stop THIS chain — but never skip the
-     rescue chains (0.6.74): a slow first chain burned the budget
+     rescue chains (0.6.75): a slow first chain burned the budget
      and the old !overBudget gate then failed every channel with
      no re-probe. Re-probe once, then the full fallback chain,
      each with a fresh budget. Streams must not fail. */
@@ -1914,13 +1900,11 @@ function startPlayback(channel,explicitQuality){
    out.push(direct(url,'direct file native ('+label+')'));
    if(url!==rawUrl)out.push(direct(rawUrl,'direct file native (original)'));
    return out;}
-  /* Proxy first live too (0.6.74): only the TV-local proxy sends
-     the probe-winning UA/Referer; direct native sends the TV UA
-     and no referer, so for header-gated providers it just burns
-     a timeout + a provider connection slot before the candidate
-     that works. Direct stays as immediate fallback. */
-  out.push(proxy('proxy native ('+label+')'));
+  /* Direct first (restored 0.6.75): the pre-YouTube fast path.
+     Proxy-first (0.6.75) made every channel wait on playlist+
+     segment fetching through the service. */
   out.push(direct(url,'direct native ('+label+')'));
+  out.push(proxy('proxy native ('+label+')'));
   if(url!==rawUrl)out.push(direct(rawUrl,'direct original native ('+label+')'));
   return out;}
  function fallbackCandidates(variant){
@@ -1940,13 +1924,11 @@ function startPlayback(channel,explicitQuality){
   var direct=directCandidates(variant);
   var cand=KanalistoStreamUrl.candidates(buildStreamUrl(variant));
   var hlsUrl=(cand[0]||{}).url,tsUrl=(cand[1]||{}).url;
-  /* Proxy HLS first (0.6.74): sends SmartOne UA + referer like
-     the players that work; direct native is the fallback. */
+  out=out.concat(direct.filter(function(c){
+   return KanalistoPlayer.isHls(c.url)&&c.engine==='native';}));
   if(hlsUrl)out.push(Object.assign({},m,{url:'',upstream:hlsUrl,
    engine:'native',proxy:true,type:KanalistoPlayer.sourceType('x.m3u8'),
    label:'proxy HLS native'}));
-  out=out.concat(direct.filter(function(c){
-   return KanalistoPlayer.isHls(c.url)&&c.engine==='native';}));
   out=out.concat(direct.filter(function(c){
    return !KanalistoPlayer.isHls(c.url);}));
   if(tsUrl)out.push(Object.assign({},m,{url:'',upstream:tsUrl,
@@ -1960,19 +1942,14 @@ function startPlayback(channel,explicitQuality){
   var perVariant=variants.map(function(variant){
    return profile?profileCandidates(variant,profile)
     :fallbackCandidates(variant);});
-  /* Order (0.6.73): each variant's direct+proxy pair before the
-     next variant. Pure interleave tried every DAZN quality direct
-     first (headers rejected, 5s each) and burned the whole start
-     budget before the proxy candidate that actually works. */
-  var seen={},ordered=[];
-  function pushCand(c){
-   if(!c)return;
+  /* Interleaved order restored (0.6.75, pre-sources fast path):
+     first candidate of every variant, then second, etc. */
+  var seen={},ordered=[],max=0;
+  perVariant.forEach(function(c){max=Math.max(max,c.length);});
+  for(var i=0;i<max;i++)perVariant.forEach(function(cands){
+   var c=cands[i];if(!c)return;
    var key=c.engine+'|'+(c.proxy?'proxy|':'')+(c.url||c.upstream);
-   if(seen[key])return;seen[key]=1;ordered.push(c);}
-  perVariant.forEach(function(cands){
-   pushCand(cands[0]);pushCand(cands[1]);});
-  perVariant.forEach(function(cands){
-   cands.slice(2).forEach(pushCand);});
+   if(seen[key])return;seen[key]=1;ordered.push(c);});
   list=ordered.slice(0,vodPlay?8:12);idx=0;attempt();}
  function localProfileKey(){
   var u=buildStreamUrl(variants[0]||channel),host='';
@@ -2945,7 +2922,7 @@ function togglePlayPause(){
   else v.pause();
   reportState('paused');}
  showPlayerOverlay('playerPlayPause');}
-function closePlayer(){hideEmbed();saveResumePosition(true);playAttempt++;userPaused=false;closeChannelList();streamDiag([]);activeSubKey='';externalSubs=[];pendingSubtitleTrack=null;subtitleGraceUntil=0;playbackRecovering=false;stopSubtitleRenderer();clearExternalTrackEl();$('freezeFrame').classList.add('hidden');
+function closePlayer(){hideEmbed();setTimeout(function(){if(snapshotPending){snapshotPending=false;scheduleSnapshotUpload();}if(sourcesRefreshPending){sourcesRefreshPending=false;refreshSources();}},500);saveResumePosition(true);playAttempt++;userPaused=false;closeChannelList();streamDiag([]);activeSubKey='';externalSubs=[];pendingSubtitleTrack=null;subtitleGraceUntil=0;playbackRecovering=false;stopSubtitleRenderer();clearExternalTrackEl();$('freezeFrame').classList.add('hidden');
  hidePlayerOverlay();
  var v=$('video');$('playerPoster').classList.add('hidden');
   teardownVideo(v);reportState('stopped');
@@ -3025,7 +3002,7 @@ if(testStreamBtn)testStreamBtn.onclick=function(){
 
 /* No playlist import on the TV: the phone adds it (see onboarding below).
    Sample/demo catalogue is secondary only. */
-/* Hosted embed wrapper (0.6.74): this app runs from a local file
+/* Hosted embed wrapper (0.6.75): this app runs from a local file
    origin with no HTTP Referer, so a direct youtube.com/embed
    iframe dies with "Video player configuration error / Error 153"
    (YouTube cannot identify the embedding client), and Twitch's
@@ -3068,7 +3045,13 @@ function renderSourceSettings(){
  el.textContent=sourceConfigs.length?sourceConfigs.map(function(c){
   return c.name+' ('+c.type+')';}).join(' \u00b7 '):
   'No extra sources yet. Add Plex, Jellyfin, YouTube, Twitch, FAST, RSS or DLNA from your phone: Playlist tab.';}
+var sourcesRefreshPending=false;
 function refreshSources(){
+ if(typeof playerOpen==='function'&&playerOpen()){
+  /* Never fetch/merge/render 56 source feeds while a stream is
+     starting/playing (0.6.75): that background work arrived with
+     YouTube and starved the TV during IPTV playback. */
+  sourcesRefreshPending=true;return Promise.resolve(sourceRows||[]);}
  if(!window.KanalistoSources||!sourceConfigs.length)
   return Promise.resolve([]);
  /* Parallel pool (0.6.73): 56 YouTube subscriptions fetched one by
@@ -3090,7 +3073,10 @@ function refreshSources(){
  return Promise.all(workers).then(function(){
   return buckets.reduce(function(acc,b){return acc.concat(b);},[]);})
  .then(function(rows){
-  sourceRows=rows;
+  if(rows.length){sourceRows=rows;
+   if(window.KanalistoSecureStore)
+    KanalistoSecureStore.encryptBlob('sourceRows',JSON.stringify(rows));}
+  else if(sourceRows.length)rows=sourceRows; /* keep persisted Videos */
   if(rows.length){
    if(catalogue.length&&!/^(Demo|Sample)/.test(source)){
     mergeCatalogueBehind(rows);
@@ -3120,6 +3106,9 @@ function addSourceConfigs(rawList){
   :'Loading '+cfgs[0].name+' on this TV\u2026');
  return refreshSources().then(function(rows){
   var mine=rows.filter(function(r){return ids[r.sourceId];});
+  if(!mine.length&&sourcesRefreshPending){
+   setPairStatus('Sources saved \u2014 loading when playback closes.');
+   return mine;}
   if(!mine.length)throw new Error(
    'Source added but no titles found. Check server address/login on your phone.');
   setPairStatus('Ready \u2014 '+mine.length+' titles from '+
@@ -3526,8 +3515,11 @@ function processPlaylist(){
   var purpose=relay.purpose||'';
   return KanalistoCrypto.decryptRelay(relay).then(function(payload){
    var creds=payload.credentials||payload;
-   storeCredentials(creds.providerBase||payload.providerBase,
-    creds.username||payload.username,creds.password||payload.password);
+   /* Source batch payloads carry no playlist credentials: storing
+      undefined here wiped the TV playlist login (0.6.75). */
+   if(creds.providerBase||creds.username||payload.playlistUrl)
+    storeCredentials(creds.providerBase||payload.providerBase,
+     creds.username||payload.username,creds.password||payload.password);
    return apiRetry('/devices/'+deviceId+'/credential-relay/ack',
     {method:'POST',body:JSON.stringify({relayId:relay.relayId})}).catch(function(){})
    .then(function(){
@@ -3847,7 +3839,11 @@ var snapshotUploader=window.KanalistoSnapshot?
   getPrefs:function(){return prefs;},
   debounceMs:4000}):null;
 function scheduleSnapshotUpload(){
+ if(typeof playerOpen==='function'&&playerOpen()){
+  sourcesRefreshPending=sourcesRefreshPending; /* snapshot after close */
+  snapshotPending=true;return;}
  if(snapshotUploader&&deviceId)snapshotUploader.schedule();}
+var snapshotPending=false;
 function uploadSnapshotNow(){
  if(snapshotUploader&&deviceId)snapshotUploader.uploadNow();}
 function renderDiagnosticsToggle(){var b=$('diagnosticsToggle');
@@ -3861,7 +3857,7 @@ if(diagnosticsToggle)diagnosticsToggle.onclick=function(){
 renderDiagnosticsToggle();
 /* Settings > Account: paired account email, device, catalogue, versions,
    storage mode. No credentials are ever shown. */
-var APP_VERSION='0.6.74';
+var APP_VERSION='0.6.75';
 /* Installed version visible everywhere: header (home/browse), side rail,
    pairing screen, settings About. Service version appended when it answers. */
 function renderVersionBadges(serviceVersion){
@@ -4213,6 +4209,7 @@ function mergeCatalogueBehind(rows){
     index only unseen displays/variants; earlier pages are never
     recomputed and PT rows moved to the front are never skipped. */
  if(!rows||!rows.length)return;
+ if(sourceRows&&sourceRows.length&&rows!==sourceRows)rows=rows.concat(sourceRows);
  var unseen=catalogueIndex.unseenRows(rows);
  if(!unseen.length)return;
  var keepSection=section,keepCountry=country,keepGroup=group,
@@ -4426,6 +4423,11 @@ function initSecureStorage(){
    savePendingPairing(); /* migrate legacy plaintext pending token */
   if(pendingPairing)pollPendingPairing();
   if(Array.isArray(vals[6]))sourceConfigs=vals[6];
+  if(window.KanalistoSecureStore)
+   KanalistoSecureStore.decryptBlob('sourceRows').then(function(text){
+    try{var rows=text?JSON.parse(text):null;
+     if(rows&&rows.length){sourceRows=rows;
+      if(catalogue.length)mergeCatalogueBehind(rows);}}catch(e){}});
   if(Array.isArray(vals[5]))favourites=vals[5];
   else if(favourites&&favourites.length)
    KanalistoSecureStore.set('favourites',favourites);

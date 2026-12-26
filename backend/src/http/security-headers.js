@@ -26,7 +26,7 @@ const SECURITY_HEADERS = {
   'Cross-Origin-Opener-Policy': 'same-origin-allow-popups',
   'Strict-Transport-Security': 'max-age=31536000; includeSubDomains',
 };
-/* Embed wrapper only (web/embed, 0.6.74): the TV app (local file
+/* Embed wrapper only (web/embed, 0.6.75): the TV app (local file
    origin, no Referer) iframes this hosted page, which iframes
    YouTube/Twitch with a real https origin — fixes YouTube Error
    153. So this mount must be frameable (no frame-ancestors /

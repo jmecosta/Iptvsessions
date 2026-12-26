@@ -40,10 +40,9 @@ test('0.6.52 VOD proxy file first, direct fallback, resume position', () => {
   const proxyAt = profile.indexOf("proxy file native (");
   assert.ok(proxyAt >= 0 && directAt > proxyAt,
     'proxy file before direct file (headers/buffer/Range-resume)');
-  // Live playlist order (0.6.74): proxy first (only it sends the
-  // probe-winning UA/Referer), direct fallback.
-  assert.ok(profile.indexOf("proxy native (") <
-    profile.indexOf("direct native ("));
+  // Live playlist order (0.6.75): direct-first fast path restored.
+  assert.ok(profile.indexOf("direct native (") <
+    profile.indexOf("proxy native ("));
   const fb = js.slice(js.indexOf('function fallbackCandidates'),
     js.indexOf('function buildAndPlay'));
   assert.ok(fb.indexOf('proxy file native') <
@@ -73,7 +72,7 @@ test('0.6.24 proxy file: identity encoding, long inactivity, abort EOF', () => {
   assert.match(proxy, /status === 206 && upstreamHeaders\['content-range'\]/);
   assert.match(proxy, /req\.method === 'HEAD' && isFileTarget\(target\)/);
   const appinfo = JSON.parse(read('apps/webos/appinfo.json'));
-  assert.equal(appinfo.version, '0.6.74');
+  assert.equal(appinfo.version, '0.6.75');
 });
 
 test('0.6.24 country flags dropdown/chips, code badge fallback', () => {

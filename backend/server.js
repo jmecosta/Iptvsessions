@@ -170,7 +170,7 @@ function buildServer(opts = {}) {
       // Phone Termux installer: curl it from
       // /downloads/install-kanalisto-tv.sh (only .sh served from scripts/).
       { prefix: '/downloads', root: path.join(repoRoot, 'scripts'), allowedExtensions: ['.sh'] },
-      // Hosted YouTube/Twitch embed wrapper (0.6.74): TV local origin
+      // Hosted YouTube/Twitch embed wrapper (0.6.75): TV local origin
       // has no Referer (YouTube Error 153); TV iframes /embed/#v=ID
       // (fragment never reaches the server — zero metadata), the
       // wrapper iframes the player with strict-origin referrer.

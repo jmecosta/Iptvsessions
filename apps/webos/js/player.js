@@ -389,24 +389,13 @@
   /* Fast start (0.6.34): fail a silent candidate quickly, but if
      bytes/metadata are arriving give buffering time — no blocks
      from an over-eager timeout. */
-  function startTimeout(vod, progress, proxy) {
-    /* Fast fail (0.6.38): a silent movie candidate gets 6s, one
-       with bytes/metadata 12s. The old 10s/25s per candidate over
-       a 10-candidate chain was the ~60s Donnie Darko start.
-       Live (0.6.74): the 0.6.73 cut to 4s/7s killed slow-but-
-       working starts — every IPTV channel stopped while SmartOne
-       played. Direct reverts to 5s/10s; the TV-local proxy (the
-       candidate that sends the probe-winning UA/Referer and
-       fetches playlist+segments before first frame) gets 9s/15s.
-       Streams must not fail beats shaving seconds. */
-    if (vod) return progress ? 12000 : 6000;
-    if (proxy) return progress ? 15000 : 9000;
-    return progress ? 10000 : 5000;
+  function startTimeout(vod, progress) {
+    return vod ? (progress ? 12000 : 6000) : (progress ? 10000 : 5000);
   }
   /* Whole start budget before re-probing/falling back: no single
      candidate chain may sit near a minute again, but exhausting
-     it must never skip the re-probe/fallback chains (0.6.74). */
-  function startBudget(vod) { return vod ? 24000 : 30000; }
+     it must never skip the re-probe/fallback chains (0.6.75). */
+  function startBudget(vod) { return vod ? 24000 : 20000; }
   /* Playback timing diagnostics (0.6.34): elapsed ms from the play
      request to each native pipeline milestone. Safe fields only. */
   function formatTiming(t) {

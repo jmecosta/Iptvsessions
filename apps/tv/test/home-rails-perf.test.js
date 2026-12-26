@@ -35,10 +35,11 @@ test('source batch one relay + parallel refresh',()=>{
  assert.ok(!pwa.includes('sourceConfig: configs[i]'));
 });
 
-test('nonblocking stream start, DAZN candidate pairs, no diag/snapshot jank',()=>{
- assert.match(app,/Nonblocking start/);
- assert.match(app,/deferAttempt!==playAttempt/);
- assert.match(app,/pushCand\(cands\[0\]\);pushCand\(cands\[1\]\);/);
+test('fast synchronous stream start restored, interleaved candidates, background pause',()=>{
+ assert.match(app,/Fast path restored/);
+ assert.doesNotMatch(app,/deferPlay/);
+ assert.match(app,/for\(var i=0;i<max;i\+\+\)perVariant\.forEach/);
+ assert.match(app,/sourcesRefreshPending=true/);
  assert.match(app,/if\(!showDiagnostics\)return; \/\* no DOM/);
  assert.match(app,/snapTimer=setInterval\(snapshot,15000\)/);
  assert.match(app,/playerOpen\(\)\)\?6000:250/);
