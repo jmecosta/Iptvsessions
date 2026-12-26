@@ -13,7 +13,7 @@ const read = (p) => fs.readFileSync(path.join(root, p), 'utf8');
 
 test('version 0.6.75 / PWA .65', () => {
   assert.equal(JSON.parse(read('apps/webos/appinfo.json')).version, '0.6.81');
-  assert.ok(read('apps/pwa/index.html').includes('Kanalisto build 2026.12.26.69'));
+  assert.ok(read('apps/pwa/index.html').includes('Kanalisto build 2026.12.26.70'));
 });
 
 test('both TVs rewrite YouTube/Twitch embeds to hosted wrapper', () => {

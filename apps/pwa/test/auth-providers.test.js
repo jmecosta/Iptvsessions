@@ -28,5 +28,5 @@ test('account login: professional provider buttons with icons, magic link second
   assert.ok(html.includes('$("githubLoginBtn").disabled = !enabled("github")'));
   assert.ok(html.includes('$("githubLoginBtn").onclick = () => startSocialLogin("github")'));
   assert.ok(html.includes('id="linkGithubBtn"'));
-  assert.ok(html.includes('Kanalisto build 2026.12.26.69'));
+  assert.ok(html.includes('Kanalisto build 2026.12.26.70'));
 });
