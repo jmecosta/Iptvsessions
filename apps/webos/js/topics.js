@@ -75,20 +75,25 @@
   var SOURCE_LABELS = { playlist: 'Playlist', plex: 'Plex',
     jellyfin: 'Jellyfin', emby: 'Emby', youtube: 'YouTube',
     twitch: 'Twitch', fast: 'FAST', rss: 'RSS', dlna: 'DLNA / NAS' };
-  function sourceLabel(channel) {
+  function sourceType(channel) {
     if (!channel) return '';
     var t = String(channel.sourceType || '').toLowerCase();
-    if (t && t !== 'playlist') return SOURCE_LABELS[t] || '';
+    if (t && t !== 'playlist' && SOURCE_LABELS[t]) return t;
     var vars = channel.variants || [];
     for (var i = 0; i < vars.length; i++) {
       var vt = String(vars[i].sourceType || '').toLowerCase();
-      if (vt && vt !== 'playlist') return SOURCE_LABELS[vt] || '';
+      if (vt && vt !== 'playlist' && SOURCE_LABELS[vt]) return vt;
     }
     return '';
   }
+  function sourceLabel(channel) {
+    var t = sourceType(channel);
+    return t ? SOURCE_LABELS[t] : '';
+  }
   var api = { TOPICS: TOPICS, topicOf: topicOf, summarize: summarize,
     kindOf: kindOf, CATEGORIES: CATEGORIES, categoryOf: categoryOf,
-    sourceLabel: sourceLabel, SOURCE_LABELS: SOURCE_LABELS };
+    sourceType: sourceType, sourceLabel: sourceLabel,
+    SOURCE_LABELS: SOURCE_LABELS };
   global.KanalistoTopics = api;
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
 })(typeof window !== 'undefined' ? window : globalThis);

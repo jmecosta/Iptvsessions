@@ -58,6 +58,11 @@ class OAuthService {
       .map((p) => ({
         name: p.name,
         enabled: p.isConfigured() && !!this.redirectBase,
+        // Google client ID is public (it is in every auth URL); the PWA
+        // needs it for the in-browser YouTube readonly token flow, where
+        // the access token never reaches this backend. Secret never sent.
+        ...(p.name === 'google' && p.clientId
+          ? { clientId: p.clientId } : {}),
       }));
   }
   /* Migrate pre-hardening identities {subject,email} -> hashed/encrypted. */

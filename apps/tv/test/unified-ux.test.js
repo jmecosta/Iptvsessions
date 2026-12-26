@@ -52,7 +52,10 @@ test('source badge only: card shows provenance, playlist none', () => {
   const ytCard = poster.cardHtml(
     { name: 'Clip', kind: 'video', sourceType: 'youtube', group: 'Videos' },
     { meta: 'Videos' });
-  assert.match(ytCard, /sourceBadge">YouTube</);
+  assert.match(ytCard, /sourceBadge sb-youtube/);
+  assert.match(ytCard, /sourceBadgeIcon/);
+  assert.match(ytCard, />YouTube<\/b>/);
+  assert.equal(topics.sourceType({variants:[{sourceType:'plex'}]}), 'plex');
   const plCard = poster.cardHtml(
     { name: 'Channel One', kind: 'live', group: 'Sports' }, { meta: 'Sports' });
   assert.doesNotMatch(plCard, /sourceBadge/);

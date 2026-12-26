@@ -116,7 +116,7 @@ test('0.6.2 player: strict non-HEVC first, Starfish mediaOption, diag', () => {
   assert.ok(!html.includes('js/vendor/hls.light.min.js')); // native-only 0.6.34
   assert.ok(html.includes('id="testStreamBtn"'));
   assert.ok(!fs.existsSync(path.join(root, 'apps/webos/js/vendor')),
-    'unused hls.js vendor removed (0.6.69, see THIRD-PARTY-NOTICES.md)');
+    'unused hls.js vendor removed (0.6.70, see THIRD-PARTY-NOTICES.md)');
   assert.match(js, /proxy HLS native/);
   assert.doesNotMatch(js, /proxy HLS MSE|new Hls\(/);
   assert.match(js, /formatProxyDiag/);
@@ -221,7 +221,7 @@ test('0.6.3 player overlay icons auto-hide, no bottom bar/native controls', () =
   assert.match(css, /video\{position:absolute;inset:0;width:100vw;height:100vh/);
   const appinfo = JSON.parse(fs.readFileSync(
     path.join(root, 'apps/webos/appinfo.json'), 'utf8'));
-  assert.equal(appinfo.version, '0.6.69');
+  assert.equal(appinfo.version, '0.6.70');
 });
 
 test('0.6.5 stream watchdog: stall detect, backoff, next variant', () => {
@@ -271,7 +271,7 @@ test('0.6.5 stream watchdog: stall detect, backoff, next variant', () => {
   assert.match(js, /if\(ev==='pause'&&userPaused\)showPlayerOverlay\(\)/);
   const appinfo = JSON.parse(fs.readFileSync(
     path.join(root, 'apps/webos/appinfo.json'), 'utf8'));
-  assert.equal(appinfo.version, '0.6.69');
+  assert.equal(appinfo.version, '0.6.70');
 });
 
 test('0.6.5 movies/series + topics + nav perf guards', () => {

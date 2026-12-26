@@ -193,7 +193,7 @@ test('providers google/apple/microsoft listed; retention prunes expired', async 
   try {
     const providers = await call(app.base, '/auth/providers');
     assert.deepEqual(providers.json.providers, [
-      { name: 'google', enabled: true },
+      { name: 'google', enabled: true, clientId: 'g' },
       { name: 'apple', enabled: false },
       { name: 'microsoft', enabled: false },
     ]);

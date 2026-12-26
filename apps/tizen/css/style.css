@@ -55,7 +55,14 @@ main{padding:6px 0 0 64px}
 .posterTitle{display:block;font-size:27px;font-weight:700;margin:12px 4px 2px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .posterMeta{display:block;font-size:22px;color:#9fb2d8;margin:0 4px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .posterBadge{color:#ff4d4d}
-.sourceBadge{display:inline-block;color:#fff;background:rgba(229,9,20,.55);border:1px solid rgba(255,255,255,.28);border-radius:5px;padding:0 6px;font-size:15px;line-height:1.35;vertical-align:1px}
+.sourceBadge{display:inline-flex;align-items:center;gap:7px;color:#fff;background:rgba(255,255,255,.14);border:1px solid rgba(255,255,255,.24);border-radius:999px;padding:2px 12px 2px 3px;font-size:15px;line-height:1.4;vertical-align:2px}
+.sourceBadgeIcon{display:grid;place-items:center;width:22px;height:22px;border-radius:50%;flex:none}
+.sourceBadgeIcon svg{width:15px;height:15px;display:block}
+.sb-youtube .sourceBadgeIcon{background:#e62117}.sb-plex .sourceBadgeIcon{background:#1f2126}
+.sb-jellyfin .sourceBadgeIcon{background:linear-gradient(135deg,#7b5cff,#00a4dc)}
+.sb-emby .sourceBadgeIcon{background:#2e9e4f}.sb-twitch .sourceBadgeIcon{background:#6441a5}
+.sb-fast .sourceBadgeIcon{background:#0e7c86}.sb-rss .sourceBadgeIcon{background:#e85d04}
+.sb-dlna .sourceBadgeIcon{background:#2563eb}
 .ccBadge{display:inline-block;color:#fff;background:rgba(255,255,255,.16);border:1px solid rgba(255,255,255,.4);border-radius:5px;padding:0 6px;font-size:15px;line-height:1.35;vertical-align:1px}
 .results{display:grid;grid-template-columns:repeat(5,1fr);gap:26px 20px;padding:18px 64px 60px 6px;max-height:872px;overflow-y:auto;scrollbar-width:none}
 .results .poster{flex:none;width:auto}

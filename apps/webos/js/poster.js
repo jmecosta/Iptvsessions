@@ -192,9 +192,36 @@
       return KanalistoTopics.sourceLabel(channel);
     return '';
   }
+
+  /* Own-drawn generic glyphs on brand colours (nominative use,
+     no copied logo artwork): the badge identifies where a mixed
+     Live/Movies/Series/Videos card came from. */
+  var SOURCE_GLYPHS = {
+    youtube: '<path d="M10 8.2v7.6c0 .8.9 1.3 1.6.9l6-3.8c.6-.4.6-1.4 0-1.8l-6-3.8c-.7-.4-1.6.1-1.6.9Z" fill="#fff"/>',
+    plex: '<path d="M8.5 4.5 16 12l-7.5 7.5H5L12.5 12 5 4.5h3.5Z" fill="#e5a00d"/>',
+    jellyfin: '<path d="M12 3.5c-4.4 0-8 3-8 6.7 0 1.2.4 2.4 1.1 3.4L4 20.5l3.2-1.7c1.4.9 3 1.4 4.8 1.4s3.4-.5 4.8-1.4l3.2 1.7-1.1-6.9c.7-1 1.1-2.2 1.1-3.4 0-3.7-3.6-6.7-8-6.7Z" fill="rgba(255,255,255,.95)"/>',
+    emby: '<path d="M9 5.8v12.4c0 .9 1 1.5 1.8 1l9.4-6.2c.7-.5.7-1.5 0-2L10.8 4.8C10 4.3 9 4.9 9 5.8Z" fill="#fff"/>',
+    twitch: '<path d="M5 4.5h14v9.2l-4.2 4.2h-3.6L8.6 20.5H6v-2.6H5V4.5Z" fill="#fff"/><path d="M9.4 8v4.6M14.6 8v4.6" stroke="#6441a5" stroke-width="2.2" stroke-linecap="round"/>',
+    fast: '<path d="M12.8 3.5 6.6 13h4l-1.4 7.5L16 11h-4.2l1-7.5Z" fill="#fff"/>',
+    rss: '<circle cx="6.2" cy="17.8" r="2.1" fill="#fff"/><path d="M4.5 10.8a8.7 8.7 0 0 1 8.7 8.7M4.5 4.8a14.7 14.7 0 0 1 14.7 14.7" stroke="#fff" stroke-width="2.4" stroke-linecap="round" fill="none"/>',
+    dlna: '<path d="m4 11 8-6.5L20 11" stroke="#fff" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" fill="none"/><rect x="7" y="13" width="10" height="6.5" rx="1.6" fill="rgba(255,255,255,.18)" stroke="#fff" stroke-width="1.7"/>'
+  };
+  function sourceType(channel) {
+    if (global.KanalistoTopics && KanalistoTopics.sourceType)
+      return KanalistoTopics.sourceType(channel);
+    return '';
+  }
+  function sourceBadgeHtml(channel) {
+    var t = sourceType(channel);
+    if (!t || !SOURCE_GLYPHS[t]) return '';
+    return '<b class="sourceBadge sb-' + t + '" title="From ' +
+      esc(sourceLabel(channel)) + '"><span class="sourceBadgeIcon" ' +
+      'aria-hidden="true"><svg viewBox="0 0 24 24">' +
+      SOURCE_GLYPHS[t] + '</svg></span>' +
+      esc(sourceLabel(channel)) + '</b>';
+  }
   function cardHtml(channel, opts) {
     opts = opts || {};
-    var src = sourceLabel(channel);
     var quality = channel.qualityLabel ||
       (global.KanalistoDisplay ? global.KanalistoDisplay.qualityOf(channel.name).label : '');
     return '<button class="poster focusable' + (opts.portrait ? ' posterPortrait' : '') + '" data-name="' + esc(displayName(channel)) +
@@ -209,7 +236,7 @@
       (channel.variants && channel.variants.length > 1
         ? ' <span class="variantCount">' + channel.variants.length + ' ' + esc(opts.variantLabel || 'qualities') + '</span>' : '') +
       (opts.cc ? ' <b class="ccBadge" title="Subtitles available">CC</b>' : '') +
-      (src ? ' <b class="sourceBadge">' + esc(src) + '</b>' : '') +
+      (sourceBadgeHtml(channel) ? ' ' + sourceBadgeHtml(channel) : '') +
       (opts.badge ? ' <b class="posterBadge">' + esc(opts.badge) + '</b>' : '') + '</span></button>';
   }
   function formatPlays(n) {
@@ -219,7 +246,8 @@
   }
   var api = { palette: palette, initials: initials, logoUrl: logoUrl,
     artHtml: artHtml, cardHtml: cardHtml, isDemo: isDemo, demoArtUrl: demoArtUrl, demoSceneName: demoSceneName, isLiveLogoCard: isLiveLogoCard, displayName: displayName, formatPlays: formatPlays, esc: esc,
-    sourceLabel: sourceLabel };
+    sourceLabel: sourceLabel, sourceType: sourceType,
+    sourceBadgeHtml: sourceBadgeHtml };
   global.KanalistoPoster = api;
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
 })(typeof window !== 'undefined' ? window : globalThis);

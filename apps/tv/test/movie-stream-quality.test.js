@@ -95,5 +95,5 @@ test('0.6.52 parseRange + proxy-first VOD candidate + version', () => {
     'apps/webos-service/com.kanalisto.app.service/lib/stream-proxy.js');
   assert.match(proxy, /FILE_BUFFER_HIGH/);
   assert.match(proxy, /Range-resume/);
-  assert.equal(JSON.parse(read('apps/webos/appinfo.json')).version, '0.6.69');
+  assert.equal(JSON.parse(read('apps/webos/appinfo.json')).version, '0.6.70');
 });

@@ -5,8 +5,8 @@
 const SECURITY_HEADERS = {
   'Content-Security-Policy': [
     "default-src 'self'",
-    "script-src 'self' 'unsafe-inline' https://cdn.paddle.com",
-    "frame-src https://*.paddle.com",
+    "script-src 'self' 'unsafe-inline' https://cdn.paddle.com https://accounts.google.com",
+    "frame-src https://*.paddle.com https://accounts.google.com",
     "style-src 'self' 'unsafe-inline'",
     "img-src 'self' https: http: data: blob:",
     "media-src 'self' https: http: blob:",
@@ -23,7 +23,7 @@ const SECURITY_HEADERS = {
   'X-Frame-Options': 'DENY',
   'Referrer-Policy': 'no-referrer',
   'Permissions-Policy': 'camera=(self), microphone=(), geolocation=(), payment=(self "https://*.paddle.com")',
-  'Cross-Origin-Opener-Policy': 'same-origin',
+  'Cross-Origin-Opener-Policy': 'same-origin-allow-popups',
   'Strict-Transport-Security': 'max-age=31536000; includeSubDomains',
 };
 module.exports = { SECURITY_HEADERS };

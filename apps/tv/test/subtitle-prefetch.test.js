@@ -44,5 +44,5 @@ test('0.6.52 play paints prefetched cues immediately, Luna instant', () => {
   assert.match(media, /setTimeout\(poll, 50\)/);
   assert.match(media, /enable: true \}, 2000\)/);
   assert.equal(JSON.parse(read('apps/webos/appinfo.json')).version,
-    '0.6.69');
+    '0.6.70');
 });

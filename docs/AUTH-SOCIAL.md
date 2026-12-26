@@ -75,6 +75,32 @@ console.cloud.google.com → OAuth consent screen (External, scopes
 `openid email`) → Credentials → OAuth client ID (Web) → redirect URI
 above → env vars. Publish the consent screen for everyone.
 
+### One-click YouTube subscriptions (same Google client)
+
+Playlist tab → YouTube → **Connect YouTube** uses Google Identity
+Services in the browser with this same OAuth client and the
+`https://www.googleapis.com/auth/youtube.readonly` scope. The access
+token exists only in the phone browser, is used once to list the
+user's subscriptions (`subscriptions.list?mine=true`), is revoked
+immediately, and is **never sent to or stored by the Kanalisto
+backend** (the backend only exposes the public client ID via
+`GET /auth/providers`). Subscribed channels are sent to the TV as
+ordinary source configs, end-to-end encrypted via the relay.
+
+One-time Google Cloud setup for this to work:
+
+1. **Enable the YouTube Data API v3** in the same Google Cloud
+   project: console.cloud.google.com → APIs & Services → Library →
+   "YouTube Data API v3" → Enable. (Until then the app shows a clear
+   "not enabled" message and paste-links still works.)
+2. Same OAuth client → **Authorized JavaScript origins** must include
+   `https://kanalisto.onrender.com` (and the real domain later;
+   `http://localhost:3000` for local dev).
+3. OAuth consent screen → add scope
+   `https://www.googleapis.com/auth/youtube.readonly`. This is a
+   sensitive scope: while the consent screen is in Testing, only
+   test users can grant it; public use may need Google verification.
+
 ## Apple ($99/year Apple Developer Program required)
 
 1. developer.apple.com → Certificates, Identifiers & Profiles →

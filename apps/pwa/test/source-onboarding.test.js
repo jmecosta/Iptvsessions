@@ -9,7 +9,7 @@ test('source onboarding: card per source, no dropdown', () => {
   for (const t of ['playlist','youtube','plex','jellyfin','emby','twitch','fast','rss','dlna'])
     assert.ok(html.includes(`data-source="${t}"`), t);
   assert.ok(!html.includes('id="sourceType"'));
-  assert.ok(html.includes('Kanalisto build 2026.12.26.58'));
+  assert.ok(html.includes('Kanalisto build 2026.12.26.59'));
   // Compact premium grid: 4 across, own-drawn brand-colour glyphs, no letter tiles
   assert.ok(html.includes('grid-template-columns:repeat(3,1fr)'));
   // Playlist is an equal provider card; tap opens its setup detail
@@ -31,8 +31,8 @@ test('only relevant fields shown per source', () => {
   assert.ok(yt.includes('lines:true') && !yt.includes('pass:true') && !yt.includes('user:true'));
 });
 
-test('youtube approve/paste/upload subscriptions, no API key', () => {
-  assert.ok(html.includes('youtube.com/feed/subscriptions'));
+test('youtube paste/upload fallback, no API key', () => {
+  assert.ok(html.includes('or paste links'));
   assert.ok(html.includes('subscriptions.csv'));
   assert.ok(html.includes('parseYouTubeInputs'));
   assert.ok(html.includes('accept=".csv,.opml'));
@@ -68,4 +68,34 @@ test('filtered playlist export is collapsed advanced inside Playlist detail', ()
   assert.ok(!html.includes('<h2>Filtered playlist</h2>'));
   for (const id of ['genBtn','copyBtn','downloadBtn','output'])
     assert.ok(html.indexOf(`id="${id}"`) > tool);
+});
+
+test('professional provider detail: no name field, clean Add/Sync, icon header', () => {
+  assert.ok(!html.includes('Name on TV'));
+  assert.ok(!html.includes('id="sourceName"'));
+  assert.ok(!html.includes('Sync to TV'));
+  assert.ok(!/btn:"Add [^"]* to TV"/.test(html));
+  assert.ok(html.includes('btn:"Sync"'));
+  assert.ok(html.includes('id="sourceDetailHead"'));
+  assert.ok(html.includes('providerDetailHead'));
+  assert.ok(html.includes('card.querySelector(".sourceIcon").outerHTML'));
+  assert.ok(html.includes('where:"Latest videos in Videos"'));
+  // Source icon badge in app cards/hero/remote/player detail
+  assert.ok(html.includes('.sb-youtube .sourceBadgeIcon'));
+  assert.ok((html.match(/sourceBadgeHtml/g) || []).length >= 3);
+});
+
+test('one-click youtube oauth readonly, token browser-only', () => {
+  assert.ok(html.includes('id="youtubeConnectBtn">Connect YouTube</button>'));
+  assert.ok(html.includes('https://accounts.google.com/gsi/client'));
+  assert.ok(html.includes('initTokenClient'));
+  assert.ok(html.includes('auth/youtube.readonly'));
+  assert.ok(html.includes('youtube/v3/subscriptions'));
+  assert.ok(html.includes('mine=true'));
+  assert.ok(html.includes('oauth2.revoke(accessToken'));
+  assert.ok(html.includes('never stored or sent to Kanalisto'));
+  assert.ok(html.includes('YouTube Data API v3 is not enabled'));
+  // Token must never go to Kanalisto backend: no apiCall with it
+  assert.ok(!/apiCall\([^)]*accessToken/.test(html));
+  assert.ok(!html.includes('localStorage.setItem("kanalisto_youtube'));
 });

@@ -109,6 +109,13 @@ test('disabled providers: listed disabled, begin throws 503, no crash', () => {
   assert.throws(() => oauth.begin('myspace'), /Unknown sign-in provider/);
 });
 
+test('listProviders exposes public google clientId only, never secret', () => {
+  const { oauth } = buildOAuth({});
+  const google = oauth.listProviders().find((p) => p.name === 'google');
+  assert.equal(google.clientId, 'fake-google-id');
+  assert.ok(!JSON.stringify(oauth.listProviders()).includes('secret'));
+});
+
 test('google flow: PKCE+state+nonce in URL, new user, session via exchange', async () => {
   const { auth, oauth, identityRepository } = buildOAuth({
     profiles: { google: { sub: 'g-1', email: 'Jorge@Example.fi', email_verified: true, name: 'Jorge' } },
@@ -252,7 +259,7 @@ test('HTTP routes: providers list, start, callback redirect, exchange, identitie
   try {
     const providers = await (await fetch(`${base}/auth/providers`)).json();
     assert.deepEqual(providers.providers, [
-      { name: 'google', enabled: true },
+      { name: 'google', enabled: true, clientId: 'fake-google-id' },
       { name: 'apple', enabled: false },
       { name: 'microsoft', enabled: false },
     ]);

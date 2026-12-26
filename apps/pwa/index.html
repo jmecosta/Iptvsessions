@@ -9,12 +9,12 @@
 <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
 <meta name="apple-mobile-web-app-title" content="Kanalisto">
 <meta name="description" content="Kanalisto — bring-your-own-playlist IPTV player. No channels included; your list stays on your TV and phone.">
-<meta name="kanalisto-build" content="2026.12.26.58">
+<meta name="kanalisto-build" content="2026.12.26.59">
 <title>Kanalisto</title>
-<link rel="manifest" href="manifest.webmanifest?v=2026.12.26.58">
-<link rel="icon" type="image/png" sizes="32x32" href="favicon-32.png?v=2026.12.26.58">
-<link rel="icon" type="image/png" sizes="16x16" href="favicon-16.png?v=2026.12.26.58">
-<link rel="apple-touch-icon" sizes="180x180" href="apple-touch-icon.png?v=2026.12.26.58">
+<link rel="manifest" href="manifest.webmanifest?v=2026.12.26.59">
+<link rel="icon" type="image/png" sizes="32x32" href="favicon-32.png?v=2026.12.26.59">
+<link rel="icon" type="image/png" sizes="16x16" href="favicon-16.png?v=2026.12.26.59">
+<link rel="apple-touch-icon" sizes="180x180" href="apple-touch-icon.png?v=2026.12.26.59">
 <style>
 :root{--bg:#070b14;--card:#141b24;--card2:#1a2431;--text:#f2f6fb;--muted:#9fb0c3;--accent:#e50914;--accent2:#ff4d4d;--line:#263244;--danger:#f87171}
 *{box-sizing:border-box}html,body{margin:0;background:var(--bg);color:var(--text);font-family:system-ui,-apple-system,Segoe UI,Roboto,Helvetica,Arial,sans-serif}
@@ -147,7 +147,14 @@ main{max-width:1100px}
 .posterTitle{display:block;font-size:14px;font-weight:700;margin:8px 2px 1px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .posterMeta{display:block;font-size:12px;color:var(--muted);margin:0 2px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .posterBadge{color:#ff4d4d}
-.sourceBadge{display:inline-block;color:#fff;background:rgba(229,9,20,.55);border:1px solid rgba(255,255,255,.28);border-radius:4px;padding:0 5px;font-size:10px;line-height:1.4}
+.sourceBadge{display:inline-flex;align-items:center;gap:4px;color:#fff;background:rgba(255,255,255,.14);border:1px solid rgba(255,255,255,.24);border-radius:999px;padding:1px 7px 1px 2px;font-size:10px;font-weight:700;line-height:1.5;vertical-align:1px}
+.sourceBadgeIcon{display:grid;place-items:center;width:15px;height:15px;border-radius:50%;flex:none}
+.sourceBadgeIcon svg{width:10px;height:10px;display:block}
+.sb-youtube .sourceBadgeIcon{background:#e62117}.sb-plex .sourceBadgeIcon{background:#1f2126}
+.sb-jellyfin .sourceBadgeIcon{background:linear-gradient(135deg,#7b5cff,#00a4dc)}
+.sb-emby .sourceBadgeIcon{background:#2e9e4f}.sb-twitch .sourceBadgeIcon{background:#6441a5}
+.sb-fast .sourceBadgeIcon{background:#0e7c86}.sb-rss .sourceBadgeIcon{background:#e85d04}
+.sb-dlna .sourceBadgeIcon{background:#2563eb}
 .ccBadge{display:inline-block;color:#fff;background:rgba(255,255,255,.16);border:1px solid rgba(255,255,255,.4);border-radius:5px;padding:0 6px;font-size:11px;line-height:1.35;vertical-align:1px}
 .posterGrid{display:grid;grid-template-columns:repeat(auto-fill,minmax(150px,1fr));gap:16px 10px;padding:8px 0 20px}
 .posterGrid .poster{flex:none}
@@ -198,6 +205,14 @@ nav button.on{color:#ff4d4d}
 .si-rss{background:linear-gradient(150deg,#ff9f2e,#e85d04)}
 .si-dlna{background:linear-gradient(150deg,#3b82f6,#1d3fae)}
 @media(min-width:640px){.sourceCards{grid-template-columns:repeat(5,1fr);gap:10px}.sourceCard{padding:16px 6px 13px}.sourceCard b{font-size:14px}.sourceCard small{display:block;color:var(--muted);font-size:11.5px;line-height:1.3}.sourceIcon{width:52px;height:52px;border-radius:15px}.sourceIcon svg{width:30px;height:30px}}
+.providerDetailHead{display:flex;align-items:center;gap:12px;margin:14px 0 2px}
+.providerDetailHead .sourceIcon{width:40px;height:40px;border-radius:11px;flex:none}
+.providerDetailHead .sourceIcon svg{width:23px;height:23px}
+.providerDetailHead h3{margin:0;font-size:19px;line-height:1.15}
+.providerDetailHead small{display:block;color:var(--muted);font-size:12.5px;margin-top:2px}
+.youtubeConnect{width:100%;margin:12px 0 4px}
+.sourceOr{display:flex;align-items:center;gap:12px;color:var(--muted);font-size:12px;margin:14px 0 2px}
+.sourceOr::before,.sourceOr::after{content:"";flex:1;border-top:1px solid var(--line)}
 .sourceGuide{background:rgba(255,255,255,.04);border:1px solid var(--line);border-radius:12px;padding:12px;margin:12px 0;line-height:1.55;color:#c7d4ee;font-size:14px}
 .sourceGuide a{color:#ff8080;font-weight:700}
 .adminAudit{font-family:ui-monospace,Menlo,Consolas,monospace;font-size:12px;line-height:1.7;word-break:break-all}
@@ -327,8 +342,13 @@ nav button.on{color:#ff4d4d}
         <textarea id="output" readonly placeholder="Tap Generate…"></textarea>
       </details>
       </div>
-      <div id="sourceForm" class="hidden">
+      <div id="sourceForm" class="providerDetail hidden">
+        <div class="providerDetailHead" id="sourceDetailHead"></div>
         <div class="sourceGuide" id="sourceGuide"></div>
+        <div id="youtubeConnectWrap" class="hidden">
+          <button type="button" class="btn youtubeConnect" id="youtubeConnectBtn">Connect YouTube</button>
+          <div class="sourceOr">or paste links</div>
+        </div>
         <div id="sourceLinesWrap" class="hidden">
           <label for="sourceLines" id="sourceLinesLabel">Paste links</label>
           <textarea id="sourceLines" style="min-height:96px" autocomplete="off" spellcheck="false"></textarea>
@@ -349,10 +369,7 @@ nav button.on{color:#ff4d4d}
           <label for="sourcePass" id="sourcePassLabel">Password</label>
           <input id="sourcePass" type="password" autocomplete="off">
         </div>
-        <details><summary>Name on TV (optional)</summary>
-          <input id="sourceName" autocomplete="off" style="margin-top:10px">
-        </details>
-        <button class="btn" id="addSourceBtn">Add to TV</button>
+        <button class="btn" id="addSourceBtn">Add</button>
         <div id="addSourceStatus" class="status" role="status"></div>
       </div>
     </div>
@@ -542,7 +559,7 @@ nav button.on{color:#ff4d4d}
       <details><summary>Why is my TV app search slow?</summary><p>Huge playlists are downloaded and searched locally on weak TV hardware. Kanalisto's TV app indexes your list once on the TV and sends your phone an encrypted snapshot, so search is instant on both.</p></details>
     </div>
   </section>
-  <footer class="buildFooter">Kanalisto build 2026.12.26.58</footer>
+  <footer class="buildFooter">Kanalisto build 2026.12.26.59</footer>
 </main>
 
 <div id="totpEmailResetLanding" class="totpGate hidden" role="dialog" aria-modal="true" aria-labelledby="totpEmailResetTitle">
@@ -604,19 +621,19 @@ nav button.on{color:#ff4d4d}
   <button data-tab="pricing"><span>€</span>Pricing</button>
 </nav>
 
-<script src="js/config.js?v=2026.12.26.58"></script>
-<script src="js/phone-store.js?v=2026.12.26.58"></script>
-<script src="js/crypto-relay.js?v=2026.12.26.58"></script>
-<script src="js/country.js?v=2026.12.26.58"></script>
-<script src="js/topics.js?v=2026.12.26.58"></script>
-<script src="js/channel-display.js?v=2026.12.26.58"></script>
-<script src="js/demo-art.js?v=2026.12.26.58"></script>
-<script src="js/poster.js?v=2026.12.26.58"></script>
-<script src="js/sample-data.js?v=2026.12.26.58"></script>
-<script src="js/qr.js?v=2026.12.26.58"></script>
-<script src="js/pairing-state.js?v=2026.12.26.58"></script>
-<script src="js/playlist-progress.js?v=2026.12.26.58"></script>
-<script src="js/history-nav.js?v=2026.12.26.58"></script>
+<script src="js/config.js?v=2026.12.26.59"></script>
+<script src="js/phone-store.js?v=2026.12.26.59"></script>
+<script src="js/crypto-relay.js?v=2026.12.26.59"></script>
+<script src="js/country.js?v=2026.12.26.59"></script>
+<script src="js/topics.js?v=2026.12.26.59"></script>
+<script src="js/channel-display.js?v=2026.12.26.59"></script>
+<script src="js/demo-art.js?v=2026.12.26.59"></script>
+<script src="js/poster.js?v=2026.12.26.59"></script>
+<script src="js/sample-data.js?v=2026.12.26.59"></script>
+<script src="js/qr.js?v=2026.12.26.59"></script>
+<script src="js/pairing-state.js?v=2026.12.26.59"></script>
+<script src="js/playlist-progress.js?v=2026.12.26.59"></script>
+<script src="js/history-nav.js?v=2026.12.26.59"></script>
 <script>
 "use strict";
 /* Bundled demo: 32 invented example cards (js/sample-data.js, shared
@@ -795,7 +812,7 @@ function renderHome(){
     $("hero").innerHTML=KanalistoPoster.artHtml(hero,{})+'<div class="heroShade"></div><div class="heroBody">'+
       '<div class="heroKicker">'+(trending.length?"Popular in your list":"Featured")+'</div>'+
       '<div class="heroTitle">'+esc(hero.displayName||hero.name)+'</div>'+
-      '<div class="heroMeta">'+esc(hero.group||"")+(trending[0]?" · ▶ "+KanalistoPoster.formatPlays(trending[0].plays)+" plays":"")+'</div>'+
+      '<div class="heroMeta">'+esc(hero.group||"")+(KanalistoPoster.sourceBadgeHtml(hero)?" "+KanalistoPoster.sourceBadgeHtml(hero):"")+(trending[0]?" · ▶ "+KanalistoPoster.formatPlays(trending[0].plays)+" plays":"")+'</div>'+
       '<div class="heroBtns"><button id="heroPlay" class="heroPlay">▶ Play</button>'+
       '<button id="heroFav" class="heroFav">'+(isFav?"★ My List":"☆ My List")+'</button></div></div>';
     $("heroPlay").onclick=()=>openPlayer(hero);
@@ -876,7 +893,7 @@ function openPlayer(c){
   $("browse").classList.add("hidden"); $("player").classList.remove("hidden");
   if(historyNav) historyNav.openSheet("player");
   $("playerTitle").textContent=(c.displayName||c.name)+(c.qualityLabel?" · "+c.qualityLabel:"");
-  $("playerGroup").textContent=(c.group||"Other")+(c.sample?" · fake sample":"");
+  $("playerGroup").innerHTML=esc(c.group||"Other")+(KanalistoPoster.sourceBadgeHtml(c)?" "+KanalistoPoster.sourceBadgeHtml(c):"")+(c.sample?" · fake sample":"");
   const url=fillCreds(c.url);
   $("playerUrl").textContent=c.url||""; // demo template only; snapshot rows carry no stream URL
   $("playerNote").textContent = c.sample
@@ -1431,11 +1448,14 @@ $("magicLinkConfirmBtn").onclick = async () => {
 };
 // ---- Social login (Google primary, Apple, Microsoft; passwordless) ----
 let socialProviders = [];
+let googleClientId = ""; // public OAuth client ID, YouTube flow
 let mailerEnabled = false;
 async function refreshSocialProviders(){
   try {
     const data = await apiCall("/auth/providers", {}, null);
     socialProviders = data.providers || [];
+    const g = socialProviders.find(p => p.name === "google");
+    googleClientId = (g && g.clientId) || "";
     mailerEnabled = !!data.mailerEnabled;
   } catch(e){ socialProviders = []; mailerEnabled = false; }
   /* Email confirmation / 2FA-reset-by-email UI stays hidden until a
@@ -2063,6 +2083,7 @@ function renderRemote(){
     '<span><b>'+esc(c.displayName||c.name)+'</b><small>'+esc(c.group||"Other")+
     (c.qualityLabel?" · "+esc(c.qualityLabel):"")+
     (c.variants&&c.variants.length>1?" · "+c.variants.length+" qualities":"")+
+    (KanalistoPoster.sourceBadgeHtml(c)?" "+KanalistoPoster.sourceBadgeHtml(c):"")+
     '</small></span>'+
     (c.variants&&c.variants.length>1
       ? '<button class="favBtn" data-quality="'+i+'" aria-label="Choose quality">HD</button>' : "")+
@@ -2641,34 +2662,38 @@ $("addToTvBtn").onclick = async () => {
    fields that source needs. YouTube/Twitch accept many pasted
    links/names (YouTube also a Takeout subscriptions .csv/.opml
    upload) parsed on this phone; each becomes its own source
-   config, encrypted to the TV one by one. No YouTube API key:
-   account subscriptions cannot be read without Google OAuth +
-   API access, so approve/open on YouTube, then paste/upload. ---- */
+   config, encrypted to the TV one by one. YouTube one-click:
+   Google Identity Services token client (existing Google OAuth
+   client, youtube.readonly scope) runs entirely in this browser;
+   the access token is used once to list subscriptions, revoked,
+   and never sent to or stored by the Kanalisto backend. Channel
+   configs go encrypted to the TV like every other source.
+   Paste/upload remains as fallback. ---- */
 const SOURCE_UI = {
-  youtube:{label:"YouTube",lines:true,file:true,btn:"Sync to TV",
+  youtube:{label:"YouTube",lines:true,file:true,btn:"Sync",where:"Latest videos in Videos",
     linesLabel:"Paste channel / playlist links (one per line)",
     placeholder:"https://www.youtube.com/channel/UC…\nhttps://www.youtube.com/playlist?list=PL…",
-    guide:'<b>Sync subscriptions, no API key:</b> 1 · <a href="https://www.youtube.com/feed/subscriptions" target="_blank" rel="noopener">Open / approve your YouTube subscriptions</a> 2 · paste channel links below, or upload your Takeout <b>subscriptions.csv</b>. Latest videos land in Videos.'},
-  twitch:{label:"Twitch",lines:true,btn:"Add channels to TV",
+    guide:'One click syncs your subscriptions. Read-only access, used once on this phone — the token is never stored or sent to Kanalisto.'},
+  twitch:{label:"Twitch",lines:true,btn:"Add",where:"Channels in Live",
     linesLabel:"Channel names or links (one per line)",
     placeholder:"channelname\nhttps://www.twitch.tv/otherchannel",
     guide:"Just the channel names — they show in Live when streaming."},
-  plex:{label:"Plex",url:true,pass:true,passLabel:"Plex token",btn:"Add Plex to TV",
+  plex:{label:"Plex",url:true,pass:true,passLabel:"Plex token",btn:"Add",where:"Movies & series, mixed in",
     urlLabel:"Plex server URL",placeholder:"http://192.168.1.10:32400",
     guide:'Server address on your home network + your token. Token: Plex Web → any item → ⋯ → Get Info → View XML, copy <b>X-Plex-Token</b> from the address bar.'},
-  jellyfin:{label:"Jellyfin",url:true,user:true,pass:true,btn:"Add Jellyfin to TV",
+  jellyfin:{label:"Jellyfin",url:true,user:true,pass:true,btn:"Add",where:"Movies & series, mixed in",
     urlLabel:"Jellyfin server URL",placeholder:"http://192.168.1.10:8096",
     guide:"Your Jellyfin server address and login. Login goes encrypted to the TV only."},
-  emby:{label:"Emby",url:true,user:true,pass:true,btn:"Add Emby to TV",
+  emby:{label:"Emby",url:true,user:true,pass:true,btn:"Add",where:"Movies & series, mixed in",
     urlLabel:"Emby server URL",placeholder:"http://192.168.1.10:8096",
     guide:"Your Emby server address and login. Login goes encrypted to the TV only."},
-  fast:{label:"FAST",url:true,btn:"Add FAST to TV",
+  fast:{label:"FAST",url:true,btn:"Add",where:"Channels in Live",
     urlLabel:"Legal FAST HLS / M3U URL",placeholder:"https://example.com/channels.m3u",
     guide:"One legal free-streaming link. Channels show in Live."},
-  rss:{label:"RSS",url:true,btn:"Add feed to TV",
+  rss:{label:"RSS",url:true,btn:"Add",where:"Episodes in Videos",
     urlLabel:"RSS / podcast feed URL",placeholder:"https://example.com/feed.xml",
     guide:"Episodes with video/audio show in Videos."},
-  dlna:{label:"DLNA / NAS",url:true,btn:"Add NAS to TV",
+  dlna:{label:"DLNA / NAS",url:true,btn:"Add",where:"Videos from your NAS",
     urlLabel:"ContentDirectory URL",placeholder:"http://192.168.1.10:8200/ctl/ContentDir",
     guide:"Your NAS DLNA ContentDirectory address. Easier: add the same library via Plex/Jellyfin if you run one."}
 };
@@ -2683,7 +2708,12 @@ function selectSource(type){
   const detail = isPlaylist ? $("addPlaylistCard") : $("sourceForm");
   if(detail.scrollIntoView) detail.scrollIntoView({behavior:"smooth",block:"nearest"});
   const ui = SOURCE_UI[type]; if(!ui) return;
+  const card = document.querySelector('.sourceCard[data-source="' + type + '"]');
+  const icon = card ? card.querySelector(".sourceIcon").outerHTML : "";
+  $("sourceDetailHead").innerHTML = icon + "<div><h3>" + ui.label +
+    "</h3><small>" + (ui.where || "") + "</small></div>";
   $("sourceGuide").innerHTML = ui.guide;
+  $("youtubeConnectWrap").classList.toggle("hidden", type !== "youtube");
   $("sourceLinesWrap").classList.toggle("hidden", !ui.lines);
   $("sourceFileWrap").classList.toggle("hidden", !ui.file);
   $("sourceUrlWrap").classList.toggle("hidden", !ui.url);
@@ -2694,7 +2724,6 @@ function selectSource(type){
   if(ui.url){ $("sourceUrlLabel").textContent = ui.urlLabel;
     $("sourceUrl").placeholder = ui.placeholder || ""; }
   if(ui.pass) $("sourcePassLabel").textContent = ui.passLabel || "Password";
-  $("sourceName").placeholder = "My " + ui.label;
   $("addSourceBtn").textContent = ui.btn;
   $("addSourceStatus").textContent = "";
 }
@@ -2706,7 +2735,7 @@ $("sourceFile").onchange = async () => {
   const cur = $("sourceLines").value.trim();
   $("sourceLines").value = (cur ? cur + "\n" : "") + text.slice(0, 200000);
   $("addSourceStatus").textContent =
-    "Export loaded — tap Sync to TV. Channel IDs are read on this phone only.";
+    "Export loaded — tap Sync.";
 };
 /* Extract YouTube channel/playlist/feed targets from pasted text,
    Takeout subscriptions.csv (Channel Id column) or OPML xmlUrl. */
@@ -2740,13 +2769,13 @@ function parseTwitchInputs(text){
 }
 function sourceConfigs(){
   const type = selectedSource, ui = SOURCE_UI[type];
-  const name = $("sourceName").value.trim();
+  const name = ui.label;
   if(type === "youtube")
     return parseYouTubeInputs($("sourceLines").value)
-      .map(url => ({ type, name, url, username:"", password:"", token:"" }));
+      .map(url => ({ type, name:"", url, username:"", password:"", token:"" }));
   if(type === "twitch")
     return parseTwitchInputs($("sourceLines").value)
-      .map(ch => ({ type, name: name || ch, url: ch,
+      .map(ch => ({ type, name: ch, url: ch,
         username:"", password:"", token:"" }));
   const url = $("sourceUrl").value.trim();
   if(!/^https?:\/\//i.test(url)) return { error:
@@ -2761,6 +2790,26 @@ function sourceConfigs(){
     password: ui.user ? secret : "",
     token: type === "plex" ? secret : "" }];
 }
+async function sendSourceConfigs(configs){
+  const st = $("addSourceStatus");
+  const key = await tvPublicKey();
+  for(let i = 0; i < configs.length; i++){
+    st.textContent = "Adding… " +
+      (configs.length > 1 ? (i + 1) + " / " + configs.length : "");
+    const encryptedCredentials = await KanalistoCrypto.encryptForTv(
+      key, { sourceConfig: configs[i] });
+    await apiCall("/devices/" + paired.deviceId + "/playlist", {
+      method: "POST",
+      body: JSON.stringify({ mode: "tv-fetch", encryptedCredentials }) });
+  }
+  $("sourcePass").value = ""; $("sourceUser").value = "";
+  $("sourceLines").value = ""; $("sourceFile").value = "";
+  st.textContent = configs.length > 1
+    ? configs.length + " added — they will appear in Home."
+    : "Added — it will appear in Home.";
+  ensureSnapshot({force:true,
+    afterSnapshotId:snapshotMeta && snapshotMeta.snapshotId});
+}
 $("addSourceBtn").onclick = async () => {
   const st = $("addSourceStatus");
   if(!session || !paired){ st.textContent = "Sign in and pair your TV first."; st.className = "status err"; return; }
@@ -2772,27 +2821,104 @@ $("addSourceBtn").onclick = async () => {
     st.className = "status err"; return;
   }
   $("addSourceBtn").disabled = true; st.className = "status";
-  try {
-    const key = await tvPublicKey();
-    for(let i = 0; i < configs.length; i++){
-      st.textContent = "Encrypting for your TV… " +
-        (configs.length > 1 ? (i + 1) + " / " + configs.length : "");
-      const encryptedCredentials = await KanalistoCrypto.encryptForTv(
-        key, { sourceConfig: configs[i] });
-      await apiCall("/devices/" + paired.deviceId + "/playlist", {
-        method: "POST",
-        body: JSON.stringify({ mode: "tv-fetch", encryptedCredentials }) });
-    }
-    $("sourcePass").value = ""; $("sourceUser").value = "";
-    $("sourceLines").value = ""; $("sourceFile").value = "";
-    st.textContent = configs.length > 1
-      ? configs.length + " sources sent — TV loads them itself. Check Home on the TV."
-      : "Sent to TV — it loads the source itself. Check Home on the TV.";
-    ensureSnapshot({force:true,
-      afterSnapshotId:snapshotMeta && snapshotMeta.snapshotId});
-  } catch(e) {
+  try { await sendSourceConfigs(configs); }
+  catch(e) {
     st.className = "status err"; st.textContent = "Failed: " + e.message;
   } finally { $("addSourceBtn").disabled = false; }
+};
+/* One-click YouTube subscriptions: GIS token client with the
+   existing Google OAuth client ID (public, from /auth/providers)
+   and youtube.readonly scope. Token lives only in this closure,
+   is revoked right after listing, never stored/sent to backend. */
+function loadGoogleIdentity(){
+  return new Promise((resolve, reject) => {
+    if(window.google && google.accounts && google.accounts.oauth2)
+      return resolve();
+    const el = document.createElement("script");
+    el.src = "https://accounts.google.com/gsi/client";
+    el.async = true;
+    el.onload = () => resolve();
+    el.onerror = () => reject(new Error("Google sign-in could not load."));
+    document.head.appendChild(el);
+  });
+}
+function youtubeAccessToken(){
+  return new Promise((resolve, reject) => {
+    const client = google.accounts.oauth2.initTokenClient({
+      client_id: googleClientId,
+      scope: "https://www.googleapis.com/auth/youtube.readonly",
+      callback: (resp) => {
+        if(resp && resp.access_token) resolve(resp.access_token);
+        else reject(new Error("YouTube access was not granted."));
+      },
+      error_callback: () =>
+        reject(new Error("YouTube access was not granted.")),
+    });
+    client.requestAccessToken({ prompt: "consent" });
+  });
+}
+async function fetchYouTubeSubscriptions(accessToken){
+  const configs = [], seen = new Set();
+  let pageToken = "";
+  while(configs.length < 200){
+    const url = "https://www.googleapis.com/youtube/v3/subscriptions" +
+      "?part=snippet&mine=true&maxResults=50" +
+      (pageToken ? "&pageToken=" + encodeURIComponent(pageToken) : "");
+    const res = await fetch(url,
+      { headers: { Authorization: "Bearer " + accessToken } });
+    const data = await res.json().catch(() => ({}));
+    if(!res.ok){
+      const reason = data && data.error && data.error.errors &&
+        data.error.errors[0] && data.error.errors[0].reason;
+      if(res.status === 403 && (reason === "accessNotConfigured" ||
+          reason === "SERVICE_DISABLED" || reason === "forbidden"))
+        throw new Error("YouTube Data API v3 is not enabled for this " +
+          "Google project yet — enable it in Google Cloud Console, " +
+          "then try again. Paste links below works meanwhile.");
+      throw new Error("YouTube subscriptions could not be read (" +
+        res.status + ").");
+    }
+    for(const item of data.items || []){
+      const sn = item.snippet || {};
+      const channelId = sn.resourceId && sn.resourceId.channelId;
+      if(!channelId || seen.has(channelId)) continue;
+      seen.add(channelId);
+      configs.push({ type:"youtube", name:String(sn.title || "").slice(0,60),
+        url:"https://www.youtube.com/channel/" + channelId,
+        username:"", password:"", token:"" });
+    }
+    pageToken = data.nextPageToken || "";
+    if(!pageToken) break;
+  }
+  return configs.slice(0, 200);
+}
+$("youtubeConnectBtn").onclick = async () => {
+  const st = $("addSourceStatus");
+  if(!session || !paired){ st.textContent = "Sign in and pair your TV first."; st.className = "status err"; return; }
+  if(!googleClientId){
+    st.textContent = "Google is not configured yet — paste links below.";
+    st.className = "status err"; return;
+  }
+  $("youtubeConnectBtn").disabled = true; st.className = "status";
+  let accessToken = "";
+  try {
+    st.textContent = "Opening Google…";
+    await loadGoogleIdentity();
+    accessToken = await youtubeAccessToken();
+    st.textContent = "Reading your subscriptions…";
+    const configs = await fetchYouTubeSubscriptions(accessToken);
+    // Revoke immediately: token was single-use, browser-only.
+    try { google.accounts.oauth2.revoke(accessToken, () => {}); } catch(e){}
+    accessToken = "";
+    if(!configs.length) throw new Error("No subscriptions found on that Google account.");
+    await sendSourceConfigs(configs);
+  } catch(e) {
+    if(accessToken){
+      try { google.accounts.oauth2.revoke(accessToken, () => {}); } catch(_){}
+      accessToken = "";
+    }
+    st.className = "status err"; st.textContent = e.message;
+  } finally { $("youtubeConnectBtn").disabled = false; }
 };
 
 /* ---- Customize TV: countries/groups/order/favourites derived from
@@ -3075,7 +3201,7 @@ $("saveCustomizeBtn").onclick=async()=>{
 <script>
 (function registerKanalistoServiceWorker(){
   if(!("serviceWorker" in navigator)) return;
-  var build = "2026.12.26.58";
+  var build = "2026.12.26.59";
   var hadController = !!navigator.serviceWorker.controller;
   var reloadKey = "kanalisto_sw_reloaded_" + build;
   navigator.serviceWorker.addEventListener("controllerchange", function() {
@@ -3094,6 +3220,6 @@ $("saveCustomizeBtn").onclick=async()=>{
     .catch(function() {});
 })();
 </script>
-<script src="install.js?v=2026.12.26.58" defer></script>
+<script src="install.js?v=2026.12.26.59" defer></script>
 </body>
 </html>

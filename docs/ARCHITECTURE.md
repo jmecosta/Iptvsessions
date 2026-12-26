@@ -300,12 +300,15 @@ credentials stay on the TV.
 Phone onboarding is one card per source showing only that source's
 fields (YouTube/Twitch: paste many links/names; Plex: server+token
 with token help; Jellyfin/Emby: server+login; FAST/RSS/DLNA: URL
-only; name optional). YouTube subscriptions sync without an API
-key: account subscriptions cannot be read without Google OAuth +
-YouTube API access, so the user opens/approves their subscriptions
-on YouTube, then pastes channel/playlist links or uploads a Takeout
-subscriptions.csv/OPML; the phone parses channel/playlist IDs
-locally and sends each as its own encrypted source config.
+only; no name field — names are automatic). YouTube one-click:
+Connect YouTube runs Google Identity Services in the phone browser
+with the existing Google OAuth client and `youtube.readonly` scope;
+the token is used once to list subscriptions, revoked, and never
+sent to or stored by the backend (requires YouTube Data API v3
+enabled in the Google project — see docs/AUTH-SOCIAL.md).
+Paste channel/playlist links or Takeout subscriptions.csv/OPML
+upload remains as fallback. Either way the phone sends each channel
+as its own encrypted source config to the TV.
 
 Beyond M3U/Xtream, the phone can add Plex, Jellyfin/Emby, YouTube
 (channel/playlist RSS, embed playback), Twitch (embed), legal FAST
