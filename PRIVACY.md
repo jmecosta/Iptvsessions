@@ -7,7 +7,98 @@
 Last updated: 2026-12-26 (draft)
 Data controller: [TODO: legal name / business ID / address / privacy email]
 
-## Data minimization by design
+## Privacy & Data Handling
+
+### 1. Local-only media processing
+
+Kanalisto is designed to keep your media configuration on your devices.
+Playlists, stream URLs, playback credentials, channel/movie/series lists
+and guide metadata are downloaded, indexed and stored locally on your TV;
+an encrypted snapshot may be stored locally on your phone. Credentials are
+encrypted on your devices and are never sent to, stored on, or accessed by
+our servers in plaintext. All video playback connects directly between
+your chosen provider and your TV — Kanalisto does not host or proxy video.
+
+### 2. Ephemeral QR pairing relay
+
+When you pair a phone with your TV using a QR code or pairing code, your
+playlist configuration is encrypted end-to-end on your device before
+transmission. Our pairing relay only passes this encrypted ciphertext
+temporarily to complete the handshake, then discards it on delivery,
+acknowledgement or expiry. We cannot decrypt pairing payloads and do not
+log their contents. The same ciphertext-only rule applies to encrypted
+catalogue snapshots, preferences and remote play commands.
+
+### 3. Optional "Popular in your list" (opt-in)
+
+Kanalisto includes an optional popularity feature that surfaces popular
+items strictly within your own locally loaded playlist.
+
+- **Consent (ePrivacy & GDPR):** disabled by default. It only activates
+  if you explicitly turn on "Share anonymous popularity" in the app, and
+  you can withdraw consent at any time in the same place. The server
+  enforces the consent flag on your account/device before accepting a
+  token.
+- **Blinded rotating tokens:** when enabled, the app submits a
+  cryptographically blinded weekly token derived from a normalized title.
+  The stored aggregate contains only the token and per-day counts — no
+  title, group, stream URL, provider, account/device identifier, IP
+  address or exact play timestamp. (The request itself is authenticated
+  so consent and rate limits can be enforced; identity is not stored with
+  the aggregate.)
+- **Threshold & decay:** nothing is shown below 5 counted plays, scores
+  decay daily, epochs rotate weekly and old-epoch tokens are deleted.
+  Tokens are matched locally on your device against the playlist you
+  already have loaded; titles outside your list never display.
+- **No correlation logging:** the app writes no access log and does not
+  retain IP addresses or timing-correlation logs for the trending
+  endpoint. Host/platform log retention must still be minimized before
+  launch [TODO: confirm host setting].
+
+### 4. Account data we do keep
+
+To run accounts, pairing, security and billing entitlement, the backend
+stores only the following account/device data (database documents are
+AES-256-GCM encrypted at rest):
+
+- account id, email lookup HMAC hash + AES-GCM encrypted email display
+  copy, email-verified flag, account creation and last-login times;
+- password scrypt hash (email accounts) and/or Google subject-id HMAC
+  hash (Google sign-in; provider tokens are discarded);
+- mandatory 2FA state: AES-GCM encrypted TOTP secret, recovery-code
+  hashes, and hashed single-use confirmation/reset tokens with expiry;
+- hashed session, device and controller tokens; paired TV name,
+  platform, creation/last-seen times, onboarding status and TV/phone
+  public keys used for end-to-end encryption;
+- your popularity-sharing consent flags (account and per TV);
+- trial/subscription entitlement: plan, trial end, and — when Paddle
+  billing is used — Paddle customer/subscription IDs, subscription
+  status, current period end and last webhook event id;
+- encrypted relay ciphertext (pairing, snapshot, preferences, commands)
+  only until delivery/acknowledgement/expiry as described below;
+- security audit events with timestamp, outcome and a peppered actor
+  hash — no email, IP address, token or title.
+
+We do **not** store playlist credentials, provider hostnames, raw
+playlists, catalogue metadata (names, groups, logos, templates,
+favourites, now-playing), plaintext preferences, or video.
+
+### 5. Payments & licensing (Paddle)
+
+Paid licences are processed by Paddle acting as merchant of record when
+billing is enabled. We do not collect, process, or store payment card
+details. Billing, tax, or contact information you provide during Paddle
+checkout is governed by Paddle's privacy policy; Kanalisto stores only
+the entitlement fields listed above.
+
+### 6. Contact & data rights
+
+For privacy inquiries, data-protection questions, or GDPR requests
+relating to your account or licensing records, contact
+[TODO: privacy@yourdomain.com]. Export and account deletion are also
+available in the app (see "Your rights" below).
+
+## Implementation detail
 
 - **Email is never stored in plaintext.** Accounts store an
   HMAC-SHA256 lookup hash of the email (keyed by a server-side pepper
@@ -44,8 +135,8 @@ Data controller: [TODO: legal name / business ID / address / privacy email]
   epoch key and a guessed title list could test guesses against top
   tokens, so epoch keys are authenticated-only and short-lived.
 - **No payment card data ever touches Kanalisto** (docs/PAYMENTS.md):
-  future billing is hosted checkout (Stripe/Paddle); we would store
-  only processor customer/subscription IDs and plan status.
+  billing is Paddle hosted checkout; we store only Paddle
+  customer/subscription IDs, plan/status/period and trial fields.
 - **Audit logs contain no PII**: event name, timestamp, peppered
   actor hash, outcome. No email/IP/token/URL/channel titles.
 - **No IP/log correlation**: the app writes no access log, never logs
@@ -84,7 +175,7 @@ Security/audit logs: legitimate interests. [TODO: confirm with counsel]
 | Neon | Postgres | AES-GCM ciphertext documents | EU (Frankfurt, eu-central-1) |
 | Google | sign-in (optional) | subject id + email at login | Google terms |
 | Resend or SMTP provider | confirmation email (if configured) | email address + link | choose EU region |
-| Stripe/Paddle (future) | hosted checkout | card data goes to them, never us | — |
+| Paddle | hosted checkout / merchant of record | card data goes to Paddle, never us; we receive customer/subscription IDs + status | Paddle terms |
 
 No sale of personal data. No advertising trackers.
 

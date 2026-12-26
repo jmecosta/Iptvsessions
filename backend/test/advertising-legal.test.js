@@ -63,3 +63,26 @@ test('all bundled sample catalogues are generic example.com data', () => {
   assert.match(legal, /All sample\/advertising channel, movie, and series data must be fake and\s+generic/);
   assert.match(legal, /never capture a real catalogue for marketing/i);
 });
+
+test('privacy wording: local-only, ephemeral relay, opt-in, account inventory', () => {
+  const privacy = read('PRIVACY.md');
+  const landing = read('web/landing/index.html');
+  const pwa = read('apps/pwa/index.html');
+  for (const text of [privacy, landing]) {
+    assert.match(text, /Local-only media processing|Local-only media processing, by design/);
+    assert.match(text, /Ephemeral QR pairing/);
+    assert.match(text, /opt-in/i);
+    assert.match(text, /blinded weekly token|blinded rotating tokens/i);
+    assert.match(text, /Paddle/);
+    assert.match(text, /privacy@yourdomain\.com/);
+  }
+  // Accurate account-data inventory, not a blanket "we store nothing".
+  assert.match(privacy, /Account data we do keep/);
+  assert.match(privacy, /email lookup HMAC hash/);
+  assert.match(privacy, /paired TV name/);
+  assert.match(privacy, /Paddle customer\/subscription IDs/);
+  assert.match(privacy, /identity is not stored with\s+the aggregate/);
+  assert.doesNotMatch(privacy, /future billing is hosted checkout/);
+  assert.match(landing, /Account data we do keep/);
+  assert.match(pwa, /id="privacyCard"/);
+});
