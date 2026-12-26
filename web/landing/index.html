@@ -112,7 +112,7 @@
   .demo-showcase{padding:0 0 72px}
   .demo-rail{display:grid;grid-template-columns:repeat(auto-fit,minmax(210px,1fr));gap:16px}
   .demo-poster{position:relative;aspect-ratio:16/9;border-radius:18px;overflow:hidden;box-shadow:0 18px 42px rgba(0,0,0,.45);isolation:isolate}
-  .demo-poster svg{position:absolute;inset:0;width:100%;height:100%}
+  .demo-poster img{position:absolute;inset:0;width:100%;height:100%;object-fit:cover;background:#0b1220}
   .demo-poster::after{content:"";position:absolute;inset:0;background:linear-gradient(180deg,transparent 38%,rgba(0,0,0,.74));z-index:1}
   .demo-copy{position:absolute;left:18px;right:18px;bottom:15px;z-index:2}
   .demo-copy small{display:block;letter-spacing:.18em;text-transform:uppercase;color:rgba(255,255,255,.78);font-weight:700}
@@ -163,18 +163,18 @@
     </div>
   </section>
 
-  <!-- INVENTED DEMO ARTWORK -->
+  <!-- GENERATED DEMO ARTWORK (generic scenes, no brands/faces) -->
   <section class="demo-showcase" aria-label="Invented demo artwork">
     <div class="wrap">
       <div class="demo-rail">
-        <article class="demo-poster"><svg viewBox="0 0 400 225" aria-hidden="true"><defs><linearGradient id="demoGrad0" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#172554"/><stop offset="1" stop-color="#38bdf8"/></linearGradient></defs><rect width="400" height="225" fill="url(#demoGrad0)"/><path d="M0 190 L75 105 L145 175 L230 70 L320 180 L400 95 L400 225 L0 225Z" fill="#020617" opacity=".58"/><circle cx="320" cy="58" r="34" fill="#fff" opacity=".9"/><path d="M0 178 Q110 145 220 172 T400 165" fill="none" stroke="#fff" stroke-opacity=".55" stroke-width="5"/></svg><span class="demo-badge">DEMO</span><div class="demo-copy"><small>Finland</small><strong>Finland One</strong></div></article>
-        <article class="demo-poster"><svg viewBox="0 0 400 225" aria-hidden="true"><defs><linearGradient id="demoGrad1" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#7c2d12"/><stop offset="1" stop-color="#f59e0b"/></linearGradient></defs><rect width="400" height="225" fill="url(#demoGrad1)"/><ellipse cx="200" cy="205" rx="190" ry="62" fill="none" stroke="#fff" stroke-opacity=".6" stroke-width="6"/><ellipse cx="200" cy="205" rx="105" ry="34" fill="none" stroke="#fff" stroke-opacity=".38" stroke-width="4"/><circle cx="305" cy="78" r="38" fill="#fff"/><path d="M282 52 L330 106 M330 52 L282 106" stroke="#7c2d12" stroke-width="9" stroke-linecap="round"/></svg><span class="demo-badge">DEMO</span><div class="demo-copy"><small>Sports</small><strong>Sports One</strong></div></article>
-        <article class="demo-poster"><svg viewBox="0 0 400 225" aria-hidden="true"><defs><linearGradient id="demoGrad2" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#581c87"/><stop offset="1" stop-color="#ec4899"/></linearGradient></defs><rect width="400" height="225" fill="url(#demoGrad2)"/><circle cx="310" cy="70" r="42" fill="#fde68a"/><path d="M0 195 L105 110 L205 185 L300 95 L400 185 L400 225 L0 225Z" fill="#020617" opacity=".62"/><path d="M35 38h330M35 62h330" stroke="#fff" stroke-opacity=".3" stroke-width="7" stroke-dasharray="24 18"/></svg><span class="demo-badge">DEMO</span><div class="demo-copy"><small>Movies</small><strong>Cinema World</strong></div></article>
-        <article class="demo-poster"><svg viewBox="0 0 400 225" aria-hidden="true"><defs><linearGradient id="demoGrad3" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#082f49"/><stop offset="1" stop-color="#22d3ee"/></linearGradient></defs><rect width="400" height="225" fill="url(#demoGrad3)"/><circle cx="300" cy="98" r="72" fill="none" stroke="#fff" stroke-opacity=".68" stroke-width="5"/><ellipse cx="300" cy="98" rx="34" ry="72" fill="none" stroke="#fff" stroke-opacity=".42" stroke-width="4"/><path d="M228 98h144M242 58h116M242 138h116" stroke="#fff" stroke-opacity=".42" stroke-width="4"/><path d="M0 205 L65 150 L125 190 L190 135 L265 205 L400 205 L400 225 L0 225Z" fill="#020617" opacity=".55"/></svg><span class="demo-badge">DEMO</span><div class="demo-copy"><small>News</small><strong>World News</strong></div></article>
-        <article class="demo-poster"><svg viewBox="0 0 400 225" aria-hidden="true"><defs><linearGradient id="demoGrad4" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#14532d"/><stop offset="1" stop-color="#84cc16"/></linearGradient></defs><rect width="400" height="225" fill="url(#demoGrad4)"/><circle cx="82" cy="72" r="42" fill="#fde047"/><path d="M0 200 Q100 135 200 188 T400 175 L400 225 L0 225Z" fill="#052e16" opacity=".58"/><path d="M285 42l12 27 30 4-22 20 6 30-26-15-26 15 6-30-22-20 30-4z" fill="#fff"/></svg><span class="demo-badge">DEMO</span><div class="demo-copy"><small>Kids</small><strong>Kids Channel</strong></div></article>
-        <article class="demo-poster"><svg viewBox="0 0 400 225" aria-hidden="true"><defs><linearGradient id="demoGrad5" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#500724"/><stop offset="1" stop-color="#fb7185"/></linearGradient></defs><rect width="400" height="225" fill="url(#demoGrad5)"/><circle cx="92" cy="72" r="46" fill="#fff" opacity=".9"/><path d="M0 198 L120 105 L230 190 L325 115 L400 180 L400 225 L0 225Z" fill="#020617" opacity=".6"/><path d="M245 42h120M245 68h120" stroke="#fff" stroke-opacity=".32" stroke-width="7" stroke-dasharray="22 16"/></svg><span class="demo-badge">DEMO</span><div class="demo-copy"><small>Movies</small><strong>Film Channel</strong></div></article>
+        <article class="demo-poster"><img class="demo-img" data-scene="lake" alt="" aria-hidden="true"><span class="demo-badge">DEMO</span><div class="demo-copy"><small>Finland</small><strong>Finland One</strong></div></article>
+        <article class="demo-poster"><img class="demo-img" data-scene="stadium" alt="" aria-hidden="true"><span class="demo-badge">DEMO</span><div class="demo-copy"><small>Sports</small><strong>Sports One</strong></div></article>
+        <article class="demo-poster"><img class="demo-img" data-scene="cinema" alt="" aria-hidden="true"><span class="demo-badge">DEMO</span><div class="demo-copy"><small>Movies</small><strong>Cinema World</strong></div></article>
+        <article class="demo-poster"><img class="demo-img" data-scene="city" alt="" aria-hidden="true"><span class="demo-badge">DEMO</span><div class="demo-copy"><small>News</small><strong>World News</strong></div></article>
+        <article class="demo-poster"><img class="demo-img" data-scene="balloons" alt="" aria-hidden="true"><span class="demo-badge">DEMO</span><div class="demo-copy"><small>Kids</small><strong>Kids Channel</strong></div></article>
+        <article class="demo-poster"><img class="demo-img" data-scene="desert" alt="" aria-hidden="true"><span class="demo-badge">DEMO</span><div class="demo-copy"><small>Movies</small><strong>Film Channel</strong></div></article>
       </div>
-      <p class="note">Premium demo artwork is invented and generic — no real channels, logos, posters, faces, or provider artwork.</p>
+      <p class="note">Demo artwork is AI-generated generic scenery created for Kanalisto — no real channels, logos, posters, faces, or provider artwork.</p>
     </div>
   </section>
 
@@ -390,7 +390,9 @@
   </div>
 </footer>
 
+<script src="js/demo-art.js"></script>
 <script>
+document.querySelectorAll('img.demo-img').forEach(function(img){var src=window.KanalistoDemoArt&&KanalistoDemoArt.images[img.getAttribute('data-scene')];if(src)img.src=src;});
   // Client-side only validation demo. No data is sent anywhere.
   // Production: POST to a form backend (see README.md) and handle consent/GDPR.
   (function () {

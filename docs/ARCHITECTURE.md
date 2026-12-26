@@ -283,7 +283,7 @@ credentials stay on the TV.
   proxy attempt results across prepares — safe fields only, never
   URL/host/credentials.
 
-## Bring-your-own sources (0.6.60)
+## Bring-your-own sources (0.6.61)
 
 Beyond M3U/Xtream, the phone can add Plex, Jellyfin/Emby, YouTube
 (channel/playlist RSS, embed playback), Twitch (embed), legal FAST

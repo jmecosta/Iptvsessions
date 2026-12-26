@@ -433,7 +433,7 @@ body.booting .sideNav,body.booting header,body.booting main{visibility:hidden}
 
 .posterArt.demoArt{background:#0b1220!important}.posterArt.demoArt .posterImg,.posterArt.demoArt .posterImg.loaded{inset:0;width:100%;height:100%;padding:0;object-fit:cover;opacity:1;filter:none}.hero .posterArt.demoArt .posterImg{left:0;right:0;width:100%;height:100%;padding:0;object-fit:cover;opacity:1}
 
-/* 0.6.60 card spacing + Home VOD posters: screenshot showed
+/* 0.6.61 card spacing + Home VOD posters: screenshot showed
    Continue watching movies squeezed into 180x101 landscape
    thumbs and channel cards nearly touching. Live Home cards
    grow to 220px, VOD in any rail is full 242x363 portrait
@@ -455,3 +455,4 @@ body.booting .sideNav,body.booting header,body.booting main{visibility:hidden}
 #gridSection .loadMoreBtn{margin-left:610px}
 
 .embedBox{position:absolute;inset:0;background:#000;z-index:5}.embedFrame{width:100%;height:100%;border:0}
+.posterArt.demoArt::after{content:'DEMO';position:absolute;top:10px;left:10px;z-index:2;background:rgba(0,0,0,.45);color:#fff;border-radius:999px;padding:3px 10px;font-size:11px;font-weight:800;letter-spacing:.18em;pointer-events:none}

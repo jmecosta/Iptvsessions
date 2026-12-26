@@ -1,5 +1,5 @@
 'use strict';
-/* Samsung Tizen parity (0.6.60): the Tizen app is the same TV app
+/* Samsung Tizen parity (0.6.61): the Tizen app is the same TV app
    as LG webOS — identical shared modules/UI — plus platform.js +
    avplay.js and the on-device webapis.js. This test fails when a
    shared file is edited on one platform only. */
@@ -17,7 +17,7 @@ const SHARED_JS = [
   'media-subtitles.js', 'player.js', 'playlist-fetch.js', 'poster.js',
   'qr.js', 'sample-data.js', 'secure-store.js', 'start-cache.js',
   'stream-url.js', 'subtitles.js', 'topics.js', 'tv-service.js',
-  'trending.js', 'catalogue-snapshot.js', 'xtream-fetch.js'
+  'trending.js', 'catalogue-snapshot.js', 'xtream-fetch.js', 'demo-art.js'
 ];
 
 test('tizen shared JS identical to webos (player/subtitles/fast lists/Home/grid/account)', () => {
@@ -29,12 +29,12 @@ test('tizen shared JS identical to webos (player/subtitles/fast lists/Home/grid/
     read('apps/webos/css/style.css'), 'style.css diverged');
 });
 
-test('tizen version matches webos 0.6.60 everywhere', () => {
+test('tizen version matches webos 0.6.61 everywhere', () => {
   const appinfo = JSON.parse(read('apps/webos/appinfo.json'));
-  assert.equal(appinfo.version, '0.6.60');
-  assert.match(read('apps/tizen/config.xml'), /version="0\.6\.60"/);
-  assert.match(read('apps/tizen/js/app.js'), /APP_VERSION='0\.6\.60'/);
-  assert.match(read('apps/tizen/index.html'), /v0\.6\.60/);
+  assert.equal(appinfo.version, '0.6.61');
+  assert.match(read('apps/tizen/config.xml'), /version="0\.6\.61"/);
+  assert.match(read('apps/tizen/js/app.js'), /APP_VERSION='0\.6\.61'/);
+  assert.match(read('apps/tizen/index.html'), /v0\.6\.61/);
 });
 
 test('tizen index loads webapis + platform + avplay before app, shared modules present', () => {

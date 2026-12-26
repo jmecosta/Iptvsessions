@@ -41,6 +41,9 @@ Kanalisto is a **bring-your-own-playlist speed tool**:
 - Never use real channel/movie/series names, third-party logos, posters,
   artwork, provider names, provider claims, or screenshots/recordings of a
   real catalogue in advertising, store listings, demos, or tester posts.
+- Demo thumbnails are AI-generated generic scenery created for Kanalisto
+  (embedded JPEGs in `js/demo-art.js`, no real brands, logos, faces,
+  posters, or provider artwork) and are shown only for fake demo data.
 - Do not name competing player apps in advertising or imply endorsement by
   any TV/platform/channel/playlist provider. Compatibility information in
   technical documentation must stay factual and nominative.
