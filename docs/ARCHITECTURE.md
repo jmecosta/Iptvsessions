@@ -303,8 +303,10 @@ where the provider allows it, manual fields as fallback, tokens
 obtained in the phone browser and never sent to/stored by the
 backend: YouTube subscriptions (below); Twitch followed channels
 (implicit OAuth, `user:read:follows`, public `TWITCH_CLIENT_ID`);
-Plex PIN/link (code approved at plex.tv/link, owned servers +
-connections auto-discovered, server token encrypted to the TV);
+Plex PIN with callback (Auth App `forwardUrl` back to
+`/app/?plex=callback`, code prefilled — no typing; code + Copy
+button + plex.tv/link as fallback, owned servers + connections
+auto-discovered, server token encrypted to the TV);
 Jellyfin Quick Connect (server URL only, code approved in Jellyfin,
 session token + user id encrypted to the TV). Emby is server URL +
 login (no Quick Connect equivalent); FAST/RSS/DLNA are URL only

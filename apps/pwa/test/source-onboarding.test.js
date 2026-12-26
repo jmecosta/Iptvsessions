@@ -9,7 +9,7 @@ test('source onboarding: card per source, no dropdown', () => {
   for (const t of ['playlist','youtube','plex','jellyfin','emby','twitch','fast','rss','dlna'])
     assert.ok(html.includes(`data-source="${t}"`), t);
   assert.ok(!html.includes('id="sourceType"'));
-  assert.ok(html.includes('Kanalisto build 2026.12.26.73'));
+  assert.ok(html.includes('Kanalisto build 2026.12.26.74'));
   // Compact premium grid: 4 across, own-drawn brand-colour glyphs, no letter tiles
   assert.ok(html.includes('grid-template-columns:repeat(3,1fr)'));
   // Playlist is an equal provider card; tap opens its setup detail
@@ -142,6 +142,19 @@ test('one-click twitch/plex/jellyfin, url-only fast/rss/dlna, no backend tokens'
   assert.ok(html.includes('www.plex.tv/link'));
   assert.ok(html.includes('plex.tv/api/v2/resources'));
   assert.ok(html.includes('connect:"Connect Plex"'));
+  // Plex callback: Auth App forwardUrl back to ?plex=callback, code
+  // prefilled (no typing), PIN stash survives PWA<->browser switch,
+  // quiet resume + verdict; every shown code gets a Copy button
+  assert.ok(html.includes('https://app.plex.tv/auth#?clientID='));
+  assert.ok(html.includes('&forwardUrl='));
+  assert.ok(html.includes('?tab=playlist&plex=callback'));
+  assert.ok(html.includes('handlePlexCallback'));
+  assert.ok(html.includes('kanalisto_plex_pin'));
+  assert.ok(html.includes('Approve on Plex'));
+  assert.ok(html.includes('function showConnectPin(html, code)'));
+  assert.ok(html.includes('btn.textContent = "Copy code"'));
+  assert.ok(html.includes('copyConnectCode'));
+  assert.ok(html.includes('esc(init.Code) + "</b>", init.Code)'));
   // Jellyfin Quick Connect: URL only, code approve, token+userId to TV
   assert.ok(html.includes('/QuickConnect/Initiate'));
   assert.ok(html.includes('/QuickConnect/Connect?Secret='));

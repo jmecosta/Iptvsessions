@@ -9,12 +9,12 @@
 <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
 <meta name="apple-mobile-web-app-title" content="Kanalisto">
 <meta name="description" content="Kanalisto — bring-your-own-playlist IPTV player. No channels included; your list stays on your TV and phone.">
-<meta name="kanalisto-build" content="2026.12.26.73">
+<meta name="kanalisto-build" content="2026.12.26.74">
 <title>Kanalisto</title>
-<link rel="manifest" href="manifest.webmanifest?v=2026.12.26.73">
-<link rel="icon" type="image/png" sizes="32x32" href="favicon-32.png?v=2026.12.26.73">
-<link rel="icon" type="image/png" sizes="16x16" href="favicon-16.png?v=2026.12.26.73">
-<link rel="apple-touch-icon" sizes="180x180" href="apple-touch-icon.png?v=2026.12.26.73">
+<link rel="manifest" href="manifest.webmanifest?v=2026.12.26.74">
+<link rel="icon" type="image/png" sizes="32x32" href="favicon-32.png?v=2026.12.26.74">
+<link rel="icon" type="image/png" sizes="16x16" href="favicon-16.png?v=2026.12.26.74">
+<link rel="apple-touch-icon" sizes="180x180" href="apple-touch-icon.png?v=2026.12.26.74">
 <style>
 :root{--bg:#070b14;--card:#141b24;--card2:#1a2431;--text:#f2f6fb;--muted:#9fb0c3;--accent:#e50914;--accent2:#ff4d4d;--line:#263244;--danger:#f87171}
 *{box-sizing:border-box}html,body{margin:0;background:var(--bg);color:var(--text);font-family:system-ui,-apple-system,Segoe UI,Roboto,Helvetica,Arial,sans-serif}
@@ -298,6 +298,10 @@ nav button.on{color:#ff4d4d}
 .sourceOr::before,.sourceOr::after{content:"";flex:1;border-top:1px solid var(--line)}
 .sourceGuide{background:rgba(255,255,255,.04);border:1px solid var(--line);border-radius:12px;padding:12px;margin:12px 0;line-height:1.55;color:#c7d4ee;font-size:14px}
 .sourceGuide a{color:#ff8080;font-weight:700}
+.sourceGuide a.btn{color:#fff;text-decoration:none}
+.connectPinCode{font-family:ui-monospace,Menlo,Consolas,monospace;font-size:17px;letter-spacing:.04em;word-break:break-all;-webkit-user-select:all;user-select:all}
+.connectPinActions{display:flex;flex-wrap:wrap;gap:8px;margin-top:10px}
+.connectPinActions .btn{margin:0;padding:10px 14px;font-size:14px}
 .adminAudit{font-family:ui-monospace,Menlo,Consolas,monospace;font-size:12px;line-height:1.7;word-break:break-all}
 </style>
 </head>
@@ -678,7 +682,7 @@ nav button.on{color:#ff4d4d}
       </div>
     </div>
   </section>
-  <footer class="buildFooter">Kanalisto build 2026.12.26.73</footer>
+  <footer class="buildFooter">Kanalisto build 2026.12.26.74</footer>
 </main>
 
 <div id="totpEmailResetLanding" class="totpGate hidden" role="dialog" aria-modal="true" aria-labelledby="totpEmailResetTitle">
@@ -741,19 +745,19 @@ nav button.on{color:#ff4d4d}
   <button data-tab="pricing"><span>€</span>Pricing</button>
 </nav>
 
-<script src="js/config.js?v=2026.12.26.73"></script>
-<script src="js/phone-store.js?v=2026.12.26.73"></script>
-<script src="js/crypto-relay.js?v=2026.12.26.73"></script>
-<script src="js/country.js?v=2026.12.26.73"></script>
-<script src="js/topics.js?v=2026.12.26.73"></script>
-<script src="js/channel-display.js?v=2026.12.26.73"></script>
-<script src="js/demo-art.js?v=2026.12.26.73"></script>
-<script src="js/poster.js?v=2026.12.26.73"></script>
-<script src="js/sample-data.js?v=2026.12.26.73"></script>
-<script src="js/qr.js?v=2026.12.26.73"></script>
-<script src="js/pairing-state.js?v=2026.12.26.73"></script>
-<script src="js/playlist-progress.js?v=2026.12.26.73"></script>
-<script src="js/history-nav.js?v=2026.12.26.73"></script>
+<script src="js/config.js?v=2026.12.26.74"></script>
+<script src="js/phone-store.js?v=2026.12.26.74"></script>
+<script src="js/crypto-relay.js?v=2026.12.26.74"></script>
+<script src="js/country.js?v=2026.12.26.74"></script>
+<script src="js/topics.js?v=2026.12.26.74"></script>
+<script src="js/channel-display.js?v=2026.12.26.74"></script>
+<script src="js/demo-art.js?v=2026.12.26.74"></script>
+<script src="js/poster.js?v=2026.12.26.74"></script>
+<script src="js/sample-data.js?v=2026.12.26.74"></script>
+<script src="js/qr.js?v=2026.12.26.74"></script>
+<script src="js/pairing-state.js?v=2026.12.26.74"></script>
+<script src="js/playlist-progress.js?v=2026.12.26.74"></script>
+<script src="js/history-nav.js?v=2026.12.26.74"></script>
 <script>
 "use strict";
 /* Bundled demo: 32 invented example cards (js/sample-data.js, shared
@@ -2906,7 +2910,7 @@ const SOURCE_UI = {
     guide:"One click syncs channels you follow. Read-only, used once on this phone — the token is never stored or sent to Kanalisto."},
   plex:{label:"Plex",url:true,pass:true,passLabel:"Plex token",connect:"Connect Plex",btn:"Add",where:"Movies & series, mixed in",
     urlLabel:"Plex server URL (manual fallback)",placeholder:"http://192.168.1.10:32400",
-    guide:"One click: we show a code, you approve it at plex.tv/link, your servers are found automatically. Token goes encrypted to your TV only. Manual server + token below if needed."},
+    guide:"One click: approve on Plex and it brings you back here — no code to type. Your servers are found automatically; token goes encrypted to your TV only. Manual server + token below if needed."},
   jellyfin:{label:"Jellyfin",url:true,user:true,pass:true,connect:"Quick Connect",btn:"Add",where:"Movies & series, mixed in",
     urlLabel:"Jellyfin server URL",placeholder:"http://192.168.1.10:8096",
     guide:"Server URL only, then Quick Connect: approve the code in Jellyfin. Username + password below as fallback. Everything goes encrypted to the TV only."},
@@ -3192,9 +3196,35 @@ $("verdictViewBtn").onclick = () => {
   const tab = document.querySelector('nav button[data-tab="playlist"]');
   if(tab) tab.click();
 };
-function showConnectPin(html){
+/* Every code we show gets a Copy button (2026-12-26 request):
+   long codes must never need manual retyping. Clipboard API with
+   execCommand fallback; the code text itself is select-all. */
+async function copyConnectCode(code, btn){
+  let ok = false;
+  try { await navigator.clipboard.writeText(code); ok = true; }
+  catch(e){
+    const ta = document.createElement("textarea");
+    ta.value = code; document.body.appendChild(ta); ta.select();
+    try { ok = document.execCommand("copy"); } catch(e2){}
+    ta.remove();
+  }
+  btn.textContent = ok ? "Copied \u2713" : "Copy failed — long-press code";
+  setTimeout(() => { btn.textContent = "Copy code"; }, 2500);
+}
+function showConnectPin(html, code){
   const el = $("connectPin");
-  el.innerHTML = html; el.classList.remove("hidden");
+  el.innerHTML = html;
+  if(code){
+    const actions = document.createElement("div");
+    actions.className = "connectPinActions";
+    const btn = document.createElement("button");
+    btn.type = "button"; btn.className = "btn secondary";
+    btn.textContent = "Copy code";
+    btn.onclick = () => copyConnectCode(code, btn);
+    actions.appendChild(btn);
+    el.appendChild(actions);
+  }
+  el.classList.remove("hidden");
 }
 function sleepMs(ms){ return new Promise(r => setTimeout(r, ms)); }
 
@@ -3359,10 +3389,17 @@ async function handleTwitchCallback(){
   } catch(e){ fail(e.message); }
 }
 
-/* Plex: PIN/link flow. Create a PIN, user approves the code at
-   plex.tv/link, poll for the account token, discover owned servers
-   and their best connection, send each server config encrypted to
-   the TV. Manual server URL + token remains as fallback. */
+/* Plex: PIN flow WITH callback (forwardUrl). Create a PIN, send the
+   user to the Plex Auth App with the code prefilled + forwardUrl
+   back to this page (?plex=callback) — approve on Plex, land back
+   here, we poll the PIN for the account token, discover owned
+   servers and send each config encrypted to the TV. No code typing.
+   The code + Copy button + plex.tv/link stay as fallback, and
+   in-page polling still completes if Plex was opened in a new tab.
+   PIN id/code stashed in localStorage (shared PWA<->browser, like
+   the Twitch state) so the callback survives the context switch;
+   15-min expiry, cleared once the token is claimed. The token
+   itself is never stored. Manual server URL + token remains. */
 function plexClientId(){
   let id = localStorage.getItem("kanalisto_plex_client_id");
   if(!id){
@@ -3380,6 +3417,73 @@ function plexHeaders(token){
   if(token) h["X-Plex-Token"] = token;
   return h;
 }
+function plexAuthUrl(code){
+  const forwardUrl = location.origin +
+    "/app/?tab=playlist&plex=callback";
+  return "https://app.plex.tv/auth#?clientID=" +
+    encodeURIComponent(plexClientId()) +
+    "&code=" + encodeURIComponent(code) +
+    "&context%5Bdevice%5D%5Bproduct%5D=Kanalisto" +
+    "&forwardUrl=" + encodeURIComponent(forwardUrl);
+}
+function showPlexPin(code){
+  showConnectPin("Tap <b>Approve on Plex</b> — sign in there and " +
+    "it brings you straight back here, no code to type." +
+    "<div class=\"connectPinActions\">" +
+    "<a class=\"btn\" href=\"" + esc(plexAuthUrl(code)) +
+    "\">Approve on Plex</a></div>" +
+    "<div style=\"margin-top:10px\">Or enter this code at " +
+    "<a href=\"https://www.plex.tv/link\" target=\"_blank\" " +
+    "rel=\"noopener\">plex.tv/link</a>:<br>" +
+    "<b class=\"connectPinCode\">" + esc(code) + "</b></div>", code);
+}
+async function plexPollToken(pinId, tries){
+  for(let i = 0; i < tries; i++){
+    if(i) await sleepMs(2000);
+    const r = await fetch("https://plex.tv/api/v2/pins/" + pinId,
+      { headers: plexHeaders("") }).catch(() => null);
+    if(!r) continue;
+    const j = await r.json().catch(() => ({}));
+    if(j.authToken) return j.authToken;
+  }
+  return "";
+}
+let plexFinishing = false;
+async function plexFinish(authToken){
+  if(plexFinishing) return;
+  plexFinishing = true;
+  try { localStorage.removeItem("kanalisto_plex_pin"); } catch(e){}
+  try {
+    connectStatus("Finding your Plex servers…");
+    showVerdict("Plex approved — finding your servers…", false, true);
+    const resRes = await fetch(
+      "https://plex.tv/api/v2/resources?includeHttps=1&includeRelay=0",
+      { headers: plexHeaders(authToken) });
+    const resources = await resRes.json().catch(() => []);
+    if(!resRes.ok || !Array.isArray(resources)) throw new Error(
+      "Plex servers could not be listed (" + resRes.status + ").");
+    const configs = [];
+    for(const r of resources){
+      if(!/server/.test(String(r.provides || ""))) continue;
+      const conns = (r.connections || []).filter(c => c.uri);
+      const best = conns.find(c => c.local && !c.relay) ||
+        conns.find(c => !c.relay) || conns[0];
+      if(!best) continue;
+      configs.push({ type:"plex",
+        name:String(r.name || "Plex").slice(0,60), url:best.uri,
+        username:"", password:"", token:String(r.accessToken || authToken) });
+      if(configs.length >= 5) break;
+    }
+    if(!configs.length) throw new Error(
+      "No Plex server found on that account — add it manually below.");
+    $("connectPin").classList.add("hidden");
+    const verdict = await sendSourceConfigs(configs);
+    showVerdict(verdict && verdict.message ? verdict.message
+      : "Done — Plex loaded on your TV.", !!(verdict && verdict.error));
+  } catch(e){
+    connectStatus(e.message, true); showVerdict(e.message, true);
+  } finally { plexFinishing = false; }
+}
 async function connectPlex(){
   connectStatus("Creating Plex code…");
   const pinRes = await fetch("https://plex.tv/api/v2/pins?strong=true",
@@ -3388,44 +3492,81 @@ async function connectPlex(){
   if(!pinRes.ok || !pin.id || !pin.code) throw new Error(
     "Plex code could not be created (" + pinRes.status +
     ") — add server + token manually below.");
-  showConnectPin("Open <a href=\"https://www.plex.tv/link\" target=\"_blank\" " +
-    "rel=\"noopener\">plex.tv/link</a> and enter code <b>" +
-    esc(pin.code) + "</b>");
-  connectStatus("Waiting for you to approve the code…");
-  let authToken = "";
-  for(let i = 0; i < 150 && !authToken; i++){
-    await sleepMs(2000);
-    const r = await fetch("https://plex.tv/api/v2/pins/" + pin.id,
-      { headers: plexHeaders("") });
-    const j = await r.json().catch(() => ({}));
-    if(j.authToken) authToken = j.authToken;
+  try { localStorage.setItem("kanalisto_plex_pin", JSON.stringify(
+    { id: pin.id, code: pin.code, at: Date.now() })); } catch(e){}
+  showPlexPin(pin.code);
+  connectStatus("Waiting for you to approve on Plex…");
+  /* Same-tab Approve leaves this page; the forwardUrl callback
+     resumes on return. This poll covers new-tab / plex.tv/link. */
+  const authToken = await plexPollToken(pin.id, 150);
+  if(!authToken){
+    try { localStorage.removeItem("kanalisto_plex_pin"); } catch(e){}
+    throw new Error("Plex code expired — tap Connect Plex again.");
   }
-  if(!authToken) throw new Error(
-    "Plex code expired — tap Connect Plex again.");
-  connectStatus("Finding your Plex servers…");
-  const resRes = await fetch(
-    "https://plex.tv/api/v2/resources?includeHttps=1&includeRelay=0",
-    { headers: plexHeaders(authToken) });
-  const resources = await resRes.json().catch(() => []);
-  if(!resRes.ok || !Array.isArray(resources)) throw new Error(
-    "Plex servers could not be listed (" + resRes.status + ").");
-  const configs = [];
-  for(const r of resources){
-    if(!/server/.test(String(r.provides || ""))) continue;
-    const conns = (r.connections || []).filter(c => c.uri);
-    const best = conns.find(c => c.local && !c.relay) ||
-      conns.find(c => !c.relay) || conns[0];
-    if(!best) continue;
-    configs.push({ type:"plex",
-      name:String(r.name || "Plex").slice(0,60), url:best.uri,
-      username:"", password:"",
-      token:String(r.accessToken || authToken) });
-    if(configs.length >= 5) break;
+  await plexFinish(authToken);
+}
+async function handlePlexCallback(){
+  const explicit = /[?&]plex=callback\b/.test(location.search);
+  let saved = null;
+  try { saved = JSON.parse(
+    localStorage.getItem("kanalisto_plex_pin") || "null"); } catch(e){}
+  if(!saved || !saved.id){
+    if(explicit) showVerdict(
+      "Plex sign-in expired — tap Connect Plex again.", true);
+    return;
   }
-  if(!configs.length) throw new Error(
-    "No Plex server found on that account — add it manually below.");
-  $("connectPin").classList.add("hidden");
-  await sendSourceConfigs(configs);
+  if(Date.now() - (saved.at || 0) > 15*60*1000){
+    try { localStorage.removeItem("kanalisto_plex_pin"); } catch(e){}
+    if(explicit) showVerdict(
+      "Plex sign-in expired — tap Connect Plex again.", true);
+    return;
+  }
+  if(explicit){
+    history.replaceState({}, "", location.pathname + "?tab=playlist");
+    const tab = document.querySelector('nav button[data-tab="playlist"]');
+    if(tab) tab.click();
+    selectSource("plex");
+    showPlexPin(saved.code);
+    connectStatus("Plex approved — finishing…");
+    showVerdict("Plex approved — finishing sign-in…", false, true);
+  }
+  /* Explicit callback: approval just happened, poll briefly for the
+     token to land. Quiet resume (no marker): one check only — if
+     not claimed yet the user may still be approving in another tab,
+     so stay silent and keep the stash. */
+  const authToken = await plexPollToken(saved.id, explicit ? 30 : 1);
+  if(!authToken){
+    if(explicit){
+      connectStatus("Plex has not confirmed yet — tap Approve on " +
+        "Plex above, or copy the code to plex.tv/link.", true);
+      showVerdict("Plex has not confirmed yet — approve above " +
+        "or copy the code.", true);
+    }
+    return;
+  }
+  if(!explicit){
+    const tab = document.querySelector('nav button[data-tab="playlist"]');
+    if(tab) tab.click();
+    selectSource("plex");
+  }
+  if(session && !paired){
+    try {
+      const data = await apiCall("/devices");
+      const best = bestAccountDevice(data.devices);
+      if(best){
+        paired = { deviceId:best.deviceId, deviceName:best.deviceName,
+          platform:best.platform, publicKeyJwk:best.publicKeyJwk };
+        localStorage.setItem("kanalisto_paired", JSON.stringify(paired));
+      }
+    } catch(e){}
+  }
+  if(!session || !paired){
+    try { localStorage.removeItem("kanalisto_plex_pin"); } catch(e){}
+    connectStatus("Sign in and pair your TV first, then Connect Plex again.", true);
+    showVerdict("Sign in and pair your TV first, then Connect Plex again.", true);
+    return;
+  }
+  await plexFinish(authToken);
 }
 
 /* Jellyfin Quick Connect: server URL only. Initiate, user approves
@@ -3453,8 +3594,8 @@ async function connectJellyfin(){
       "URL, enable Quick Connect in Jellyfin, or use username + " +
       "password below.");
   }
-  showConnectPin("In Jellyfin: Settings → Quick Connect, enter code <b>" +
-    esc(init.Code) + "</b>");
+  showConnectPin("In Jellyfin: Settings → Quick Connect, enter code<br>" +
+    "<b class=\"connectPinCode\">" + esc(init.Code) + "</b>", init.Code);
   connectStatus("Waiting for you to approve the code…");
   let approved = false;
   for(let i = 0; i < 150 && !approved; i++){
@@ -3519,10 +3660,19 @@ $("youtubeConnectBtn").onclick = async () => {
 
 window.kanalistoCallbackActive =
   /[#&](access_token|error)=/.test(location.hash) ||
+  /[?&]plex=callback\b/.test(location.search) ||
   !!sessionStorage.getItem("kanalisto_twitch_callback");
+let callbacksPending = 2;
+const callbackDone = () => {
+  if(--callbacksPending <= 0) window.kanalistoCallbackActive = false;
+};
 handleTwitchCallback()
   .catch(e => connectStatus(e.message, true))
-  .finally(() => { window.kanalistoCallbackActive = false; });
+  .finally(callbackDone);
+handlePlexCallback()
+  .catch(e => { connectStatus(e.message, true);
+    showVerdict(e.message, true); })
+  .finally(callbackDone);
 
 /* ---- Customize TV: countries/groups/order/favourites derived from
    the local snapshot; full preferences are encrypted to the TV and
@@ -3815,7 +3965,7 @@ $("saveCustomizeBtn").onclick=async()=>{
 <script>
 (function registerKanalistoServiceWorker(){
   if(!("serviceWorker" in navigator)) return;
-  var build = "2026.12.26.73";
+  var build = "2026.12.26.74";
   var hadController = !!navigator.serviceWorker.controller;
   var reloadKey = "kanalisto_sw_reloaded_" + build;
   navigator.serviceWorker.addEventListener("controllerchange", function() {
@@ -3837,6 +3987,6 @@ $("saveCustomizeBtn").onclick=async()=>{
     .catch(function() {});
 })();
 </script>
-<script src="install.js?v=2026.12.26.73" defer></script>
+<script src="install.js?v=2026.12.26.74" defer></script>
 </body>
 </html>
