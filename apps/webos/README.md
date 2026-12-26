@@ -38,12 +38,12 @@ on the same network.
    Note: dev-mode sessions expire (historically ~50 hours / limited renewals);
    reopen the Developer Mode app to extend. This is LG's free sideload route —
    apps installed this way are for your own TV, not distribution.
-3. On your computer install Node.js, then the webOS CLI:
+3. On your computer install Node.js, then the webOS CLI
+   (`@webos-tools/cli`, verified working 2026-12-26):
    ```bash
-   npm install -g @webosose/ares-cli
+   mkdir -p ~/workspace/tools/webos-cli && cd ~/workspace/tools/webos-cli
+   npm init -y && npm install @webos-tools/cli
    ```
-   (LG's current CLI package name; older docs use `@webos-tools/cli`. If one fails,
-   check https://webostv.developer.lge.com/develop/tools/cli-introduction)
 4. In the TV's Developer Mode app, note the TV IP and turn on **Key Server**, then
    register the TV on your computer:
    ```bash
@@ -51,20 +51,20 @@ on the same network.
    ares-novacom --device livingroom --getkey   # enter the passphrase shown on TV
    ```
 5. Package app + JS service together (the TV service downloads/parses
-   the playlist natively — packaging the app alone loses it):
+   the playlist natively — packaging the app alone loses it). Use the
+   repo script — it runs `ares-package` and verifies the `.ipk`:
    ```bash
-   ares-package apps/webos apps/webos-service   # com.kanalisto.app_0.5.2_all.ipk
-   ares-install --device livingroom com.kanalisto.app_0.5.2_all.ipk
+   node backend/scripts/package-webos.js   # writes ../apps/com.kanalisto.app_<version>_all.ipk
+   ares-install --device livingroom com.kanalisto.app_<version>_all.ipk
    ares-launch --device livingroom com.kanalisto.app
    ```
+   **Never hand-rebuild an `.ipk`** (tar/ar by hand): 0.6.94/0.6.95 were
+   rebuilt that way, inherited workspace permissions (dirs 770, files
+   660), and the TV could not read the app — installer stuck, app never
+   started. The script rejects any package that is not world-readable.
 6. Kanalisto appears in the TV launcher. Open it: it shows a pairing code.
    On your phone, sign in to Kanalisto → Remote → enter the code → Add
    playlist. Channels appear on the TV automatically.
-
-No ares CLI available in the build environment where this was made, so no `.ipk`
-is included — `kanalisto-webos.zip` (next to this folder) contains this exact app
-folder; unzip and run `ares-package .` as above. Packaging is one command once
-the free CLI is installed.
 
 ## LG Content Store submission (later, when selling)
 

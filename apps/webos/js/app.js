@@ -2161,7 +2161,7 @@ function minimizePlayer(){
  $('player').classList.add('mini');
  document.body.classList.add('miniPlaying');
  setAvPlayRect(true);renderMiniBar();flushPendingSync();
- /* 0.6.95: D-pad down into the mini row lands on Maximize first,
+ /* 0.6.96: D-pad down into the mini row lands on Maximize first,
     not whichever small control was remembered last. */
  if(nav.remember)nav.remember('mini','miniMaximize');
  refreshNav(focusId||homeFocusId());}
@@ -3099,7 +3099,7 @@ $('closePlayer').onclick=minimizePlayer;
 $('playerMiniBtn').onclick=minimizePlayer;
 $('miniExpand').onclick=expandPlayer;
 $('miniMaximize').onclick=expandPlayer;
-/* 0.6.95: click anywhere on the preview (video, poster, embed,
+/* 0.6.96: click anywhere on the preview (video, poster, embed,
    title bar) maximizes; only pause/stop keep their own action. */
 $('player').addEventListener('click',function(e){
  if(!playerMini)return;
@@ -4385,7 +4385,7 @@ if(diagnosticsToggle)diagnosticsToggle.onclick=function(){
 renderDiagnosticsToggle();
 /* Settings > Account: paired account email, device, catalogue, versions,
    storage mode. No credentials are ever shown. */
-var APP_VERSION='0.6.95';
+var APP_VERSION='0.6.96';
 /* Installed version visible everywhere: header (home/browse), side rail,
    pairing screen, settings About. Service version appended when it answers. */
 function renderVersionBadges(serviceVersion){

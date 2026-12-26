@@ -57,7 +57,7 @@ test("Remote lists connected TVs and selects the active TV", () => {
     "Active TV: ",
     'id="pairTitle"', "Add another TV", "Pair another TV",
     'id="customizeTitle"', 'id="remoteTitle"', 'id="sourceActiveTv"',
-    "Kanalisto build 2026.12.26.89",
+    "Kanalisto build 2026.12.26.90",
   ]) assert.ok(html.includes(needle), needle);
   assert.ok(remote.indexOf('id="connectedTvsCard"') <
     remote.indexOf('id="pairCard"'), "TV list before pairing");

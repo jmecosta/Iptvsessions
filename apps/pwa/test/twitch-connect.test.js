@@ -106,5 +106,5 @@ test('device flow wiring: approve link, polling states, revoke', () => {
     'Finishing Twitch sign-in'])
     assert.ok(html.includes(needle), needle);
   assert.ok(!html.includes('localStorage.setItem("kanalisto_twitch_token'));
-  assert.ok(html.includes('Kanalisto build 2026.12.26.89'));
+  assert.ok(html.includes('Kanalisto build 2026.12.26.90'));
 });
