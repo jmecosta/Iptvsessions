@@ -3,7 +3,7 @@ const test=require('node:test');const assert=require('node:assert/strict');
 const fs=require('node:fs');const path=require('node:path');
 const root=path.join(__dirname,'..','..','..');
 const read=p=>fs.readFileSync(path.join(root,p),'utf8');
-/* Mini player (0.6.97): stream keeps playing in the corner while the
+/* Mini player (0.6.98): stream keeps playing in the corner while the
    user navigates the TV app and syncs content from the phone. Back
    minimizes instead of stopping; sync deferred in fullscreen flushes
    in mini; Samsung AVPlay moves its hardware plane. */
@@ -17,7 +17,7 @@ for(const app of ['apps/webos/js/app.js','apps/tizen/js/app.js']){
   assert.match(t,/\$\('closePlayer'\)\.onclick=minimizePlayer;/);
   assert.match(t,/\$\('miniStop'\)\.onclick=closePlayer;/);
   assert.match(t,/\$\('miniExpand'\)\.onclick=expandPlayer;/);
-  /* 0.6.97 easy maximize: whole-preview target, click-anywhere,
+  /* 0.6.98 easy maximize: whole-preview target, click-anywhere,
      focus primed to Maximize, Green/Info/F + OK-on-playing-card. */
   assert.match(t,/\$\('miniMaximize'\)\.onclick=expandPlayer;/);
   assert.match(t,/\$\('player'\)\.addEventListener\('click'/);
@@ -77,7 +77,7 @@ test('avplay setDisplayRect moves the hardware plane',()=>{
  assert.equal(createAvPlay({}).setDisplayRect(0,0,1,1),false);
 });
 test('versions bumped',()=>{
- assert.equal(JSON.parse(read('apps/webos/appinfo.json')).version,'0.6.97');
+ assert.equal(JSON.parse(read('apps/webos/appinfo.json')).version,'0.6.98');
  assert.match(read('apps/tizen/config.xml'),/version="0\.6\.97"/);
  assert.match(read('apps/webos/js/app.js'),/APP_VERSION='0\.6\.97'/);
 });

@@ -191,7 +191,7 @@ test('privacy card lives inside Account view only', () => {
 
 test('version bumped everywhere', () => {
   assert.equal(JSON.parse(read('apps/webos/appinfo.json')).version,
-    '0.6.97');
+    '0.6.98');
   assert.match(read('apps/pwa/index.html'),
     /kanalisto-build" content="2026\.12\.26\.91"/);
   assert.match(read('apps/pwa/sw.js'),

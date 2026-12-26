@@ -110,7 +110,7 @@ test('debug/Timing hidden unless diagnostics enabled in Settings',()=>{
  assert.match(app,/playNote'\)\.textContent='Playback failed/);});
 
 test('version 0.6.52',()=>{
- assert.equal(JSON.parse(read('apps/webos/appinfo.json')).version,'0.6.97');
+ assert.equal(JSON.parse(read('apps/webos/appinfo.json')).version,'0.6.98');
  assert.match(html,/0\.6\.97/);
  assert.match(app,/APP_VERSION='0\.6\.97'/);});
 

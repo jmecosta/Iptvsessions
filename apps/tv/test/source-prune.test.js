@@ -101,5 +101,5 @@ test('authoritative sync + stale pairing resolution are wired', () => {
   assert.doesNotMatch(pwa, /No followed channels found/);
   assert.doesNotMatch(pwa, /No subscriptions found on that Google/);
   assert.equal(JSON.parse(read('apps/webos/appinfo.json')).version,
-    '0.6.97');
+    '0.6.98');
 });

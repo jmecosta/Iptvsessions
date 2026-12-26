@@ -130,7 +130,7 @@ pairing (TV polls with its device token; phone pulls on
 sign-in/customize/re-pair and merges over its local duplicate,
 preserving favourites/groups).
 
-Device-to-device sync (0.6.97): sources, playlist login, favourites,
+Device-to-device sync (0.6.98): sources, playlist login, favourites,
 hidden items and full Customize preferences sync between the user's
 own devices, never through a server copy. Each TV bundles them,
 encrypts to the paired phone's key, and relays the ciphertext

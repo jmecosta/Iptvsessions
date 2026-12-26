@@ -9,12 +9,12 @@
 <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
 <meta name="apple-mobile-web-app-title" content="Kanalisto">
 <meta name="description" content="Kanalisto — bring-your-own-playlist IPTV player. No channels included; your list stays on your TV and phone.">
-<meta name="kanalisto-build" content="2026.12.26.91">
+<meta name="kanalisto-build" content="2026.12.26.92">
 <title>Kanalisto</title>
-<link rel="manifest" href="manifest.webmanifest?v=2026.12.26.91">
-<link rel="icon" type="image/png" sizes="32x32" href="favicon-32.png?v=2026.12.26.91">
-<link rel="icon" type="image/png" sizes="16x16" href="favicon-16.png?v=2026.12.26.91">
-<link rel="apple-touch-icon" sizes="180x180" href="apple-touch-icon.png?v=2026.12.26.91">
+<link rel="manifest" href="manifest.webmanifest?v=2026.12.26.92">
+<link rel="icon" type="image/png" sizes="32x32" href="favicon-32.png?v=2026.12.26.92">
+<link rel="icon" type="image/png" sizes="16x16" href="favicon-16.png?v=2026.12.26.92">
+<link rel="apple-touch-icon" sizes="180x180" href="apple-touch-icon.png?v=2026.12.26.92">
 <style>
 :root{--bg:#070b14;--card:#141b24;--card2:#1a2431;--text:#f2f6fb;--muted:#9fb0c3;--accent:#e50914;--accent2:#ff4d4d;--line:#263244;--danger:#f87171}
 *{box-sizing:border-box}html,body{margin:0;background:var(--bg);color:var(--text);font-family:system-ui,-apple-system,Segoe UI,Roboto,Helvetica,Arial,sans-serif}
@@ -738,7 +738,7 @@ nav button.on{color:#ff4d4d}
       </div>
     </div>
   </section>
-  <footer class="buildFooter">Kanalisto build 2026.12.26.91</footer>
+  <footer class="buildFooter">Kanalisto build 2026.12.26.92</footer>
 </main>
 
 <div id="totpEmailResetLanding" class="totpGate hidden" role="dialog" aria-modal="true" aria-labelledby="totpEmailResetTitle">
@@ -813,20 +813,20 @@ document.querySelectorAll("nav button[data-tab]").forEach(function(b){
 });
 </script>
 
-<script src="js/config.js?v=2026.12.26.91"></script>
-<script src="js/phone-store.js?v=2026.12.26.91"></script>
-<script src="js/crypto-relay.js?v=2026.12.26.91"></script>
-<script src="js/country.js?v=2026.12.26.91"></script>
-<script src="js/topics.js?v=2026.12.26.91"></script>
-<script src="js/channel-display.js?v=2026.12.26.91"></script>
-<script src="js/demo-art.js?v=2026.12.26.91"></script>
-<script src="js/poster.js?v=2026.12.26.91"></script>
-<script src="js/sample-data.js?v=2026.12.26.91"></script>
-<script src="js/qr.js?v=2026.12.26.91"></script>
-<script src="js/pairing-state.js?v=2026.12.26.91"></script>
-<script src="js/playlist-progress.js?v=2026.12.26.91"></script>
-<script src="js/device-sync.js?v=2026.12.26.91"></script>
-<script src="js/history-nav.js?v=2026.12.26.91"></script>
+<script src="js/config.js?v=2026.12.26.92"></script>
+<script src="js/phone-store.js?v=2026.12.26.92"></script>
+<script src="js/crypto-relay.js?v=2026.12.26.92"></script>
+<script src="js/country.js?v=2026.12.26.92"></script>
+<script src="js/topics.js?v=2026.12.26.92"></script>
+<script src="js/channel-display.js?v=2026.12.26.92"></script>
+<script src="js/demo-art.js?v=2026.12.26.92"></script>
+<script src="js/poster.js?v=2026.12.26.92"></script>
+<script src="js/sample-data.js?v=2026.12.26.92"></script>
+<script src="js/qr.js?v=2026.12.26.92"></script>
+<script src="js/pairing-state.js?v=2026.12.26.92"></script>
+<script src="js/playlist-progress.js?v=2026.12.26.92"></script>
+<script src="js/device-sync.js?v=2026.12.26.92"></script>
+<script src="js/history-nav.js?v=2026.12.26.92"></script>
 <script>
 "use strict";
 /* Bundled demo: 32 invented example cards (js/sample-data.js, shared
@@ -2787,7 +2787,7 @@ function setPairBusy(delta, label){
   renderConnectedTvs(); // TV switching is locked while sources sync
 }
 
-/* ---- Device-to-device sync (0.6.97) ----
+/* ---- Device-to-device sync (0.6.98) ----
    Sources, playlist login, favourites, hidden items and Customize
    choices live on the user's devices, not on Kanalisto servers.
    TVs upload a bundle encrypted to this phone's key (backend relays
@@ -3991,14 +3991,14 @@ async function revokeTwitchToken(accessToken){
         token: accessToken }) });
   } catch(e){ /* best effort: token is discarded either way */ }
 }
-async function connectTwitch(approveWin){
+async function connectTwitch(approveWin, resumed){
   if(twitchConnectRunning){
     connectStatus("Waiting for you to approve on Twitch…"); return; }
   twitchConnectRunning = true;
-  try { return await connectTwitchNow(approveWin); }
+  try { return await connectTwitchNow(approveWin, resumed); }
   finally { twitchConnectRunning = false; }
 }
-async function connectTwitchNow(approveWin){
+async function connectTwitchNow(approveWin, resumed){
   connectStatus("Opening Twitch…");
   if(!twitchClientId) await refreshSocialProviders();
   if(!twitchClientId) throw new Error(
@@ -4034,7 +4034,10 @@ async function connectTwitchNow(approveWin){
     if(approveWin && !approveWin.closed){
       approveWin.location.href = verifyUrl; opened = true; }
   } catch(e){}
-  if(!opened){
+  /* Resumed on load has no user gesture: window.open is popup-
+     blocked and can strand the flow. The Approve link below is
+     the gesture path; polling continues either way. */
+  if(!opened && !resumed){
     try { opened = !!window.open(verifyUrl, "_blank", "noopener"); }
     catch(e){} }
   showConnectPin("Tap <b>Approve on Twitch</b>, sign in there and " +
@@ -4068,7 +4071,8 @@ async function connectTwitchNow(approveWin){
     }
     const tok = await tokRes.json().catch(() => ({}));
     if(tokRes.ok && tok.access_token){ accessToken = tok.access_token; break; }
-    const code = String(tok.error || tok.message || "");
+    const code = String(tok.error || tok.message || "")
+      .trim().toLowerCase().replace(/\s+/g, "_");
     if(code === "authorization_pending") continue;
     if(code === "slow_down"){ intervalMs += 5000; continue; }
     if(code === "access_denied"){ clearTwitchPending();
@@ -4584,7 +4588,7 @@ handlePlexCallback()
   if(tab) tab.click();
   selectSource("twitch");
   showVerdict("Finishing Twitch sign-in…", false, true);
-  connectTwitch(null)
+  connectTwitch(null, true)
     .catch(e => { connectStatus(e.message, true);
       showVerdict(e.message, true); })
     .finally(callbackDone);
@@ -5060,7 +5064,7 @@ $("saveCustomizeBtn").onclick=async()=>{
 <script>
 (function registerKanalistoServiceWorker(){
   if(!("serviceWorker" in navigator)) return;
-  var build = "2026.12.26.91";
+  var build = "2026.12.26.92";
   var hadController = !!navigator.serviceWorker.controller;
   var reloadKey = "kanalisto_sw_reloaded_" + build;
   navigator.serviceWorker.addEventListener("controllerchange", function() {
@@ -5083,6 +5087,6 @@ $("saveCustomizeBtn").onclick=async()=>{
     .catch(function() {});
 })();
 </script>
-<script src="install.js?v=2026.12.26.91" defer></script>
+<script src="install.js?v=2026.12.26.92" defer></script>
 </body>
 </html>

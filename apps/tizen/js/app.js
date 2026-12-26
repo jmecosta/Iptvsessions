@@ -459,7 +459,15 @@ function groups(){
   var order={};orderList.forEach(function(g,i){order[g]=i;});
   out.sort(function(a,b){if(a==='All')return -1;if(b==='All')return 1;
    return (order[a]==null?999:order[a])-(order[b]==null?999:order[b]);});}
- return out.slice(0,25);},{kind:section==='home'?'live':section,
+ /* Provider chips are guaranteed (0.6.98): topic/group order +
+    the 25-chip cap sorted Plex/Twitch (order 999) off the bar,
+    so connected content had no way to surface. Reserve them
+    right after All, cap only the rest. */
+ var provLabels=Object.keys(provSeen).sort();
+ var rest=out.filter(function(g){return g!=='All'&&
+  provLabels.indexOf(g)<0;});
+ return ['All'].concat(provLabels,rest).slice(0,
+  Math.max(25,1+provLabels.length));},{kind:section==='home'?'live':section,
   country:country!=='All'?country:null});}
 function renderCountries(){var box=$('countryRow');if(!box)return;box.innerHTML='';
  var list=countryList(),current=null;
@@ -2162,7 +2170,7 @@ function minimizePlayer(){
  $('player').classList.add('mini');
  document.body.classList.add('miniPlaying');
  setAvPlayRect(true);renderMiniBar();flushPendingSync();
- /* 0.6.97: D-pad down into the mini row lands on Maximize first,
+ /* 0.6.98: D-pad down into the mini row lands on Maximize first,
     not whichever small control was remembered last. */
  if(nav.remember)nav.remember('mini','miniMaximize');
  refreshNav(focusId||homeFocusId());}
@@ -3100,7 +3108,7 @@ $('closePlayer').onclick=minimizePlayer;
 $('playerMiniBtn').onclick=minimizePlayer;
 $('miniExpand').onclick=expandPlayer;
 $('miniMaximize').onclick=expandPlayer;
-/* 0.6.97: click anywhere on the preview (video, poster, embed,
+/* 0.6.98: click anywhere on the preview (video, poster, embed,
    title bar) maximizes; only pause/stop keep their own action. */
 $('player').addEventListener('click',function(e){
  if(!playerMini)return;
@@ -3235,7 +3243,10 @@ var SOURCE_LABELS={youtube:'YouTube',twitch:'Twitch',plex:'Plex',
 function renderSourceSettings(){
  var el=$('sourceList');if(!el)return;
  if(!sourceConfigs.length){
-  el.textContent='No extra sources yet. Add Plex, Jellyfin, YouTube, Twitch, FAST, RSS or DLNA from your phone: Sources tab.';
+  /* After a wipe/reinstall this is the verdict that matters:
+     Plex/Twitch configs lived only on this TV, so nothing can
+     show until reconnected or restored from another device. */
+  el.textContent='No sources connected on this TV. Plex, Twitch, YouTube and other sources are stored only on the TV, so a reinstall removes them. Reconnect them from your phone: Sources tab, or restore from Device sync.';
   return;}
  var order=[],byType={};
  sourceConfigs.forEach(function(c){
@@ -3246,10 +3257,13 @@ function renderSourceSettings(){
   var list=byType[type];
   var failed=list.filter(function(c){return sourceErrors[c.id];});
   var unit=(type==='youtube'||type==='twitch')?'channel':'source';
+  var loaded=(sourceRows||[]).filter(function(r){
+   return r&&r.sourceType===type;}).length;
   var label=(SOURCE_LABELS[type]||type)+' \u2014 '+list.length+' '+
-   unit+(list.length===1?'':'s')+
+   unit+(list.length===1?'':'s')+' \u00b7 '+loaded+' loaded'+
    (failed.length?' \u00b7 '+failed.length+' failed: '+
-    sourceErrors[failed[0].id]:'');
+    sourceErrors[failed[0].id]
+    :loaded?'':' \u00b7 nothing loaded yet \u2014 refresh or reconnect');
   var btn=document.createElement('button');
   btn.className='focusable sourceGroupBtn';
   btn.setAttribute('data-nav-row','settings-sources');
@@ -4381,7 +4395,7 @@ function scheduleSnapshotUpload(){
  if(snapshotUploader&&deviceId)snapshotUploader.schedule();}
 function uploadSnapshotNow(){
  if(snapshotUploader&&deviceId)snapshotUploader.uploadNow();}
-/* Device-to-device sync (0.6.97): this TV's sources, playlist
+/* Device-to-device sync (0.6.98): this TV's sources, playlist
    login, favourites, hidden items and customize prefs are bundled,
    encrypted to the paired phone's key, and relayed as ciphertext
    (backend ack-deletes after the phone decrypts it into its
@@ -4516,7 +4530,7 @@ if(diagnosticsToggle)diagnosticsToggle.onclick=function(){
 renderDiagnosticsToggle();
 /* Settings > Account: paired account email, device, catalogue, versions,
    storage mode. No credentials are ever shown. */
-var APP_VERSION='0.6.97';
+var APP_VERSION='0.6.98';
 /* Installed version visible everywhere: header (home/browse), side rail,
    pairing screen, settings About. Service version appended when it answers. */
 function renderVersionBadges(serviceVersion){
@@ -5220,7 +5234,7 @@ $('bootHomeBtn').onclick=function(){
   else createPairing();}};
 initSecureStorage().then(function(){bootRestore();
  window.setTimeout(function(){refreshSources();},4000);
- /* Seed the phone's encrypted sync copy from this TV (0.6.97):
+ /* Seed the phone's encrypted sync copy from this TV (0.6.98):
     sources/playlist/prefs/favourites encrypted to the phone key,
     relay ack-deleted after the phone stores it. */
  window.setTimeout(function(){scheduleSyncBundleUpload();},8000);});

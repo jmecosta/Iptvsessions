@@ -31,7 +31,7 @@ test('tizen shared JS identical to webos (player/subtitles/fast lists/Home/grid/
 
 test('tizen version matches webos 0.6.64 everywhere', () => {
   const appinfo = JSON.parse(read('apps/webos/appinfo.json'));
-  assert.equal(appinfo.version, '0.6.97');
+  assert.equal(appinfo.version, '0.6.98');
   assert.match(read('apps/tizen/config.xml'), /version="0\.6\.97"/);
   assert.match(read('apps/tizen/js/app.js'), /APP_VERSION='0\.6\.97'/);
   assert.match(read('apps/tizen/index.html'), /v0\.6\.97/);

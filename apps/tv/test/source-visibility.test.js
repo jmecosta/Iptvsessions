@@ -86,7 +86,7 @@ test('app exempts source live rows from country prefs, native Plex only', () => 
     'apps/webos-service/com.kanalisto.app.service/service.js');
   assert.match(svc, /maxBytes: 16 \* 1024 \* 1024/);
   assert.equal(JSON.parse(read('apps/webos/appinfo.json')).version,
-    '0.6.97');
+    '0.6.98');
 });
 
 test('plex movie/show are own cards, not merged into playlist titles', () => {
@@ -136,4 +136,17 @@ test('source rows exempt from playlist group/topic hides; plex genre not author'
   /* Kind/topic chips reset each other (Movies + Sports topic = empty). */
   assert.ok(pwa.includes('activeGroup="All";activeTopic="All"'));
   assert.ok(pwa.includes('activeGroup="All";activeKind="all"'));
+});
+
+test('provider chips guaranteed, source verdict counts loaded rows', () => {
+  for (const app of ['webos', 'tizen']) {
+    const js = read('apps/' + app + '/js/app.js');
+    assert.match(js, /Provider chips are guaranteed/, app);
+    assert.match(js, /Math\.max\(25,1\+provLabels\.length\)/, app);
+    assert.match(js, /loaded\+/, app);
+    assert.match(js, /No sources connected on this TV/, app);
+  }
+  const pwa = read('apps/pwa/index.html');
+  assert.match(pwa, /connectTwitch\(null, true\)/);
+  assert.match(pwa, /!opened && !resumed/);
 });
