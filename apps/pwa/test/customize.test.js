@@ -28,9 +28,9 @@ test('customize card: countries/groups/favourites sync to TV preferences', () =>
   assert.ok(html.includes('channels.filter(c=>(c._search||"").includes(q))'));
   assert.ok(html.includes('/preferences'));
   assert.ok(html.includes('encryptedPreferences'));
-  assert.ok(html.includes('js/country.js?v=2026.12.26.53'));
+  assert.ok(html.includes('js/country.js?v=2026.12.26.54'));
   assert.ok(sw.includes('country.js'));
-  assert.ok(html.includes('Kanalisto build 2026.12.26.53'));
+  assert.ok(html.includes('Kanalisto build 2026.12.26.54'));
 });
 
 test('TV restore + country + overscan guards (webOS 0.6.5)', () => {

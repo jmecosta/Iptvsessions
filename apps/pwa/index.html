@@ -9,12 +9,12 @@
 <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
 <meta name="apple-mobile-web-app-title" content="Kanalisto">
 <meta name="description" content="Kanalisto — bring-your-own-playlist IPTV player. No channels included; your list stays on your TV and phone.">
-<meta name="kanalisto-build" content="2026.12.26.53">
+<meta name="kanalisto-build" content="2026.12.26.54">
 <title>Kanalisto</title>
-<link rel="manifest" href="manifest.webmanifest?v=2026.12.26.53">
-<link rel="icon" type="image/png" sizes="32x32" href="favicon-32.png?v=2026.12.26.53">
-<link rel="icon" type="image/png" sizes="16x16" href="favicon-16.png?v=2026.12.26.53">
-<link rel="apple-touch-icon" sizes="180x180" href="apple-touch-icon.png?v=2026.12.26.53">
+<link rel="manifest" href="manifest.webmanifest?v=2026.12.26.54">
+<link rel="icon" type="image/png" sizes="32x32" href="favicon-32.png?v=2026.12.26.54">
+<link rel="icon" type="image/png" sizes="16x16" href="favicon-16.png?v=2026.12.26.54">
+<link rel="apple-touch-icon" sizes="180x180" href="apple-touch-icon.png?v=2026.12.26.54">
 <style>
 :root{--bg:#070b14;--card:#141b24;--card2:#1a2431;--text:#f2f6fb;--muted:#9fb0c3;--accent:#e50914;--accent2:#ff4d4d;--line:#263244;--danger:#f87171}
 *{box-sizing:border-box}html,body{margin:0;background:var(--bg);color:var(--text);font-family:system-ui,-apple-system,Segoe UI,Roboto,Helvetica,Arial,sans-serif}
@@ -179,6 +179,13 @@ nav button.on{color:#ff4d4d}
 .adminRow b{display:block}.adminRow small{color:var(--muted)}
 .adminActions{display:flex;flex-wrap:wrap;gap:8px}.adminActions .btn{margin:0;padding:10px 12px;font-size:14px}
 .adminDetail{background:rgba(255,255,255,.04);border:1px solid var(--line);border-radius:12px;padding:12px;margin:10px 0}
+.sourceCards{display:grid;grid-template-columns:repeat(auto-fill,minmax(150px,1fr));gap:10px;margin:14px 0}
+.sourceCard{text-align:left;background:var(--card2);border:2px solid var(--line);color:var(--text);border-radius:16px;padding:14px;cursor:pointer;font-family:inherit}
+.sourceCard.on{border-color:var(--accent);background:linear-gradient(150deg,rgba(229,9,20,.22),var(--card2))}
+.sourceCard b{display:block;font-size:17px;margin:6px 0 3px}.sourceCard small{color:var(--muted);line-height:1.35;display:block}
+.sourceIcon{display:grid;place-items:center;width:38px;height:38px;border-radius:11px;background:var(--accent);color:#fff;font-weight:900;font-size:18px}
+.sourceGuide{background:rgba(255,255,255,.04);border:1px solid var(--line);border-radius:12px;padding:12px;margin:12px 0;line-height:1.55;color:#c7d4ee;font-size:14px}
+.sourceGuide a{color:#ff8080;font-weight:700}
 .adminAudit{font-family:ui-monospace,Menlo,Consolas,monospace;font-size:12px;line-height:1.7;word-break:break-all}
 </style>
 </head>
@@ -277,31 +284,46 @@ nav button.on{color:#ff4d4d}
       <div id="addToTvStatus" class="status" role="status"></div>
     </div>
     <div class="card" id="addSourceCard">
-      <h2>Add your own source</h2>
-      <p>Plex, Jellyfin/Emby, YouTube, Twitch, legal FAST HLS, RSS/podcast or DLNA/NAS.
-      Details are encrypted to your TV only — never stored on this phone or our server.
-      Titles join Home + search on the TV next to your playlist.</p>
-      <label for="sourceType">Source</label>
-      <select id="sourceType">
-        <option value="plex">Plex (server URL + token)</option>
-        <option value="jellyfin">Jellyfin (server URL + login)</option>
-        <option value="emby">Emby (server URL + login)</option>
-        <option value="youtube">YouTube channel / playlist</option>
-        <option value="twitch">Twitch channel</option>
-        <option value="fast">Legal FAST HLS / M3U URL</option>
-        <option value="rss">RSS / podcast feed</option>
-        <option value="dlna">DLNA / NAS ContentDirectory URL</option>
-      </select>
-      <label for="sourceName">Name on TV</label>
-      <input id="sourceName" placeholder="My Plex" autocomplete="off">
-      <label for="sourceUrl">Server / channel / feed URL</label>
-      <input id="sourceUrl" type="url" placeholder="http://192.168.1.10:32400" autocomplete="off">
-      <label for="sourceUser">Username (Jellyfin/Emby only)</label>
-      <input id="sourceUser" autocomplete="off">
-      <label for="sourcePass">Password or token (never stored here)</label>
-      <input id="sourcePass" type="password" autocomplete="off">
-      <button class="btn" id="addSourceBtn">Add source to TV</button>
-      <div id="addSourceStatus" class="status" role="status"></div>
+      <h2>Add a source</h2>
+      <p>Tap one. Only the fields it needs — details go encrypted to your TV only.</p>
+      <div class="sourceCards" id="sourceCards" role="listbox" aria-label="Choose a source">
+        <button type="button" class="sourceCard" data-source="youtube"><span class="sourceIcon">▶</span><b>YouTube</b><small>Paste channels / subscriptions</small></button>
+        <button type="button" class="sourceCard" data-source="plex"><span class="sourceIcon">P</span><b>Plex</b><small>Your movies &amp; shows</small></button>
+        <button type="button" class="sourceCard" data-source="jellyfin"><span class="sourceIcon">J</span><b>Jellyfin</b><small>Server login</small></button>
+        <button type="button" class="sourceCard" data-source="emby"><span class="sourceIcon">E</span><b>Emby</b><small>Server login</small></button>
+        <button type="button" class="sourceCard" data-source="twitch"><span class="sourceIcon">T</span><b>Twitch</b><small>Channel names</small></button>
+        <button type="button" class="sourceCard" data-source="fast"><span class="sourceIcon">F</span><b>FAST</b><small>Legal HLS / M3U link</small></button>
+        <button type="button" class="sourceCard" data-source="rss"><span class="sourceIcon">R</span><b>RSS</b><small>Podcast / video feed</small></button>
+        <button type="button" class="sourceCard" data-source="dlna"><span class="sourceIcon">N</span><b>DLNA / NAS</b><small>Home network library</small></button>
+      </div>
+      <div id="sourceForm" class="hidden">
+        <div class="sourceGuide" id="sourceGuide"></div>
+        <div id="sourceLinesWrap" class="hidden">
+          <label for="sourceLines" id="sourceLinesLabel">Paste links</label>
+          <textarea id="sourceLines" style="min-height:96px" autocomplete="off" spellcheck="false"></textarea>
+        </div>
+        <div id="sourceFileWrap" class="hidden">
+          <label for="sourceFile">…or upload subscriptions export (.csv / .opml)</label>
+          <input id="sourceFile" type="file" accept=".csv,.opml,.xml,.txt,text/csv,text/xml">
+        </div>
+        <div id="sourceUrlWrap" class="hidden">
+          <label for="sourceUrl" id="sourceUrlLabel">Server URL</label>
+          <input id="sourceUrl" type="url" autocomplete="off" spellcheck="false">
+        </div>
+        <div id="sourceUserWrap" class="hidden">
+          <label for="sourceUser">Username</label>
+          <input id="sourceUser" autocomplete="username">
+        </div>
+        <div id="sourcePassWrap" class="hidden">
+          <label for="sourcePass" id="sourcePassLabel">Password</label>
+          <input id="sourcePass" type="password" autocomplete="off">
+        </div>
+        <details><summary>Name on TV (optional)</summary>
+          <input id="sourceName" autocomplete="off" style="margin-top:10px">
+        </details>
+        <button class="btn" id="addSourceBtn">Add to TV</button>
+        <div id="addSourceStatus" class="status" role="status"></div>
+      </div>
     </div>
     <div class="card">
       <h2>Filtered playlist</h2>
@@ -508,7 +530,7 @@ nav button.on{color:#ff4d4d}
       <details><summary>Why is my TV app search slow?</summary><p>Huge playlists are downloaded and searched locally on weak TV hardware. Kanalisto's TV app indexes your list once on the TV and sends your phone an encrypted snapshot, so search is instant on both.</p></details>
     </div>
   </section>
-  <footer class="buildFooter">Kanalisto build 2026.12.26.53</footer>
+  <footer class="buildFooter">Kanalisto build 2026.12.26.54</footer>
 </main>
 
 <div id="totpEmailResetLanding" class="totpGate hidden" role="dialog" aria-modal="true" aria-labelledby="totpEmailResetTitle">
@@ -561,19 +583,19 @@ nav button.on{color:#ff4d4d}
   <button data-tab="pricing"><span>€</span>Pricing</button>
 </nav>
 
-<script src="js/config.js?v=2026.12.26.53"></script>
-<script src="js/phone-store.js?v=2026.12.26.53"></script>
-<script src="js/crypto-relay.js?v=2026.12.26.53"></script>
-<script src="js/country.js?v=2026.12.26.53"></script>
-<script src="js/topics.js?v=2026.12.26.53"></script>
-<script src="js/channel-display.js?v=2026.12.26.53"></script>
-<script src="js/demo-art.js?v=2026.12.26.53"></script>
-<script src="js/poster.js?v=2026.12.26.53"></script>
-<script src="js/sample-data.js?v=2026.12.26.53"></script>
-<script src="js/qr.js?v=2026.12.26.53"></script>
-<script src="js/pairing-state.js?v=2026.12.26.53"></script>
-<script src="js/playlist-progress.js?v=2026.12.26.53"></script>
-<script src="js/history-nav.js?v=2026.12.26.53"></script>
+<script src="js/config.js?v=2026.12.26.54"></script>
+<script src="js/phone-store.js?v=2026.12.26.54"></script>
+<script src="js/crypto-relay.js?v=2026.12.26.54"></script>
+<script src="js/country.js?v=2026.12.26.54"></script>
+<script src="js/topics.js?v=2026.12.26.54"></script>
+<script src="js/channel-display.js?v=2026.12.26.54"></script>
+<script src="js/demo-art.js?v=2026.12.26.54"></script>
+<script src="js/poster.js?v=2026.12.26.54"></script>
+<script src="js/sample-data.js?v=2026.12.26.54"></script>
+<script src="js/qr.js?v=2026.12.26.54"></script>
+<script src="js/pairing-state.js?v=2026.12.26.54"></script>
+<script src="js/playlist-progress.js?v=2026.12.26.54"></script>
+<script src="js/history-nav.js?v=2026.12.26.54"></script>
 <script>
 "use strict";
 /* Bundled demo: 32 invented example cards (js/sample-data.js, shared
@@ -2570,27 +2592,153 @@ $("addToTvBtn").onclick = async () => {
 
 
 
+/* ---- Easy source onboarding: one card per source, only the
+   fields that source needs. YouTube/Twitch accept many pasted
+   links/names (YouTube also a Takeout subscriptions .csv/.opml
+   upload) parsed on this phone; each becomes its own source
+   config, encrypted to the TV one by one. No YouTube API key:
+   account subscriptions cannot be read without Google OAuth +
+   API access, so approve/open on YouTube, then paste/upload. ---- */
+const SOURCE_UI = {
+  youtube:{label:"YouTube",lines:true,file:true,btn:"Sync to TV",
+    linesLabel:"Paste channel / playlist links (one per line)",
+    placeholder:"https://www.youtube.com/channel/UC…\nhttps://www.youtube.com/playlist?list=PL…",
+    guide:'<b>Sync subscriptions, no API key:</b> 1 · <a href="https://www.youtube.com/feed/subscriptions" target="_blank" rel="noopener">Open / approve your YouTube subscriptions</a> 2 · paste channel links below, or upload your Takeout <b>subscriptions.csv</b>. Latest videos land in Videos.'},
+  twitch:{label:"Twitch",lines:true,btn:"Add channels to TV",
+    linesLabel:"Channel names or links (one per line)",
+    placeholder:"channelname\nhttps://www.twitch.tv/otherchannel",
+    guide:"Just the channel names — they show in Live when streaming."},
+  plex:{label:"Plex",url:true,pass:true,passLabel:"Plex token",btn:"Add Plex to TV",
+    urlLabel:"Plex server URL",placeholder:"http://192.168.1.10:32400",
+    guide:'Server address on your home network + your token. Token: Plex Web → any item → ⋯ → Get Info → View XML, copy <b>X-Plex-Token</b> from the address bar.'},
+  jellyfin:{label:"Jellyfin",url:true,user:true,pass:true,btn:"Add Jellyfin to TV",
+    urlLabel:"Jellyfin server URL",placeholder:"http://192.168.1.10:8096",
+    guide:"Your Jellyfin server address and login. Login goes encrypted to the TV only."},
+  emby:{label:"Emby",url:true,user:true,pass:true,btn:"Add Emby to TV",
+    urlLabel:"Emby server URL",placeholder:"http://192.168.1.10:8096",
+    guide:"Your Emby server address and login. Login goes encrypted to the TV only."},
+  fast:{label:"FAST",url:true,btn:"Add FAST to TV",
+    urlLabel:"Legal FAST HLS / M3U URL",placeholder:"https://example.com/channels.m3u",
+    guide:"One legal free-streaming link. Channels show in Live."},
+  rss:{label:"RSS",url:true,btn:"Add feed to TV",
+    urlLabel:"RSS / podcast feed URL",placeholder:"https://example.com/feed.xml",
+    guide:"Episodes with video/audio show in Videos."},
+  dlna:{label:"DLNA / NAS",url:true,btn:"Add NAS to TV",
+    urlLabel:"ContentDirectory URL",placeholder:"http://192.168.1.10:8200/ctl/ContentDir",
+    guide:"Your NAS DLNA ContentDirectory address. Easier: add the same library via Plex/Jellyfin if you run one."}
+};
+let selectedSource = "";
+function selectSource(type){
+  selectedSource = type;
+  const ui = SOURCE_UI[type]; if(!ui) return;
+  document.querySelectorAll(".sourceCard").forEach(c =>
+    c.classList.toggle("on", c.dataset.source === type));
+  $("sourceForm").classList.remove("hidden");
+  $("sourceGuide").innerHTML = ui.guide;
+  $("sourceLinesWrap").classList.toggle("hidden", !ui.lines);
+  $("sourceFileWrap").classList.toggle("hidden", !ui.file);
+  $("sourceUrlWrap").classList.toggle("hidden", !ui.url);
+  $("sourceUserWrap").classList.toggle("hidden", !ui.user);
+  $("sourcePassWrap").classList.toggle("hidden", !ui.pass);
+  if(ui.lines){ $("sourceLinesLabel").textContent = ui.linesLabel;
+    $("sourceLines").placeholder = ui.placeholder || ""; }
+  if(ui.url){ $("sourceUrlLabel").textContent = ui.urlLabel;
+    $("sourceUrl").placeholder = ui.placeholder || ""; }
+  if(ui.pass) $("sourcePassLabel").textContent = ui.passLabel || "Password";
+  $("sourceName").placeholder = "My " + ui.label;
+  $("addSourceBtn").textContent = ui.btn;
+  $("addSourceStatus").textContent = "";
+}
+document.querySelectorAll(".sourceCard").forEach(c =>
+  c.onclick = () => selectSource(c.dataset.source));
+$("sourceFile").onchange = async () => {
+  const f = $("sourceFile").files[0]; if(!f) return;
+  const text = await f.text();
+  const cur = $("sourceLines").value.trim();
+  $("sourceLines").value = (cur ? cur + "\n" : "") + text.slice(0, 200000);
+  $("addSourceStatus").textContent =
+    "Export loaded — tap Sync to TV. Channel IDs are read on this phone only.";
+};
+/* Extract YouTube channel/playlist/feed targets from pasted text,
+   Takeout subscriptions.csv (Channel Id column) or OPML xmlUrl. */
+function parseYouTubeInputs(text){
+  const out = [], seen = new Set();
+  const push = v => { if(v && !seen.has(v)){ seen.add(v); out.push(v); } };
+  const s = String(text || "");
+  for(const m of s.matchAll(/youtube\.com\/feeds\/videos\.xml\?[^"'\s,]+/gi))
+    push("https://www." + m[0]);
+  for(const m of s.matchAll(/[?&]list=(PL[A-Za-z0-9_-]{10,})/g))
+    push("https://www.youtube.com/playlist?list=" + m[1]);
+  for(const m of s.matchAll(/channel\/(UC[A-Za-z0-9_-]{10,})/g))
+    push("https://www.youtube.com/channel/" + m[1]);
+  for(const m of s.matchAll(/\b(UC[A-Za-z0-9_-]{20,})\b/g))
+    push("https://www.youtube.com/channel/" + m[1]);
+  for(const m of s.matchAll(/^\s*(PL[A-Za-z0-9_-]{10,})\s*$/gm))
+    push("https://www.youtube.com/playlist?list=" + m[1]);
+  return out.slice(0, 200);
+}
+function parseTwitchInputs(text){
+  const out = [], seen = new Set();
+  for(const line of String(text || "").split(/[\n,]+/)){
+    const name = line.trim()
+      .replace(/^https?:\/\/(www\.)?twitch\.tv\//i, "")
+      .replace(/^@/, "").split(/[/?#\s]/)[0];
+    if(/^[A-Za-z0-9_]{2,30}$/.test(name) && !seen.has(name.toLowerCase())){
+      seen.add(name.toLowerCase()); out.push(name);
+    }
+  }
+  return out.slice(0, 100);
+}
+function sourceConfigs(){
+  const type = selectedSource, ui = SOURCE_UI[type];
+  const name = $("sourceName").value.trim();
+  if(type === "youtube")
+    return parseYouTubeInputs($("sourceLines").value)
+      .map(url => ({ type, name, url, username:"", password:"", token:"" }));
+  if(type === "twitch")
+    return parseTwitchInputs($("sourceLines").value)
+      .map(ch => ({ type, name: name || ch, url: ch,
+        username:"", password:"", token:"" }));
+  const url = $("sourceUrl").value.trim();
+  if(!/^https?:\/\//i.test(url)) return { error:
+    "Enter the " + ui.urlLabel.toLowerCase() + " (starts http:// or https://)." };
+  const secret = $("sourcePass").value;
+  if(type === "plex" && !secret) return { error:"Paste your Plex token." };
+  if((type === "jellyfin" || type === "emby") &&
+     (!$("sourceUser").value.trim() || !secret))
+    return { error:"Enter your " + ui.label + " username and password." };
+  return [{ type, name, url,
+    username: ui.user ? $("sourceUser").value.trim() : "",
+    password: ui.user ? secret : "",
+    token: type === "plex" ? secret : "" }];
+}
 $("addSourceBtn").onclick = async () => {
   const st = $("addSourceStatus");
   if(!session || !paired){ st.textContent = "Sign in and pair your TV first."; st.className = "status err"; return; }
-  const type = $("sourceType").value;
-  const secret = $("sourcePass").value;
-  const cfg = { type, name: $("sourceName").value.trim(),
-    url: $("sourceUrl").value.trim(),
-    username: $("sourceUser").value.trim(),
-    password: (type === "jellyfin" || type === "emby") ? secret : "",
-    token: type === "plex" ? secret : "" };
-  if(!cfg.url){ st.textContent = "Enter the server / channel / feed URL."; st.className = "status err"; return; }
+  const configs = sourceConfigs();
+  if(configs.error || !configs.length){
+    st.textContent = configs.error || (selectedSource === "youtube"
+      ? "No channel/playlist links found — paste youtube.com/channel/… links or upload subscriptions.csv."
+      : "Enter at least one channel name.");
+    st.className = "status err"; return;
+  }
   $("addSourceBtn").disabled = true; st.className = "status";
-  st.textContent = "Encrypting for your TV…";
   try {
-    const encryptedCredentials = await KanalistoCrypto.encryptForTv(
-      await tvPublicKey(), { sourceConfig: cfg });
-    await apiCall("/devices/" + paired.deviceId + "/playlist", {
-      method: "POST",
-      body: JSON.stringify({ mode: "tv-fetch", encryptedCredentials }) });
+    const key = await tvPublicKey();
+    for(let i = 0; i < configs.length; i++){
+      st.textContent = "Encrypting for your TV… " +
+        (configs.length > 1 ? (i + 1) + " / " + configs.length : "");
+      const encryptedCredentials = await KanalistoCrypto.encryptForTv(
+        key, { sourceConfig: configs[i] });
+      await apiCall("/devices/" + paired.deviceId + "/playlist", {
+        method: "POST",
+        body: JSON.stringify({ mode: "tv-fetch", encryptedCredentials }) });
+    }
     $("sourcePass").value = ""; $("sourceUser").value = "";
-    st.textContent = "Sent to TV — it loads the source itself. Check Home on the TV.";
+    $("sourceLines").value = ""; $("sourceFile").value = "";
+    st.textContent = configs.length > 1
+      ? configs.length + " sources sent — TV loads them itself. Check Home on the TV."
+      : "Sent to TV — it loads the source itself. Check Home on the TV.";
     ensureSnapshot({force:true,
       afterSnapshotId:snapshotMeta && snapshotMeta.snapshotId});
   } catch(e) {
@@ -2878,7 +3026,7 @@ $("saveCustomizeBtn").onclick=async()=>{
 <script>
 (function registerKanalistoServiceWorker(){
   if(!("serviceWorker" in navigator)) return;
-  var build = "2026.12.26.53";
+  var build = "2026.12.26.54";
   var hadController = !!navigator.serviceWorker.controller;
   var reloadKey = "kanalisto_sw_reloaded_" + build;
   navigator.serviceWorker.addEventListener("controllerchange", function() {
@@ -2897,6 +3045,6 @@ $("saveCustomizeBtn").onclick=async()=>{
     .catch(function() {});
 })();
 </script>
-<script src="install.js?v=2026.12.26.53" defer></script>
+<script src="install.js?v=2026.12.26.54" defer></script>
 </body>
 </html>

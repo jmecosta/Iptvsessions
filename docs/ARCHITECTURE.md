@@ -294,7 +294,17 @@ credentials stay on the TV.
   proxy attempt results across prepares — safe fields only, never
   URL/host/credentials.
 
-## Bring-your-own sources (0.6.64)
+## Bring-your-own sources (0.6.64, easy onboarding PWA .54)
+
+Phone onboarding is one card per source showing only that source's
+fields (YouTube/Twitch: paste many links/names; Plex: server+token
+with token help; Jellyfin/Emby: server+login; FAST/RSS/DLNA: URL
+only; name optional). YouTube subscriptions sync without an API
+key: account subscriptions cannot be read without Google OAuth +
+YouTube API access, so the user opens/approves their subscriptions
+on YouTube, then pastes channel/playlist links or uploads a Takeout
+subscriptions.csv/OPML; the phone parses channel/playlist IDs
+locally and sends each as its own encrypted source config.
 
 Beyond M3U/Xtream, the phone can add Plex, Jellyfin/Emby, YouTube
 (channel/playlist RSS, embed playback), Twitch (embed), legal FAST
