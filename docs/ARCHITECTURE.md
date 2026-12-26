@@ -283,7 +283,7 @@ credentials stay on the TV.
   proxy attempt results across prepares — safe fields only, never
   URL/host/credentials.
 
-## Bring-your-own sources (0.6.63)
+## Bring-your-own sources (0.6.64)
 
 Beyond M3U/Xtream, the phone can add Plex, Jellyfin/Emby, YouTube
 (channel/playlist RSS, embed playback), Twitch (embed), legal FAST
@@ -292,7 +292,7 @@ HLS/M3U, RSS/podcast feeds and DLNA/NAS ContentDirectory. Configs
 the existing relay and live only in the TV encrypted vault; rows
 carry `{sourceToken}` placeholders injected at play time. The TV
 fetches each source directly and merges titles into the unified
-catalogue. Unified UX (0.6.63): every source is categorized into
+catalogue. Unified UX (0.6.64): every source is categorized into
 Live / Movies / Series / Videos (playlist+FAST+Twitch live,
 playlist+Plex/Jellyfin movies/series, YouTube/RSS/DLNA videos)
 and mixed round-robin across sources in one Home (Live now /

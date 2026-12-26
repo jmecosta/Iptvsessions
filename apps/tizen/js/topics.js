@@ -56,7 +56,7 @@
     return TOPICS.filter(function (t) { return counts[t]; })
       .map(function (t) { return { name: t, count: counts[t] }; });
   }
-  /* Unified UX (0.6.63): every source (playlist, Plex, Jellyfin,
+  /* Unified UX (0.6.64): every source (playlist, Plex, Jellyfin,
      YouTube, Twitch, FAST, RSS, DLNA) is categorized into ONE of
      Live / Movies / Series / Videos and mixed in Home + search.
      Provenance is a small source badge on the card, never a

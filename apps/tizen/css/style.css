@@ -434,7 +434,7 @@ body.booting .sideNav,body.booting header,body.booting main{visibility:hidden}
 
 .posterArt.demoArt{background:#0b1220!important}.posterArt.demoArt .posterImg,.posterArt.demoArt .posterImg.loaded{inset:0;width:100%;height:100%;padding:0;object-fit:cover;opacity:1;filter:none}.hero .posterArt.demoArt .posterImg{left:0;right:0;width:100%;height:100%;padding:0;object-fit:cover;opacity:1}
 
-/* 0.6.63 card spacing + Home VOD posters: screenshot showed
+/* 0.6.64 card spacing + Home VOD posters: screenshot showed
    Continue watching movies squeezed into 180x101 landscape
    thumbs and channel cards nearly touching. Live Home cards
    grow to 220px, VOD in any rail is full 242x363 portrait
@@ -457,3 +457,48 @@ body.booting .sideNav,body.booting header,body.booting main{visibility:hidden}
 
 .embedBox{position:absolute;inset:0;background:#000;z-index:5}.embedFrame{width:100%;height:100%;border:0}
 .posterArt.demoArt::after{content:'DEMO';position:absolute;top:10px;left:10px;z-index:2;background:rgba(0,0,0,.45);color:#fff;border-radius:999px;padding:3px 10px;font-size:11px;font-weight:800;letter-spacing:.18em;pointer-events:none}
+
+/* 0.6.64 clean focus ring: webOS/Tizen paint `outline` as a square
+   second border outside the rounded element border — the quality
+   picker showed red selected border + offset white outline with
+   mismatched corners. One ring only, everywhere: no outline, the
+   element border goes transparent on focus, and a single rounded
+   box-shadow ring hugs the element. Selected/current state stays
+   readable from background colour, never a second border. */
+.focused,button:focus,input:focus,textarea:focus,
+.focusable.focused,.poster.focused,.poster:focus,
+.sideBtn.focused,.playerBtn.focused,.playerBtn:focus,
+.seekBar.focused,.seekBar:focus,.channelRow.focused,.channelRow:focus,
+.heroPlay.focused,.heroPlay:focus,.heroFav.focused,.heroFav:focus{
+ outline:none!important;outline-offset:0!important}
+button.focused,button:focus,input.focused,input:focus,
+textarea.focused,textarea:focus{
+ border-color:transparent!important;
+ box-shadow:0 0 0 4px #fff}
+/* Dialogs (quality/subtitle/episode/exit all reuse .qualityPicker):
+   options sit in a list, so the ring hugs the row, current choice
+   is the red-tinted background only. */
+.qualityOption{border-color:transparent}
+.qualityOption.on{border-color:transparent}
+.qualityOption.focused,.qualityOption:focus{
+ border-color:transparent!important;background:#24365a;
+ box-shadow:0 0 0 4px #fff}
+.qualityOption.on.focused,.qualityOption.on:focus{background:#3a1626}
+.qualityCard button.focused,.qualityCard button:focus{
+ border-color:transparent!important;box-shadow:0 0 0 4px #fff}
+/* Cards: ring hugs the artwork (rounded), not the whole button
+   including title/meta; scale stays. */
+.poster.focused,.poster:focus{box-shadow:none!important;background:transparent}
+.poster.focused .posterArt,.poster:focus .posterArt{
+ box-shadow:0 0 0 4px #fff,0 18px 38px rgba(0,0,0,.55)}
+/* Side rail + player: single inset/outer ring, no border stack. */
+.sideBtn.focused{box-shadow:inset 0 0 0 3px #fff}
+.playerBtn.focused,.playerBtn:focus{
+ border-color:transparent!important;box-shadow:0 0 0 4px #fff}
+.seekBar.focused,.seekBar:focus{box-shadow:0 0 0 4px #fff}
+.channelRow.focused,.channelRow:focus{box-shadow:none!important}
+.heroPlay.focused,.heroPlay:focus,.heroFav.focused,.heroFav:focus{
+ border-color:transparent!important;box-shadow:0 0 0 4px #fff}
+.chip.on.focused,.chip.on:focus{border-color:transparent!important}
+.toolbar .searchInput.focused,.toolbar .searchInput:focus{
+ border-color:transparent!important;box-shadow:0 0 0 4px #fff}

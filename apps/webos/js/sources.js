@@ -69,7 +69,7 @@
     return '';
   }
 
-  /* Unified category per row (0.6.63): Live / Movies / Series /
+  /* Unified category per row (0.6.64): Live / Movies / Series /
      Videos regardless of source; group is genre/category, never
      the source name (provenance = source badge via sourceType). */
   var KIND_GROUP = { live: 'Live', movie: 'Movies',

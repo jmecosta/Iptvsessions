@@ -46,7 +46,7 @@ test('demo artwork scenes are embedded JPEGs, all distinct', () => {
   }
 });
 
-test('demo reaches PWA, landing and both TV apps at 0.6.63', () => {
+test('demo reaches PWA, landing and both TV apps at 0.6.64', () => {
   for (const rel of ['apps/pwa/js/poster.js', 'apps/webos/js/poster.js', 'apps/tizen/js/poster.js']) {
     assert.match(read(rel), /Real-image demo artwork/);
     assert.match(read(rel), /demoArtUrl/);
@@ -84,5 +84,5 @@ test('demo reaches PWA, landing and both TV apps at 0.6.63', () => {
     assert.match(read(rel), /KanalistoPoster\.demoArtUrl\(c,opts\)/);
     assert.match(read(rel), /mixedCategoryItems/);
   }
-  assert.equal(JSON.parse(read('apps/webos/appinfo.json')).version, '0.6.63');
+  assert.equal(JSON.parse(read('apps/webos/appinfo.json')).version, '0.6.64');
 });

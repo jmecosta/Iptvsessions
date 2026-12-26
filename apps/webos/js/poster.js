@@ -184,7 +184,7 @@
       esc(initials(displayName(channel))) + '</span>' + img + '</span>';
   }
   /* Full poster card button. extra: small badge text (e.g. "▶ 1.2k"). */
-  /* Source badge (0.6.63): provenance only — YouTube/Plex/etc.
+  /* Source badge (0.6.64): provenance only — YouTube/Plex/etc.
      titles sit mixed into Live/Movies/Series/Videos, the badge
      says where a card came from. Playlist is the default, no badge. */
   function sourceLabel(channel) {

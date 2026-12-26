@@ -1,5 +1,5 @@
 'use strict';
-/* Unified UX (0.6.63): all sources categorized Live/Movies/
+/* Unified UX (0.6.64): all sources categorized Live/Movies/
    Series/Videos, mixed in one Home/search, source badge only.
    No per-source rails/sections; no yellow demo banner (DEMO
    badge on demo artwork is enough). Fake data only. */

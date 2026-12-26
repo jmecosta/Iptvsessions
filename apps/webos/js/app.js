@@ -635,7 +635,7 @@ function railHtml(title,items,row,compact,portrait){
  return '<section class="rail'+(compact?' railCompact':'')+'"><h2 class="railTitle">'+KanalistoPoster.esc(title)+'</h2><div class="railRow">'+
   items.map(function(it,i){
    /* Home rails are compact for live logos, but movies/series
-      must never shrink into landscape thumbs (0.6.63 screenshot):
+      must never shrink into landscape thumbs (0.6.64 screenshot):
       VOD always gets the full portrait poster, even in Continue
       watching / Popular. Mixed rails align at the top. */
    var itemPortrait=!!portrait||channelKind(it.channel)==='movies'||
@@ -954,7 +954,7 @@ function renderHome(){
    ['Recent',recentItems('live')],
    ['Favourites',favouriteItems()],
    ['Continue watching',recentItems('vod')]];
-  /* Unified UX (0.6.63): ONE Home, categories mixed across every
+  /* Unified UX (0.6.64): ONE Home, categories mixed across every
      source — playlist + Plex/Jellyfin/YouTube/Twitch/FAST/RSS/DLNA
      interleaved round-robin into Live / Movies / Series / Videos
      rails. Provenance is the card source badge only; there are no
@@ -2871,7 +2871,7 @@ function showEmbed(c){
  showPlayerOverlay('closePlayer');}
 function hideEmbed(){var box=$('embedBox');
  if(box){box.innerHTML='';box.classList.add('hidden');}}
-/* Bring-your-own sources (0.6.63): configs in the encrypted vault,
+/* Bring-your-own sources (0.6.64): configs in the encrypted vault,
    rows merged into the unified catalogue (Home rails + search).
    Backend sees only the encrypted relay that delivered the config. */
 function persistSourceConfigs(){
@@ -3564,7 +3564,7 @@ if(diagnosticsToggle)diagnosticsToggle.onclick=function(){
 renderDiagnosticsToggle();
 /* Settings > Account: paired account email, device, catalogue, versions,
    storage mode. No credentials are ever shown. */
-var APP_VERSION='0.6.63';
+var APP_VERSION='0.6.64';
 /* Installed version visible everywhere: header (home/browse), side rail,
    pairing screen, settings About. Service version appended when it answers. */
 function renderVersionBadges(serviceVersion){
