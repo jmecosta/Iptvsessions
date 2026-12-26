@@ -6,8 +6,8 @@
 // end-to-end ciphertext relay only, trending is blinded epoch tokens.
 // Sole plaintext exception: account sync preferences, allowlisted to
 // country/topic/order choices only (SyncPreferencesService).
-// Kanalisto account passwords are scrypt hashes, session/device tokens
-// are hash-only. See docs/ARCHITECTURE.md.
+// Passwordless accounts (Google/Apple/Microsoft/magic link); session/
+// device tokens are hash-only. See docs/AUTH-SOCIAL.md.
 const http = require('node:http');
 const fs = require('node:fs');
 const path = require('node:path');
@@ -16,7 +16,7 @@ const { InMemoryUserRepository } = require('./src/repositories/in-memory-user-re
 const { InMemorySessionRepository } = require('./src/repositories/in-memory-session-repository');
 const { AuthService } = require('./src/services/auth-service');
 const { OAuthService } = require('./src/services/oauth-service');
-const { GoogleOAuthProvider, FacebookOAuthProvider } = require('./src/services/oauth-providers');
+const { GoogleOAuthProvider, AppleOAuthProvider, MicrosoftOAuthProvider } = require('./src/services/oauth-providers');
 const { InMemoryIdentityRepository } = require('./src/repositories/in-memory-identity-repository');
 const { PairingService } = require('./src/services/pairing-service');
 const { RemoteService } = require('./src/services/remote-service');
@@ -85,7 +85,6 @@ function buildServer(opts = {}) {
     userRepository,
     sessionRepository,
     now: opts.now,
-    passwordParams: opts.passwordParams,
     protector, audit,
     mailer: opts.mailer || mailerFromEnv(opts.env || process.env),
     adminEmails: opts.adminEmails
@@ -107,15 +106,22 @@ function buildServer(opts = {}) {
   const oauthConfig = opts.oauth || {
     googleClientId: process.env.GOOGLE_CLIENT_ID,
     googleClientSecret: process.env.GOOGLE_CLIENT_SECRET,
-    facebookClientId: process.env.FACEBOOK_CLIENT_ID,
-    facebookClientSecret: process.env.FACEBOOK_CLIENT_SECRET,
+    appleClientId: process.env.APPLE_CLIENT_ID, // Services ID
+    appleTeamId: process.env.APPLE_TEAM_ID,
+    appleKeyId: process.env.APPLE_KEY_ID,
+    // .p8 contents; Render env may hold literal \n escapes.
+    applePrivateKey: String(process.env.APPLE_PRIVATE_KEY || '').replace(/\\n/g, '\n'),
+    microsoftClientId: process.env.MICROSOFT_CLIENT_ID,
+    microsoftClientSecret: process.env.MICROSOFT_CLIENT_SECRET,
+    microsoftTenant: process.env.MICROSOFT_TENANT || 'common',
     redirectBase: process.env.OAUTH_REDIRECT_BASE,
     frontendUrl: process.env.OAUTH_FRONTEND_URL,
   };
   oauthService = new OAuthService({
     providers: [
       new GoogleOAuthProvider({ clientId: oauthConfig.googleClientId, clientSecret: oauthConfig.googleClientSecret }),
-      new FacebookOAuthProvider({ clientId: oauthConfig.facebookClientId, clientSecret: oauthConfig.facebookClientSecret }),
+      new AppleOAuthProvider({ clientId: oauthConfig.appleClientId, teamId: oauthConfig.appleTeamId, keyId: oauthConfig.appleKeyId, privateKey: oauthConfig.applePrivateKey }),
+      new MicrosoftOAuthProvider({ clientId: oauthConfig.microsoftClientId, clientSecret: oauthConfig.microsoftClientSecret, tenant: oauthConfig.microsoftTenant }),
     ],
     identityRepository,
     authService,

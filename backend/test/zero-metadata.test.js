@@ -10,6 +10,7 @@ const test = require('node:test');
 const assert = require('node:assert/strict');
 const crypto = require('node:crypto');
 const { buildServer } = require('../server');
+const { mintSession, sessionFor } = require('./passwordless-helper');
 const { enableTotp } = require('./totp-helper');
 
 const ENC = {
@@ -35,7 +36,7 @@ function assertZeroMetadata(label, stored) {
 
 test('full flow stores zero catalogue metadata; delete cascades blobs', async (t) => {
   const app = buildServer({
-    passwordParams: { N: 1024, r: 8, p: 1 }, trendingSecret: 'test-secret',
+    trendingSecret: 'test-secret',
   });
   await new Promise((r) => app.server.listen(0, '127.0.0.1', r));
   t.after(() => app.server.close());
@@ -49,8 +50,7 @@ test('full flow stores zero catalogue metadata; delete cascades blobs', async (t
     return { status: res.status, json: await res.json().catch(() => ({})) };
   };
 
-  const reg = await call('POST', '/auth/register',
-    { email: 'zero@example.fi', password: 'long-password-1' });
+  const reg = mintSession(app, 'zero@example.fi');
   const token = reg.json.token;
   await enableTotp(base, token);
   const pairing = await call('POST', '/pairing', {
@@ -137,7 +137,7 @@ test('full flow stores zero catalogue metadata; delete cascades blobs', async (t
   // Account deletion cascades devices, relays, and blobs.
   assert.ok(app.blobRepository.snapshot().length > 0);
   assert.equal((await call('DELETE', '/auth/me',
-    { password: 'long-password-1' }, token)).status, 200);
+    { confirmation: 'DELETE' }, token)).status, 200);
   assert.equal(app.deviceRepository.countDevices(), 0);
   assert.equal(app.relayRepository.snapshot().length, 0);
   assert.equal(app.blobRepository.snapshot().length, 0);
@@ -146,7 +146,7 @@ test('full flow stores zero catalogue metadata; delete cascades blobs', async (t
 });
 
 test('retired catalogue surface is 410 for every method/shape', async (t) => {
-  const app = buildServer({ passwordParams: { N: 1024, r: 8, p: 1 } });
+  const app = buildServer({ });
   await new Promise((r) => app.server.listen(0, '127.0.0.1', r));
   t.after(() => app.server.close());
   const base = `http://127.0.0.1:${app.server.address().port}`;
@@ -170,7 +170,7 @@ test('retired catalogue surface is 410 for every method/shape', async (t) => {
 });
 
 test('ephemeral relay discard: ack deletes command, delivery wipes relay ciphertext', async (t) => {
-  const app = buildServer({ passwordParams: { N: 1024, r: 8, p: 1 } });
+  const app = buildServer({ });
   await new Promise((r) => app.server.listen(0, '127.0.0.1', r));
   t.after(() => app.server.close());
   const base = `http://127.0.0.1:${app.server.address().port}`;
@@ -183,8 +183,7 @@ test('ephemeral relay discard: ack deletes command, delivery wipes relay ciphert
     });
     return { status: res.status, json: await res.json().catch(() => ({})) };
   };
-  const reg = await call('POST', '/auth/register',
-    { email: 'relay@example.com', password: 'long-password-1' });
+  const reg = mintSession(app, 'relay@example.com');
   const token = reg.json.token;
   await enableTotp(base, token);
   const pairing = await call('POST', '/pairing', {

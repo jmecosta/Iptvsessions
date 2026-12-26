@@ -17,11 +17,12 @@ const { SECURITY_HEADERS } = require('./security-headers');
 const ENDPOINTS = [
   'GET / (phone PWA: sign in, pair TV, add playlist, remote) + /landing',
   'GET /health -> {status, catalogues:0, devices, storage}',
-  'POST /auth/register {email, password} -> {user, token, expiresAt}',
-  'POST /auth/login {email, password} -> {user, token, expiresAt}',
+  'POST /auth/register|login -> 410 Gone (passwordless: Google/Apple/Microsoft/magic link)',
+  'POST /auth/magic-link/request {email} -> generic ok, emails 15-min single-use sign-in link',
+  'POST /auth/magic-link/confirm {token, totpCode?} -> {user, token, expiresAt} (creates account on first use)',
   'POST /auth/logout (session token)',
   'GET /auth/me (session token)',
-  'DELETE /auth/me (session token) {password} — deletes account, devices, encrypted blobs',
+  'DELETE /auth/me (session token) {confirmation:"DELETE"} — deletes account, devices, encrypted blobs',
   'GET /auth/me/export (session) — GDPR data export JSON (no secrets, no card data, no catalogue metadata)',
   'PUT /auth/me/trending-consent (session) {enabled} — blinded trending opt-in (default off)',
   'PUT /auth/me/phone-key (session) {publicKeyJwk} — phone key TVs encrypt snapshots to (no private material)',
@@ -30,13 +31,12 @@ const ENDPOINTS = [
   'GET|PUT /devices/:id/sync-preferences (device token) — same account sync preferences for the paired TV',
   'POST /auth/verify-email {token} — confirm email (hashed token, 24h)',
   'POST /auth/verify-email/resend (session) {email?}',
-  'POST /auth/totp/setup|confirm (session) — mandatory 2FA for all accounts + recovery codes (shown once); disable is rejected',
-  'POST /auth/totp/reset (session) {password|recoveryCode} — reset 2FA, old secret/recovery invalidated, setup gate; /reset/google/start + /reset/google = Google reauth variant',
+  'POST /auth/totp/setup|confirm (session) — optional 2FA (mandatory for admins) + recovery codes (shown once); POST /auth/totp/disable {totpCode|recoveryCode} for non-admins',
+  'POST /auth/totp/reset (session) {recoveryCode} — reset 2FA; /reset/google/start + /reset/google = provider reauth variant',
   'POST /auth/totp/reset/email (session) — email a hashed single-use 30-min reset link (503 mailer_not_configured when RESEND/SMTP unset); POST /auth/totp/reset/email/confirm {token} — landing-page confirm, then mandatory setup',
   'GET /admin/users?q= (admin + 2FA) — accounts, masked emails; GET /admin/users/:id detail devices; POST /admin/users/:id/reveal-email audited',
   'POST /admin/users/:id/disable|enable|reset-2fa|mark-verified|resend-confirmation, DELETE /admin/users/:id, GET /admin/audit (admin + 2FA, audited)',
-  'POST /auth/password-reset/request {email} (generic response; email TODO)',
-  'GET /auth/providers -> {providers:[{name, enabled}], mailerEnabled} — email UI hidden until mailer configured',
+  'GET /auth/providers -> {providers:[{name, enabled}], mailerEnabled, magicLinkEnabled}',
   'GET /auth/oauth/:provider/start (optional session = link mode) -> {authorizationUrl}',
   'GET /auth/oauth/:provider/callback?code&state -> redirect to frontend with one-time oauth_code',
   'POST /auth/oauth/exchange {code} -> {user, token, expiresAt}',
@@ -233,13 +233,25 @@ function createRouter({ authService, oauthService, pairingService, remoteService
         });
       }
 
-      // Account auth (Kanalisto account only; playlist credentials never
-      // reach the backend)
-      if (req.method === 'POST' && url.pathname === '/auth/register') {
-        return sendJson(req, res, 201, await authService.register(await readJson(req), { sourceKey }));
+      // Account auth, passwordless (Google/Apple/Microsoft/magic link).
+      // Playlist credentials never reach the backend.
+      if (req.method === 'POST' && (url.pathname === '/auth/register'
+          || url.pathname === '/auth/login'
+          || url.pathname === '/auth/password-reset/request')) {
+        await readJson(req).catch(() => ({}));
+        return sendJson(req, res, 410, {
+          error: 'Kanalisto is passwordless — sign in with Google, Apple, Microsoft, or an email magic link',
+          errorCode: 'passwordless',
+        });
       }
-      if (req.method === 'POST' && url.pathname === '/auth/login') {
-        return sendJson(req, res, 200, authService.login(await readJson(req), { sourceKey }));
+      if (req.method === 'POST' && url.pathname === '/auth/magic-link/request') {
+        return sendJson(req, res, 200,
+          await authService.requestMagicLink(await readJson(req), { sourceKey }));
+      }
+      if (req.method === 'POST' && url.pathname === '/auth/magic-link/confirm') {
+        const data = await readJson(req);
+        return sendJson(req, res, 200,
+          authService.confirmMagicLink(data.token, data, { sourceKey }));
       }
       if (req.method === 'POST' && url.pathname === '/auth/logout') {
         authService.logout(bearer(req));
@@ -254,7 +266,7 @@ function createRouter({ authService, oauthService, pairingService, remoteService
         const user = requireUser(req, res);
         if (!user) return;
         const data = await readJson(req);
-        return sendJson(req, res, 200, authService.deleteAccount(user.id, data.password));
+        return sendJson(req, res, 200, authService.deleteAccount(user.id, data.confirmation || data.password));
       }
       if (req.method === 'GET' && url.pathname === '/auth/me/export') {
         const user = requireUser(req, res);
@@ -372,16 +384,13 @@ function createRouter({ authService, oauthService, pairingService, remoteService
           return sendJson(req, res, 200, await adminService.action(user, parts[2], 'delete'));
         }
       }
-      if (req.method === 'POST' && url.pathname === '/auth/password-reset/request') {
-        return sendJson(req, res, 202, await authService.requestPasswordReset(await readJson(req)));
-      }
-
       // Social login (Google/Facebook OAuth; disabled gracefully when env
       // config is missing). Session tokens never travel in URLs: callback
       // redirects with a one-time exchange code only.
       if (oauthService && req.method === 'GET' && url.pathname === '/auth/providers') {
+        const mailerEnabled = !!(authService.mailerConfigured && authService.mailerConfigured());
         return sendJson(req, res, 200, { providers: oauthService.listProviders(),
-          mailerEnabled: !!(authService.mailerConfigured && authService.mailerConfigured()) });
+          mailerEnabled, magicLinkEnabled: mailerEnabled });
       }
       if (oauthService && req.method === 'POST' && url.pathname === '/auth/oauth/exchange') {
         const data = await readJson(req);
@@ -393,12 +402,18 @@ function createRouter({ authService, oauthService, pairingService, remoteService
           const user = optionalUser(req); // signed-in = link mode
           return sendJson(req, res, 200, oauthService.begin(provider, { linkUserId: user && user.id }));
         }
-        if (req.method === 'GET' && parts[3] === 'callback') {
+        if ((req.method === 'GET' || req.method === 'POST') && parts[3] === 'callback') {
           try {
+            // Apple uses response_mode=form_post; others use query.
+            let form = {};
+            if (req.method === 'POST') {
+              form = Object.fromEntries(new URLSearchParams(await readBody(req)));
+            }
             const result = await oauthService.complete(provider, {
-              code: url.searchParams.get('code'),
-              state: url.searchParams.get('state'),
-              error: url.searchParams.get('error'),
+              code: form.code || url.searchParams.get('code'),
+              state: form.state || url.searchParams.get('state'),
+              error: form.error || url.searchParams.get('error'),
+              formUser: form.user || null,
             });
             res.writeHead(302, { Location: oauthService.frontendRedirect(result), ...SECURITY_HEADERS, ...corsHeaders(req) });
             return res.end();
@@ -688,7 +703,7 @@ function createRouter({ authService, oauthService, pairingService, remoteService
         .replace(/https?:\/\/\S+/gi, '[url]');
       // Safe diagnostic code only (dns/tls/http_status_403/…): whitelisted
       // shape, never a URL/host/credential, so the phone can show it.
-      const KNOWN_CODES = ['totp_required', 'totp_setup_required', 'admin_totp_required', 'email_unverified', 'mailer_not_configured', 'email_send_failed', 'trial_expired', 'billing_not_configured', 'billing_unavailable', 'trending_consent_required', 'catalogue_gone'];
+      const KNOWN_CODES = ['totp_required', 'totp_setup_required', 'passwordless', 'admin_totp_required', 'email_unverified', 'mailer_not_configured', 'email_send_failed', 'trial_expired', 'billing_not_configured', 'billing_unavailable', 'trending_consent_required', 'catalogue_gone'];
       const errorCode = err && (isSafeDiagnosticCode(err.code) || KNOWN_CODES.includes(err.code))
         ? err.code : undefined;
       // Paddle setup diagnostics: PaddleClient already whitelists the

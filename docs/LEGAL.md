@@ -85,9 +85,9 @@ not verify the source of user playlists and must not encourage infringing use.
 
 - Account emails are personal data: collect the minimum, state the purpose,
   allow deletion (`DELETE /auth/me` cascades devices + encrypted blobs),
-  and don't sell/share them. Passwords stored only as scrypt hashes,
+  and don't sell/share them. No Kanalisto passwords stored (passwordless sign-in),
   session/device tokens only as hashes; never log either.
-- Kanalisto account password ≠ playlist password: the latter never reaches
+- There is no Kanalisto account password; playlist password never reaches
   the backend. Keep that distinction explicit in user-facing copy.
 - Playlist metadata can reveal viewing interests; therefore it is kept
   device-local / end-to-end encrypted, never server-readable.

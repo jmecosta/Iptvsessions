@@ -6,16 +6,18 @@
 // callback — never on HTTP or concrete storage.
 //
 // Kanalisto account auth ONLY. IPTV playlist credentials still never reach
-// the backend (credential-free rule, AGENTS.md). Passwords are scrypt-hashed,
-// session tokens are stored hash-only, errors are generic (no enumeration).
+// the backend (credential-free rule, AGENTS.md). Passwordless by design:
+// Google/Apple/Microsoft OAuth (OAuthService) or email magic link — no
+// Kanalisto passwords are accepted or stored (legacy hashes are deleted
+// on boot). Session tokens are stored hash-only, errors generic.
 const crypto = require('node:crypto');
 const { sha256, newToken } = require('../tokens');
-const { hashPassword, verifyPassword, MIN_PASSWORD_LENGTH, MAX_PASSWORD_LENGTH } = require('../passwords');
 const { InMemoryRateLimiter } = require('../rate-limiter');
 const { NoopMailer } = require('./mailer');
 const totp = require('../totp');
 const { validatePublicKeyJwk } = require('../encrypted-payload');
 const VERIFY_TTL_MS = 24 * 60 * 60 * 1000;
+const MAGIC_LINK_TTL_MS = 15 * 60 * 1000; // single-use email sign-in link
 const TOTP_RESET_EMAIL_TTL_MS = 30 * 60 * 1000; // single-use email link
 
 const DEFAULT_SESSION_TTL_MS = 7 * 24 * 60 * 60 * 1000; // 7 days
@@ -23,7 +25,7 @@ const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 
 function httpError(status, message) { return Object.assign(new Error(message), { status }); }
 function normalizeEmail(email) { return String(email || '').trim().toLowerCase(); }
-function publicUser(user, displayEmail = null) {
+function publicUser(user, displayEmail = null, isAdmin = false) {
   // Email is never stored plaintext: display comes from the transient
   // login/register/Google profile value or the AES-GCM display copy.
   return {
@@ -33,10 +35,12 @@ function publicUser(user, displayEmail = null) {
     subscriptionStatus: (user.billing && user.billing.status) || null,
     status: user.disabled ? 'disabled' : 'active',
     totpEnabled: !!user.totpEnabled,
-    // 2FA is mandatory for every account (email + Google): until TOTP
-    // is confirmed the session may only complete setup / account basics,
-    // and pair/playlist/admin routes answer 403 totp_setup_required.
-    totpSetupRequired: !user.totpEnabled,
+    // Kanalisto TOTP is optional for regular accounts (Google/Apple/
+    // Microsoft bring their own MFA; magic link proves mailbox control)
+    // and mandatory only for admins. If enabled, it is still required
+    // at sign-in. Admin without TOTP: setup gate (403 totp_setup_required).
+    totpSetupRequired: isAdmin && !user.totpEnabled,
+    isAdmin,
     // Blinded trending is opt-in, default off (server-enforced consent).
     shareTrending: user.shareTrending === true,
     hasPhoneKey: !!user.phonePublicKeyJwk,
@@ -49,7 +53,6 @@ class AuthService {
     sessionRepository,
     now = () => Date.now(),
     sessionTtlMs = DEFAULT_SESSION_TTL_MS,
-    passwordParams, // tests inject cheaper scrypt params
     loginRateLimiter,
     registerRateLimiter,
     totpResetEmailRateLimiter,
@@ -66,7 +69,6 @@ class AuthService {
     this.sessions = sessionRepository;
     this.now = now;
     this.sessionTtlMs = sessionTtlMs;
-    this.passwordParams = passwordParams;
     this.loginLimiter = loginRateLimiter
       || new InMemoryRateLimiter({ maxAttempts: 10, windowMs: 15 * 60 * 1000, now });
     this.registerLimiter = registerRateLimiter
@@ -83,24 +85,19 @@ class AuthService {
       .map((e) => normalizeEmail(e)).filter(Boolean)
       .map((e) => this.protector.emailHash(e)));
     this._migrateLegacyUsers();
-    // Verified against for unknown emails so login timing does not reveal
-    // whether an account exists.
-    this._dummyHash = hashPassword(crypto.randomBytes(24).toString('base64'), passwordParams);
+    // Pending magic links: HMAC(token) -> {emailHash,emailEnc,expiresAt}.
+    // In-memory only (15-min TTL); a restart just means requesting a new
+    // link. No account is created until the link is confirmed.
+    this.pendingMagicLinks = new Map();
   }
 
-  _validateCredentials(email, password) {
-    if (!EMAIL_RE.test(email) || email.length > 254) throw httpError(400, 'Enter a valid email address');
-    if (typeof password !== 'string' || password.length < MIN_PASSWORD_LENGTH) {
-      throw httpError(400, `Password must be at least ${MIN_PASSWORD_LENGTH} characters`);
-    }
-    if (password.length > MAX_PASSWORD_LENGTH) throw httpError(400, 'Password is too long');
-  }
 
   _displayEmail(user, transientEmail = null) {
     return transientEmail || this.protector.decryptString(user && user.emailEnc);
   }
   publicUser(user, transientEmail = null) {
-    return publicUser(user, this._displayEmail(user, transientEmail));
+    return publicUser(user, this._displayEmail(user, transientEmail),
+      !!user && this.adminEmailHashes.has(user.emailHash));
   }
   /* Migrate pre-hardening rows {email} -> {emailHash, emailEnc} in place
      and re-save (Postgres adapter persists the rewrite, encrypted). */
@@ -116,6 +113,10 @@ class AuthService {
         delete user.email;
         changed = true;
       }
+      // Passwordless migration: legacy password hashes are deleted, not
+      // kept. The account survives via its linked Google identity and/or
+      // a magic link to the same email (mailbox control = proof).
+      if ('passwordHash' in user) { delete user.passwordHash; changed = true; }
       if (typeof user.shareTrending !== 'boolean') { user.shareTrending = false; changed = true; }
       if (user.phonePublicKeyJwk === undefined) { user.phonePublicKeyJwk = null; changed = true; }
       if (changed) { this.users.saveUser(user); migrated++; }
@@ -135,57 +136,79 @@ class AuthService {
     return { token, expiresAt: new Date(expiresAt).toISOString() };
   }
 
-  async register({ email, password } = {}, { sourceKey = 'unknown' } = {}) {
+  /* --- Email magic link (passwordless) ---
+     Request is generic (no enumeration, no account creation). Confirm
+     creates the account on first use (email verified by mailbox proof)
+     or signs into the existing one. Token HMAC-hashed, single-use,
+     15-min expiry; opening the link does not sign in (mail scanners
+     prefetch) — the landing page must POST the confirm. */
+  async requestMagicLink({ email } = {}, { sourceKey = 'unknown' } = {}) {
     const normalized = normalizeEmail(email);
-    this._validateCredentials(normalized, password);
-    if (this.registerLimiter.isLimited(`register:${this.protector.sourceHash(sourceKey)}`)) {
-      throw httpError(429, 'Too many attempts; try again later');
+    if (!EMAIL_RE.test(normalized) || normalized.length > 254) {
+      throw httpError(400, 'Enter a valid email address');
     }
-    this.registerLimiter.record(`register:${this.protector.sourceHash(sourceKey)}`);
-    if (this.users.getUserByEmailHash(this.protector.emailHash(normalized))) {
-      // Generic: do not confirm that the email is already registered.
-      throw httpError(400, 'Registration failed. Check your details or sign in.');
+    if (!this.mailerConfigured()) {
+      throw Object.assign(httpError(503,
+        'Email sign-in is not configured on the server yet. Use Google, Apple or Microsoft, or set RESEND_API_KEY + MAIL_FROM.'),
+        { code: 'mailer_not_configured' });
     }
-    const user = this.users.saveUser({
-      id: crypto.randomUUID(),
+    const limitKey = `magic:${this.protector.sourceHash(sourceKey)}:${this.protector.emailHash(normalized)}`;
+    if (this.registerLimiter.isLimited(limitKey)) {
+      throw httpError(429, 'Too many sign-in links; wait a while and try again');
+    }
+    this.registerLimiter.record(limitKey);
+    const token = newToken();
+    this._pruneMagicLinks();
+    this.pendingMagicLinks.set(this.protector.hmac('magic-link', token), {
       emailHash: this.protector.emailHash(normalized),
       emailEnc: this.protector.encryptString(normalized),
-      passwordHash: hashPassword(password, this.passwordParams),
-      emailVerified: false,
-      plan: 'trial', disabled: false, lastLoginAt: null,
-      billing: { trialEndsAt: new Date(this.now() + 7 * 24 * 60 * 60 * 1000).toISOString() },
-      totpEnabled: false, totpSecretEnc: null, recoveryCodeHashes: [],
-      shareTrending: false, phonePublicKeyJwk: null,
-      createdAt: new Date(this.now()).toISOString(),
+      expiresAt: this.now() + MAGIC_LINK_TTL_MS,
     });
-    await this._sendVerification(user, normalized);
-    if (this.audit) this.audit.log('account.register', { userId: user.id });
-    return { user: this.publicUser(user, normalized), ...this._issueSession(user) };
+    const magicUrl = `${this.publicBaseUrl}/?magic=${encodeURIComponent(token)}`;
+    try {
+      const sent = await this.mailer.sendMagicLink({ email: normalized, token, magicUrl });
+      if (!sent || sent.queued === false) throw new Error('mailer refused');
+    } catch {
+      this.pendingMagicLinks.delete(this.protector.hmac('magic-link', token));
+      throw Object.assign(httpError(502, 'Sign-in email could not be sent. Try Google, Apple or Microsoft instead.'),
+        { code: 'email_send_failed' });
+    }
+    return { ok: true, expiresInMinutes: 15 };
   }
-
-  login({ email, password, totpCode, recoveryCode } = {}, { sourceKey = 'unknown' } = {}) {
-    const normalized = normalizeEmail(email);
-    const limitKey = `login:${this.protector.sourceHash(sourceKey)}:${this.protector.emailHash(normalized)}`;
+  _pruneMagicLinks() {
+    for (const [k, v] of this.pendingMagicLinks) {
+      if (this.now() > v.expiresAt) this.pendingMagicLinks.delete(k);
+    }
+  }
+  confirmMagicLink(token, { totpCode, recoveryCode } = {}, { sourceKey = 'unknown' } = {}) {
+    const limitKey = `magic-confirm:${this.protector.sourceHash(sourceKey)}`;
     if (this.loginLimiter.isLimited(limitKey)) {
       throw httpError(429, 'Too many attempts; try again later');
     }
-    const user = EMAIL_RE.test(normalized) ? this.users.getUserByEmailHash(this.protector.emailHash(normalized)) : null;
-    const ok = verifyPassword(String(password || ''), user && user.passwordHash ? user.passwordHash : this._dummyHash);
-    // Social-only accounts have passwordHash=null: password login always fails.
-    if (!user || !ok || user.disabled) {
+    const hash = this.protector.hmac('magic-link', String(token || ''));
+    const pending = this.pendingMagicLinks.get(hash);
+    if (!pending || this.now() > pending.expiresAt) {
+      this.pendingMagicLinks.delete(hash);
       this.loginLimiter.record(limitKey);
-      throw httpError(401, 'Invalid email or password');
+      throw httpError(400, 'Sign-in link expired or already used. Request a new one.');
     }
-    if (user.totpEnabled && !this._verifySecondFactor(user, totpCode, recoveryCode)) {
-      this.loginLimiter.record(limitKey);
-      throw Object.assign(httpError(401, 'Two-factor code required'),
-        { code: 'totp_required' });
+    const email = this.protector.decryptString(pending.emailEnc);
+    let user = this.users.getUserByEmailHash(pending.emailHash);
+    if (user && user.disabled) throw httpError(403, 'Account disabled');
+    if (user && user.totpEnabled && !this._verifySecondFactor(user, totpCode, recoveryCode)) {
+      // Keep the link alive briefly so the PWA can prompt for TOTP.
+      throw Object.assign(httpError(401, 'Two-factor code required'), { code: 'totp_required' });
     }
-    user.lastLoginAt = new Date(this.now()).toISOString();
-    this.users.saveUser(user);
+    this.pendingMagicLinks.delete(hash); // single-use
+    if (!user) {
+      user = this.createPasswordlessAccount({ email, emailVerified: true });
+    } else if (!user.emailVerified) {
+      user.emailVerified = true; // mailbox proof
+      this.users.saveUser(user);
+    }
     this.loginLimiter.reset(limitKey);
-    if (this.audit) this.audit.log('account.login', { userId: user.id });
-    return { user: this.publicUser(user, normalized), ...this._issueSession(user) };
+    if (this.audit) this.audit.log('account.magic_login', { userId: user.id });
+    return this.issueSessionForUser(user, email);
   }
 
   // Returns the public user for a bearer session token, or null.
@@ -206,16 +229,14 @@ class AuthService {
     return this.sessions.deleteSessionByTokenHash(sha256(token));
   }
 
-  // GDPR erasure: password-confirmed, cascades to devices + encrypted
-  // blobs via the injected callback, then removes sessions + user.
-  deleteAccount(userId, password) {
+  // GDPR erasure: type-DELETE confirmation (passwordless), cascades to
+  // devices + encrypted blobs via the injected callback.
+  deleteAccount(userId, confirmation) {
     const user = this.users.getUserById(userId);
     if (!user) throw httpError(404, 'Account not found');
-    // Social-only accounts confirm by typing DELETE instead of a password.
-    const confirmed = user.passwordHash
-      ? verifyPassword(String(password || ''), user.passwordHash)
-      : String(password || '') === 'DELETE';
-    if (!confirmed) throw httpError(401, 'Invalid email or password');
+    if (String(confirmation || '') !== 'DELETE') {
+      throw httpError(401, 'Type DELETE to confirm account deletion');
+    }
     this.onDeleteAccount(user.id);
     this.sessions.deleteSessionsForUser(user.id);
     this.users.deleteUser(user.id);
@@ -234,7 +255,7 @@ class AuthService {
   }
   /* Unverified limits bite only once a real mailer is configured;
      otherwise confirmation is impossible and locking users out helps no one. */
-  verificationEnforced() { return this.mailer.constructor.name !== 'NoopMailer'; }
+  verificationEnforced() { return !!this.mailer && !(this.mailer instanceof NoopMailer); }
   mailerConfigured() { return this.verificationEnforced(); }
   isAdmin(userId) {
     const user = this.users.getUserById(userId);
@@ -325,22 +346,30 @@ class AuthService {
     if (this.audit) this.audit.log('account.totp_enabled', { userId: user.id });
     return { totpEnabled: true, totpSetupRequired: false, recoveryCodes }; // shown once, never stored plaintext
   }
-  disableTotp(userId, { password, totpCode, recoveryCode } = {}) {
+  disableTotp(userId, { totpCode, recoveryCode } = {}) {
     const user = this.users.getUserById(userId);
     if (!user) throw httpError(404, 'Account not found');
-    // Mandatory for all accounts: there is no opt-out. A lost/deleted
-    // authenticator entry is handled by resetTotp() below, which
-    // immediately forces a fresh setup — never by disabling 2FA.
-    throw httpError(400, 'Two-factor is required for every Kanalisto account and cannot be disabled');
+    if (!user.totpEnabled) return { totpEnabled: false };
+    if (this.isAdmin(userId)) {
+      throw httpError(400, 'Two-factor is required for admin accounts and cannot be disabled');
+    }
+    if (!this._verifySecondFactor(user, totpCode, recoveryCode)) {
+      throw Object.assign(httpError(401, 'Enter a current two-factor or recovery code to turn 2FA off'),
+        { code: 'totp_required' });
+    }
+    user.totpEnabled = false; user.totpSecretEnc = null;
+    user.totpPendingSecretEnc = null; user.recoveryCodeHashes = [];
+    this.users.saveUser(user);
+    if (this.audit) this.audit.log('account.totp_disabled', { userId: user.id });
+    return { totpEnabled: false, totpSetupRequired: false };
   }
   /* Reset 2FA after a lost/deleted authenticator entry. The signed-in
-     session alone is NOT enough: the caller must re-prove identity with
-     the account password OR a single-use recovery code here, or via
-     Google reauthentication (OAuthService -> resetTotpVerified).
-     Old secret + every recovery code are invalidated, all other
-     sessions are revoked (fresh session issued), and the account lands
-     straight back in the mandatory setup gate. Audited, no PII. */
-  resetTotp(userId, { password, recoveryCode } = {}, { sourceKey = 'unknown' } = {}) {
+     session alone is NOT enough: re-prove identity with a single-use
+     recovery code here, provider reauthentication (OAuthService ->
+     resetTotpVerified), or an email link. Old secret + recovery codes
+     are invalidated and other sessions revoked. Regular accounts are
+     then simply 2FA-off (optional); admins land in the setup gate. */
+  resetTotp(userId, { recoveryCode } = {}, { sourceKey = 'unknown' } = {}) {
     const user = this.users.getUserById(userId);
     if (!user) throw httpError(404, 'Account not found');
     const limitKey = `totp-reset:${this.protector.sourceHash(sourceKey)}:${user.id}`;
@@ -348,16 +377,13 @@ class AuthService {
       throw httpError(429, 'Too many attempts; try again later');
     }
     let method = null;
-    if (password && user.passwordHash
-        && verifyPassword(String(password), user.passwordHash)) {
-      method = 'password';
-    } else if (recoveryCode && this._verifySecondFactor(user, null, recoveryCode)) {
+    if (recoveryCode && this._verifySecondFactor(user, null, recoveryCode)) {
       method = 'recovery_code';
     }
     if (!method) {
       this.loginLimiter.record(limitKey);
       if (this.audit) this.audit.log('account.totp_reset', { userId: user.id, outcome: 'denied' });
-      throw httpError(401, 'Reset needs your account password or a recovery code (or Google reauthentication)');
+      throw httpError(401, 'Reset needs a recovery code, provider reauthentication, or an email reset link');
     }
     this.loginLimiter.reset(limitKey);
     return this._applyTotpReset(user, method);
@@ -541,11 +567,7 @@ class AuthService {
     return this.users.getUserByEmailHash(this.protector.emailHash(normalizeEmail(email)));
   }
   getAccountById(id) { return this.users.getUserById(id); }
-  hasPassword(userId) {
-    const user = this.users.getUserById(userId);
-    return !!(user && user.passwordHash);
-  }
-  createSocialAccount({ email, emailVerified }) {
+  createPasswordlessAccount({ email, emailVerified }) {
     const normalized = normalizeEmail(email);
     if (!EMAIL_RE.test(normalized)) throw httpError(400, 'Provider did not share a valid email');
     if (this.users.getUserByEmailHash(this.protector.emailHash(normalized))) {
@@ -555,7 +577,7 @@ class AuthService {
       id: crypto.randomUUID(),
       emailHash: this.protector.emailHash(normalized),
       emailEnc: this.protector.encryptString(normalized),
-      passwordHash: null, // social-only until a password is set
+      // passwordless: no passwordHash field, ever
       emailVerified: !!emailVerified, // Google asserts verification
       plan: 'trial', disabled: false, lastLoginAt: null,
       billing: { trialEndsAt: new Date(this.now() + 7 * 24 * 60 * 60 * 1000).toISOString() },
@@ -565,15 +587,6 @@ class AuthService {
     });
   }
 
-  // Always the same response, account or not (no enumeration). Real reset
-  // tokens/emails are a production TODO behind the mailer interface; the
-  // stub mailer sends nothing, so no reset is possible yet.
-  async requestPasswordReset({ email } = {}) {
-    const normalized = normalizeEmail(email);
-    const user = this.users.getUserByEmailHash(this.protector.emailHash(normalized));
-    if (user) await this.mailer.sendPasswordReset({ email: normalized, token: newToken() });
-    return { accepted: true };
-  }
 }
 
 module.exports = { AuthService, DEFAULT_SESSION_TTL_MS };

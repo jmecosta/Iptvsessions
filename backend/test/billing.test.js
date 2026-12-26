@@ -9,6 +9,7 @@ const { BillingService, TRIAL_MS } = require('../src/services/billing-service');
 const { PaddleClient } = require('../src/services/paddle-client');
 const { InMemoryUserRepository } = require('../src/repositories/in-memory-user-repository');
 const { buildServer } = require('../server');
+const { sessionFor } = require('./passwordless-helper');
 
 const SECRET = 'pdl_ntfset_testsecret';
 function fakePaddle(overrides = {}) {
@@ -162,15 +163,11 @@ test('HTTP: billing status/checkout/webhook + 402 gate after trial', async (t) =
   const built = buildServer({
     paddle: fakePaddle(), billingEnforced: true,
     env: { ...process.env, DATA_PEPPER: 'test-pepper', DATA_ENCRYPTION_KEY: Buffer.alloc(32, 7).toString('base64') },
-    passwordParams: { N: 1024, r: 8, p: 1 },
-  });
+    });
   await new Promise((r) => built.server.listen(0, '127.0.0.1', r));
   t.after(() => built.server.close());
   const base = `http://127.0.0.1:${built.server.address().port}`;
-  const reg = await (await fetch(`${base}/auth/register`, {
-    method: 'POST', headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({ email: 'trial@example.com', password: 'long-enough-password' }),
-  })).json();
+  const reg = sessionFor(built.authService, 'trial@example.com');
   assert.equal(reg.user.plan, 'trial');
   assert.ok(reg.user.trialEndsAt);
   const auth = { Authorization: `Bearer ${reg.token}`, 'Content-Type': 'application/json' };

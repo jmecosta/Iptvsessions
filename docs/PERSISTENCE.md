@@ -6,7 +6,7 @@ so users keep having to create a new account and re-pair. Setting
 `DATABASE_URL` switches storage to Postgres behind the same repository
 interfaces; nothing else changes.
 
-What is stored: Kanalisto users (scrypt password hashes), session token
+What is stored: Kanalisto users (passwordless — no password hashes), session token
 hashes, devices + pairing codes, OAuth identities, encrypted credential
 relays, encrypted preference/snapshot blobs (ciphertext only, snapshot
 TTL 24h), blinded trending tokens (token + day counts, weekly epoch,
@@ -73,7 +73,7 @@ Render → Environment, never commit):
 |---|---|
 | `DATA_PEPPER` | 32+ random chars. Keys email/subject/source HMAC hashes. |
 | `DATA_ENCRYPTION_KEY` | 32-byte base64/hex. AES-256-GCM for all DB documents. Generate: `node -e "console.log(require('crypto').randomBytes(32).toString('base64'))"` |
-| `ADMIN_EMAILS` | Comma-separated admin allowlist (hashed at boot). 2FA is mandatory for all accounts. |
+| `ADMIN_EMAILS` | Comma-separated admin allowlist (hashed at boot). TOTP 2FA is optional for users, mandatory for admins. |
 | `RESEND_API_KEY` + `MAIL_FROM` | Email confirmation + 2FA reset email via Resend (or `SMTP_URL` + `MAIL_FROM`). Unverified limits apply once configured; without it, Send reset email returns a clear 503. |
 
 **Losing `DATA_ENCRYPTION_KEY` = database is unreadable ciphertext.**

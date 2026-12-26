@@ -38,7 +38,7 @@ class AdminService {
       lastLoginAt: u.lastLoginAt || null,
       emailVerified: !!u.emailVerified,
       totpEnabled: !!u.totpEnabled,
-      hasPassword: !!u.passwordHash,
+      passwordless: true,
       plan: u.plan || 'trial',
       status: u.disabled ? 'disabled' : 'active',
       isAdmin: this.authService.isAdmin(u.id),

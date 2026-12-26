@@ -6,6 +6,7 @@ const assert = require('node:assert/strict');
 const { EncryptedBlobService } = require('../src/services/encrypted-blob-service');
 const { InMemoryEncryptedBlobRepository } = require('../src/repositories/in-memory-encrypted-blob-repository');
 const { buildServer } = require('../server');
+const { mintSession, sessionFor } = require('./passwordless-helper');
 
 const ENC = {
   algorithm: 'ECDH-ES+A256GCM',
@@ -99,7 +100,7 @@ test('blob cascades: deleteForDevice / deleteForOwner', () => {
 });
 
 test('HTTP encrypted prefs + snapshot + phone key are owner/device scoped', async (t) => {
-  const app = buildServer({ passwordParams: { N: 1024, r: 8, p: 1 } });
+  const app = buildServer({ });
   await new Promise((r) => app.server.listen(0, '127.0.0.1', r));
   t.after(() => app.server.close());
   const base = `http://127.0.0.1:${app.server.address().port}`;
@@ -111,8 +112,7 @@ test('HTTP encrypted prefs + snapshot + phone key are owner/device scoped', asyn
     });
     return { status: res.status, json: await res.json().catch(() => ({})) };
   };
-  const reg = await call('POST', '/auth/register',
-    { email: 'a@example.fi', password: 'long-password-1' });
+  const reg = mintSession(app, 'a@example.fi');
   const token = reg.json.token;
   await require('./totp-helper').enableTotp(base, token);
   const pairing = await call('POST', '/pairing', { deviceName: 'LG TV', platform: 'webos' });

@@ -63,9 +63,12 @@ AES-256-GCM encrypted at rest):
 
 - account id, email lookup HMAC hash + AES-GCM encrypted email display
   copy, email-verified flag, account creation and last-login times;
-- password scrypt hash (email accounts) and/or Google subject-id HMAC
+- sign-in provider subject-id HMACs (Google/Apple/Microsoft) — no
+  Kanalisto password is accepted or stored; email magic-link tokens
+  are single-use, HMAC-hashed, 15-minute expiry
   hash (Google sign-in; provider tokens are discarded);
-- mandatory 2FA state: AES-GCM encrypted TOTP secret, recovery-code
+- optional 2FA state (mandatory for admins): AES-GCM encrypted TOTP
+  secret, recovery-code
   hashes, and hashed single-use confirmation/reset tokens with expiry;
 - hashed session, device and controller tokens; paired TV name,
   platform, creation/last-seen times, onboarding status and TV/phone
@@ -114,12 +117,13 @@ available in the app (see "Your rights" below).
   HMAC-SHA256 lookup hash of the email (keyed by a server-side pepper
   that is not in the database) plus an AES-256-GCM encrypted display
   copy. A database leak alone does not reveal email addresses.
-- **Google sign-in:** only the Google account subject id, stored as an
-  HMAC hash, and the encrypted email display copy. Provider access
-  tokens are used once and discarded. Scope is `openid email` only —
-  no profile/name. Google accounts are email-verified by Google.
-  Facebook login is disabled/hidden; no Facebook data is collected.
-- **Passwords** are scrypt hashes. **Session/device/pairing tokens**
+- **Provider sign-in (Google/Apple/Microsoft):** only the provider
+  subject id, stored as an HMAC hash, and the encrypted email display
+  copy. Provider access/id tokens are used once and discarded. Scopes
+  are minimized (`openid email`, Microsoft adds `profile`).
+- **No Kanalisto passwords** are accepted or stored (legacy hashes
+  were deleted). Email magic-link tokens are single-use, HMAC-hashed,
+  15-minute expiry. **Session/device/pairing tokens**
   are stored hash-only. **2FA secrets** are AES-GCM encrypted;
   recovery codes are HMAC hashes, shown once. Email-confirmation
   tokens are hashed, single-use, 24h expiry.
@@ -165,11 +169,11 @@ available in the app (see "Your rights" below).
 - **Neutral, own-list popularity UI**: "Popular in your list" is
   matched on your device against your own playlist only; titles
   outside your list never display, and demo data never shows it.
-- **Two-factor authentication (TOTP) is required for every
-  account**; recovery codes are stored hash-only. Resetting 2FA
-  (lost authenticator) requires password, a recovery code, or
-  Google reauthentication, invalidates the old secret/codes, and
-  is audited. **Admin access**
+- **Two-factor authentication (TOTP) is optional for regular
+  accounts and required for admins**; recovery codes are stored
+  hash-only. Resetting 2FA (lost authenticator) requires a recovery
+  code, provider reauthentication, or an email link, invalidates the
+  old secret/codes, and is audited. **Admin access**
   is an email allowlist, shows
   pseudonymous accounts (no plaintext emails), and every admin
   action is audited.

@@ -6,6 +6,7 @@
 const test = require('node:test');
 const assert = require('node:assert/strict');
 const { buildServer } = require('../server');
+const { mintSession, sessionFor } = require('./passwordless-helper');
 const { enableTotp } = require('./totp-helper');
 const {
   SyncPreferencesService, sanitizeSyncPreferences,
@@ -65,7 +66,7 @@ test('service: last-write-wins, stale local duplicate cannot clobber', () => {
 });
 
 test('routes: account + device sync, restore, export, delete cascade', async (t) => {
-  const app = buildServer({ passwordParams: { N: 1024, r: 8, p: 1 } });
+  const app = buildServer({ });
   await new Promise((r) => app.server.listen(0, '127.0.0.1', r));
   t.after(() => app.server.close());
   const base = `http://127.0.0.1:${app.server.address().port}`;
@@ -80,8 +81,7 @@ test('routes: account + device sync, restore, export, delete cascade', async (t)
     });
     return { status: res.status, json: await res.json().catch(() => ({})) };
   };
-  const reg = await call('POST', '/auth/register',
-    { email: 'sync@example.fi', password: 'long-password-1' });
+  const reg = mintSession(app, 'sync@example.fi');
   const token = reg.json.token;
   await enableTotp(base, token);
 
@@ -131,6 +131,6 @@ test('routes: account + device sync, restore, export, delete cascade', async (t)
   assert.deepEqual(exp.json.syncPreferences.preferences.defaultCountry, 'PT');
   // Delete cascades.
   assert.equal((await call('DELETE', '/auth/me',
-    { password: 'long-password-1' }, token)).status, 200);
+    { confirmation: 'DELETE' }, token)).status, 200);
   assert.equal(app.syncPreferencesRepository.snapshot().length, 0);
 });

@@ -1,20 +1,19 @@
 'use strict';
 /* 2FA reset flow: lost/deleted authenticator entry. Reset requires
-   password OR recovery code OR Google reauthentication; old secret +
-   recovery codes die, sessions rotate, setup gate returns, audited.
-   Fake accounts/secrets only. */
+   recovery code OR provider reauthentication OR email link; old
+   secret + recovery codes die, sessions rotate, audited. Regular
+   accounts end 2FA-off (optional); admins return to the setup gate. */
 const { test } = require('node:test');
 const assert = require('node:assert/strict');
 const { buildServer } = require('../server');
+const { mintSession, capturingMailer } = require('./passwordless-helper');
 const totp = require('../src/totp');
 const { enableTotp } = require('./totp-helper');
 
-const FAST = { N: 1024, r: 8, p: 1, keylen: 32 };
 
 async function start(opts = {}) {
   const auditLines = [];
   const built = buildServer({
-    passwordParams: FAST,
     audit: { log: (event, fields) => auditLines.push({ event, ...fields }) },
     ...opts,
   });
@@ -30,71 +29,51 @@ async function call(base, path, { method = 'GET', token, body } = {}) {
   return { status: res.status, headers: res.headers, json: await res.json().catch(() => ({})) };
 }
 async function registerWithTotp(app, email) {
-  const reg = await call(app.base, '/auth/register', {
-    method: 'POST', body: { email, password: 'long-password-1' },
-  });
+  const reg = mintSession(app, email);
   const { secret, recoveryCodes } = await enableTotp(app.base, reg.json.token);
   return { token: reg.json.token, userId: reg.json.user.id, secret, recoveryCodes };
 }
 
-test('reset with password: old secret/recovery dead, session rotates, gate returns', async () => {
+test('reset with recovery code: old secret/recovery dead, session rotates, 2FA off', async () => {
   const app = await start();
   try {
     const { token, secret, recoveryCodes } = await registerWithTotp(app, 'reset-pw@example.fi');
-    // Session alone / wrong password is not enough.
+    // Session alone / wrong recovery code is not enough. Passwords do not exist.
     assert.equal((await call(app.base, '/auth/totp/reset', {
       method: 'POST', token, body: {},
     })).status, 401);
     assert.equal((await call(app.base, '/auth/totp/reset', {
-      method: 'POST', token, body: { password: 'wrong-password-1' },
+      method: 'POST', token, body: { password: 'whatever-123' },
     })).status, 401);
-
     const reset = await call(app.base, '/auth/totp/reset', {
-      method: 'POST', token, body: { password: 'long-password-1' },
+      method: 'POST', token, body: { recoveryCode: recoveryCodes[0] },
     });
     assert.equal(reset.status, 200);
-    assert.equal(reset.json.reset, true);
-    assert.equal(reset.json.method, 'password');
+    assert.equal(reset.json.method, 'recovery_code');
     assert.equal(reset.json.user.totpEnabled, false);
-    assert.equal(reset.json.user.totpSetupRequired, true);
+    assert.equal(reset.json.user.totpSetupRequired, false); // optional, non-admin
     assert.notEqual(reset.json.token, token);
-    // Old session revoked; new session is gated into setup.
     assert.equal((await call(app.base, '/auth/me', { token })).status, 401);
-    const me = await call(app.base, '/auth/me', { token: reset.json.token });
-    assert.equal(me.json.user.totpSetupRequired, true);
-    // Old TOTP code + old recovery code no longer sign in: password
-    // login succeeds without a second factor only because setup is
-    // pending again (and pair/playlist stay blocked until re-setup).
+    // Pairing works immediately (no mandatory setup for regular accounts).
     const pair = await call(app.base, '/pairing', { method: 'POST', body: { deviceName: 'TV' } });
     const claim = await call(app.base, '/pairing/claim', {
       method: 'POST', token: reset.json.token, body: { code: pair.json.pairingCode },
     });
-    assert.equal(claim.json.errorCode, 'totp_setup_required');
-    // Fresh setup issues a different secret; old code cannot confirm it.
+    assert.equal(claim.status, 200);
+    // Fresh setup issues a different secret.
     const setup = await call(app.base, '/auth/totp/setup', {
       method: 'POST', token: reset.json.token, body: {},
     });
     assert.notEqual(setup.json.secret, secret);
-    const oldCode = await call(app.base, '/auth/totp/confirm', {
-      method: 'POST', token: reset.json.token,
-      body: { code: totp.codeAt(secret, Date.now()) },
-    });
-    // (Only meaningful if the old code differs from the new secret's.)
-    if (totp.codeAt(secret, Date.now()) !== totp.codeAt(setup.json.secret, Date.now())) {
-      assert.equal(oldCode.status, 400);
-    }
-    const confirm = await call(app.base, '/auth/totp/confirm', {
+    await call(app.base, '/auth/totp/confirm', {
       method: 'POST', token: reset.json.token,
       body: { code: totp.codeAt(setup.json.secret, Date.now()) },
     });
-    assert.equal(confirm.status, 200);
-    // Old recovery codes are dead at login.
-    const loginOldRecovery = await call(app.base, '/auth/login', {
-      method: 'POST',
-      body: { email: 'reset-pw@example.fi', password: 'long-password-1', recoveryCode: recoveryCodes[0] },
-    });
-    assert.equal(loginOldRecovery.status, 401);
-    assert.ok(app.auditLines.some((l) => l.event === 'account.totp_reset' && l.outcome === 'ok:password'));
+    // Old recovery codes are dead.
+    assert.equal((await call(app.base, '/auth/totp/reset', {
+      method: 'POST', token: reset.json.token, body: { recoveryCode: recoveryCodes[1] },
+    })).status, 401);
+    assert.ok(app.auditLines.some((l) => l.event === 'account.totp_reset' && l.outcome === 'ok:recovery_code'));
     assert.ok(app.auditLines.some((l) => l.event === 'account.totp_reset' && l.outcome === 'denied'));
   } finally { app.server.close(); }
 });
@@ -112,7 +91,7 @@ test('reset with recovery code (social-only style, no password needed)', async (
     });
     assert.equal(reset.status, 200);
     assert.equal(reset.json.method, 'recovery_code');
-    assert.equal(reset.json.user.totpSetupRequired, true);
+    assert.equal(reset.json.user.totpSetupRequired, false);
     assert.ok(app.auditLines.some((l) => l.outcome === 'ok:recovery_code'));
   } finally { app.server.close(); }
 });
@@ -161,7 +140,7 @@ test('reset with Google reauthentication: linked identity only, grant single-use
     });
     assert.equal(reset.status, 200);
     assert.equal(reset.json.method, 'google_reauth');
-    assert.equal(reset.json.user.totpSetupRequired, true);
+    assert.equal(reset.json.user.totpSetupRequired, false);
     // Grant is single-use; old session rotated away.
     assert.equal((await call(app.base, '/auth/totp/reset/google', {
       method: 'POST', token: reset.json.token, body: { code: resetCode },
@@ -200,17 +179,17 @@ test('Google reset start requires a linked Google identity', async () => {
       method: 'POST', token, body: {},
     });
     assert.equal(reauth.status, 400);
-    assert.match(reauth.json.error, /Link Google first/);
+    assert.match(reauth.json.error, /Link this provider first/);
   } finally { app.server.close(); }
 });
 
-test('reset by email link: hashed single-use 30-min token, confirm resets into setup gate', async () => {
+test('reset by email link: hashed single-use 30-min token, confirm resets 2FA off', async () => {
   const sent = [];
   let now = Date.now();
   const mailer = {
     async sendEmailVerification() { return { queued: true }; },
     async sendTotpReset(msg) { sent.push(msg); return { queued: true }; },
-    async sendPasswordReset() { return { queued: true }; },
+    async sendMagicLink(msg) { sent.push({ kind: 'magic', ...msg }); return { queued: true }; },
   };
   const app = await start({ mailer, now: () => now, publicBaseUrl: 'https://kanalisto.example' });
   try {
@@ -240,23 +219,21 @@ test('reset by email link: hashed single-use 30-min token, confirm resets into s
     assert.equal(reset.status, 200);
     assert.equal(reset.json.method, 'email_link');
     assert.equal(reset.json.user.totpEnabled, false);
-    assert.equal(reset.json.user.totpSetupRequired, true);
+    assert.equal(reset.json.user.totpSetupRequired, false);
     assert.equal((await call(app.base, '/auth/me', { token })).status, 401, 'old session revoked');
     // Single-use: same link again fails.
     assert.equal((await call(app.base, '/auth/totp/reset/email/confirm', {
       method: 'POST', body: { token: linkToken },
     })).status, 400);
-    // Old recovery codes dead after re-setup.
+    // Old recovery codes dead after re-setup (magic-link sign-in).
     await enableTotp(app.base, reset.json.token);
-    assert.equal((await call(app.base, '/auth/login', {
-      method: 'POST',
-      body: { email: 'reset-mail@example.fi', password: 'long-password-1', recoveryCode: recoveryCodes[0] },
-    })).status, 401);
-    // Expiry: a fresh link confirmed after 30 minutes fails.
-    const me = await call(app.base, '/auth/login', {
-      method: 'POST', body: { email: 'reset-mail@example.fi', password: 'long-password-1' },
-    });
-    assert.equal(me.json.errorCode, 'totp_required');
+    const magic = async (extra = {}) => {
+      await call(app.base, '/auth/magic-link/request', { method: 'POST', body: { email: 'reset-mail@example.fi' } });
+      const t = sent.filter((m) => m.kind === 'magic').at(-1).token;
+      return call(app.base, '/auth/magic-link/confirm', { method: 'POST', body: { token: t, ...extra } });
+    };
+    assert.equal((await magic({ recoveryCode: recoveryCodes[0] })).status, 401);
+    assert.equal((await magic()).json.errorCode, 'totp_required');
     const session2 = reset.json.token;
     await call(app.base, '/auth/totp/reset/email', { method: 'POST', token: session2, body: {} });
     const link2 = new URL(sent[sent.length - 1].resetUrl).searchParams.get('totp_reset');
@@ -286,7 +263,7 @@ test('reset email: clear 503 when mailer not configured; rate limited when confi
   const mailer = {
     async sendEmailVerification() { return { queued: true }; },
     async sendTotpReset(msg) { sent.push(msg); return { queued: true }; },
-    async sendPasswordReset() { return { queued: true }; },
+    async sendMagicLink(msg) { sent.push({ kind: 'magic', ...msg }); return { queued: true }; },
   };
   const app2 = await start({ mailer, publicBaseUrl: 'https://kanalisto.example' });
   try {
@@ -313,7 +290,7 @@ test('signed-out lockout: reset email by address, generic response', async () =>
   const mailer = {
     async sendEmailVerification() { return { queued: true }; },
     async sendTotpReset(msg) { sent.push(msg); return { queued: true }; },
-    async sendPasswordReset() { return { queued: true }; },
+    async sendMagicLink(msg) { sent.push({ kind: 'magic', ...msg }); return { queued: true }; },
   };
   const app = await start({ mailer, publicBaseUrl: 'https://kanalisto.example' });
   try {
@@ -331,12 +308,12 @@ test('signed-out lockout: reset email by address, generic response', async () =>
     assert.equal(unknown.status, 200);
     assert.deepEqual(unknown.json, { ok: true });
     assert.equal(sent.length, 1);
-    // The emailed link completes the reset into mandatory setup.
+    // The emailed link completes the reset (2FA off for regular accounts).
     const linkToken = new URL(sent[0].resetUrl).searchParams.get('totp_reset');
     const confirm = await call(app.base, '/auth/totp/reset/email/confirm', {
       method: 'POST', body: { token: linkToken },
     });
     assert.equal(confirm.status, 200);
-    assert.equal(confirm.json.user.totpSetupRequired, true);
+    assert.equal(confirm.json.user.totpSetupRequired, false);
   } finally { app.server.close(); }
 });

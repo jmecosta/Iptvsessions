@@ -3,17 +3,17 @@ const test = require('node:test');
 const assert = require('node:assert/strict');
 const crypto = require('node:crypto');
 const { buildServer } = require('../server');
+const { mintSession, capturingMailer } = require('./passwordless-helper');
 const { DataProtector } = require('../src/data-protection');
 const totp = require('../src/totp');
 
-const FAST = { N: 1024, r: 8, p: 1, keylen: 32 };
 const PROTECTOR = new DataProtector({
   pepper: 'test-pepper-at-least-32-characters-long',
   encryptionKey: Buffer.alloc(32, 9).toString('base64'),
 });
 
 async function start(opts = {}) {
-  const built = buildServer({ passwordParams: FAST, protector: PROTECTOR, ...opts });
+  const built = buildServer({ protector: PROTECTOR, ...opts });
   await new Promise((r) => built.server.listen(0, '127.0.0.1', r));
   return { ...built, base: `http://127.0.0.1:${built.server.address().port}` };
 }
@@ -29,18 +29,17 @@ async function call(base, path, { method = 'GET', token, body } = {}) {
 test('email/subject stored hashed+encrypted only; export + delete cascade', async () => {
   const app = await start();
   try {
-    const reg = await call(app.base, '/auth/register', {
-      method: 'POST', body: { email: 'Person@Example.fi', password: 'long-password-1' },
-    });
+    const reg = mintSession(app, 'Person@Example.fi');
     assert.equal(reg.status, 201);
     assert.equal(reg.json.user.email, 'person@example.fi'); // transient display
     const stored = JSON.stringify([...app.userRepository.users.values()]);
     assert.ok(!stored.includes('person@example.fi'), 'no plaintext email at rest');
     assert.ok(stored.includes('emailHash') && stored.includes('aes-256-gcm'));
     // Security headers on API responses.
-    assert.match(reg.headers.get('content-security-policy'), /frame-ancestors 'none'/);
-    assert.equal(reg.headers.get('x-content-type-options'), 'nosniff');
-    assert.equal(reg.headers.get('cache-control'), 'no-store');
+    const meRes = await call(app.base, '/auth/me', { token: reg.json.token });
+    assert.match(meRes.headers.get('content-security-policy'), /frame-ancestors 'none'/);
+    assert.equal(meRes.headers.get('x-content-type-options'), 'nosniff');
+    assert.equal(meRes.headers.get('cache-control'), 'no-store');
     const token = reg.json.token;
     const exp = await call(app.base, '/auth/me/export', { token });
     assert.equal(exp.status, 200);
@@ -50,7 +49,7 @@ test('email/subject stored hashed+encrypted only; export + delete cascade', asyn
     assert.equal(exp.json.account.shareTrending, false); // consent in export
     assert.equal(exp.json.catalogues, undefined); // zero catalogue metadata
     const del = await call(app.base, '/auth/me', {
-      method: 'DELETE', token, body: { password: 'long-password-1' },
+      method: 'DELETE', token, body: { confirmation: 'DELETE' },
     });
     assert.equal(del.status, 200);
     assert.equal(app.userRepository.countUsers(), 0);
@@ -63,13 +62,14 @@ test('legacy plaintext user/identity rows migrate to hashed', async () => {
   const { InMemorySessionRepository } = require('../src/repositories/in-memory-session-repository');
   const { AuthService } = require('../src/services/auth-service');
   const users = new InMemoryUserRepository();
-  users.saveUser({ id: 'old1', email: 'old@example.fi', passwordHash: null, emailVerified: false, createdAt: 't' });
+  users.saveUser({ id: 'old1', email: 'old@example.fi', passwordHash: 'scrypt$legacy', emailVerified: false, createdAt: 't' });
   const auth = new AuthService({
     userRepository: users, sessionRepository: new InMemorySessionRepository(),
-    passwordParams: FAST, protector: PROTECTOR,
+    protector: PROTECTOR,
   });
   const migrated = users.getUserById('old1');
   assert.equal(migrated.email, undefined);
+  assert.ok(!('passwordHash' in migrated), 'legacy password hash deleted');
   assert.equal(migrated.emailVerified, true); // grandfathered
   assert.equal(auth.getAccountByEmail('old@example.fi').id, 'old1');
   assert.equal(auth.publicUser(migrated).email, 'old@example.fi');
@@ -79,13 +79,13 @@ test('email confirmation: hashed token, unverified limits with mailer', async ()
   const sent = [];
   const mailer = {
     async sendEmailVerification(msg) { sent.push(msg); return { queued: true }; },
-    async sendPasswordReset() { return { queued: true }; },
+    async sendMagicLink(msg) { sent.push(msg); return { queued: true }; },
   };
   const app = await start({ mailer });
   try {
-    const reg = await call(app.base, '/auth/register', {
-      method: 'POST', body: { email: 'new@example.fi', password: 'long-password-1' },
-    });
+    const reg = mintSession(app, 'new@example.fi', { emailVerified: false });
+    await app.authService._sendVerification(
+      app.authService.getAccountByEmail('new@example.fi'), 'new@example.fi');
     assert.equal(reg.json.user.emailVerified, false);
     assert.equal(sent.length, 1);
     const stored = JSON.stringify([...app.userRepository.users.values()]);
@@ -114,12 +114,16 @@ test('email confirmation: hashed token, unverified limits with mailer', async ()
   } finally { app.server.close(); }
 });
 
-test('TOTP setup/confirm/login/recovery single-use', async () => {
-  const app = await start();
+test('TOTP setup/confirm/magic-login/recovery single-use', async () => {
+  const mailer = capturingMailer();
+  const app = await start({ mailer, publicBaseUrl: 'https://kanalisto.example' });
+  const magic = async (extra = {}) => {
+    await call(app.base, '/auth/magic-link/request', { method: 'POST', body: { email: 'totp@example.fi' } });
+    const token = mailer.sent.filter((m) => m.kind === 'magic').at(-1).token;
+    return call(app.base, '/auth/magic-link/confirm', { method: 'POST', body: { token, ...extra } });
+  };
   try {
-    const reg = await call(app.base, '/auth/register', {
-      method: 'POST', body: { email: 'totp@example.fi', password: 'long-password-1' },
-    });
+    const reg = mintSession(app, 'totp@example.fi');
     const setup = await call(app.base, '/auth/totp/setup', { method: 'POST', token: reg.json.token, body: {} });
     assert.equal(setup.status, 200);
     const code = totp.codeAt(setup.json.secret, Date.now());
@@ -131,26 +135,15 @@ test('TOTP setup/confirm/login/recovery single-use', async () => {
     const stored = JSON.stringify([...app.userRepository.users.values()]);
     assert.ok(!stored.includes(setup.json.secret), 'totp secret encrypted');
     assert.ok(!stored.includes(confirm.json.recoveryCodes[0]), 'recovery hashed');
-    const noCode = await call(app.base, '/auth/login', {
-      method: 'POST', body: { email: 'totp@example.fi', password: 'long-password-1' },
-    });
+    const noCode = await magic();
     assert.equal(noCode.status, 401);
     assert.equal(noCode.json.errorCode, 'totp_required');
-    const withCode = await call(app.base, '/auth/login', {
-      method: 'POST',
-      body: { email: 'totp@example.fi', password: 'long-password-1', totpCode: totp.codeAt(setup.json.secret, Date.now()) },
-    });
+    const withCode = await magic({ totpCode: totp.codeAt(setup.json.secret, Date.now()) });
     assert.equal(withCode.status, 200);
     const recovery = confirm.json.recoveryCodes[0];
-    const withRecovery = await call(app.base, '/auth/login', {
-      method: 'POST',
-      body: { email: 'totp@example.fi', password: 'long-password-1', recoveryCode: recovery },
-    });
+    const withRecovery = await magic({ recoveryCode: recovery });
     assert.equal(withRecovery.status, 200);
-    const reuse = await call(app.base, '/auth/login', {
-      method: 'POST',
-      body: { email: 'totp@example.fi', password: 'long-password-1', recoveryCode: recovery },
-    });
+    const reuse = await magic({ recoveryCode: recovery });
     assert.equal(reuse.status, 401); // single-use
   } finally { app.server.close(); }
 });
@@ -161,12 +154,8 @@ test('admin: allowlist + mandatory 2FA, pseudonymous list, disable/delete audite
   const audit = new AuditLogger({ protector: PROTECTOR, sink: (l) => auditLines.push(l) });
   const app = await start({ adminEmails: ['admin@example.fi'], audit });
   try {
-    const admin = await call(app.base, '/auth/register', {
-      method: 'POST', body: { email: 'admin@example.fi', password: 'long-password-1' },
-    });
-    const user = await call(app.base, '/auth/register', {
-      method: 'POST', body: { email: 'user@example.fi', password: 'long-password-1' },
-    });
+    const admin = mintSession(app, 'admin@example.fi');
+    const user = mintSession(app, 'user@example.fi');
     // Non-admin forbidden; admin without 2FA blocked with setup code.
     assert.equal((await call(app.base, '/admin/users', { token: user.json.token })).status, 403);
     const blocked = await call(app.base, '/admin/users', { token: admin.json.token });
@@ -178,10 +167,7 @@ test('admin: allowlist + mandatory 2FA, pseudonymous list, disable/delete audite
       method: 'POST', token: admin.json.token,
       body: { code: totp.codeAt(setup.json.secret, Date.now()) },
     });
-    const adminLogin = await call(app.base, '/auth/login', {
-      method: 'POST',
-      body: { email: 'admin@example.fi', password: 'long-password-1', totpCode: totp.codeAt(setup.json.secret, Date.now()) },
-    });
+    const adminLogin = mintSession(app, 'admin@example.fi');
     const list = await call(app.base, '/admin/users', { token: adminLogin.json.token });
     assert.equal(list.status, 200);
     assert.equal(list.json.users.length, 2);
@@ -191,10 +177,7 @@ test('admin: allowlist + mandatory 2FA, pseudonymous list, disable/delete audite
     const disable = await call(app.base, `/admin/users/${target.id}/disable`,
       { method: 'POST', token: adminLogin.json.token, body: {} });
     assert.equal(disable.json.status, 'disabled');
-    const userLogin = await call(app.base, '/auth/login', {
-      method: 'POST', body: { email: 'user@example.fi', password: 'long-password-1' },
-    });
-    assert.equal(userLogin.status, 401); // disabled cannot sign in
+    assert.equal(app.authService.authenticate(user.json.token), null); // disabled sessions revoked
     const del = await call(app.base, `/admin/users/${target.id}`,
       { method: 'DELETE', token: adminLogin.json.token });
     assert.equal(del.status, 200);
@@ -203,13 +186,18 @@ test('admin: allowlist + mandatory 2FA, pseudonymous list, disable/delete audite
   } finally { app.server.close(); }
 });
 
-test('facebook hidden, google only; retention prunes expired', async () => {
+test('providers google/apple/microsoft listed; retention prunes expired', async () => {
   const app = await start({
-    oauth: { googleClientId: 'g', googleClientSecret: 's', facebookClientId: 'f', facebookClientSecret: 's', redirectBase: 'https://x.example' },
+    oauth: { googleClientId: 'g', googleClientSecret: 's', redirectBase: 'https://x.example' },
   });
   try {
     const providers = await call(app.base, '/auth/providers');
-    assert.deepEqual(providers.json.providers, [{ name: 'google', enabled: true }]);
+    assert.deepEqual(providers.json.providers, [
+      { name: 'google', enabled: true },
+      { name: 'apple', enabled: false },
+      { name: 'microsoft', enabled: false },
+    ]);
+    assert.equal(providers.json.magicLinkEnabled, false);
     assert.equal(providers.json.mailerEnabled, false); // no mailer in test env
     const fb = await call(app.base, '/auth/oauth/facebook/start');
     assert.equal(fb.status, 404);
@@ -242,12 +230,10 @@ test('production refuses boot without pepper/encryption key; card fields rejecte
   assert.ok(crypto.randomBytes(1));
 });
 
-test('2FA mandatory for all: pair/playlist/admin blocked until setup, no disable', async () => {
+test('2FA mandatory for admins, optional for regular accounts', async () => {
   const app = await start({ adminEmails: ['boss@example.fi'] });
   try {
-    const reg = await call(app.base, '/auth/register', {
-      method: 'POST', body: { email: 'boss@example.fi', password: 'long-password-1' },
-    });
+    const reg = mintSession(app, 'boss@example.fi');
     assert.equal(reg.json.user.totpEnabled, false);
     assert.equal(reg.json.user.totpSetupRequired, true);
     const me = await call(app.base, '/auth/me', { token: reg.json.token });
@@ -284,18 +270,18 @@ test('2FA mandatory for all: pair/playlist/admin blocked until setup, no disable
     });
     assert.equal(claim2.status, 200);
     assert.equal((await call(app.base, '/admin/users', { token: reg.json.token })).status, 200);
-    // No opt-out, even with password + valid code.
+    // Admin cannot opt out, even with a valid code.
     const disable = await call(app.base, '/auth/totp/disable', {
       method: 'POST', token: reg.json.token,
-      body: { password: 'long-password-1', totpCode: totp.codeAt(setup.json.secret, Date.now()) },
+      body: { totpCode: totp.codeAt(setup.json.secret, Date.now()) },
     });
     assert.equal(disable.status, 400);
-    assert.match(disable.json.error, /required for every/);
-    // Google/social accounts get the same forced-setup flag.
-    const social = app.authService.createSocialAccount(
+    assert.match(disable.json.error, /required for admin/);
+    // Regular passwordless accounts: 2FA optional, can pair immediately.
+    const social = app.authService.createPasswordlessAccount(
       { email: 'google@example.fi', emailVerified: true });
     const issued = app.authService.issueSessionForUser(social, 'google@example.fi');
-    assert.equal(issued.user.totpSetupRequired, true);
+    assert.equal(issued.user.totpSetupRequired, false);
   } finally { app.server.close(); }
 });
 
@@ -303,23 +289,19 @@ test('admin area: search/detail/reveal/reset-2fa/verify/resend/audit', async () 
   const sent = [];
   const mailer = { async sendEmailVerification(m) { sent.push(m); return { queued: true }; },
     async sendTotpReset() { return { queued: true }; },
-    async sendPasswordReset() { return { queued: true }; } };
+    async sendMagicLink() { return { queued: true }; } };
   const auditLines = [];
   const { AuditLogger } = require('../src/audit-log');
   const audit = new AuditLogger({ protector: PROTECTOR, sink: (l) => auditLines.push(l) });
   const app = await start({ adminEmails: ['boss@example.fi'], audit, mailer });
   try {
-    const admin = await call(app.base, '/auth/register', { method: 'POST',
-      body: { email: 'boss@example.fi', password: 'long-password-1' } });
+    const admin = mintSession(app, 'boss@example.fi', { emailVerified: false });
     const setup = await call(app.base, '/auth/totp/setup', { method: 'POST', token: admin.json.token, body: {} });
     await call(app.base, '/auth/totp/confirm', { method: 'POST', token: admin.json.token,
       body: { code: totp.codeAt(setup.json.secret, Date.now()) } });
-    const login = await call(app.base, '/auth/login', { method: 'POST',
-      body: { email: 'boss@example.fi', password: 'long-password-1',
-        totpCode: totp.codeAt(setup.json.secret, Date.now()) } });
+    const login = mintSession(app, 'boss@example.fi');
     const tok = login.json.token;
-    const user = await call(app.base, '/auth/register', { method: 'POST',
-      body: { email: 'person@example.fi', password: 'long-password-1' } });
+    const user = mintSession(app, 'person@example.fi', { emailVerified: false });
     const usetup = await call(app.base, '/auth/totp/setup', { method: 'POST', token: user.json.token, body: {} });
     await call(app.base, '/auth/totp/confirm', { method: 'POST', token: user.json.token,
       body: { code: totp.codeAt(usetup.json.secret, Date.now()) } });

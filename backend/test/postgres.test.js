@@ -11,13 +11,13 @@ try { ({ newDb } = require('pg-mem')); } catch { newDb = null; }
 const { PostgresStore } = require('../src/repositories/postgres-store');
 const { createPostgresRepositories } = require('../src/repositories/postgres-repositories');
 const { buildServerAsync } = require('../server');
+const { sessionFor } = require('./passwordless-helper');
 const { DataProtector } = require('../src/data-protection');
 const PROTECTOR = new DataProtector({
   pepper: 'test-pepper-at-least-32-characters-long',
   encryptionKey: Buffer.alloc(32, 7).toString('base64'),
 });
 
-const FAST = { N: 1024, r: 8, p: 1, keylen: 32 };
 
 function freshPool() {
   const db = newDb({ noAstCoverageCheck: true }); // pg-mem constraint AST false positives
@@ -31,7 +31,7 @@ test('postgres repositories survive a restart (users/sessions/devices/blobs/tren
     const store = new PostgresStore({ pool, logger: { error() {} }, protector: PROTECTOR });
     const repos = await createPostgresRepositories(store, { protector: PROTECTOR });
 
-    repos.userRepository.saveUser({ id: 'u1', emailHash: PROTECTOR.emailHash('a@example.com'), emailEnc: PROTECTOR.encryptString('a@example.com'), passwordHash: 'scrypt$fake', emailVerified: false, createdAt: '2026-12-25T00:00:00Z' });
+    repos.userRepository.saveUser({ id: 'u1', emailHash: PROTECTOR.emailHash('a@example.com'), emailEnc: PROTECTOR.encryptString('a@example.com'), emailVerified: false, createdAt: '2026-12-25T00:00:00Z' });
     repos.sessionRepository.saveSession({ tokenHash: 'hash1', userId: 'u1', createdAt: 1, expiresAt: Date.now() + 60000 });
     repos.sessionRepository.saveSession({ tokenHash: 'expired', userId: 'u1', createdAt: 1, expiresAt: Date.now() - 1000 });
     repos.deviceRepository.saveDevice({ id: 'd1', name: 'LG TV', ownerUserId: 'u1', commands: [], shareTrending: true, state: { status: 'idle', updatedAt: null } });
@@ -82,17 +82,15 @@ test('postgres repositories survive a restart (users/sessions/devices/blobs/tren
 test('buildServerAsync with DATABASE_URL pool: account survives restart, health says postgres',
   { skip: !newDb && 'pg-mem not installed' }, async () => {
     const pool = freshPool();
-    const first = await buildServerAsync({ pgPool: pool, passwordParams: FAST });
-    const reg = await first.authService.register(
-      { email: 'jorge@example.com', password: 'correct horse battery' }, { sourceKey: 'test' });
+    const first = await buildServerAsync({ pgPool: pool, });
+    const reg = sessionFor(first.authService, 'jorge@example.com');
     assert.ok(reg.token);
     await first.postgresStore.flush();
 
-    const second = await buildServerAsync({ pgPool: pool, passwordParams: FAST });
+    const second = await buildServerAsync({ pgPool: pool, });
     // Same session token still valid, same account can log in again.
     assert.equal(second.authService.authenticate(reg.token).email, 'jorge@example.com');
-    const login = second.authService.login(
-      { email: 'jorge@example.com', password: 'correct horse battery' }, { sourceKey: 'test' });
+    const login = sessionFor(second.authService, 'jorge@example.com');
     assert.equal(login.user.email, 'jorge@example.com');
     // No sample catalogue is seeded (zero backend catalogue metadata).
     assert.equal(second.catalogueService, undefined);
@@ -107,18 +105,16 @@ test('buildServerAsync with DATABASE_URL pool: account survives restart, health 
   });
 
 test('no DATABASE_URL: in-memory fallback unchanged', async () => {
-  const built = await buildServerAsync({ databaseUrl: '', passwordParams: FAST });
+  const built = await buildServerAsync({ databaseUrl: '', });
   assert.equal(built.postgresStore, undefined);
-  const reg = await built.authService.register(
-    { email: 'local@example.com', password: 'correct horse battery' }, { sourceKey: 'test' });
+  const reg = sessionFor(built.authService, 'local@example.com');
   assert.ok(reg.token);
 });
 
 test('GET /devices/:id/info: account email + device + storage, no catalogue/credentials', async () => {
   const { buildServer } = require('../server');
-  const built = buildServer({ passwordParams: FAST });
-  const reg = await built.authService.register(
-    { email: 'owner@example.com', password: 'correct horse battery' }, { sourceKey: 't' });
+  const built = buildServer({ });
+  const reg = sessionFor(built.authService, 'owner@example.com');
   const pairing = built.pairingService.createPairing({ deviceName: 'LG TV', platform: 'webos' });
   built.pairingService.claimPairing(pairing.pairingCode,
     { userId: reg.user.id, sourceKey: 't' });
@@ -172,7 +168,7 @@ test('zero-metadata migration: legacy catalogues/prefs/trending deleted, device 
     store.put('credential_relays', 'd1', { id: 'r1', deviceId: 'd1', catalogueId: 'cat-1',
       purpose: 'credentials', ciphertext: 'abc', expiresAt: Date.now() + 60000, deliveredAt: null });
     store.put('users', 'u1', { id: 'u1', emailHash: PROTECTOR.emailHash('a@example.com'),
-      emailEnc: PROTECTOR.encryptString('a@example.com'), passwordHash: 'x', createdAt: 't' });
+      emailEnc: PROTECTOR.encryptString('a@example.com'), createdAt: 't' });
     await store.flush();
 
     const store2 = new PostgresStore({ pool, logger: { error() {} }, protector: PROTECTOR });

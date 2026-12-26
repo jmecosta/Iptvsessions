@@ -29,9 +29,9 @@ class OAuthService {
     now = () => Date.now(),
     protector = null,
     audit = null,
-    // Facebook provider code is retained but disabled/hidden for now:
-    // only Google (+ email/password) is offered. Re-enable by listing it.
-    enabledProviders = ['google'],
+    // Passwordless: Google primary, Apple + Microsoft, email magic link
+    // (AuthService). No Kanalisto passwords anywhere.
+    enabledProviders = ['google', 'apple', 'microsoft'],
   } = {}) {
     if (!identityRepository) throw new Error('OAuthService requires an identityRepository');
     if (!authService) throw new Error('OAuthService requires an authService');
@@ -105,7 +105,7 @@ class OAuthService {
       const linked = this.identities.listIdentitiesForUser(linkUserId)
         .some((i) => i.provider === providerName);
       if (!linked) {
-        throw httpError(400, 'Link Google first, or reset two-factor with your password or a recovery code');
+        throw httpError(400, 'Link this provider first, or reset two-factor with a recovery code or email link');
       }
     } else if (purpose) {
       throw httpError(400, 'Unknown sign-in purpose');
@@ -135,7 +135,7 @@ class OAuthService {
 
   // Provider callback. Returns {exchangeCode, provider} for the frontend
   // redirect; the session itself is only released via exchange().
-  async complete(providerName, { code, state, error } = {}) {
+  async complete(providerName, { code, state, error, formUser } = {}) {
     const provider = this._provider(providerName);
     if (error) throw httpError(401, 'Sign-in was cancelled or denied');
     if (!code || !state) throw httpError(400, 'Missing authorization code or state');
@@ -144,12 +144,15 @@ class OAuthService {
     if (!pending || pending.provider !== providerName || this.now() > pending.expiresAt) {
       throw httpError(400, 'Sign-in state expired or invalid. Try again.');
     }
-    const accessToken = await provider.exchangeCode({
+    const exchanged = await provider.exchangeCode({
       code,
       codeVerifier: pending.codeVerifier,
       redirectUri: this._redirectUri(providerName),
+      nonce: pending.nonce,
     }, this.http);
-    const profile = await provider.fetchProfile(accessToken, this.http);
+    const accessToken = typeof exchanged === 'string' ? exchanged : exchanged.accessToken;
+    const claims = typeof exchanged === 'string' ? null : exchanged.claims;
+    const profile = await provider.fetchProfile(accessToken, this.http, { claims, formUser });
     // accessToken goes out of scope here; never stored or logged.
     if (pending.purpose === 'totp_reset') {
       // Strict: the reauthenticated identity must already be linked to
@@ -160,7 +163,7 @@ class OAuthService {
         providerName, this.protector.subjectHash(providerName, profile.subject));
       if (!identity || identity.userId !== pending.linkUserId) {
         if (this.audit) this.audit.log('account.totp_reset', { userId: pending.linkUserId, outcome: 'denied:google_reauth' });
-        throw httpError(403, 'That Google account is not linked to this Kanalisto account');
+        throw httpError(403, 'That provider account is not linked to this Kanalisto account');
       }
       const resetCode = newToken();
       this.pendingTotpResets.set(sha256(resetCode), {
@@ -205,15 +208,15 @@ class OAuthService {
         user = byEmail; // verified-email linking
         if (!user.emailVerified) user.emailVerified = true;
       } else if (byEmail) {
-        // Unverified provider email must not hijack a password account.
-        throw httpError(409, 'An account with this email already exists. Sign in with your password, then link the provider from your account page.');
+        // Unverified provider email must not hijack an existing account.
+        throw httpError(409, 'An account with this email already exists. Sign in with Google or an email magic link, then link this provider from your account page.');
       } else {
-        user = this.auth.createSocialAccount({
+        user = this.auth.createPasswordlessAccount({
           email: profile.email, emailVerified: profile.emailVerified,
         });
       }
     } else {
-      throw httpError(400, 'Provider did not share an email address. Allow email access and try again, or use email + password.');
+      throw httpError(400, 'Provider did not share an email address. Allow email access and try again, or use an email magic link.');
     }
     this.identities.saveIdentity({
       id: crypto.randomUUID(),
@@ -227,7 +230,7 @@ class OAuthService {
     return user;
   }
 
-  // One-time swap: exchange code -> session (same shape as password login).
+  // One-time swap: exchange code -> session.
   exchange(exchangeCode, { totpCode, recoveryCode } = {}) {
     if (!exchangeCode) throw httpError(400, 'Missing exchange code');
     const pending = this.pendingExchanges.get(sha256(exchangeCode));
@@ -291,9 +294,9 @@ class OAuthService {
     if (!linked.some((i) => i.provider === providerName)) {
       throw httpError(404, 'Provider not linked');
     }
-    if (linked.length === 1 && !this.auth.hasPassword(userId)) {
-      throw httpError(400, 'Cannot unlink your only sign-in method. Set a password first.');
-    }
+    // Unlinking the last provider is safe: the account email always
+    // remains as a magic-link sign-in method.
+    void linked;
     this.identities.deleteIdentity(userId, providerName);
     if (this.audit) this.audit.log('account.oauth_unlink', { userId });
     return { unlinked: providerName };

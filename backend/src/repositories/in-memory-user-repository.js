@@ -2,10 +2,10 @@
 // UserRepository interface (duck-typed, dependency-inverted):
 //   saveUser(user), getUserById(id), getUserByEmailHash(hash), deleteUser(id), listUsers()
 // Production swaps this in-memory implementation for a DB-backed one.
-// Stored user: {id, emailHash, emailEnc, passwordHash, emailVerified,
+// Stored user: {id, emailHash, emailEnc, emailVerified,
 // createdAt}. Plaintext email is NEVER stored (HMAC lookup + optional
 // AES-GCM display copy, src/data-protection.js).
-// Plaintext passwords are never stored (see src/passwords.js).
+// Passwordless: no password field exists.
 
 class InMemoryUserRepository {
   constructor() { this.users = new Map(); }

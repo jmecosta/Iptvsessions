@@ -77,7 +77,6 @@ test('icon generator emits valid PNGs at install sizes', () => {
 async function withServer(fn) {
   const { pwa, landing, scripts } = fixture();
   const app = buildServer({
-    passwordParams: { N: 1024, r: 8, p: 1 },
     staticMounts: [
       { prefix: '/landing', root: landing },
       { prefix: '/downloads', root: scripts, allowedExtensions: ['.sh'] },
@@ -148,8 +147,8 @@ test('HTTP: API still wins over static; traversal + unknown paths 404, no leaks'
       method: 'POST', headers: { 'content-type': 'application/json' },
       body: JSON.stringify({ email: 'phone@example.fi', password: 'correct horse battery' }),
     });
-    assert.equal(register.status, 201);
-    assert.ok((await register.json()).token);
+    assert.equal(register.status, 410); // passwordless
+    assert.equal((await register.json()).errorCode, 'passwordless');
 
     for (const evil of ['/../secret.txt', '/%2e%2e/secret.txt', '/.env', '/nope.html', '/auth/nope']) {
       const res = await fetch(`${base}${evil}`);

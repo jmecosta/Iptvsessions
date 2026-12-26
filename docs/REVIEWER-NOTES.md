@@ -25,7 +25,7 @@ and play on their own TV.
 The backend stores **no** channel/movie/series names, groups, logos,
 posters, stream URLs/templates, provider hostnames/hashes, favourites,
 now-playing titles, and never playlist credentials. It stores only:
-account data (hashed/encrypted email, password hash, mandatory 2FA),
+account data (hashed/encrypted email, provider subject hashes, no stored passwords, admin-only mandatory 2FA),
 paired-device records, billing IDs/status from the payment provider,
 end-to-end ciphertext relay blobs, and account sync preferences
 limited to country/topic/order choices (generic codes/topics only —

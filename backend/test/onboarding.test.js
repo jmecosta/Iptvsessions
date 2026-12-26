@@ -6,6 +6,7 @@ const test = require('node:test');
 const assert = require('node:assert/strict');
 const { webcrypto } = require('node:crypto');
 const { buildServer } = require('../server');
+const { mintSession, sessionFor } = require('./passwordless-helper');
 const { enableTotp } = require('./totp-helper');
 
 const subtle = webcrypto.subtle;
@@ -66,13 +67,12 @@ async function decryptOnTv(privateKey, relay) {
 }
 
 function makeApp(now) {
-  return buildServer({ now, passwordParams: { N: 1024, r: 8, p: 1 } });
+  return buildServer({ now, });
 }
 
 async function pairedTv(app, publicJwk, email = 'owner@example.fi') {
   const tv = app.pairingService.createPairing({ deviceName: 'LG TV', platform: 'webos', publicKeyJwk: publicJwk });
-  const { user, token } = await app.authService.register(
-    { email, password: 'correct horse battery' }, { sourceKey: 'test' });
+  const { user, token } = sessionFor(app.authService, email);
   const claim = app.pairingService.claimPairing(tv.pairingCode, { userId: user.id, sourceKey: 'test' });
   return { tv, user, token, claim };
 }
@@ -180,8 +180,7 @@ test('cross-user isolation: other account cannot add playlist, read device, or u
   const app = makeApp();
   const { publicJwk } = await rsaKeypair();
   const { tv, claim } = await pairedTv(app, publicJwk);
-  const other = await app.authService.register(
-    { email: 'other@example.fi', password: 'correct horse battery' }, { sourceKey: 'test' });
+  const other = sessionFor(app.authService, 'other@example.fi');
   const encryptedCredentials = await encryptForTv(claim.publicKeyJwk, FAKE);
   assert.throws(() => app.onboardingService.addPlaylist(tv.deviceId, other.user.id, {
     mode: 'encrypted-import', encryptedCredentials,
@@ -236,9 +235,7 @@ test('HTTP flow: pairing, claim, playlist, relay fetch/ack, ready', async () => 
     assert.equal(pairing.status, 201);
     const { deviceId, deviceToken, pairingCode } = pairing.json;
 
-    const reg = await call('/auth/register', {
-      method: 'POST', body: { email: 'http@example.fi', password: 'correct horse battery' },
-    });
+    const reg = mintSession(app, 'http@example.fi');
     await enableTotp(base, reg.json.token);
     const claim = await call('/pairing/claim', {
       method: 'POST', token: reg.json.token, body: { code: pairingCode },
@@ -367,9 +364,7 @@ test('HTTP tv-fetch flow: playlist mode, relay, catalogue 410, error, ready', as
       method: 'POST', body: { deviceName: 'LG TV', platform: 'webos', publicKeyJwk: publicJwk },
     });
     const { deviceId, deviceToken, pairingCode } = pairing.json;
-    const reg = await call('/auth/register', {
-      method: 'POST', body: { email: 'tvfetch@example.fi', password: 'correct horse battery' },
-    });
+    const reg = mintSession(app, 'tvfetch@example.fi');
     await enableTotp(base, reg.json.token);
     const claim = await call('/pairing/claim', {
       method: 'POST', token: reg.json.token, body: { code: pairingCode },

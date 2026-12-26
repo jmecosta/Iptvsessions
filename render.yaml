@@ -30,16 +30,28 @@ services:
       # Unset = in-memory storage, accounts reset on restart.
       - key: DATABASE_URL
         sync: false
-      # Social login (docs/AUTH-SOCIAL.md). Set values in Render dashboard;
+      # Passwordless sign-in (docs/AUTH-SOCIAL.md). Set values in Render;
       # buttons stay disabled until all of a provider's vars exist.
       - key: GOOGLE_CLIENT_ID
         sync: false
       - key: GOOGLE_CLIENT_SECRET
         sync: false
-      # Facebook login disabled/hidden for now; vars kept for later.
-      - key: FACEBOOK_CLIENT_ID
+      # Apple (Services ID + team/key/.p8) and Microsoft (Entra) —
+      # passwordless sign-in, docs/AUTH-SOCIAL.md. Buttons stay
+      # disabled until a provider's vars exist.
+      - key: APPLE_CLIENT_ID
         sync: false
-      - key: FACEBOOK_CLIENT_SECRET
+      - key: APPLE_TEAM_ID
+        sync: false
+      - key: APPLE_KEY_ID
+        sync: false
+      - key: APPLE_PRIVATE_KEY
+        sync: false
+      - key: MICROSOFT_CLIENT_ID
+        sync: false
+      - key: MICROSOFT_CLIENT_SECRET
+        sync: false
+      - key: MICROSOFT_TENANT
         sync: false
       - key: OAUTH_REDIRECT_BASE
         sync: false
@@ -56,7 +68,7 @@ services:
       # Admin allowlist (comma-separated emails; admins must enable 2FA).
       - key: ADMIN_EMAILS
         sync: false
-      # Email confirmation: Resend (preferred) or SMTP. MAIL_FROM required.
+      # Magic-link sign-in + email: Resend (preferred) or SMTP. MAIL_FROM required.
       - key: RESEND_API_KEY
         sync: false
       - key: SMTP_URL

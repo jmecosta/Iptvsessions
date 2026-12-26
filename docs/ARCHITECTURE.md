@@ -45,7 +45,7 @@ playable URLs, no logins, no provider list.
 | Sync preferences (country/topic/order only) | ✅ allowlisted subset, AES-GCM at rest | ✅ local duplicate, merged on poll | ✅ local duplicate, push/pull |
 | Trending | blinded epoch token + day counts, >=5 threshold | computes tokens locally | computes tokens locally |
 | Kanalisto account email | HMAC hash + AES-GCM copy | ❌ | sign-in form |
-| Passwords/session/device tokens | hashes only | device token | session token |
+| Session/device tokens (no Kanalisto passwords exist) | hashes only | device token | session token |
 | Video | ❌ never through backend | provider -> TV-local proxy/direct -> player | — |
 
 ## Blinded trending
@@ -69,8 +69,9 @@ OPRF would remove this but cannot batch-match a 57k catalogue feasibly.
 
 ## Account auth
 
-Email + password / Google accounts, scrypt passwords, hash-only session
-tokens, mandatory TOTP 2FA, admin allowlist (see AGENTS.md/PRIVACY.md).
+Passwordless accounts (Google primary, Apple/Microsoft OAuth,
+magic-link email), hash-only session tokens, TOTP 2FA optional for
+users and mandatory for admins, admin allowlist (AGENTS.md/PRIVACY.md).
 Authorization: a user controls only their own devices/blobs (others
 answer 404). Public without account: `GET /health`, `POST /pairing`.
 GDPR erasure deletes account, sessions, devices, encrypted blobs/prefs.

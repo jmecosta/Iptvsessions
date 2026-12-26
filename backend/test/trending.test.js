@@ -7,6 +7,7 @@ const crypto = require('node:crypto');
 const { TrendingService, EPOCH_MS } = require('../src/services/trending-service');
 const { InMemoryTrendingRepository } = require('../src/repositories/in-memory-trending-repository');
 const { buildServer } = require('../server');
+const { mintSession, sessionFor } = require('./passwordless-helper');
 
 const SECRET = 'test-trending-secret';
 function makeService(nowRef) {
@@ -133,8 +134,7 @@ test('HTTP: trending read needs session/device token; consent gates writes', asy
   };
   assert.equal((await call('GET', '/trending')).status, 401);
   assert.equal((await call('GET', '/trending', null, 'bogus')).status, 401);
-  const reg = await call('POST', '/auth/register',
-    { email: 'trend@example.fi', password: 'long-password-1' });
+  const reg = mintSession(app, 'trend@example.fi');
   await require('./totp-helper').enableTotp(base, reg.json.token);
   const read = await call('GET', '/trending?limit=5', null, reg.json.token);
   assert.equal(read.status, 200);

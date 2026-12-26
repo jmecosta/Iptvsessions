@@ -65,16 +65,15 @@ in an HTTP route/UI handler, stop and refactor instead.
   weekly epoch rotation, no title/group/timestamp/identity in aggregate.
 - Payment card data must never reach Kanalisto: hosted checkout only
   (Stripe/Paddle), store only customer/subscription IDs (docs/PAYMENTS.md).
-- TOTP 2FA is mandatory for **every** account (email + Google):
-  sessions without confirmed TOTP are blocked from pair/playlist/
-  admin (`403 totp_setup_required`) until setup + recovery codes.
-  Lost authenticator = Reset 2FA (password, recovery code, Google
-  reauthentication, or single-use 30-min email link confirmed on the
-  landing page; old secret/recovery invalidated, audited, setup
-  gate returns) — never a disable path. Admin = `ADMIN_EMAILS`
-  allowlist, pseudonymous
-  lists, audited actions. Facebook login stays disabled/hidden until
-  explicitly re-enabled.
+- Passwordless accounts only: Google (primary), Apple, Microsoft, or
+  email magic link. No Kanalisto passwords accepted/stored; legacy
+  hashes deleted on boot. TOTP 2FA is optional for regular accounts
+  (provider MFA / mailbox proof) and mandatory for admins
+  (`ADMIN_EMAILS`): admin sessions without confirmed TOTP are blocked
+  (`403 totp_setup_required`). Lost authenticator = Reset 2FA
+  (recovery code, provider reauthentication, or single-use 30-min
+  email link; old secret/recovery invalidated, audited). Admin lists
+  are pseudonymous, actions audited.
 
 ## Third-party licenses
 
