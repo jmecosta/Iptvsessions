@@ -430,3 +430,5 @@ body.booting .sideNav,body.booting header,body.booting main{visibility:hidden}
 .results.poolResults{display:block}
 .results.poolResults .loadMoreBtn{margin-left:520px}
 #gridSection .loadMoreBtn{margin-left:520px}
+
+.posterArt.demoArt{background:#0b1220!important}.posterArt.demoArt .posterImg,.posterArt.demoArt .posterImg.loaded{inset:0;width:100%;height:100%;padding:0;object-fit:cover;opacity:1;filter:none}.hero .posterArt.demoArt .posterImg{left:0;right:0;width:100%;height:100%;padding:0;object-fit:cover;opacity:1}

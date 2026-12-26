@@ -681,11 +681,12 @@ function poolBind(prefix,rowPrefix){
   var portrait=channelKind(c)!=='live';
   var opts=posterOpts({portrait:portrait});
   var name=KanalistoPoster.displayName(c);
-  var url=KanalistoPoster.logoUrl(c,opts);
-  if(url&&brokenLogos[url])url='';
+  var demoUrl=KanalistoPoster.demoArtUrl(c,opts);
+  var url=KanalistoPoster.logoUrl(c,opts)||demoUrl;
+  if(url&&brokenLogos[url]&&url!==demoUrl)url=demoUrl;
   var displayUrl=url&&logoProxyUrls[url]?logoProxyUrls[url]:url;
-  var cached=!!url&&(displayUrl!==url||!!warmedLogos[url]);
-  var logoCard=KanalistoPoster.isLiveLogoCard(c,opts);
+  var cached=!!url&&(!!demoUrl||displayUrl!==url||!!warmedLogos[url]);
+  var logoCard=!demoUrl&&KanalistoPoster.isLiveLogoCard(c,opts);
   var pal=KanalistoPoster.palette(name);
   slot.el.className='poster focusable'+(portrait?' posterPortrait':'');
   slot.el.setAttribute('data-name',name);
@@ -695,12 +696,13 @@ function poolBind(prefix,rowPrefix){
    Math.floor(gi/6)));
   slot.el.setAttribute('data-focus-id',prefix+'-'+gi);
   slot.art.className='posterArt'+(url?' hasLogo':'')+
-   (logoCard?' logoCard':'');
+   (demoUrl?' demoArt':'')+(logoCard?' logoCard':'');
   slot.art.style.background=logoCard
    ?'linear-gradient(150deg,#ffffff 0%,#eef2f7 55%,#d7e0ec 100%)'
    :'linear-gradient(150deg,'+pal[0]+','+pal[1]+')';
   slot.initials.textContent=KanalistoPoster.initials(name);
-  if(url)slot.img.setAttribute('data-logo-url',url);
+  slot.img.className='posterImg'+(demoUrl?' demoImg':'');
+  if(url&&!demoUrl)slot.img.setAttribute('data-logo-url',url);
   slot.title.textContent=name;
   var quality=c.qualityLabel||(window.KanalistoDisplay
    ?KanalistoDisplay.qualityOf(c.name).label:'');
@@ -3435,7 +3437,7 @@ if(diagnosticsToggle)diagnosticsToggle.onclick=function(){
 renderDiagnosticsToggle();
 /* Settings > Account: paired account email, device, catalogue, versions,
    storage mode. No credentials are ever shown. */
-var APP_VERSION='0.6.57';
+var APP_VERSION='0.6.58';
 /* Installed version visible everywhere: header (home/browse), side rail,
    pairing screen, settings About. Service version appended when it answers. */
 function renderVersionBadges(serviceVersion){

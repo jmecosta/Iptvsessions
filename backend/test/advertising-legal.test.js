@@ -31,6 +31,8 @@ test('landing and PWA advertising use fake generic data only', () => {
   assertNoBanned('PWA', pwa);
   assert.match(landing, /No channels included/);
   assert.match(landing, /invented generic channels/i);
+  assert.match(landing, /class="demo-poster"/);
+  assert.match(landing, /no real channels, logos, posters, faces/);
   assert.match(landing, /rights to use/i);
   assert.match(pwa, /200 fake sample channels \(example\.com\)/);
   assert.match(pwa, /invented generic placeholders/);
