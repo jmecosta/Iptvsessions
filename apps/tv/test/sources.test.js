@@ -98,7 +98,7 @@ test('plex free providers: vod hubs + epg live, no owned server', async () => {
       body = { MediaContainer: { Hub: [{ Metadata: [
         { title: 'Fake News Channel', type: 'channel',
           ratingKey: 'ch1', thumb: '/ch1.png' }] }] } };
-    else if (url.includes('/livetv/epg/grid'))
+    else if (url.includes('/grid'))
       body = { MediaContainer: { Metadata: [
         { title: 'Morning Show', type: 'episode',
           Channel: [{ title: 'Fake News Channel', ratingKey: 'ch1' }] },
@@ -134,4 +134,33 @@ test('plex provider error is visible, not silent source_empty', async () => {
     json: () => Promise.resolve({ MediaContainer: {} }) });
   await assert.rejects(S.fetchSource(cfg, empty),
     e => e.code === 'source_empty');
+});
+
+test('plex provider follows hub keys, never sections 404', async () => {
+  const cfg = S.normalizeConfig({ type: 'plex', name: 'Plex Free',
+    url: 'https://vod.provider.plex.tv', token: 'fake-token',
+    provider: 'vod' });
+  const seen = [];
+  const fake = (url, opts) => {
+    seen.push(url);
+    assert.equal(opts.headers['X-Plex-Device'], 'TV');
+    assert.equal(opts.headers['X-Plex-Language'], 'en');
+    if (url.includes('/library/sections'))
+      return Promise.resolve({ ok: false, status: 404 });
+    if (url.includes('/hubs/promoted'))
+      return Promise.resolve({ ok: true, json: () => Promise.resolve(
+        { MediaContainer: { Hub: [{ title: 'Shelf', type: 'movie',
+          key: '/hubs/shelf1', size: 2 }] } }) });
+    if (url.includes('/hubs/shelf1'))
+      return Promise.resolve({ ok: true, json: () => Promise.resolve(
+        { MediaContainer: { Metadata: [
+          { title: 'Fake Shelf Film', type: 'movie',
+            ratingKey: 'm9' }] } }) });
+    return Promise.resolve({ ok: true,
+      json: () => Promise.resolve({ MediaContainer: {} }) });
+  };
+  const rows = await S.fetchSource(cfg, fake);
+  assert.deepEqual(rows.map(r => r.name), ['Fake Shelf Film']);
+  assert.equal(seen.some(u => u.includes('/library/sections')), false);
+  assert.ok(seen[0].includes('contentDirectoryID=movies'));
 });

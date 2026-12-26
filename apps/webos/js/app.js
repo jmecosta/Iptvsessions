@@ -3163,7 +3163,13 @@ function renderSourceSettings(){
   btn.setAttribute('data-focus-id','sourceGroup-'+type);
   btn.setAttribute('aria-expanded',
    expandedSourceGroups[type]?'true':'false');
-  btn.textContent=(expandedSourceGroups[type]?'\u25be ':'\u25b8 ')+label;
+  /* CSS triangle, not a \u25b8/\u25be glyph (0.6.89): LG's font
+     lacks those codepoints and rendered a broken-box icon. */
+  var chev=document.createElement('span');
+  chev.className='sourceChevron';chev.setAttribute('aria-hidden','true');
+  btn.appendChild(chev);
+  var lab=document.createElement('span');lab.textContent=label;
+  btn.appendChild(lab);
   btn.onclick=function(){
    expandedSourceGroups[type]=!expandedSourceGroups[type];
    renderSourceSettings();refreshNav('sourceGroup-'+type);};
@@ -3362,7 +3368,19 @@ function api(path,opts){opts=opts||{};opts.headers={'Content-Type':'application/
  var pending;
  try{pending=window.fetch(apiBase()+path,opts);}
  catch(e){return Promise.reject(e);}
- return Promise.resolve(pending).then(function(r){return r.json().then(function(j){
+ /* Hard timeout (0.6.89): a hung fetch (Render cold start, TV
+    network stall) used to kill the onboarding poll chain forever
+    — Paired screen stuck, playlist relay never picked up, phone
+    waiting minutes. Race every API call; poll reschedules. */
+ var timed=new Promise(function(resolve,reject){
+  var done=false;
+  window.setTimeout(function(){
+   if(!done){done=true;var e=new Error('api_timeout');
+    e.code='api_timeout';reject(e);}},25000);
+  Promise.resolve(pending).then(function(r){
+   if(!done){done=true;resolve(r);}},
+   function(e){if(!done){done=true;reject(e);}});});
+ return timed.then(function(r){return r.json().then(function(j){
   if(!r.ok){var e=new Error(j.error||('HTTP '+r.status));e.status=r.status;throw e;}
   return j;});});}
 /* Backend is in-memory (free tier): a restart wipes this TV's device
@@ -3478,7 +3496,7 @@ function adoptPendingPairing(){
  /* Catalogue stays on this TV; processPlaylist marks the new device
     ready from the local catalogue and snapshots it (encrypted) to
     the newly paired phone. Prefs arrive encrypted via pollPreferences. */
- if(hasRealCatalogue()||tvUsername)processPlaylist();}
+ processPlaylist();}
 var pairRefreshTimer=null,pairRefreshPending=false;
 /* A live re-pair code owns the Pair screen (0.6.88): the old
    claimed device keeps polling in the background, and its
@@ -3527,7 +3545,8 @@ function pollPendingPairing(){
    pendingPairingPolling=false;refreshDeadPairCode();return;}
   api('/devices/'+pendingPairing.deviceId+'/onboarding',
    {token:pendingPairing.deviceToken}).then(function(st){
-   if(st.onboardingStatus&&st.onboardingStatus!=='waiting_pair'){
+   if((st.onboardingStatus&&st.onboardingStatus!=='waiting_pair')||
+    st.credentialRelayPending){
     pendingPairingPolling=false;adoptPendingPairing();return;}
    window.setTimeout(tick,3000);
   }).catch(function(e){
@@ -3788,8 +3807,13 @@ function localCatalogueRows(){
   return Promise.resolve(catalogue);
  if(tvUsername)return loadPlaylistLocally(tvCreds());
  return Promise.resolve(null);}
+var onboardingBusySince=0;
 function processPlaylist(){
- if(onboardingBusy)return;onboardingBusy=true;
+ /* Watchdog (0.6.89): a hung load must not block relay pickup
+    forever — after 90s a fresh pickup may re-enter (relay ack
+    happens only after decrypt, so re-entry is safe). */
+ if(onboardingBusy&&Date.now()-onboardingBusySince<90000)return;
+ onboardingBusy=true;onboardingBusySince=Date.now();
  setPairStatus('Playlist received — loading catalogue…');
  var tvFetch=false,sourcePayload=false;
  apiRetry('/devices/'+deviceId+'/credential-relay').then(function(relay){
@@ -4034,6 +4058,14 @@ function pollOnboarding(){
      Relay pickup still runs so a source sync is not lost. */
   if(pairingCodeActive()&&st.onboardingStatus!=='loading_playlist'&&
    !st.credentialRelayPending)return;
+  /* Relay pickup FIRST (0.6.89): paired_waiting_playlist +
+     credentialRelayPending used to enter the paired branch and
+     never reach pickup — phone waited, relay unconsumed. */
+  if(st.credentialRelayPending||
+   st.onboardingStatus==='loading_playlist'||
+   st.onboardingStatus==='loading_catalogue'){
+   setPairStatus('Receiving sources from your phone\u2026',true);
+   processPlaylist();return;}
   if(st.onboardingStatus==='waiting_pair'){
    if(!hasPairCode||(Date.now()>pairingExpiresAt&&pairingExpiresAt)){createPairing();return;}
    setPairStatus('Waiting for your phone…');
@@ -4060,13 +4092,6 @@ function pollOnboarding(){
    }else setPairStatus(st.onboardingError
     ?('Playlist failed: '+safeErrorMessage(st.onboardingError))
     :'Phone paired. Add a provider on your phone — the Playlist tab opens automatically.');
-  }else if(st.onboardingStatus==='loading_playlist'||
-   st.onboardingStatus==='loading_catalogue'||st.credentialRelayPending){
-   /* Backend status is loading_playlist (0.6.70 fix: TV waited for
-      loading_catalogue forever, relay never picked up after re-pair).
-      credentialRelayPending also triggers pickup in any state. */
-   setPairStatus('Receiving sources from your phone\u2026',true);
-   processPlaylist();
   }else if(st.onboardingStatus==='ready'){
    if(localStorage.getItem('kanalisto.ready')!=='1')processPlaylist();
   }
@@ -4201,7 +4226,7 @@ if(diagnosticsToggle)diagnosticsToggle.onclick=function(){
 renderDiagnosticsToggle();
 /* Settings > Account: paired account email, device, catalogue, versions,
    storage mode. No credentials are ever shown. */
-var APP_VERSION='0.6.88';
+var APP_VERSION='0.6.89';
 /* Installed version visible everywhere: header (home/browse), side rail,
    pairing screen, settings About. Service version appended when it answers. */
 function renderVersionBadges(serviceVersion){

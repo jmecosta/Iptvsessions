@@ -531,7 +531,18 @@ textarea.focused,textarea:focus{
 
 /* 0.6.87 My sources: one expandable row per provider with count,
    not a wall enumerating every YouTube/Twitch channel. */
-#sourceList{display:flex;flex-direction:column;gap:10px;align-items:flex-start}
-.sourceGroupBtn{font-size:24px;text-align:left}
+#sourceList{display:flex;flex-direction:column;gap:10px;
+ align-items:stretch;max-width:1200px}
+.sourceGroupBtn{display:flex;align-items:center;gap:16px;width:100%;
+ box-sizing:border-box;font-size:24px;text-align:left}
+.sourceChevron{flex:0 0 auto;width:0;height:0;
+ border-top:9px solid transparent;border-bottom:9px solid transparent;
+ border-left:14px solid #9fd8ff;transition:transform .15s}
+.sourceGroupBtn[aria-expanded="true"] .sourceChevron{
+ transform:rotate(90deg)}
+/* Settings flex (0.6.89): action row wrapped instead of running
+   off-screen; long copy capped to a readable measure. */
+#view-settings .row{flex-wrap:wrap}
+#view-settings p{max-width:1400px;line-height:1.45}
 .sourceGroupList{font-size:21px;line-height:1.45;color:#b9c6e4;
  max-width:1500px;padding:2px 6px 8px}

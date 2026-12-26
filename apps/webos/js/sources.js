@@ -373,10 +373,16 @@
     });
   }
   function plexHeaders(cfg) {
+    /* Full client identity (0.6.89): provider hubs 404'd with the
+       minimal header set. Real Plex clients send device/language/
+       provides alongside product+client-id (plexapi BASE_HEADERS);
+       product stays honestly Kanalisto. */
     return { 'X-Plex-Token': cfg.token, 'Accept': 'application/json',
       'X-Plex-Product': 'Kanalisto',
       'X-Plex-Client-Identifier': cfg.clientId || 'kanalisto-tv',
-      'X-Plex-Version': '1', 'X-Plex-Platform': 'TV' };
+      'X-Plex-Version': '1', 'X-Plex-Platform': 'TV',
+      'X-Plex-Device': 'TV', 'X-Plex-Device-Name': 'Kanalisto TV',
+      'X-Plex-Language': 'en', 'X-Plex-Provides': 'player' };
   }
   function plexJson(cfg, fetchImpl, path) {
     return get(fetchImpl, cfg.url + path,
@@ -444,8 +450,38 @@
         return r.streamUrlTemplate; }).concat(eps);
     });
   }
+  /* Provider hub payloads may list hubs/directories WITHOUT inline
+     Metadata (0.6.89: /hubs answered but parsed to zero rows, then
+     /library/sections 404 on the provider host became the verdict).
+     Follow each hub/section key once so content actually lands. */
+  function plexFollowKeys(cfg, fetchImpl, data, noteError) {
+    var mc = (data && data.MediaContainer) || {};
+    var keys = [];
+    (mc.Hub || []).forEach(function (h) {
+      if (h && h.key && !(h.Metadata || []).length)
+        keys.push(h.key);
+    });
+    (mc.Directory || []).forEach(function (d) {
+      if (d && d.key && (d.type === 'movie' || d.type === 'show' ||
+          d.type === 'channel'))
+        keys.push('/library/sections/' + d.key +
+          '/all?X-Plex-Container-Start=0&X-Plex-Container-Size=250');
+    });
+    var chain = Promise.resolve([]);
+    keys.slice(0, 10).forEach(function (k) {
+      var path = /^https?:\/\//i.test(k)
+        ? k.replace(/^https?:\/\/[^/]+/i, '') : k;
+      if (path.charAt(0) !== '/') path = '/' + path;
+      chain = chain.then(function (acc) {
+        return plexJson(cfg, fetchImpl, path).then(function (j) {
+          return acc.concat(plexHubRows(cfg, j));
+        }).catch(function (e) { noteError(e); return acc; });
+      });
+    });
+    return chain;
+  }
   function fetchPlex(cfg, fetchImpl) {
-    var firstError = null;
+    var firstError = null, anyOk = false;
     var noteError = function (e) {
       if (!firstError && e && e.code) firstError = e; };
     if (!cfg.provider) {
@@ -455,33 +491,41 @@
         return dedupeRows(rows);
       });
     }
-    /* Free Plex providers (no owned server needed): VOD hubs =
-       free movies/shows, EPG hubs/grid = free Live TV channels.
-       Same account token, region/ads decided by Plex. */
+    /* Free Plex providers (no owned server needed). Real clients
+       read promoted hubs scoped by contentDirectoryID with
+       includeMeta (0.6.89); bare /hubs + /library/sections on the
+       provider hosts 404/empty. No sections call here at all. */
     var paths = cfg.provider === 'epg'
-      ? ['/hubs?count=50', '/livetv/epg/grid', '/grid']
-      : ['/hubs?count=25'];
+      ? ['/hubs/promoted?contentDirectoryID=home&count=25' +
+          '&includeMeta=1&includeExternalMetadata=1',
+         '/hubs?count=50&includeMeta=1', '/grid']
+      : ['/hubs/promoted?contentDirectoryID=movies&count=25' +
+          '&includeMeta=1&includeExternalMetadata=1',
+         '/hubs/promoted?contentDirectoryID=home&count=25' +
+          '&includeMeta=1',
+         '/hubs?count=25&includeMeta=1'];
     var chain = Promise.resolve([]);
     paths.forEach(function (p) {
       chain = chain.then(function (acc) {
+        if (acc.length >= 200) return acc;
         return plexJson(cfg, fetchImpl, p).then(function (j) {
-          return acc.concat(plexHubRows(cfg, j));
+          anyOk = true;
+          var rows = plexHubRows(cfg, j);
+          if (rows.length) return acc.concat(rows);
+          return plexFollowKeys(cfg, fetchImpl, j, noteError)
+            .then(function (more) { return acc.concat(more); });
         }).catch(function (e) { noteError(e); return acc; });
       });
     });
     return chain.then(function (rows) {
-      return fetchPlexSections(cfg, fetchImpl, noteError)
-      .then(function (more) {
-        return dedupeRows(rows.concat(more));
-      });
-    }).then(function (rows) {
-      return expandPlexShows(cfg, fetchImpl, rows);
+      return expandPlexShows(cfg, fetchImpl, dedupeRows(rows));
     }).then(function (rows) {
       rows = dedupeRows(rows);
-      /* Visible verdict (0.6.86): Plex synced but no content was
-         a silent source_empty — every hub/section error was
-         swallowed. Report the real provider error code. */
-      if (!rows.length) throw firstError || fail('source_empty');
+      /* Visible verdict: a provider that answered but gave no
+         content is source_empty, never a masked sections 404. */
+      if (!rows.length)
+        throw anyOk ? fail('source_empty')
+          : (firstError || fail('source_empty'));
       return rows;
     });
   }

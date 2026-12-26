@@ -1,5 +1,5 @@
 'use strict';
-/* 0.6.88: Pair screen stuck on "Playlist failed: Illegal
+/* 0.6.89: Pair screen stuck on "Playlist failed: Illegal
    invocation" while 365 channels were loaded. Audit of every
    detached native API (fetch / rAF / timers / atob / btoa):
    - timers stored detached in an object ({setTimeout: setTimeout})
@@ -191,9 +191,9 @@ test('privacy card lives inside Account view only', () => {
 
 test('version bumped everywhere', () => {
   assert.equal(JSON.parse(read('apps/webos/appinfo.json')).version,
-    '0.6.88');
+    '0.6.89');
   assert.match(read('apps/pwa/index.html'),
-    /kanalisto-build" content="2026\.12\.26\.80"/);
+    /kanalisto-build" content="2026\.12\.26\.81"/);
   assert.match(read('apps/pwa/sw.js'),
-    /BUILD_VERSION = "2026\.12\.26\.80"/);
+    /BUILD_VERSION = "2026\.12\.26\.81"/);
 });

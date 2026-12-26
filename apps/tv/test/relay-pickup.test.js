@@ -5,7 +5,10 @@ test('TV picks up relay on loading_playlist / pending',()=>{
  for(const p of ['apps/webos/js/app.js','apps/tizen/js/app.js']){
   const s=read(p);
   assert.match(s,/onboardingStatus==='loading_playlist'/);
-  assert.match(s,/credentialRelayPending\)\{\s*\n\s*\/\* Backend status/);
+  assert.match(s,/credentialRelayPending\|\|/);
+  assert.match(s,/Relay pickup FIRST/);
+  assert.match(s,/api_timeout/);
+  assert.match(s,/onboardingBusySince<90000/);
  }});
 test('install binding wipes service data on reinstall',()=>{
  const tv=read('apps/webos/js/tv-service.js');
