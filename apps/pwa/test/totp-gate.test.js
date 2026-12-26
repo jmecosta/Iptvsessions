@@ -24,7 +24,7 @@ test('admin 2FA gate: forced overlay, QR, copy secret, otpauth, recovery', () =>
   assert.ok(html.includes('id="totpSavedCheck"'));
   assert.ok(html.includes('checkTotpGate()')); // existing sessions prompted on load
   assert.ok(html.includes('totp_setup_required'));
-  assert.ok(html.includes('Kanalisto build 2026.12.26.60'));
+  assert.ok(html.includes('Kanalisto build 2026.12.26.61'));
   // Invalid-code fixes: spaced codes stripped, restart rotates secret.
   assert.ok(html.includes('id="totpGateRestartBtn">Start again — new secret</button>'));
   assert.ok(html.includes('$("totpGateRestartBtn").onclick = startTotpSetup'));

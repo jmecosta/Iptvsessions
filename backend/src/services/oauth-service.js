@@ -29,9 +29,9 @@ class OAuthService {
     now = () => Date.now(),
     protector = null,
     audit = null,
-    // Passwordless: Google primary, Apple + Microsoft, email magic link
+    // Passwordless: Google primary, Apple + Microsoft + GitHub, magic link
     // (AuthService). No Kanalisto passwords anywhere.
-    enabledProviders = ['google', 'apple', 'microsoft'],
+    enabledProviders = ['google', 'apple', 'microsoft', 'github'],
   } = {}) {
     if (!identityRepository) throw new Error('OAuthService requires an identityRepository');
     if (!authService) throw new Error('OAuthService requires an authService');

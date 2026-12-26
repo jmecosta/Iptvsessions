@@ -6,7 +6,7 @@
 // end-to-end ciphertext relay only, trending is blinded epoch tokens.
 // Sole plaintext exception: account sync preferences, allowlisted to
 // country/topic/order choices only (SyncPreferencesService).
-// Passwordless accounts (Google/Apple/Microsoft/magic link); session/
+// Passwordless accounts (Google/Apple/Microsoft/GitHub/magic link); session/
 // device tokens are hash-only. See docs/AUTH-SOCIAL.md.
 const http = require('node:http');
 const fs = require('node:fs');
@@ -16,7 +16,7 @@ const { InMemoryUserRepository } = require('./src/repositories/in-memory-user-re
 const { InMemorySessionRepository } = require('./src/repositories/in-memory-session-repository');
 const { AuthService } = require('./src/services/auth-service');
 const { OAuthService } = require('./src/services/oauth-service');
-const { GoogleOAuthProvider, AppleOAuthProvider, MicrosoftOAuthProvider } = require('./src/services/oauth-providers');
+const { GoogleOAuthProvider, AppleOAuthProvider, MicrosoftOAuthProvider, GitHubOAuthProvider } = require('./src/services/oauth-providers');
 const { InMemoryIdentityRepository } = require('./src/repositories/in-memory-identity-repository');
 const { PairingService } = require('./src/services/pairing-service');
 const { RemoteService } = require('./src/services/remote-service');
@@ -114,6 +114,8 @@ function buildServer(opts = {}) {
     microsoftClientId: process.env.MICROSOFT_CLIENT_ID,
     microsoftClientSecret: process.env.MICROSOFT_CLIENT_SECRET,
     microsoftTenant: process.env.MICROSOFT_TENANT || 'common',
+    githubClientId: process.env.GITHUB_CLIENT_ID,
+    githubClientSecret: process.env.GITHUB_CLIENT_SECRET,
     redirectBase: process.env.OAUTH_REDIRECT_BASE,
     frontendUrl: process.env.OAUTH_FRONTEND_URL,
   };
@@ -122,6 +124,7 @@ function buildServer(opts = {}) {
       new GoogleOAuthProvider({ clientId: oauthConfig.googleClientId, clientSecret: oauthConfig.googleClientSecret }),
       new AppleOAuthProvider({ clientId: oauthConfig.appleClientId, teamId: oauthConfig.appleTeamId, keyId: oauthConfig.appleKeyId, privateKey: oauthConfig.applePrivateKey }),
       new MicrosoftOAuthProvider({ clientId: oauthConfig.microsoftClientId, clientSecret: oauthConfig.microsoftClientSecret, tenant: oauthConfig.microsoftTenant }),
+      new GitHubOAuthProvider({ clientId: oauthConfig.githubClientId, clientSecret: oauthConfig.githubClientSecret }),
     ],
     identityRepository,
     authService,

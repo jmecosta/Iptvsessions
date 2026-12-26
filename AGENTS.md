@@ -65,8 +65,8 @@ in an HTTP route/UI handler, stop and refactor instead.
   weekly epoch rotation, no title/group/timestamp/identity in aggregate.
 - Payment card data must never reach Kanalisto: hosted checkout only
   (Stripe/Paddle), store only customer/subscription IDs (docs/PAYMENTS.md).
-- Passwordless accounts only: Google (primary), Apple, Microsoft, or
-  email magic link. No Kanalisto passwords accepted/stored; legacy
+- Passwordless accounts only: Google (primary), Apple, Microsoft,
+  GitHub, or email magic link. No Kanalisto passwords accepted/stored; legacy
   hashes deleted on boot. TOTP 2FA is optional for regular accounts
   (provider MFA / mailbox proof) and mandatory for admins
   (`ADMIN_EMAILS`): admin sessions without confirmed TOTP are blocked

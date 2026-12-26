@@ -9,12 +9,12 @@
 <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
 <meta name="apple-mobile-web-app-title" content="Kanalisto">
 <meta name="description" content="Kanalisto — bring-your-own-playlist IPTV player. No channels included; your list stays on your TV and phone.">
-<meta name="kanalisto-build" content="2026.12.26.60">
+<meta name="kanalisto-build" content="2026.12.26.61">
 <title>Kanalisto</title>
-<link rel="manifest" href="manifest.webmanifest?v=2026.12.26.60">
-<link rel="icon" type="image/png" sizes="32x32" href="favicon-32.png?v=2026.12.26.60">
-<link rel="icon" type="image/png" sizes="16x16" href="favicon-16.png?v=2026.12.26.60">
-<link rel="apple-touch-icon" sizes="180x180" href="apple-touch-icon.png?v=2026.12.26.60">
+<link rel="manifest" href="manifest.webmanifest?v=2026.12.26.61">
+<link rel="icon" type="image/png" sizes="32x32" href="favicon-32.png?v=2026.12.26.61">
+<link rel="icon" type="image/png" sizes="16x16" href="favicon-16.png?v=2026.12.26.61">
+<link rel="apple-touch-icon" sizes="180x180" href="apple-touch-icon.png?v=2026.12.26.61">
 <style>
 :root{--bg:#070b14;--card:#141b24;--card2:#1a2431;--text:#f2f6fb;--muted:#9fb0c3;--accent:#e50914;--accent2:#ff4d4d;--line:#263244;--danger:#f87171}
 *{box-sizing:border-box}html,body{margin:0;background:var(--bg);color:var(--text);font-family:system-ui,-apple-system,Segoe UI,Roboto,Helvetica,Arial,sans-serif}
@@ -186,6 +186,22 @@ nav button.on{color:#ff4d4d}
 .adminRow b{display:block}.adminRow small{color:var(--muted)}
 .adminActions{display:flex;flex-wrap:wrap;gap:8px}.adminActions .btn{margin:0;padding:10px 12px;font-size:14px}
 .adminDetail{background:rgba(255,255,255,.04);border:1px solid var(--line);border-radius:12px;padding:12px;margin:10px 0}
+.authProviders{display:grid;gap:10px;margin:16px 0 4px}
+.authBtn{display:flex;align-items:center;gap:12px;width:100%;min-height:52px;padding:10px 16px;border-radius:12px;border:1px solid rgba(255,255,255,.14);font-family:inherit;font-size:15.5px;font-weight:650;cursor:pointer;transition:filter .15s,transform .15s;-webkit-tap-highlight-color:transparent}
+.authBtn:active{transform:scale(.99)}
+.authBtn:disabled{opacity:.42;cursor:default}
+.authBtn svg{width:22px;height:22px;flex:none;display:block}
+.authBtn span{flex:1;text-align:center;margin-right:34px}
+.authGoogle{background:#fff;color:#1f1f1f;border-color:#dadce0}
+.authApple{background:#000;color:#fff;border-color:#333}
+.authMicrosoft{background:#fff;color:#1b1b1b;border-color:#dadce0}
+.authGithub{background:#24292f;color:#fff;border-color:#3a424c}
+.authOr{display:flex;align-items:center;gap:12px;color:var(--muted);font-size:12px;margin:18px 0 10px}
+.authOr::before,.authOr::after{content:"";flex:1;border-top:1px solid var(--line)}
+.magicLinkBox{opacity:.92}
+.magicLinkBox label{font-size:13px;color:var(--muted)}
+.linkProviders{display:grid;gap:8px;margin:10px 0}
+.linkProviders .authBtn{min-height:46px;font-size:14.5px}
 .sourceCards{display:grid;grid-template-columns:repeat(3,1fr);gap:8px;margin:14px 0 4px}
 .providerDetail{margin-top:14px;border-top:1px solid var(--line);padding-top:6px}
 .sourceCard{display:flex;flex-direction:column;align-items:center;gap:7px;text-align:center;background:linear-gradient(165deg,rgba(255,255,255,.055),rgba(255,255,255,.018));border:1px solid rgba(255,255,255,.09);color:var(--text);border-radius:16px;padding:13px 4px 11px;cursor:pointer;font-family:inherit;transition:border-color .15s,background .15s,transform .15s;-webkit-tap-highlight-color:transparent}
@@ -472,13 +488,19 @@ nav button.on{color:#ff4d4d}
       <h2>Account</h2>
       <div id="authLoggedOut">
         <p>Sign in, enter the code from your TV, add your playlist here. No Kanalisto password — ever. Playlist password is encrypted to your TV only.</p>
-        <button class="btn" id="googleLoginBtn" disabled>Continue with Google</button>
-        <button class="btn secondary" id="appleLoginBtn" disabled>Continue with Apple</button>
-        <button class="btn secondary" id="microsoftLoginBtn" disabled>Continue with Microsoft</button>
+        <div class="authProviders">
+          <button class="authBtn authGoogle" id="googleLoginBtn" disabled><svg viewBox="0 0 48 48" aria-hidden="true"><path fill="#FFC107" d="M43.6 20.1H42V20H24v8h11.3C33.7 32.7 29.2 36 24 36c-6.6 0-12-5.4-12-12s5.4-12 12-12c3.1 0 5.8 1.2 8 3l5.7-5.7C34 6.1 29.3 4 24 4 13 4 4 13 4 24s9 20 20 20 20-9 20-20c0-1.3-.1-2.6-.4-3.9z"/><path fill="#FF3D00" d="M6.3 14.7l6.6 4.8C14.7 15.1 19 12 24 12c3.1 0 5.8 1.2 8 3l5.7-5.7C34 6.1 29.3 4 24 4 16.3 4 9.7 8.3 6.3 14.7z"/><path fill="#4CAF50" d="M24 44c5.2 0 9.9-2 13.4-5.2l-6.2-5.2C29.2 35.1 26.7 36 24 36c-5.2 0-9.6-3.3-11.3-7.9l-6.5 5C9.5 39.6 16.2 44 24 44z"/><path fill="#1976D2" d="M43.6 20.1H42V20H24v8h11.3c-.8 2.3-2.3 4.3-4.1 5.6l6.2 5.2C36.9 39.2 44 34 44 24c0-1.3-.1-2.6-.4-3.9z"/></svg><span>Continue with Google</span></button>
+          <button class="authBtn authApple" id="appleLoginBtn" disabled><svg viewBox="0 0 24 24" aria-hidden="true"><path fill="#fff" d="M16.7 12.9c0-2.4 2-3.6 2.1-3.7-1.1-1.7-2.9-1.9-3.5-1.9-1.5-.2-2.9.9-3.7.9-.8 0-1.9-.9-3.2-.9-1.6 0-3.1 1-4 2.4-1.7 2.9-.4 7.3 1.2 9.7.8 1.2 1.8 2.5 3 2.4 1.2 0 1.7-.8 3.1-.8s1.9.8 3.2.8c1.3 0 2.2-1.2 3-2.4.9-1.4 1.3-2.7 1.3-2.8 0 0-2.5-1-2.5-3.7zM14.2 5.6c.7-.8 1.1-1.9 1-3-1 0-2.1.6-2.8 1.4-.6.7-1.2 1.9-1 3 1 .1 2.1-.6 2.8-1.4z"/></svg><span>Continue with Apple</span></button>
+          <button class="authBtn authMicrosoft" id="microsoftLoginBtn" disabled><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="3" width="8.5" height="8.5" fill="#f25022"/><rect x="12.5" y="3" width="8.5" height="8.5" fill="#7fba00"/><rect x="3" y="12.5" width="8.5" height="8.5" fill="#00a4ef"/><rect x="12.5" y="12.5" width="8.5" height="8.5" fill="#ffb900"/></svg><span>Continue with Microsoft</span></button>
+          <button class="authBtn authGithub" id="githubLoginBtn" disabled><svg viewBox="0 0 24 24" aria-hidden="true"><path fill="#fff" d="M12 2a10 10 0 0 0-3.2 19.5c.5.1.7-.2.7-.5v-1.7c-2.8.6-3.4-1.3-3.4-1.3-.4-1.2-1.1-1.5-1.1-1.5-.9-.6.1-.6.1-.6 1 .1 1.5 1 1.5 1 .9 1.6 2.4 1.1 3 .9.1-.7.4-1.1.6-1.4-2.2-.3-4.6-1.1-4.6-5 0-1.1.4-2 1-2.7-.1-.2-.4-1.2.1-2.6 0 0 .8-.3 2.7 1a9.4 9.4 0 0 1 5 0c1.9-1.3 2.7-1 2.7-1 .5 1.4.2 2.4.1 2.6.6.7 1 1.6 1 2.7 0 3.9-2.4 4.7-4.6 5 .4.3.7.9.7 1.9V21c0 .3.2.6.7.5A10 10 0 0 0 12 2z"/></svg><span>Continue with GitHub</span></button>
+        </div>
         <p class="meta" id="socialStatus"></p>
-        <label for="authEmail">Or email me a sign-in link</label>
-        <input id="authEmail" type="email" autocomplete="email" placeholder="you@example.fi">
-        <button class="btn secondary" id="magicLinkBtn" disabled>Email sign-in link</button>
+        <div class="authOr">or</div>
+        <div class="magicLinkBox">
+          <label for="authEmail">Email me a sign-in link instead</label>
+          <input id="authEmail" type="email" autocomplete="email" placeholder="you@example.fi">
+          <button class="btn secondary" id="magicLinkBtn" disabled>Email sign-in link</button>
+        </div>
         <div id="loginTotpStep" class="hidden">
           <h3>Two-factor code</h3>
           <p class="meta">Enter the 6-digit code from your authenticator app, or a recovery code. Deleted your authenticator entry? Use a recovery code, or sign in with Google and reset 2FA from Account.</p>
@@ -493,9 +515,12 @@ nav button.on{color:#ff4d4d}
         <div id="profileInfo" class="meta" role="status">Loading profile…</div>
         <div id="linkedProviders" class="meta"></div>
         <div id="adminInfo" class="meta">Admin: checking…</div>
-        <button class="btn secondary hidden" id="linkGoogleBtn">Link Google</button>
-        <button class="btn secondary hidden" id="linkAppleBtn">Link Apple</button>
-        <button class="btn secondary hidden" id="linkMicrosoftBtn">Link Microsoft</button>
+        <div class="linkProviders">
+          <button class="authBtn authGoogle hidden" id="linkGoogleBtn"><svg viewBox="0 0 48 48" aria-hidden="true"><path fill="#FFC107" d="M43.6 20.1H42V20H24v8h11.3C33.7 32.7 29.2 36 24 36c-6.6 0-12-5.4-12-12s5.4-12 12-12c3.1 0 5.8 1.2 8 3l5.7-5.7C34 6.1 29.3 4 24 4 13 4 4 13 4 24s9 20 20 20 20-9 20-20c0-1.3-.1-2.6-.4-3.9z"/><path fill="#FF3D00" d="M6.3 14.7l6.6 4.8C14.7 15.1 19 12 24 12c3.1 0 5.8 1.2 8 3l5.7-5.7C34 6.1 29.3 4 24 4 16.3 4 9.7 8.3 6.3 14.7z"/><path fill="#4CAF50" d="M24 44c5.2 0 9.9-2 13.4-5.2l-6.2-5.2C29.2 35.1 26.7 36 24 36c-5.2 0-9.6-3.3-11.3-7.9l-6.5 5C9.5 39.6 16.2 44 24 44z"/><path fill="#1976D2" d="M43.6 20.1H42V20H24v8h11.3c-.8 2.3-2.3 4.3-4.1 5.6l6.2 5.2C36.9 39.2 44 34 44 24c0-1.3-.1-2.6-.4-3.9z"/></svg><span>Link Google</span></button>
+          <button class="authBtn authApple hidden" id="linkAppleBtn"><svg viewBox="0 0 24 24" aria-hidden="true"><path fill="#fff" d="M16.7 12.9c0-2.4 2-3.6 2.1-3.7-1.1-1.7-2.9-1.9-3.5-1.9-1.5-.2-2.9.9-3.7.9-.8 0-1.9-.9-3.2-.9-1.6 0-3.1 1-4 2.4-1.7 2.9-.4 7.3 1.2 9.7.8 1.2 1.8 2.5 3 2.4 1.2 0 1.7-.8 3.1-.8s1.9.8 3.2.8c1.3 0 2.2-1.2 3-2.4.9-1.4 1.3-2.7 1.3-2.8 0 0-2.5-1-2.5-3.7zM14.2 5.6c.7-.8 1.1-1.9 1-3-1 0-2.1.6-2.8 1.4-.6.7-1.2 1.9-1 3 1 .1 2.1-.6 2.8-1.4z"/></svg><span>Link Apple</span></button>
+          <button class="authBtn authMicrosoft hidden" id="linkMicrosoftBtn"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="3" width="8.5" height="8.5" fill="#f25022"/><rect x="12.5" y="3" width="8.5" height="8.5" fill="#7fba00"/><rect x="3" y="12.5" width="8.5" height="8.5" fill="#00a4ef"/><rect x="12.5" y="12.5" width="8.5" height="8.5" fill="#ffb900"/></svg><span>Link Microsoft</span></button>
+          <button class="authBtn authGithub hidden" id="linkGithubBtn"><svg viewBox="0 0 24 24" aria-hidden="true"><path fill="#fff" d="M12 2a10 10 0 0 0-3.2 19.5c.5.1.7-.2.7-.5v-1.7c-2.8.6-3.4-1.3-3.4-1.3-.4-1.2-1.1-1.5-1.1-1.5-.9-.6.1-.6.1-.6 1 .1 1.5 1 1.5 1 .9 1.6 2.4 1.1 3 .9.1-.7.4-1.1.6-1.4-2.2-.3-4.6-1.1-4.6-5 0-1.1.4-2 1-2.7-.1-.2-.4-1.2.1-2.6 0 0 .8-.3 2.7 1a9.4 9.4 0 0 1 5 0c1.9-1.3 2.7-1 2.7-1 .5 1.4.2 2.4.1 2.6.6.7 1 1.6 1 2.7 0 3.9-2.4 4.7-4.6 5 .4.3.7.9.7 1.9V21c0 .3.2.6.7.5A10 10 0 0 0 12 2z"/></svg><span>Link GitHub</span></button>
+        </div>
         <h3>Your TVs</h3>
         <div id="myDevices" class="meta">Loading TVs…</div>
         <div id="accountInfo" class="meta"></div>
@@ -556,11 +581,11 @@ nav button.on{color:#ff4d4d}
     <div class="card"><h2>FAQ</h2>
       <details><summary>Does Kanalisto include channels?</summary><p>No. It's a bring-your-own-playlist accelerator. Sample channels here are invented generic placeholders on example.com; no real channel names, logos, artwork, or playlist sources are shown.</p></details>
       <details><summary>Do you proxy or host video?</summary><p>No. Video goes from your playlist source to your TV, not through the Kanalisto backend. Your channel list lives on your TV, with an encrypted snapshot on your phone — the server never sees it.</p></details>
-      <details><summary>Are my credentials stored?</summary><p>Playlist username/password fields in this PWA are never stored or sent in plaintext — they travel encrypted to your TV only and the relay discards the ciphertext after delivery. Kanalisto stores no account password — sign-in is Google, Apple, Microsoft, or an email magic link; account data is limited to sign-in/security, paired-TV, consent, billing-entitlement and country/topic/order sync-preference records. See Privacy on the Account tab.</p></details>
+      <details><summary>Are my credentials stored?</summary><p>Playlist username/password fields in this PWA are never stored or sent in plaintext — they travel encrypted to your TV only and the relay discards the ciphertext after delivery. Kanalisto stores no account password — sign-in is Google, Apple, Microsoft, GitHub, or an email magic link; account data is limited to sign-in/security, paired-TV, consent, billing-entitlement and country/topic/order sync-preference records. See Privacy on the Account tab.</p></details>
       <details><summary>Why is my TV app search slow?</summary><p>Huge playlists are downloaded and searched locally on weak TV hardware. Kanalisto's TV app indexes your list once on the TV and sends your phone an encrypted snapshot, so search is instant on both.</p></details>
     </div>
   </section>
-  <footer class="buildFooter">Kanalisto build 2026.12.26.60</footer>
+  <footer class="buildFooter">Kanalisto build 2026.12.26.61</footer>
 </main>
 
 <div id="totpEmailResetLanding" class="totpGate hidden" role="dialog" aria-modal="true" aria-labelledby="totpEmailResetTitle">
@@ -622,19 +647,19 @@ nav button.on{color:#ff4d4d}
   <button data-tab="pricing"><span>€</span>Pricing</button>
 </nav>
 
-<script src="js/config.js?v=2026.12.26.60"></script>
-<script src="js/phone-store.js?v=2026.12.26.60"></script>
-<script src="js/crypto-relay.js?v=2026.12.26.60"></script>
-<script src="js/country.js?v=2026.12.26.60"></script>
-<script src="js/topics.js?v=2026.12.26.60"></script>
-<script src="js/channel-display.js?v=2026.12.26.60"></script>
-<script src="js/demo-art.js?v=2026.12.26.60"></script>
-<script src="js/poster.js?v=2026.12.26.60"></script>
-<script src="js/sample-data.js?v=2026.12.26.60"></script>
-<script src="js/qr.js?v=2026.12.26.60"></script>
-<script src="js/pairing-state.js?v=2026.12.26.60"></script>
-<script src="js/playlist-progress.js?v=2026.12.26.60"></script>
-<script src="js/history-nav.js?v=2026.12.26.60"></script>
+<script src="js/config.js?v=2026.12.26.61"></script>
+<script src="js/phone-store.js?v=2026.12.26.61"></script>
+<script src="js/crypto-relay.js?v=2026.12.26.61"></script>
+<script src="js/country.js?v=2026.12.26.61"></script>
+<script src="js/topics.js?v=2026.12.26.61"></script>
+<script src="js/channel-display.js?v=2026.12.26.61"></script>
+<script src="js/demo-art.js?v=2026.12.26.61"></script>
+<script src="js/poster.js?v=2026.12.26.61"></script>
+<script src="js/sample-data.js?v=2026.12.26.61"></script>
+<script src="js/qr.js?v=2026.12.26.61"></script>
+<script src="js/pairing-state.js?v=2026.12.26.61"></script>
+<script src="js/playlist-progress.js?v=2026.12.26.61"></script>
+<script src="js/history-nav.js?v=2026.12.26.61"></script>
 <script>
 "use strict";
 /* Bundled demo: 32 invented example cards (js/sample-data.js, shared
@@ -1470,11 +1495,13 @@ async function refreshSocialProviders(){
   $("googleLoginBtn").disabled = !enabled("google");
   $("appleLoginBtn").disabled = !enabled("apple");
   $("microsoftLoginBtn").disabled = !enabled("microsoft");
+  $("githubLoginBtn").disabled = !enabled("github");
   $("magicLinkBtn").disabled = !mailerEnabled;
   $("linkGoogleBtn").classList.toggle("hidden", !enabled("google"));
   $("linkAppleBtn").classList.toggle("hidden", !enabled("apple"));
   $("linkMicrosoftBtn").classList.toggle("hidden", !enabled("microsoft"));
-  const anyEnabled = enabled("google") || enabled("apple") || enabled("microsoft") || mailerEnabled;
+  $("linkGithubBtn").classList.toggle("hidden", !enabled("github"));
+  const anyEnabled = enabled("google") || enabled("apple") || enabled("microsoft") || enabled("github") || mailerEnabled;
   $("socialStatus").textContent = anyEnabled ? "" : "Sign-in not configured yet.";
 }
 async function startSocialLogin(provider){
@@ -1486,9 +1513,11 @@ async function startSocialLogin(provider){
 $("googleLoginBtn").onclick = () => startSocialLogin("google");
 $("appleLoginBtn").onclick = () => startSocialLogin("apple");
 $("microsoftLoginBtn").onclick = () => startSocialLogin("microsoft");
+$("githubLoginBtn").onclick = () => startSocialLogin("github");
 $("linkGoogleBtn").onclick = () => startSocialLogin("google");
 $("linkAppleBtn").onclick = () => startSocialLogin("apple");
 $("linkMicrosoftBtn").onclick = () => startSocialLogin("microsoft");
+$("linkGithubBtn").onclick = () => startSocialLogin("github");
 $("magicLinkBtn").onclick = requestMagicLink;
 async function refreshLinkedProviders(){
   if(!session) return;
@@ -3432,7 +3461,7 @@ $("saveCustomizeBtn").onclick=async()=>{
 <script>
 (function registerKanalistoServiceWorker(){
   if(!("serviceWorker" in navigator)) return;
-  var build = "2026.12.26.60";
+  var build = "2026.12.26.61";
   var hadController = !!navigator.serviceWorker.controller;
   var reloadKey = "kanalisto_sw_reloaded_" + build;
   navigator.serviceWorker.addEventListener("controllerchange", function() {
@@ -3451,6 +3480,6 @@ $("saveCustomizeBtn").onclick=async()=>{
     .catch(function() {});
 })();
 </script>
-<script src="install.js?v=2026.12.26.60" defer></script>
+<script src="install.js?v=2026.12.26.61" defer></script>
 </body>
 </html>

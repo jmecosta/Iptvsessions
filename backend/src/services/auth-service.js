@@ -7,7 +7,7 @@
 //
 // Kanalisto account auth ONLY. IPTV playlist credentials still never reach
 // the backend (credential-free rule, AGENTS.md). Passwordless by design:
-// Google/Apple/Microsoft OAuth (OAuthService) or email magic link — no
+// Google/Apple/Microsoft/GitHub OAuth (OAuthService) or email magic link — no
 // Kanalisto passwords are accepted or stored (legacy hashes are deleted
 // on boot). Session tokens are stored hash-only, errors generic.
 const crypto = require('node:crypto');
@@ -149,7 +149,7 @@ class AuthService {
     }
     if (!this.mailerConfigured()) {
       throw Object.assign(httpError(503,
-        'Email sign-in is not configured on the server yet. Use Google, Apple or Microsoft, or set RESEND_API_KEY + MAIL_FROM.'),
+        'Email sign-in is not configured on the server yet. Use Google, Apple, Microsoft or GitHub, or set RESEND_API_KEY + MAIL_FROM.'),
         { code: 'mailer_not_configured' });
     }
     const limitKey = `magic:${this.protector.sourceHash(sourceKey)}:${this.protector.emailHash(normalized)}`;
@@ -170,7 +170,7 @@ class AuthService {
       if (!sent || sent.queued === false) throw new Error('mailer refused');
     } catch {
       this.pendingMagicLinks.delete(this.protector.hmac('magic-link', token));
-      throw Object.assign(httpError(502, 'Sign-in email could not be sent. Try Google, Apple or Microsoft instead.'),
+      throw Object.assign(httpError(502, 'Sign-in email could not be sent. Try Google, Apple, Microsoft or GitHub instead.'),
         { code: 'email_send_failed' });
     }
     return { ok: true, expiresInMinutes: 15 };

@@ -186,7 +186,7 @@ test('admin: allowlist + mandatory 2FA, pseudonymous list, disable/delete audite
   } finally { app.server.close(); }
 });
 
-test('providers google/apple/microsoft listed; retention prunes expired', async () => {
+test('providers google/apple/microsoft/github listed; retention prunes expired', async () => {
   const app = await start({
     oauth: { googleClientId: 'g', googleClientSecret: 's', redirectBase: 'https://x.example' },
   });
@@ -196,6 +196,7 @@ test('providers google/apple/microsoft listed; retention prunes expired', async 
       { name: 'google', enabled: true, clientId: 'g' },
       { name: 'apple', enabled: false },
       { name: 'microsoft', enabled: false },
+      { name: 'github', enabled: false },
     ]);
     assert.equal(providers.json.magicLinkEnabled, false);
     assert.equal(providers.json.mailerEnabled, false); // no mailer in test env

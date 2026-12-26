@@ -17,7 +17,7 @@ const { SECURITY_HEADERS } = require('./security-headers');
 const ENDPOINTS = [
   'GET / (phone PWA: sign in, pair TV, add playlist, remote) + /landing',
   'GET /health -> {status, catalogues:0, devices, storage}',
-  'POST /auth/register|login -> 410 Gone (passwordless: Google/Apple/Microsoft/magic link)',
+  'POST /auth/register|login -> 410 Gone (passwordless: Google/Apple/Microsoft/GitHub/magic link)',
   'POST /auth/magic-link/request {email} -> generic ok, emails 15-min single-use sign-in link',
   'POST /auth/magic-link/confirm {token, totpCode?} -> {user, token, expiresAt} (creates account on first use)',
   'POST /auth/logout (session token)',
@@ -233,14 +233,14 @@ function createRouter({ authService, oauthService, pairingService, remoteService
         });
       }
 
-      // Account auth, passwordless (Google/Apple/Microsoft/magic link).
+      // Account auth, passwordless (Google/Apple/Microsoft/GitHub/magic link).
       // Playlist credentials never reach the backend.
       if (req.method === 'POST' && (url.pathname === '/auth/register'
           || url.pathname === '/auth/login'
           || url.pathname === '/auth/password-reset/request')) {
         await readJson(req).catch(() => ({}));
         return sendJson(req, res, 410, {
-          error: 'Kanalisto is passwordless — sign in with Google, Apple, Microsoft, or an email magic link',
+          error: 'Kanalisto is passwordless — sign in with Google, Apple, Microsoft, GitHub, or an email magic link',
           errorCode: 'passwordless',
         });
       }

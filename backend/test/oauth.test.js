@@ -4,7 +4,7 @@ const assert = require('node:assert/strict');
 const { AuthService } = require('../src/services/auth-service');
 const { OAuthService } = require('../src/services/oauth-service');
 const crypto = require('node:crypto');
-const { GoogleOAuthProvider, AppleOAuthProvider, MicrosoftOAuthProvider } = require('../src/services/oauth-providers');
+const { GoogleOAuthProvider, AppleOAuthProvider, MicrosoftOAuthProvider, GitHubOAuthProvider } = require('../src/services/oauth-providers');
 const { sessionFor } = require('./passwordless-helper');
 // RSA keypair standing in for Apple/Microsoft JWKS signing keys.
 const rsa = crypto.generateKeyPairSync('rsa', { modulusLength: 2048 });
@@ -58,6 +58,19 @@ function fakeHttp(profiles = {}) {
         id_token: idToken({ iss: 'https://appleid.apple.com', aud: 'com.kanalisto.web',
           nonce: profiles._nonce, ...profiles.apple }) } };
     }
+    if (url.includes('github.com/login/oauth/access_token')) {
+      const params = new URLSearchParams(body);
+      assert.ok(params.get('code_verifier'), 'PKCE verifier sent to GitHub');
+      assert.equal(headers.Accept, 'application/json');
+      return { status: 200, json: { access_token: 'fake-github-access-token', token_type: 'bearer' } };
+    }
+    if (url === 'https://api.github.com/user') {
+      assert.equal(headers.Authorization, 'Bearer fake-github-access-token');
+      return { status: 200, json: profiles.github };
+    }
+    if (url === 'https://api.github.com/user/emails') {
+      return { status: 200, json: profiles.githubEmails || [] };
+    }
     if (url.includes('/discovery/v2.0/keys') || url.includes('appleid.apple.com/auth/keys')) {
       return { status: 200, json: { keys: [rsaJwk] } };
     }
@@ -77,6 +90,7 @@ function buildOAuth({ profiles, configured = true, now } = {}) {
       new GoogleOAuthProvider(configured ? { clientId: 'fake-google-id', clientSecret: 'fake-google-secret' } : {}),
       new AppleOAuthProvider(configured ? { clientId: 'com.kanalisto.web', teamId: 'TEAMID1234', keyId: 'KEYID12345', privateKey: APPLE_P8 } : {}),
       new MicrosoftOAuthProvider(configured ? { clientId: 'fake-ms-id', clientSecret: 'fake-ms-secret' } : {}),
+      new GitHubOAuthProvider(configured ? { clientId: 'fake-gh-id', clientSecret: 'fake-gh-secret' } : {}),
     ],
     identityRepository,
     authService: auth,
@@ -84,7 +98,7 @@ function buildOAuth({ profiles, configured = true, now } = {}) {
     frontendUrl: 'https://app.example',
     httpClient: fakeHttp(profiles),
     now,
-    enabledProviders: ['google', 'apple', 'microsoft'],
+    enabledProviders: ['google', 'apple', 'microsoft', 'github'],
   });
   return { auth, oauth, userRepository, sessionRepository, identityRepository };
 }
@@ -104,6 +118,7 @@ test('disabled providers: listed disabled, begin throws 503, no crash', () => {
     { name: 'google', enabled: false },
     { name: 'apple', enabled: false },
     { name: 'microsoft', enabled: false },
+    { name: 'github', enabled: false },
   ]);
   assert.throws(() => oauth.begin('google'), /not configured/);
   assert.throws(() => oauth.begin('myspace'), /Unknown sign-in provider/);
@@ -262,6 +277,7 @@ test('HTTP routes: providers list, start, callback redirect, exchange, identitie
       { name: 'google', enabled: true, clientId: 'fake-google-id' },
       { name: 'apple', enabled: false },
       { name: 'microsoft', enabled: false },
+      { name: 'github', enabled: false },
     ]);
     assert.equal(providers.magicLinkEnabled, false);
     const start = await (await fetch(`${base}/auth/oauth/google/start`)).json();
@@ -285,4 +301,32 @@ test('HTTP routes: providers list, start, callback redirect, exchange, identitie
   } finally {
     server.close();
   }
+});
+
+test('github flow: private email via emails endpoint, verified primary links account', async () => {
+  const profiles = {
+    github: { id: 424242, login: 'jorge', email: null, name: 'Jorge' },
+    githubEmails: [
+      { email: 'other@example.fi', primary: false, verified: true },
+      { email: 'Jorge@Example.fi', primary: true, verified: true },
+    ],
+  };
+  const { auth, oauth, identityRepository } = buildOAuth({ profiles });
+  const reg = sessionFor(auth, 'jorge@example.fi');
+  const { authorizationUrl } = oauth.begin('github');
+  const url = new URL(authorizationUrl);
+  assert.equal(url.origin + url.pathname, 'https://github.com/login/oauth/authorize');
+  assert.equal(url.searchParams.get('scope'), 'read:user user:email');
+  assert.equal(url.searchParams.get('code_challenge_method'), 'S256');
+  assert.equal(url.searchParams.get('redirect_uri'), 'https://kanalisto.example/auth/oauth/github/callback');
+  const { exchangeCode } = await oauth.complete('github', {
+    code: 'fake-code', state: stateFrom(authorizationUrl),
+  });
+  const session = oauth.exchange(exchangeCode);
+  assert.equal(session.user.id, reg.user.id, 'verified primary email links, no duplicate');
+  assert.deepEqual(oauth.listLinked(reg.user.id).map((i) => i.provider), ['github']);
+  const stored = JSON.stringify([...identityRepository.identities.values()]);
+  assert.ok(!stored.includes('fake-github-access-token'));
+  assert.ok(!stored.includes('fake-gh-secret'));
+  assert.ok(!stored.includes('424242'), 'subject stored hashed only');
 });

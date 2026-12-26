@@ -1,4 +1,4 @@
-# Passwordless sign-in — Google primary, Apple, Microsoft, magic link
+# Passwordless sign-in — Google primary, Apple, Microsoft, GitHub, magic link
 
 Kanalisto stores **no account passwords**. There is no password signup,
 login, or reset (`POST /auth/register|login|password-reset/request`
@@ -11,13 +11,16 @@ Sign-in methods, in UI order:
 1. **Google** (primary, already configured in production).
 2. **Apple** (Sign in with Apple, web).
 3. **Microsoft** (Entra ID, personal + work/school accounts).
-4. **Email magic link** — 15-minute single-use link, hashed at rest,
+4. **GitHub** (OAuth App, scopes `read:user user:email`; private
+   profile emails resolved via `/user/emails`, only a primary+verified
+   address auto-links to an existing account).
+5. **Email magic link** (secondary, below the provider buttons) — 15-minute single-use link, hashed at rest,
    confirm-tap required (mail scanners prefetch), creates the account
    on first confirm. Needs the mailer (`RESEND_API_KEY` + `MAIL_FROM`).
 
 How OAuth works: PWA → `GET /auth/oauth/:provider/start` → provider →
 `GET|POST /auth/oauth/:provider/callback` (state + nonce; PKCE S256 for
-Google/Microsoft; Apple uses `form_post`) → backend exchanges the code,
+Google/Microsoft/GitHub; Apple uses `form_post`) → backend exchanges the code,
 verifies the id_token where applicable (Apple/Microsoft JWKS RS256,
 iss/aud/exp/nonce), reads the profile, discards provider tokens →
 redirect to frontend with a one-time code → PWA
@@ -51,6 +54,8 @@ APPLE_PRIVATE_KEY=        # .p8 contents; literal \n escapes accepted
 MICROSOFT_CLIENT_ID=      # Entra app (client) ID
 MICROSOFT_CLIENT_SECRET=
 MICROSOFT_TENANT=common    # common | organizations | consumers | tenant GUID
+GITHUB_CLIENT_ID=          # GitHub OAuth App client ID
+GITHUB_CLIENT_SECRET=<redacted>
 OAUTH_REDIRECT_BASE=https://kanalisto.onrender.com
 OAUTH_FRONTEND_URL=https://kanalisto.onrender.com
 RESEND_API_KEY=           # magic link + 2FA reset email
@@ -62,6 +67,7 @@ Redirect URIs (add each environment you use):
 - `https://kanalisto.onrender.com/auth/oauth/google/callback`
 - `https://kanalisto.onrender.com/auth/oauth/apple/callback`
 - `https://kanalisto.onrender.com/auth/oauth/microsoft/callback`
+- `https://kanalisto.onrender.com/auth/oauth/github/callback`
 - `http://localhost:3000/auth/oauth/<provider>/callback` (local dev;
   Apple requires https + a verified domain, so no localhost Apple)
 
@@ -100,6 +106,15 @@ One-time Google Cloud setup for this to work:
    `https://www.googleapis.com/auth/youtube.readonly`. This is a
    sensitive scope: while the consent screen is in Testing, only
    test users can grant it; public use may need Google verification.
+
+## GitHub (free)
+
+github.com → Settings → Developer settings → OAuth Apps → New OAuth
+App: Homepage `https://kanalisto.onrender.com`, Authorization
+callback URL `https://kanalisto.onrender.com/auth/oauth/github/callback`
+→ copy Client ID, generate a client secret → Render env
+`GITHUB_CLIENT_ID` / `GITHUB_CLIENT_SECRET`. One callback URL per
+OAuth App, so local dev needs a second app pointing at localhost.
 
 ## Twitch followed channels (free, optional)
 
@@ -163,6 +178,6 @@ setup, which reviewers should not have to do).
 ## Verify
 
 1. `curl https://kanalisto.onrender.com/auth/providers` → enabled flags.
-2. PWA → Continue with Google/Apple/Microsoft → back signed in;
+2. PWA → Continue with Google/Apple/Microsoft/GitHub → back signed in;
    or email → magic link → confirm → signed in.
 3. Account page shows linked providers; link/unlink works.

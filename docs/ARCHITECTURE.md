@@ -69,7 +69,7 @@ OPRF would remove this but cannot batch-match a 57k catalogue feasibly.
 
 ## Account auth
 
-Passwordless accounts (Google primary, Apple/Microsoft OAuth,
+Passwordless accounts (Google primary, Apple/Microsoft/GitHub OAuth,
 magic-link email), hash-only session tokens, TOTP 2FA optional for
 users and mandatory for admins, admin allowlist (AGENTS.md/PRIVACY.md).
 Authorization: a user controls only their own devices/blobs (others

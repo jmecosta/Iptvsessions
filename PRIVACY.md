@@ -63,7 +63,7 @@ AES-256-GCM encrypted at rest):
 
 - account id, email lookup HMAC hash + AES-GCM encrypted email display
   copy, email-verified flag, account creation and last-login times;
-- sign-in provider subject-id HMACs (Google/Apple/Microsoft) — no
+- sign-in provider subject-id HMACs (Google/Apple/Microsoft/GitHub) — no
   Kanalisto password is accepted or stored; email magic-link tokens
   are single-use, HMAC-hashed, 15-minute expiry
   hash (Google sign-in; provider tokens are discarded);
@@ -117,7 +117,7 @@ available in the app (see "Your rights" below).
   HMAC-SHA256 lookup hash of the email (keyed by a server-side pepper
   that is not in the database) plus an AES-256-GCM encrypted display
   copy. A database leak alone does not reveal email addresses.
-- **Provider sign-in (Google/Apple/Microsoft):** only the provider
+- **Provider sign-in (Google/Apple/Microsoft/GitHub):** only the provider
   subject id, stored as an HMAC hash, and the encrypted email display
   copy. Provider access/id tokens are used once and discarded. Scopes
   are minimized (`openid email`, Microsoft adds `profile`).

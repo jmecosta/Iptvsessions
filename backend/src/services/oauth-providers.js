@@ -227,4 +227,61 @@ class AppleOAuthProvider {
   }
 }
 
-module.exports = { GoogleOAuthProvider, MicrosoftOAuthProvider, AppleOAuthProvider, defaultHttpClient, verifyIdToken };
+class GitHubOAuthProvider {
+  // GitHub OAuth App: no OIDC id_token, profile via REST API.
+  // Scope minimized to identity + emails (private-email fallback).
+  constructor({ clientId, clientSecret } = {}) {
+    this.name = 'github';
+    this.clientId = clientId || '';
+    this.clientSecret = clientSecret || '';
+    this.supportsPkce = true;
+  }
+  isConfigured() { return !!(this.clientId && this.clientSecret); }
+  authorizationUrl({ state, codeChallenge, redirectUri }) {
+    const params = new URLSearchParams({
+      client_id: this.clientId, redirect_uri: redirectUri,
+      scope: 'read:user user:email', state,
+      code_challenge: codeChallenge, code_challenge_method: 'S256',
+      allow_signup: 'true',
+    });
+    return `https://github.com/login/oauth/authorize?${params}`;
+  }
+  async exchangeCode({ code, codeVerifier, redirectUri }, http) {
+    const { status, json } = await http({
+      method: 'POST', url: 'https://github.com/login/oauth/access_token',
+      headers: { 'Content-Type': 'application/x-www-form-urlencoded', Accept: 'application/json' },
+      body: new URLSearchParams({
+        code, client_id: this.clientId, client_secret: this.clientSecret,
+        redirect_uri: redirectUri, code_verifier: codeVerifier,
+      }).toString(),
+    });
+    if (status !== 200 || !json.access_token) throw httpError(401, 'GitHub sign-in failed');
+    return json.access_token; // used once for profile, then discarded
+  }
+  async fetchProfile(accessToken, http) {
+    const headers = {
+      Authorization: `Bearer ${accessToken}`,
+      Accept: 'application/vnd.github+json',
+      'X-GitHub-Api-Version': '2022-11-28',
+      'User-Agent': 'Kanalisto',
+    };
+    const { status, json } = await http({ method: 'GET', url: 'https://api.github.com/user', headers });
+    if (status !== 200 || !json.id) throw httpError(401, 'GitHub sign-in failed');
+    let email = json.email ? String(json.email).toLowerCase() : null;
+    let emailVerified = false;
+    // Public profile email may be private/null: ask the emails endpoint
+    // and trust only a primary+verified address for account linking.
+    const emails = await http({ method: 'GET', url: 'https://api.github.com/user/emails', headers });
+    if (emails.status === 200 && Array.isArray(emails.json)) {
+      const primary = emails.json.find((e) => e.primary && e.verified)
+        || emails.json.find((e) => e.verified);
+      if (primary && primary.email) {
+        email = String(primary.email).toLowerCase();
+        emailVerified = true;
+      }
+    }
+    return { subject: String(json.id), email, emailVerified, name: json.name || json.login || null };
+  }
+}
+
+module.exports = { GoogleOAuthProvider, MicrosoftOAuthProvider, AppleOAuthProvider, GitHubOAuthProvider, defaultHttpClient, verifyIdToken };
