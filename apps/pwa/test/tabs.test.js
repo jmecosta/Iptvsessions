@@ -27,7 +27,7 @@ test('account profile + admin populate with loading/error states', () => {
   for (const needle of ['renderProfile', 'refreshProfile', '"/auth/me"',
     'Loading profile', 'Could not load TVs', 'renderAdminSummary',
     'Loading accounts', 'Could not load accounts', 'adminRetryBtn',
-    'Kanalisto build 2026.12.26.61'])
+    'Kanalisto build 2026.12.26.62'])
     assert.ok(html.includes(needle), needle);
   assert.ok(!html.includes('session.totpSetupRequired){ btn.classList.add'),
     'admin probe not gated on stale local flag');
@@ -39,6 +39,18 @@ test('pricing is €7.99/year annual-only multi-device', () => {
   assert.ok(pricing.includes('€7.99<small>/year</small>'));
   assert.ok(pricing.includes('annual-only, all your screens (multi-device)'));
   assert.ok(!pricing.includes('data-checkout="monthly"'));
+  // Premium minimal layout: hero + one licence card + clean FAQ,
+  // billing status + checkout wiring preserved inside the card.
+  for (const needle of ['pricingWrap', 'pricingHero', 'All your screens.',
+    'One licence.', '7-day free trial · No card', 'planCard', 'planFeatures',
+    '≈ €0.67', 'Subscribe — €7.99/year', 'Secure checkout by Paddle',
+    'Cancel anytime', 'pricingFaq', 'What happens after the trial?'])
+    assert.ok(pricing.includes(needle), needle);
+  assert.ok(pricing.indexOf('id="billingStatus"') > pricing.indexOf('planCard'),
+    'billing status inside plan card');
+  assert.ok(!pricing.includes('Simple pricing'), 'old wall-of-text heading gone');
+  assert.equal((pricing.match(/data-checkout=/g) || []).length, 1,
+    'exactly one checkout CTA');
   assert.ok(html.includes('err.providerCode = data.providerCode'),
     'safe Paddle diagnostic code preserved for checkout errors');
   assert.ok(html.includes('err.providerDetail = data.providerDetail'),
@@ -52,5 +64,5 @@ test('account session survives corrupt storage and background 401s', () => {
   assert.ok(html.includes('id="adminInfo"'), 'admin status visible on Account');
   assert.ok(html.includes('Admin: yes — use the Admin tab.'));
   const sw = fs.readFileSync(path.join(__dirname, '../sw.js'), 'utf8');
-  assert.ok(sw.includes('kanalisto-shell-v8-') && sw.includes('2026.12.26.61'), 'cache bust v8 build 23');
+  assert.ok(sw.includes('kanalisto-shell-v8-') && sw.includes('2026.12.26.62'), 'cache bust v8 build 23');
 });

@@ -9,12 +9,12 @@
 <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
 <meta name="apple-mobile-web-app-title" content="Kanalisto">
 <meta name="description" content="Kanalisto — bring-your-own-playlist IPTV player. No channels included; your list stays on your TV and phone.">
-<meta name="kanalisto-build" content="2026.12.26.61">
+<meta name="kanalisto-build" content="2026.12.26.62">
 <title>Kanalisto</title>
-<link rel="manifest" href="manifest.webmanifest?v=2026.12.26.61">
-<link rel="icon" type="image/png" sizes="32x32" href="favicon-32.png?v=2026.12.26.61">
-<link rel="icon" type="image/png" sizes="16x16" href="favicon-16.png?v=2026.12.26.61">
-<link rel="apple-touch-icon" sizes="180x180" href="apple-touch-icon.png?v=2026.12.26.61">
+<link rel="manifest" href="manifest.webmanifest?v=2026.12.26.62">
+<link rel="icon" type="image/png" sizes="32x32" href="favicon-32.png?v=2026.12.26.62">
+<link rel="icon" type="image/png" sizes="16x16" href="favicon-16.png?v=2026.12.26.62">
+<link rel="apple-touch-icon" sizes="180x180" href="apple-touch-icon.png?v=2026.12.26.62">
 <style>
 :root{--bg:#070b14;--card:#141b24;--card2:#1a2431;--text:#f2f6fb;--muted:#9fb0c3;--accent:#e50914;--accent2:#ff4d4d;--line:#263244;--danger:#f87171}
 *{box-sizing:border-box}html,body{margin:0;background:var(--bg);color:var(--text);font-family:system-ui,-apple-system,Segoe UI,Roboto,Helvetica,Arial,sans-serif}
@@ -68,6 +68,44 @@ nav button{background:none;border:0;color:var(--muted);padding:10px 4px 9px;font
 nav button span{display:block;font-size:20px;line-height:1.1}
 nav button.on{color:var(--accent);font-weight:800}
 .buildFooter{color:var(--muted);font-size:12px;text-align:center;padding:18px 0 4px}
+/* Pricing: premium minimal — one licence, one card. */
+.pricingWrap{max-width:620px;margin:0 auto;padding:18px 0 6px}
+.pricingHero{text-align:center;padding:14px 8px 26px}
+.pricingKicker{display:inline-block;border:1px solid rgba(74,222,128,.35);background:rgba(20,83,45,.35);color:#86efac;border-radius:999px;padding:6px 14px;font-size:12px;font-weight:800;letter-spacing:2px;text-transform:uppercase}
+.pricingHero h2{font-size:clamp(36px,7vw,52px);line-height:1.04;letter-spacing:-1.2px;font-weight:900;margin:18px 0 12px}
+.pricingHero h2 span{color:var(--accent)}
+.pricingHero p{font-size:16px;line-height:1.55;color:#c7d4ee;margin:0 auto;max-width:30em}
+.planCard{position:relative;border-radius:26px;padding:30px 28px 26px;background:linear-gradient(165deg,rgba(229,9,20,.16),rgba(20,27,36,.92) 42%),var(--card);border:1px solid rgba(255,255,255,.14);box-shadow:0 24px 60px rgba(0,0,0,.5),0 0 0 1px rgba(229,9,20,.12),0 12px 44px rgba(229,9,20,.14)}
+.planTop{display:flex;align-items:center;justify-content:space-between;gap:12px}
+.planName{font-size:13px;font-weight:800;letter-spacing:2.5px;text-transform:uppercase;color:#dbe6f7}
+.planBadge{border:1px solid rgba(255,255,255,.2);background:rgba(255,255,255,.06);border-radius:999px;padding:5px 12px;font-size:12px;font-weight:700;color:#dbe6f7}
+.planPriceRow{display:flex;align-items:baseline;justify-content:space-between;gap:14px;flex-wrap:wrap;margin:18px 0 4px}
+.planPrice{font-size:64px;font-weight:900;letter-spacing:-2px;line-height:1}
+.planPrice small{font-size:18px;font-weight:700;color:var(--muted);letter-spacing:0}
+.planPer{color:var(--muted);font-size:14px;text-align:right}
+.planPer b{color:var(--text);font-size:16px}
+.planSub{color:var(--muted);font-size:14px;margin:0}
+.planDivider{height:1px;background:linear-gradient(90deg,transparent,rgba(255,255,255,.18),transparent);margin:22px 0}
+.planFeatures{list-style:none;margin:0;padding:0;display:grid;grid-template-columns:1fr 1fr;gap:13px 20px}
+@media(max-width:520px){.planFeatures{grid-template-columns:1fr}.planCard{padding:24px 20px 22px}}
+.planFeatures li{display:flex;gap:10px;align-items:flex-start;color:#e6eef9;font-size:15px;line-height:1.4}
+.planCheck{flex:0 0 auto;width:21px;height:21px;border-radius:50%;background:rgba(34,197,94,.16);border:1px solid rgba(74,222,128,.45);display:grid;place-items:center;margin-top:1px}
+.planCheck svg{width:12px;height:12px}
+.planCta{display:block;width:100%;margin:26px 0 0;padding:16px 22px;border:0;border-radius:999px;background:linear-gradient(180deg,#f6121d,#c70710);color:#fff;font-size:17px;font-weight:900;cursor:pointer;box-shadow:0 10px 28px rgba(229,9,20,.35)}
+.planCta:active{transform:scale(.99)}
+.planStatus{text-align:center;min-height:20px;margin-top:14px}
+.planTrust{display:flex;justify-content:center;gap:8px 18px;flex-wrap:wrap;color:var(--muted);font-size:13px;margin-top:6px;text-align:center}
+.pricingLegal{text-align:center;color:var(--muted);font-size:13px;line-height:1.55;margin:18px auto 0;max-width:34em}
+.pricingFaq{margin-top:34px}
+.pricingFaq h3{text-align:center;font-size:13px;font-weight:800;letter-spacing:2.5px;text-transform:uppercase;color:var(--muted);margin:0 0 8px}
+.pricingFaq details{border-top:1px solid var(--line);padding:0}
+.pricingFaq details:last-child{border-bottom:1px solid var(--line)}
+.pricingFaq summary{list-style:none;display:flex;align-items:center;justify-content:space-between;gap:14px;padding:17px 2px;font-size:16px;font-weight:700;cursor:pointer}
+.pricingFaq summary::-webkit-details-marker{display:none}
+.pricingFaq summary::after{content:"+";flex:0 0 auto;width:28px;height:28px;border-radius:50%;border:1px solid var(--line);display:grid;place-items:center;color:var(--muted);font-size:18px;font-weight:400;transition:transform .2s}
+.pricingFaq details[open ] summary::after{transform:rotate(45deg)}
+.pricingFaq details p{margin:0 2px 18px;font-size:15px;line-height:1.6;max-width:36em}
+
 /* Public start (logged out): premium minimal branding hero +
    unique demo rails only. No chip walls, search or meta clutter;
    DEMO badge on artwork + small legal note carry the disclaimer. */
@@ -570,22 +608,44 @@ nav button.on{color:#ff4d4d}
 
   <!-- PRICING -->
   <section id="view-pricing" class="view">
-    <div class="card"><span class="badge">7-day free trial</span>
-      <h2 style="margin-top:10px">Simple pricing</h2>
-      <p>Every account starts with a 7-day free trial — no card needed. Then subscribe yearly to keep pairing, playlists and remote control on all your screens. No channels sold — ever. You bring a playlist you already have rights to use. Payment is handled by Paddle (merchant of record); card details never touch Kanalisto.</p>
-      <div id="billingStatus" class="status" role="status"></div>
-    </div>
-    <div class="grid">
-      <div class="card"><div class="price">€7.99<small>/year</small></div><p>Kanalisto Media Player Licence — annual-only, all your screens (multi-device). Fast local snapshot, instant search, phone remote.</p><button class="btn" data-checkout="yearly">Subscribe yearly</button></div>
-    </div>
-    <div class="card"><h2>FAQ</h2>
-      <details><summary>Does Kanalisto include channels?</summary><p>No. It's a bring-your-own-playlist accelerator. Sample channels here are invented generic placeholders on example.com; no real channel names, logos, artwork, or playlist sources are shown.</p></details>
-      <details><summary>Do you proxy or host video?</summary><p>No. Video goes from your playlist source to your TV, not through the Kanalisto backend. Your channel list lives on your TV, with an encrypted snapshot on your phone — the server never sees it.</p></details>
-      <details><summary>Are my credentials stored?</summary><p>Playlist username/password fields in this PWA are never stored or sent in plaintext — they travel encrypted to your TV only and the relay discards the ciphertext after delivery. Kanalisto stores no account password — sign-in is Google, Apple, Microsoft, GitHub, or an email magic link; account data is limited to sign-in/security, paired-TV, consent, billing-entitlement and country/topic/order sync-preference records. See Privacy on the Account tab.</p></details>
-      <details><summary>Why is my TV app search slow?</summary><p>Huge playlists are downloaded and searched locally on weak TV hardware. Kanalisto's TV app indexes your list once on the TV and sends your phone an encrypted snapshot, so search is instant on both.</p></details>
+    <div class="pricingWrap">
+      <div class="pricingHero">
+        <span class="pricingKicker">7-day free trial · No card</span>
+        <h2>All your screens.<br><span>One licence.</span></h2>
+        <p>The fast, private player for the playlists and sources you already have.</p>
+      </div>
+      <div class="planCard">
+        <div class="planTop"><span class="planName">Kanalisto Licence</span><span class="planBadge">Annual</span></div>
+        <div class="planPriceRow">
+          <div class="planPrice">€7.99<small>/year</small></div>
+          <div class="planPer"><b>≈ €0.67</b> / month<br>billed yearly</div>
+        </div>
+        <p class="planSub">Kanalisto Media Player Licence — annual-only, all your screens (multi-device).</p>
+        <div class="planDivider"></div>
+        <ul class="planFeatures">
+          <li><span class="planCheck"><svg viewBox="0 0 12 12" fill="none"><path d="M2 6.5 4.8 9 10 3" stroke="#4ade80" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg></span>All your TVs &amp; phone</li>
+          <li><span class="planCheck"><svg viewBox="0 0 12 12" fill="none"><path d="M2 6.5 4.8 9 10 3" stroke="#4ade80" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg></span>Instant search, huge lists</li>
+          <li><span class="planCheck"><svg viewBox="0 0 12 12" fill="none"><path d="M2 6.5 4.8 9 10 3" stroke="#4ade80" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg></span>QR pairing &amp; phone remote</li>
+          <li><span class="planCheck"><svg viewBox="0 0 12 12" fill="none"><path d="M2 6.5 4.8 9 10 3" stroke="#4ade80" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg></span>Movies, series &amp; subtitles</li>
+          <li><span class="planCheck"><svg viewBox="0 0 12 12" fill="none"><path d="M2 6.5 4.8 9 10 3" stroke="#4ade80" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg></span>Playlist, Plex, YouTube &amp; more</li>
+          <li><span class="planCheck"><svg viewBox="0 0 12 12" fill="none"><path d="M2 6.5 4.8 9 10 3" stroke="#4ade80" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg></span>Credentials stay on your TV</li>
+        </ul>
+        <button class="planCta" data-checkout="yearly">Subscribe — €7.99/year</button>
+        <div id="billingStatus" class="status planStatus" role="status"></div>
+        <div class="planTrust"><span>Secure checkout by Paddle</span><span>Cancel anytime</span><span>Card details never touch Kanalisto</span></div>
+      </div>
+      <p class="pricingLegal">No channels included — ever. Bring a playlist or source you already have rights to use; your subscription with your provider stays separate.</p>
+      <div class="pricingFaq">
+        <h3>Questions</h3>
+        <details><summary>Does Kanalisto include channels?</summary><p>No. Kanalisto is a player only. You add your own playlist or sources — Plex, Jellyfin, YouTube, Twitch, FAST, RSS, DLNA — and everything appears in one home screen. Demo cards in the app are invented examples; nothing real is shown or sold.</p></details>
+        <details><summary>What happens after the trial?</summary><p>Your 7-day trial starts when you create your account, no card needed. Subscribe any time to keep pairing, playlists and remote control on all your screens. If you don't, the account simply pauses — nothing is charged.</p></details>
+        <details><summary>Do you proxy or host video?</summary><p>No. Video goes from your source straight to your TV, never through Kanalisto. Your list lives on your TV, with an encrypted snapshot on your phone — the server never sees it.</p></details>
+        <details><summary>Are my credentials stored?</summary><p>Playlist logins travel encrypted to your TV only and are discarded by the relay after delivery. Kanalisto stores no account password — sign-in is Google, Apple, Microsoft, GitHub, or an email magic link.</p></details>
+        <details><summary>Why is my TV app search slow?</summary><p>Huge playlists are searched locally on weak TV hardware. Kanalisto indexes your list once on the TV and syncs an encrypted snapshot to your phone, so search is instant on both.</p></details>
+      </div>
     </div>
   </section>
-  <footer class="buildFooter">Kanalisto build 2026.12.26.61</footer>
+  <footer class="buildFooter">Kanalisto build 2026.12.26.62</footer>
 </main>
 
 <div id="totpEmailResetLanding" class="totpGate hidden" role="dialog" aria-modal="true" aria-labelledby="totpEmailResetTitle">
@@ -647,19 +707,19 @@ nav button.on{color:#ff4d4d}
   <button data-tab="pricing"><span>€</span>Pricing</button>
 </nav>
 
-<script src="js/config.js?v=2026.12.26.61"></script>
-<script src="js/phone-store.js?v=2026.12.26.61"></script>
-<script src="js/crypto-relay.js?v=2026.12.26.61"></script>
-<script src="js/country.js?v=2026.12.26.61"></script>
-<script src="js/topics.js?v=2026.12.26.61"></script>
-<script src="js/channel-display.js?v=2026.12.26.61"></script>
-<script src="js/demo-art.js?v=2026.12.26.61"></script>
-<script src="js/poster.js?v=2026.12.26.61"></script>
-<script src="js/sample-data.js?v=2026.12.26.61"></script>
-<script src="js/qr.js?v=2026.12.26.61"></script>
-<script src="js/pairing-state.js?v=2026.12.26.61"></script>
-<script src="js/playlist-progress.js?v=2026.12.26.61"></script>
-<script src="js/history-nav.js?v=2026.12.26.61"></script>
+<script src="js/config.js?v=2026.12.26.62"></script>
+<script src="js/phone-store.js?v=2026.12.26.62"></script>
+<script src="js/crypto-relay.js?v=2026.12.26.62"></script>
+<script src="js/country.js?v=2026.12.26.62"></script>
+<script src="js/topics.js?v=2026.12.26.62"></script>
+<script src="js/channel-display.js?v=2026.12.26.62"></script>
+<script src="js/demo-art.js?v=2026.12.26.62"></script>
+<script src="js/poster.js?v=2026.12.26.62"></script>
+<script src="js/sample-data.js?v=2026.12.26.62"></script>
+<script src="js/qr.js?v=2026.12.26.62"></script>
+<script src="js/pairing-state.js?v=2026.12.26.62"></script>
+<script src="js/playlist-progress.js?v=2026.12.26.62"></script>
+<script src="js/history-nav.js?v=2026.12.26.62"></script>
 <script>
 "use strict";
 /* Bundled demo: 32 invented example cards (js/sample-data.js, shared
@@ -3461,7 +3521,7 @@ $("saveCustomizeBtn").onclick=async()=>{
 <script>
 (function registerKanalistoServiceWorker(){
   if(!("serviceWorker" in navigator)) return;
-  var build = "2026.12.26.61";
+  var build = "2026.12.26.62";
   var hadController = !!navigator.serviceWorker.controller;
   var reloadKey = "kanalisto_sw_reloaded_" + build;
   navigator.serviceWorker.addEventListener("controllerchange", function() {
@@ -3480,6 +3540,6 @@ $("saveCustomizeBtn").onclick=async()=>{
     .catch(function() {});
 })();
 </script>
-<script src="install.js?v=2026.12.26.61" defer></script>
+<script src="install.js?v=2026.12.26.62" defer></script>
 </body>
 </html>
