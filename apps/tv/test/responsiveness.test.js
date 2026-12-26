@@ -4,8 +4,8 @@ const fs=require('node:fs');const path=require('node:path');
 const root=path.join(__dirname,'..','..','..');
 const read=p=>fs.readFileSync(path.join(root,p),'utf8');
 const app=read('apps/webos/js/app.js');
-test('version 0.6.76',()=>{
- assert.equal(JSON.parse(read('apps/webos/appinfo.json')).version,'0.6.76');});
+test('version 0.6.77',()=>{
+ assert.equal(JSON.parse(read('apps/webos/appinfo.json')).version,'0.6.77');});
 test('chunked indexing/merge with yields, no sync full-catalogue pass',()=>{
  assert.match(app,/function indexRowsChunked/);
  assert.match(app,/function yieldUi/);
@@ -43,3 +43,10 @@ test('pairing code loop: pending code never regenerated, single poll chain, cool
  assert.match(app,/pairingExpiresAt>Date\.now\(\)\+30000/);
  assert.match(app,/onboardingPolling/);
  assert.match(app,/createPairing\(true\)/);});
+test('dead pairing code never stays displayed: lost/expired pending refreshes',()=>{
+ assert.match(app,/function refreshDeadPairCode/);
+ assert.match(app,/isLostDevice\(e\)\)\{pendingPairingPolling=false;\s*refreshDeadPairCode/);
+ assert.match(app,/Date\.now\(\)>pendingPairing\.expiresAt\)\{\s*pendingPairingPolling=false;refreshDeadPairCode/);
+ assert.match(app,/pairCode'\)\.textContent='------'/);
+ // Anti-berserk cooldown still applies to the refresh.
+ assert.match(app,/60000-\(Date\.now\(\)-lastPairingCreatedAt\)/);});

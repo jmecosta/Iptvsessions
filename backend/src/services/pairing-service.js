@@ -68,6 +68,14 @@ class PairingService {
 
   _codeKey(code) { return this.protector.hmac('pairing-code', String(code).toUpperCase()); }
 
+  // Optional durability barrier (Postgres adapter): resolves when the
+  // device + code writes are durable. HTTP create/claim await this so
+  // a code is never displayed before it can be claimed after a
+  // restart/deploy, and a claimed code stays single-use.
+  async flushPersistence() {
+    if (this.devices.flush) await this.devices.flush();
+  }
+
   // Phone side: an authenticated user claims a code exactly once before it
   // expires, linking the TV to their account. A device already owned by a
   // different account cannot be claimed.

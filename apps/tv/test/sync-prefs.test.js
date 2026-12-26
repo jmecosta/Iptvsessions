@@ -9,8 +9,8 @@ const path = require('node:path');
 const root = path.join(__dirname, '..', '..', '..');
 const read = (p) => fs.readFileSync(path.join(root, p), 'utf8');
 
-test('version 0.6.76 / PWA .66', () => {
-  assert.equal(JSON.parse(read('apps/webos/appinfo.json')).version, '0.6.76');
+test('version 0.6.77 / PWA .66', () => {
+  assert.equal(JSON.parse(read('apps/webos/appinfo.json')).version, '0.6.77');
   assert.ok(read('apps/pwa/index.html').includes('Kanalisto build 2026.12.26.66'));
 });
 

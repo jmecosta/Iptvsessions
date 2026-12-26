@@ -47,6 +47,11 @@ class PostgresSessionRepository extends InMemorySessionRepository {
 
 class PostgresDeviceRepository extends InMemoryDeviceRepository {
   constructor(store) { super(); this.store = store; }
+  // Durability barrier for pairing create/claim: the code the TV
+  // displays (and its single-use deletion) must be in Postgres before
+  // we answer, or a deploy/restart in between makes the displayed
+  // code "invalid" on the phone.
+  flush() { return this.store.flush(); }
   saveDevice(d) { const r = super.saveDevice(d); this.store.put('devices', d.id, d); return r; }
   deleteDevice(id) { const r = super.deleteDevice(id); if (r) this.store.remove('devices', id); return r; }
   saveCode(code, entry) { super.saveCode(code, entry); this.store.put('pairing_codes', code, entry); }
@@ -60,8 +65,13 @@ class PostgresDeviceRepository extends InMemoryDeviceRepository {
   pruneExpired(nowMs, failureWindowMs) {
     const codes = [...this.codes.entries()]
       .filter(([, e]) => nowMs > e.expiresAt).map(([c]) => c);
+    const deviceIdsBefore = new Set(this.devices.keys());
     const r = super.pruneExpired(nowMs, failureWindowMs);
     for (const c of codes) this.store.remove('pairing_codes', c);
+    // Orphan unclaimed devices pruned by super: persist deletions.
+    for (const id of deviceIdsBefore) {
+      if (!this.devices.has(id)) this.store.remove('devices', id);
+    }
     for (const [key, ts] of this.claimFailures) this.store.put('claim_failures', key, ts);
     return r;
   }

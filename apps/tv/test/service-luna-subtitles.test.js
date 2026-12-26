@@ -100,5 +100,5 @@ test('0.6.53 wiring: service methods, app delegation, synthetic',
     assert.match(app, /lunaSynthetic:true/);
     assert.match(app, /t\.luna\?'TV'/);
     assert.equal(JSON.parse(read('apps/webos/appinfo.json')).version,
-      '0.6.76');
+      '0.6.77');
   });

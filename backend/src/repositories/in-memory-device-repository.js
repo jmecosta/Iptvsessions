@@ -30,10 +30,25 @@ class InMemoryDeviceRepository {
   deleteCode(code) { this.codes.delete(code); }
   getClaimFailures(sourceKey) { return this.claimFailures.get(sourceKey) || []; }
   saveClaimFailures(sourceKey, timestamps) { this.claimFailures.set(sourceKey, timestamps); }
+  // Unclaimed pairing devices whose code is gone and that are older
+  // than this are orphans (code expired / TV regenerated): useless to
+  // everyone, deleted by retention so they cannot accumulate (a TV
+  // code-regeneration loop created 600+ by 2026-12-26).
+  static ORPHAN_DEVICE_TTL_MS = 60 * 60 * 1000;
+  orphanDeviceIds(nowMs) {
+    const coded = new Set([...this.codes.values()].map((e) => e.deviceId));
+    return [...this.devices.values()]
+      .filter((d) => !d.ownerUserId && !coded.has(d.id)
+        && nowMs - Date.parse(d.createdAt || 0) > InMemoryDeviceRepository.ORPHAN_DEVICE_TTL_MS)
+      .map((d) => d.id);
+  }
   pruneExpired(nowMs, failureWindowMs) {
     let removed = 0;
     for (const [code, entry] of this.codes) {
       if (nowMs > entry.expiresAt) { this.codes.delete(code); removed++; }
+    }
+    for (const id of this.orphanDeviceIds(nowMs)) {
+      this.devices.delete(id); removed++;
     }
     for (const [key, ts] of this.claimFailures) {
       const kept = ts.filter((t) => nowMs - t < failureWindowMs);

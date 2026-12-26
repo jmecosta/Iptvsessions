@@ -10,11 +10,16 @@
    and blobs, blinded trending tokens) — never playlist credentials,
    provider hosts, or catalogue metadata.
    Migrations are idempotent CREATE TABLE IF NOT EXISTS, run at boot.
-   Writes go through a serialized queue (write-through cache pattern:
+   Writes go through per-row chains (write-through cache pattern:
    services keep their synchronous repository interfaces, reads are
    served from the cache loaded at boot, mutations persist async).
+   Writes to the same row stay ordered; unrelated rows persist in
+   parallel, so a backlog (e.g. hundreds of orphan pairing devices)
+   can never starve a fresh pairing code behind minutes of queued
+   writes that a restart/deploy then loses — the TV showed a code
+   the phone was told was invalid (2026-12-26).
    A failed write is logged (collection + operation only, never data)
-   and retried once; flush() lets tests/shutdown await durability. */
+   and retried once; flush() lets callers await durability. */
 
 const TABLES = [
   'users', 'sessions', 'devices', 'pairing_codes', 'claim_failures',
@@ -33,7 +38,7 @@ class PostgresStore {
     }
     this.pool = pool;
     this.logger = logger;
-    this.queue = Promise.resolve();
+    this.chains = new Map(); // `${table}:${pk}` -> tail promise (ordered per row)
     this.lastError = null;
     // App-level AES-256-GCM encryption of every document at rest
     // (device names, accounts, ciphertext blobs...). A DB dump
@@ -67,8 +72,9 @@ class PostgresStore {
     });
   }
 
-  _enqueue(label, run) {
-    this.queue = this.queue.then(async () => {
+  _enqueue(label, key, run) {
+    const prev = this.chains.get(key) || Promise.resolve();
+    const next = prev.then(async () => {
       try { await run(); } catch (first) {
         try { await run(); } catch (err) {
           this.lastError = err;
@@ -76,25 +82,28 @@ class PostgresStore {
         }
       }
     });
-    return this.queue;
+    this.chains.set(key, next);
+    // Drop settled tails so the map cannot grow without bound.
+    next.then(() => { if (this.chains.get(key) === next) this.chains.delete(key); });
+    return next;
   }
 
   put(table, pk, data) {
     // Snapshot now: callers keep mutating the live object afterwards.
     const stored = this.protector ? this.protector.encryptJson(data) : data;
     const snapshot = JSON.stringify(stored);
-    return this._enqueue(`${table}.put`, () => this.pool.query(
+    return this._enqueue(`${table}.put`, `${table}:${pk}`, () => this.pool.query(
       `INSERT INTO ${table} (pk, data, updated_at) VALUES ($1, $2::jsonb, now()) ` +
       'ON CONFLICT (pk) DO UPDATE SET data = EXCLUDED.data, updated_at = now()',
       [String(pk), snapshot]));
   }
 
   remove(table, pk) {
-    return this._enqueue(`${table}.delete`, () =>
+    return this._enqueue(`${table}.delete`, `${table}:${pk}`, () =>
       this.pool.query(`DELETE FROM ${table} WHERE pk = $1`, [String(pk)]));
   }
 
-  async flush() { await this.queue; }
+  async flush() { await Promise.all([...this.chains.values()]); }
 }
 
 function createPool(databaseUrl) {

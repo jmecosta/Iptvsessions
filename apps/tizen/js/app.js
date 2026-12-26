@@ -3233,6 +3233,10 @@ function recoverLostDevice(){
   setPairStatus('Reconnecting to server… your pairing, playlist and settings are kept.');
   return;}
  recovering=true;
+ /* Backend definitively lost this device: the code on screen is
+    dead — clear it so nobody types a code the phone will reject. */
+ hasPairCode=false;pairingExpiresAt=0;
+ $('pairCode').textContent='------';$('pairQr').innerHTML='';
  setPairStatus('Re-pair in Pair tab to reconnect — playlist and settings on this TV are preserved.');
  createPairing().then(function(){recovering=false;},
   function(){recovering=false;});
@@ -3316,21 +3320,35 @@ function adoptPendingPairing(){
     ready from the local catalogue and snapshots it (encrypted) to
     the newly paired phone. Prefs arrive encrypted via pollPreferences. */
  if(hasRealCatalogue()||tvUsername)processPlaylist();}
+var pairRefreshTimer=null;
+function refreshDeadPairCode(){
+ /* The displayed code is dead (expired, or backend lost the pending
+    device in a restart/deploy): never leave it on screen for the
+    phone to reject as invalid. Clear it and mint a fresh code,
+    respecting the 60s anti-berserk cooldown via one timer. */
+ clearPendingPairing();hasPairCode=false;pairingExpiresAt=0;
+ $('pairCode').textContent='------';$('pairQr').innerHTML='';
+ setPairStatus('Code expired — getting a new one…');
+ if(pairRefreshTimer)return;
+ var wait=Math.max(0,60000-(Date.now()-lastPairingCreatedAt));
+ pairRefreshTimer=setTimeout(function(){
+  pairRefreshTimer=null;createPairing();},wait);}
 function pollPendingPairing(){
  if(!pendingPairing||pendingPairingPolling)return;
  pendingPairingPolling=true;
  (function tick(){
   if(!pendingPairing){pendingPairingPolling=false;return;}
   if(Date.now()>pendingPairing.expiresAt){
-   pendingPairing=null;pendingPairingPolling=false;
-   try{localStorage.removeItem('kanalisto.pendingPairing');}catch(e){}
-   return;}
+   pendingPairingPolling=false;refreshDeadPairCode();return;}
   api('/devices/'+pendingPairing.deviceId+'/onboarding',
    {token:pendingPairing.deviceToken}).then(function(st){
    if(st.onboardingStatus&&st.onboardingStatus!=='waiting_pair'){
     pendingPairingPolling=false;adoptPendingPairing();return;}
    setTimeout(tick,3000);
-  }).catch(function(){setTimeout(tick,5000);});})();}
+  }).catch(function(e){
+   if(isLostDevice(e)){pendingPairingPolling=false;
+    refreshDeadPairCode();return;}
+   setTimeout(tick,5000);});})();}
 var lastPairingCreatedAt=0;
 function createPairing(force){
  if(creatingPairing)return Promise.resolve();
@@ -3937,7 +3955,7 @@ if(diagnosticsToggle)diagnosticsToggle.onclick=function(){
 renderDiagnosticsToggle();
 /* Settings > Account: paired account email, device, catalogue, versions,
    storage mode. No credentials are ever shown. */
-var APP_VERSION='0.6.76';
+var APP_VERSION='0.6.77';
 /* Installed version visible everywhere: header (home/browse), side rail,
    pairing screen, settings About. Service version appended when it answers. */
 function renderVersionBadges(serviceVersion){

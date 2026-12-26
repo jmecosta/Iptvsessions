@@ -459,17 +459,24 @@ function createRouter({ authService, oauthService, pairingService, remoteService
 
       // Pairing + remote control
       if (req.method === 'POST' && url.pathname === '/pairing') {
-        return sendJson(req, res, 201, pairingService.createPairing(await readJson(req)));
+        const pairing = pairingService.createPairing(await readJson(req));
+        // Durable before displayed: a deploy/restart between the TV
+        // showing the code and the phone claiming it must not make
+        // the code invalid.
+        await pairingService.flushPersistence();
+        return sendJson(req, res, 201, pairing);
       }
       if (req.method === 'POST' && url.pathname === '/pairing/claim') {
         const user = requireUser(req, res);
         if (!user || !requireTotp(req, res, user) || !requireVerified(req, res, user) || !requireEntitled(req, res, user)) return;
         const data = await readJson(req);
-        return sendJson(req, res, 200, pairingService.claimPairing(data.code, {
+        const claim = pairingService.claimPairing(data.code, {
           controllerName: data.controllerName,
           sourceKey,
           userId: user.id,
-        }));
+        });
+        await pairingService.flushPersistence();
+        return sendJson(req, res, 200, claim);
       }
       if (req.method === 'GET' && url.pathname === '/devices') {
         const user = requireUser(req, res);

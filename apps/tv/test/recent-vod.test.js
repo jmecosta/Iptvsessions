@@ -36,10 +36,10 @@ test('0.6.40 episode play records parent series in Recent', () => {
 });
 
 test('version 0.6.52', () => {
-  assert.equal(JSON.parse(read('apps/webos/appinfo.json')).version, '0.6.76');
-  assert.match(app, /APP_VERSION='0\.6\.76'/);
-  assert.match(read('apps/webos/index.html'), /v0\.6\.76/);
+  assert.equal(JSON.parse(read('apps/webos/appinfo.json')).version, '0.6.77');
+  assert.match(app, /APP_VERSION='0\.6\.77'/);
+  assert.match(read('apps/webos/index.html'), /v0\.6\.77/);
   assert.equal(JSON.parse(read(
     'apps/webos-service/com.kanalisto.app.service/package.json')).version,
-    '0.6.76');
+    '0.6.77');
 });
