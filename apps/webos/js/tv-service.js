@@ -21,7 +21,7 @@
       var b = bridge();
       if (!b) return reject(new Error('TV service unavailable'));
       var settled = false;
-      var timer = setTimeout(function () {
+      var timer = global.setTimeout(function () {
         if (settled) return;
         settled = true;
         try { b.cancel(); } catch (e) { /* ignore */ }
@@ -32,7 +32,7 @@
         var data;
         try { data = JSON.parse(msg); } catch (e) { data = {}; }
         settled = true;
-        clearTimeout(timer);
+        global.clearTimeout(timer);
         try { b.cancel(); } catch (e) { /* ignore */ }
         if (data.returnValue === false) {
           var err = new Error(data.errorText || data.error || 'TV service error');
@@ -74,7 +74,7 @@
     var sub = bridge();
     var progressTimer = null;
     function stopProgress() {
-      if (progressTimer) { clearInterval(progressTimer); progressTimer = null; }
+      if (progressTimer) { global.clearInterval(progressTimer); progressTimer = null; }
       if (sub) { try { sub.cancel(); } catch (e) { /* ignore */ } sub = null; }
     }
     if (sub && onProgress) {
@@ -85,7 +85,7 @@
         sub.call(SERVICE + '/getStatus', JSON.stringify({ subscribe: true }));
       } catch (e) { sub = null; }
       /* Poll too: subscription delivery varies by webOS version. */
-      progressTimer = setInterval(function () {
+      progressTimer = global.setInterval(function () {
         call('getStatus', {}, 5000).then(function (s) {
           if (onProgress) onProgress(s);
         }).catch(function () { /* service busy */ });
@@ -181,7 +181,7 @@
     /* Same progress subscription shape as loadPlaylist. */
     var sub = bridge(); var progressTimer = null;
     function stopProgress() {
-      if (progressTimer) { clearInterval(progressTimer); progressTimer = null; }
+      if (progressTimer) { global.clearInterval(progressTimer); progressTimer = null; }
       if (sub) { try { sub.cancel(); } catch (e) { /* ignore */ } sub = null; }
     }
     if (sub && onProgress) {
@@ -190,7 +190,7 @@
       };
       try { sub.call(SERVICE + '/getStatus', JSON.stringify({ subscribe: true })); }
       catch (e) { sub = null; }
-      progressTimer = setInterval(function () {
+      progressTimer = global.setInterval(function () {
         call('getStatus', {}, 5000).then(function (st) {
           if (onProgress) onProgress(st);
         }).catch(function () { /* busy */ });

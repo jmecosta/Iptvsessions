@@ -128,8 +128,8 @@ test('0.6.31 instant boot wiring: render first, refresh behind', () => {
   assert.match(js, /'kanalisto\.startCache\.v1'/);
   const appinfo = JSON.parse(fs.readFileSync(
     path.join(root, 'apps/webos/appinfo.json'), 'utf8'));
-  assert.equal(appinfo.version, '0.6.87');
-  assert.match(js, /APP_VERSION='0\.6\.87'/);
+  assert.equal(appinfo.version, '0.6.88');
+  assert.match(js, /APP_VERSION='0\.6\.88'/);
 });
 
 test('0.6.31 preload queues ALL PT live icons, disk+browser, instant paint', () => {
@@ -143,7 +143,7 @@ test('0.6.31 preload queues ALL PT live icons, disk+browser, instant paint', () 
   assert.match(js, /queueArtworkUrls\(artworkUrls\(rows\),false\)/);
   // Queued, bounded concurrency, pauses while a stream plays.
   assert.match(js, /while\(artActive<3&&artQueue\.length\)/);
-  assert.match(js, /if\(playerOpen\(\)\)\{setTimeout\(pumpArtworkQueue,5000\);return;\}/);
+  assert.match(js, /if\(playerOpen\(\)\)\{window\.setTimeout\(pumpArtworkQueue,5000\);return;\}/);
   // Disk cache via prepareImage + browser Image preload + visible swap.
   assert.match(js, /KanalistoTvService\.prepareImage\(url\)/);
   assert.match(js, /logoProxyUrls\[url\]=r\.proxyUrl;browserLoad\(r\.proxyUrl/);

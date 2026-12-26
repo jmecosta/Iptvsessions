@@ -90,16 +90,16 @@
 
   /* --- byte helpers (no TextEncoder/btoa assumption on old TVs) --- */
   function utf8Encode(str) {
-    if (typeof TextEncoder !== 'undefined')
-      return new TextEncoder().encode(str);
+    if (typeof global.TextEncoder !== 'undefined')
+      return new global.TextEncoder().encode(str);
     var bin = unescape(encodeURIComponent(str));
     var out = new Uint8Array(bin.length);
     for (var i = 0; i < bin.length; i++) out[i] = bin.charCodeAt(i);
     return out;
   }
   function utf8Decode(bytes) {
-    if (typeof TextDecoder !== 'undefined')
-      return new TextDecoder().decode(bytes);
+    if (typeof global.TextDecoder !== 'undefined')
+      return new global.TextDecoder().decode(bytes);
     var bin = '';
     for (var i = 0; i < bytes.length; i += 8192)
       bin += String.fromCharCode.apply(null,
@@ -113,12 +113,12 @@
     for (var i = 0; i < bytes.length; i += 8192)
       bin += String.fromCharCode.apply(null,
         bytes.subarray(i, i + 8192));
-    return btoa(bin);
+    return global.btoa(bin);
   }
   function base64ToBytes(b64) {
     if (typeof Buffer !== 'undefined')
       return new Uint8Array(Buffer.from(String(b64), 'base64'));
-    var bin = atob(String(b64));
+    var bin = global.atob(String(b64));
     var out = new Uint8Array(bin.length);
     for (var i = 0; i < bin.length; i++) out[i] = bin.charCodeAt(i);
     return out;
@@ -242,7 +242,7 @@
          On timeout we fall through to the fallback key, which then
          stays authoritative (see header) so launches stay consistent. */
       var timeout = new Promise(function (resolve) {
-        var timer = setTimeout(function () { resolve(null); },
+        var timer = global.setTimeout(function () { resolve(null); },
           IDB_TIMEOUT_MS);
         if (timer && typeof timer.unref === 'function') timer.unref();
       });

@@ -1,5 +1,5 @@
 'use strict';
-/* 0.6.87 reports:
+/* 0.6.88 reports:
    - Plex sync died with raw "Illegal invocation" (browser-fetch
      fallback after a native failure threw synchronously and escaped
      every per-source catch in fetchPlexSections).
@@ -86,5 +86,5 @@ test('app exempts source live rows from country prefs, native Plex only', () => 
     'apps/webos-service/com.kanalisto.app.service/service.js');
   assert.match(svc, /maxBytes: 16 \* 1024 \* 1024/);
   assert.equal(JSON.parse(read('apps/webos/appinfo.json')).version,
-    '0.6.87');
+    '0.6.88');
 });

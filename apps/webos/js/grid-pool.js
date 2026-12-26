@@ -26,9 +26,15 @@
       (typeof document !== 'undefined' ? document : null);
     var bind = options.bind || function () { return null; };
     var schedule = options.schedule || function (fn) {
-      if (typeof requestAnimationFrame !== 'undefined')
-        return requestAnimationFrame(fn);
-      return setTimeout(fn, 16);
+      /* Member call keeps the window receiver (0.6.88): bare
+         global.requestAnimationFrame() in strict mode / detached rAF
+         throws "Illegal invocation" on strict TV browsers, and
+         that escaped through render into onboarding errors. */
+      if (typeof global.requestAnimationFrame === 'function') {
+        try { return global.requestAnimationFrame(fn); }
+        catch (e) { /* fall through to timer */ }
+      }
+      return global.setTimeout(fn, 16);
     };
     var columns = options.columns || 6;
     var container = null;

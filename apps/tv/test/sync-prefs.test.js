@@ -10,8 +10,8 @@ const root = path.join(__dirname, '..', '..', '..');
 const read = (p) => fs.readFileSync(path.join(root, p), 'utf8');
 
 test('version 0.6.82 / PWA .66', () => {
-  assert.equal(JSON.parse(read('apps/webos/appinfo.json')).version, '0.6.87');
-  assert.ok(read('apps/pwa/index.html').includes('Kanalisto build 2026.12.26.79'));
+  assert.equal(JSON.parse(read('apps/webos/appinfo.json')).version, '0.6.88');
+  assert.ok(read('apps/pwa/index.html').includes('Kanalisto build 2026.12.26.80'));
 });
 
 test('TV polls sync prefs, merges subset, seeds from local duplicate', () => {

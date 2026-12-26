@@ -346,6 +346,17 @@ test('tv-fetch failure: TV error report returns to waiting, message sanitized', 
   assert.equal(st.onboardingErrorCode, 'timeout');
   assert.equal(app.onboardingService.reportError(tv.deviceId, 'x', 'bogus;code')
     .onboardingErrorCode, null);
+  // Raw native receiver error from an older TV is never relayed
+  // verbatim (0.6.88: Pair screen stuck on "Playlist failed:
+  // Illegal invocation" with channels loaded).
+  const illegal = app.onboardingService.reportError(tv.deviceId,
+    'Illegal invocation', null);
+  assert.ok(!/illegal invocation/i.test(illegal.onboardingError));
+  assert.equal(illegal.onboardingErrorCode, 'source_unreachable');
+  // Source diagnostic codes the TV sends survive the whitelist.
+  assert.equal(app.onboardingService.reportError(tv.deviceId,
+    'Source synced but no content loaded (Fake: source_http_401)',
+    'source_http_401').onboardingErrorCode, 'source_http_401');
   // A fresh attempt clears the error.
   app.onboardingService.addPlaylist(tv.deviceId, user.id, { mode: 'tv-fetch', encryptedCredentials });
   assert.equal(app.onboardingService.status(tv.deviceId).onboardingError, null);

@@ -31,11 +31,11 @@ test('uploader retries with backoff until phone key exists',async()=>{
 
 test('pending snapshot flushes while playing; phone auto-retries',()=>{
  const app=read('apps/webos/js/app.js');
- assert.match(app,/snapshotPendingTimer=setTimeout/);
+ assert.match(app,/snapshotPendingTimer=window\.setTimeout/);
  assert.match(app,/45000/);
  const pwa=read('apps/pwa/index.html');
- assert.match(pwa,/snapshotRetryTimer=setTimeout/);
+ assert.match(pwa,/snapshotRetryTimer=window\.setTimeout/);
  assert.match(pwa,/registerPhoneKey\(true\)\.catch/);
  assert.match(pwa,/Phone key refreshed/);
- assert.equal(JSON.parse(read('apps/webos/appinfo.json')).version,'0.6.87');
+ assert.equal(JSON.parse(read('apps/webos/appinfo.json')).version,'0.6.88');
 });

@@ -195,7 +195,7 @@ test('0.6.46 detected track paints via overlay, native showing', () => {
   assert.match(app, /t\.track\.mode='showing'/);
   assert.match(app, /activeCues\.length/);
   assert.match(app, /:cur\.track\.cues/);
-  assert.match(app, /setInterval\(updateSubtitleCue,200\)/);
+  assert.match(app, /window\.setInterval\(updateSubtitleCue,200\)/);
   assert.match(app, /updateSubtitleCue\(\);saveResumePosition/);
   /* Off/close/reset stop the renderer; empty track is honest. */
   assert.match(app, /stopSubtitleRenderer\(\);clearExternalTrackEl/);
@@ -222,7 +222,7 @@ test('0.6.46 Back from movie restores exact grid scroll/focus', () => {
   assert.match(app, /if\(!restoreBrowseState\(\)\)\{search\(\);refreshNav\(homeFocusId\(\)\);\}/);
   /* Zap/next-episode inside the player never overwrites snapshot. */
   assert.match(app, /if\(playerOpen\(\)&&browseSnapshot\)return;/);
-  assert.equal(JSON.parse(read('apps/webos/appinfo.json')).version, '0.6.87');
+  assert.equal(JSON.parse(read('apps/webos/appinfo.json')).version, '0.6.88');
 });
 
 test('0.6.46 visible test cue + diagnostics count/first/nearest', () => {

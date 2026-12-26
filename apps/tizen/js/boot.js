@@ -14,7 +14,22 @@
   /* Reject with code 'boot_timeout' if promise does not settle in ms.
      Late settlement is ignored by callers via their generation token. */
   function withTimeout(promise, ms, label, timers) {
-    var t = timers || { setTimeout: setTimeout, clearTimeout: clearTimeout };
+    /* Receiver-safe timers (0.6.88): {setTimeout: setTimeout} stored
+       detached and called as t.setTimeout() loses the window
+       receiver — "Illegal invocation" on strict TV browsers.
+       Always invoke through global, injected or not. */
+    var t = {
+      setTimeout: function (fn, delay) {
+        return timers && timers.setTimeout
+          ? timers.setTimeout.call(global, fn, delay)
+          : global.setTimeout(fn, delay);
+      },
+      clearTimeout: function (id) {
+        return timers && timers.clearTimeout
+          ? timers.clearTimeout.call(global, id)
+          : global.clearTimeout(id);
+      }
+    };
     return new Promise(function (resolve, reject) {
       var settled = false;
       var timer = t.setTimeout(function () {

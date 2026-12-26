@@ -41,8 +41,8 @@ test('0.6.52 play paints prefetched cues immediately, Luna instant', () => {
   assert.match(app, /Luna takeover \(0\.6\.51\)/);
   assert.match(app, /activeSubTrack\._manual/);
   const media = read('apps/webos/js/media-subtitles.js');
-  assert.match(media, /setTimeout\(poll, 50\)/);
+  assert.match(media, /global\.setTimeout\(poll, 50\)/);
   assert.match(media, /enable: true \}, 2000\)/);
   assert.equal(JSON.parse(read('apps/webos/appinfo.json')).version,
-    '0.6.87');
+    '0.6.88');
 });

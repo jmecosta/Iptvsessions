@@ -9,12 +9,12 @@
 <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
 <meta name="apple-mobile-web-app-title" content="Kanalisto">
 <meta name="description" content="Kanalisto — bring-your-own-playlist IPTV player. No channels included; your list stays on your TV and phone.">
-<meta name="kanalisto-build" content="2026.12.26.79">
+<meta name="kanalisto-build" content="2026.12.26.80">
 <title>Kanalisto</title>
-<link rel="manifest" href="manifest.webmanifest?v=2026.12.26.79">
-<link rel="icon" type="image/png" sizes="32x32" href="favicon-32.png?v=2026.12.26.79">
-<link rel="icon" type="image/png" sizes="16x16" href="favicon-16.png?v=2026.12.26.79">
-<link rel="apple-touch-icon" sizes="180x180" href="apple-touch-icon.png?v=2026.12.26.79">
+<link rel="manifest" href="manifest.webmanifest?v=2026.12.26.80">
+<link rel="icon" type="image/png" sizes="32x32" href="favicon-32.png?v=2026.12.26.80">
+<link rel="icon" type="image/png" sizes="16x16" href="favicon-16.png?v=2026.12.26.80">
+<link rel="apple-touch-icon" sizes="180x180" href="apple-touch-icon.png?v=2026.12.26.80">
 <style>
 :root{--bg:#070b14;--card:#141b24;--card2:#1a2431;--text:#f2f6fb;--muted:#9fb0c3;--accent:#e50914;--accent2:#ff4d4d;--line:#263244;--danger:#f87171}
 *{box-sizing:border-box}html,body{margin:0;background:var(--bg);color:var(--text);font-family:system-ui,-apple-system,Segoe UI,Roboto,Helvetica,Arial,sans-serif}
@@ -641,13 +641,15 @@ nav button.on{color:#ff4d4d}
       </div>
       <div id="authStatus" class="status" role="status"></div>
     </div>
-  </section>
-
+    <!-- Privacy lives in Account only (0.6.88): it sat outside
+         every view section, so it rendered on Pricing and all tabs. -->
     <div class="card" id="privacyCard">
       <h2>Privacy</h2>
       <p class="meta">Your playlist and catalogue stay on your TV and phone — never on our servers. “Popular in your list” is optional, anonymous and off by default.</p>
       <button class="btn secondary" id="trendingToggle">Share anonymous popularity: off</button>
     </div>
+
+  </section>
 
   <!-- ADMIN (admins only; nav button hidden otherwise) -->
   <section id="view-admin" class="view">
@@ -704,7 +706,7 @@ nav button.on{color:#ff4d4d}
       </div>
     </div>
   </section>
-  <footer class="buildFooter">Kanalisto build 2026.12.26.79</footer>
+  <footer class="buildFooter">Kanalisto build 2026.12.26.80</footer>
 </main>
 
 <div id="totpEmailResetLanding" class="totpGate hidden" role="dialog" aria-modal="true" aria-labelledby="totpEmailResetTitle">
@@ -779,19 +781,19 @@ document.querySelectorAll("nav button[data-tab]").forEach(function(b){
 });
 </script>
 
-<script src="js/config.js?v=2026.12.26.79"></script>
-<script src="js/phone-store.js?v=2026.12.26.79"></script>
-<script src="js/crypto-relay.js?v=2026.12.26.79"></script>
-<script src="js/country.js?v=2026.12.26.79"></script>
-<script src="js/topics.js?v=2026.12.26.79"></script>
-<script src="js/channel-display.js?v=2026.12.26.79"></script>
-<script src="js/demo-art.js?v=2026.12.26.79"></script>
-<script src="js/poster.js?v=2026.12.26.79"></script>
-<script src="js/sample-data.js?v=2026.12.26.79"></script>
-<script src="js/qr.js?v=2026.12.26.79"></script>
-<script src="js/pairing-state.js?v=2026.12.26.79"></script>
-<script src="js/playlist-progress.js?v=2026.12.26.79"></script>
-<script src="js/history-nav.js?v=2026.12.26.79"></script>
+<script src="js/config.js?v=2026.12.26.80"></script>
+<script src="js/phone-store.js?v=2026.12.26.80"></script>
+<script src="js/crypto-relay.js?v=2026.12.26.80"></script>
+<script src="js/country.js?v=2026.12.26.80"></script>
+<script src="js/topics.js?v=2026.12.26.80"></script>
+<script src="js/channel-display.js?v=2026.12.26.80"></script>
+<script src="js/demo-art.js?v=2026.12.26.80"></script>
+<script src="js/poster.js?v=2026.12.26.80"></script>
+<script src="js/sample-data.js?v=2026.12.26.80"></script>
+<script src="js/qr.js?v=2026.12.26.80"></script>
+<script src="js/pairing-state.js?v=2026.12.26.80"></script>
+<script src="js/playlist-progress.js?v=2026.12.26.80"></script>
+<script src="js/history-nav.js?v=2026.12.26.80"></script>
 <script>
 "use strict";
 /* Bundled demo: 32 invented example cards (js/sample-data.js, shared
@@ -977,7 +979,7 @@ function bindPosters(root){
   root.querySelectorAll(".poster").forEach(b=>{
     let timer=null,longPressed=false;
     b.addEventListener("pointerdown",()=>{longPressed=false;
-      timer=setTimeout(()=>{longPressed=true;
+      timer=window.setTimeout(()=>{longPressed=true;
         const c=findChannel(b.dataset.name,null,b.dataset.key);
         if(c&&c.variants&&c.variants.length>1){
           const labels=c.variants.map((v,i)=>(i+1)+": "+v.qualityLabel).join(", ");
@@ -988,7 +990,7 @@ function bindPosters(root){
             render();}
         }},550);});
     ["pointerup","pointerleave","pointercancel"].forEach(ev=>
-      b.addEventListener(ev,()=>clearTimeout(timer)));
+      b.addEventListener(ev,()=>window.clearTimeout(timer)));
     b.onclick=()=>{if(longPressed)return;
       const c=findChannel(b.dataset.name,null,b.dataset.key);
       if(c) openPlayer(c); else $("meta").textContent="Not in your playlist";};
@@ -1114,7 +1116,7 @@ function closePlayer(){const v=$("video");v.pause();v.removeAttribute("src");v.l
 $("backBtn").onclick=()=>{ if(historyNav) historyNav.closeSheet("player"); else closePlayer(); };
 let searchTimer=null;
 $("search").addEventListener("input",e=>{query=e.target.value;localLimit=120;
-  clearTimeout(searchTimer); searchTimer=setTimeout(render,100);});
+  window.clearTimeout(searchTimer); searchTimer=window.setTimeout(render,100);});
 $("loadMoreBtn").onclick=()=>{localLimit+=240;render();};
 
 // Tabs + Android back: history stack root App -> tab -> sheet, so back
@@ -1207,7 +1209,7 @@ $("downloadBtn").onclick=()=>{
   if(!$("output").value) $("genBtn").click();
   const a=document.createElement("a");
   a.href=URL.createObjectURL(new Blob([$("output").value],{type:"audio/x-mpegurl"}));
-  a.download="kanalisto-filtered.m3u"; a.click(); setTimeout(()=>URL.revokeObjectURL(a.href),2000);
+  a.download="kanalisto-filtered.m3u"; a.click(); window.setTimeout(()=>URL.revokeObjectURL(a.href),2000);
 };
 
 // Backend setting (only thing persisted; credentials never are)
@@ -1218,7 +1220,7 @@ $("saveApiBtn").onclick=()=>{const v=$("apiBase").value.trim().replace(/\/+$/,""
 $("pingBtn").onclick=async()=>{
   const base=($("apiBase").value.trim()||localStorage.getItem("kanalisto_api_base")||"").replace(/\/+$/,"");
   $("apiStatus").textContent="Pinging "+base+"/health …";
-  try{const r=await fetch(base+"/health");$("apiStatus").textContent="Backend responded HTTP "+r.status+".";}
+  try{const r=await window.fetch(base+"/health");$("apiStatus").textContent="Backend responded HTTP "+r.status+".";}
   catch(e){$("apiStatus").textContent="No response ("+e.message+"). Backend may be offline or blocking CORS.";}
 };
 
@@ -1238,7 +1240,7 @@ async function apiCall(path, opts = {}, token = session && session.token, attemp
   const base = apiBaseUrl();
   let res;
   try {
-    res = await fetch(base + path, { ...opts,
+    res = await window.fetch(base + path, { ...opts,
       headers: { "Content-Type": "application/json", ...(token ? { Authorization: "Bearer " + token } : {}) } });
   } catch(e) {
     if(e && e.name === "AbortError") throw e; // user cancelled: no retry
@@ -1249,7 +1251,7 @@ async function apiCall(path, opts = {}, token = session && session.token, attemp
     const method = (opts.method || "GET").toUpperCase();
     if(method !== "GET" || attempt >= 6)
       throw new Error("Could not reach the Kanalisto server. Check your connection and try again.");
-    await new Promise(r => setTimeout(r, Math.min(3000 + attempt * 2500, 12000)));
+    await new Promise(r => window.setTimeout(r, Math.min(3000 + attempt * 2500, 12000)));
     return apiCall(path, opts, token, attempt + 1);
   }
   const data = await res.json().catch(() => ({}));
@@ -1943,8 +1945,8 @@ document.querySelectorAll("[data-goto-tab]").forEach(b=>b.onclick=()=>{
   if(t) t.click();
 });
 let adminSearchTimer=null;
-$("adminSearch").oninput = () => { clearTimeout(adminSearchTimer);
-  adminSearchTimer=setTimeout(()=>loadAdminUsers().catch(e=>adminSay(e.message,true)),250); };
+$("adminSearch").oninput = () => { window.clearTimeout(adminSearchTimer);
+  adminSearchTimer=window.setTimeout(()=>loadAdminUsers().catch(e=>adminSay(e.message,true)),250); };
 $("adminAuditBtn").onclick = async () => {
   try { const d=await apiCall("/admin/audit?limit=100");
     $("adminAudit").innerHTML=d.entries.map(e=>esc(e.ts)+" "+esc(e.audit)+
@@ -2014,7 +2016,7 @@ async function sendCommand(type, channel){
     if(type==="play" && channel) nowPlayingName = channel.displayName || channel.name;
     if(type==="stop") nowPlayingName = "";
     $("remoteStatus").textContent = "";
-    setTimeout(refreshTvState, 1200);
+    window.setTimeout(refreshTvState, 1200);
     return true;
   } catch(e){
     if(KanalistoPairing.isStaleDeviceError(e, !!session)) resetPaired("TV pairing expired (server restarted). Enter the new code from your TV.");
@@ -2253,7 +2255,7 @@ async function ensureSnapshot(opts={}){
       const deadline=Date.now()+2*60*1000, startedAt=Date.now();
       let lastRequestAt=Date.now(), keyRetried=false;
       while(Date.now()<deadline){
-        await new Promise(r=>setTimeout(r,2500));
+        await new Promise(r=>window.setTimeout(r,2500));
         /* TV may have missed the command (poll gap, playing, busy):
            re-ask periodically instead of waiting out the deadline. */
         if(Date.now()-lastRequestAt>30000){
@@ -2307,7 +2309,7 @@ async function ensureSnapshot(opts={}){
         const meta={deviceId,snapshotId:decrypted.snapshotId||normalized.snapshotId||"",
           prefs:snapshotPrefsFromPayload(decrypted.payload),receivedAt:Date.now()};
         await getPhoneStore().set("snapshot:"+deviceId,{...meta,channels:raw});
-        clearTimeout(snapshotRetryTimer);
+        window.clearTimeout(snapshotRetryTimer);
         await applySnapshot(raw,meta);
         /* Ack-delete the relayed ciphertext (retry once). */
         try{ await apiCall("/devices/"+deviceId+"/snapshot",{method:"DELETE"}); }
@@ -2323,8 +2325,8 @@ async function ensureSnapshot(opts={}){
       /* Auto-retry: previously one timeout left the phone waiting
          forever until a tab switch/reload, even with the TV playing. */
       if(session && paired && paired.deviceId===deviceId){
-        clearTimeout(snapshotRetryTimer);
-        snapshotRetryTimer=setTimeout(()=>{
+        window.clearTimeout(snapshotRetryTimer);
+        snapshotRetryTimer=window.setTimeout(()=>{
           snapshotLastAttemptAt=0; ensureSnapshot({force:true});
         },30000);
       }
@@ -2572,7 +2574,7 @@ async function startScan(){
           if(code){ await stopScan(); pairWithCode(code); return; }
         }
       } catch(e) {}
-      setTimeout(tick, 300);
+      window.setTimeout(tick, 300);
     };
     tick();
   } catch(e) {
@@ -2612,10 +2614,10 @@ if("BarcodeDetector" in window && navigator.mediaDevices && navigator.mediaDevic
 document.querySelectorAll("[data-cmd]").forEach(b => b.onclick = () => sendCommand(b.dataset.cmd));
 let remoteSearchTimer=null;
 $("remoteSearch").addEventListener("input",()=>{
-  clearTimeout(remoteSearchTimer);
-  remoteSearchTimer=setTimeout(renderRemote,300);});
+  window.clearTimeout(remoteSearchTimer);
+  remoteSearchTimer=window.setTimeout(renderRemote,300);});
 refreshSocialProviders(); handleOAuthCallback(); handleVerifyCallback(); handleTotpResetEmailCallback(); handleMagicLinkCallback();
-setInterval(() => { if(session && paired && $("view-remote").classList.contains("on")) refreshTvState(); }, 3000);
+window.setInterval(() => { if(session && paired && $("view-remote").classList.contains("on")) refreshTvState(); }, 3000);
 historyNav=KanalistoHistory.create({ history:window.history,
   isSheetLocked:(sheet)=>sheet==="totpGate" && !!session && !!session.totpSetupRequired,
   apply:({tab,sheet})=>{ applyingHistory=true; applyTab(tab); applySheet(sheet); applyingHistory=false; }});
@@ -2663,7 +2665,7 @@ async function matchTrendingTokens(rows,epoch){
           matched.set(token,{channel,plays:row.plays||0,totalPlays:row.totalPlays||0});
       }
     });
-    if(i+256<entries.length) await new Promise(r=>setTimeout(r,0)); // stay responsive
+    if(i+256<entries.length) await new Promise(r=>window.setTimeout(r,0)); // stay responsive
   }
   return rows.map(t=>matched.get(String(t.token).toLowerCase())).filter(Boolean);
 }
@@ -2717,7 +2719,7 @@ $("trendingToggle").onclick=async()=>{
   }
 };
 renderTrendingToggle();
-fetchTrending(); setInterval(()=>fetchTrending(true), 5*60*1000);
+fetchTrending(); window.setInterval(()=>fetchTrending(true), 5*60*1000);
 
 
 // ---- Add playlist to TV (phone-first onboarding) ----
@@ -2794,7 +2796,7 @@ function startAddProgress(){
     else renderAddProgress(progress, false);
   };
   tick();
-  addTimer = setInterval(tick, 500);
+  addTimer = window.setInterval(tick, 500);
   return addAbort.signal;
 }
 function setAddStage(stageIndex, label, percent){
@@ -2824,7 +2826,7 @@ function markPlaylistSuccess(channelCount){
   } catch(e) { /* progress not started yet */ }
 }
 function finishAddProgress(channelCount){
-  clearInterval(addTimer); addTimer = null;
+  window.clearInterval(addTimer); addTimer = null;
   const elapsed = (Date.now() - addStartedAt) / 1000;
   $("addSpinner").className = "spinner done";
   $("cancelAddBtn").classList.add("hidden");
@@ -2834,7 +2836,7 @@ function finishAddProgress(channelCount){
   return KanalistoPlaylistProgress.successText(channelCount, elapsed);
 }
 function stopAddProgress(){
-  clearInterval(addTimer); addTimer = null;
+  window.clearInterval(addTimer); addTimer = null;
   $("cancelAddBtn").classList.add("hidden");
   $("addProgress").classList.add("hidden");
 }
@@ -2878,7 +2880,7 @@ $("addToTvBtn").onclick = async () => {
         let errorSince = 0;
         for(;;){
           if(signal.aborted){ const err = new Error("Cancelled"); err.name = "AbortError"; throw err; }
-          await new Promise(r => setTimeout(r, 3000));
+          await new Promise(r => window.setTimeout(r, 3000));
           const st2 = await apiCall("/devices/" + paired.deviceId + "/onboarding", { signal });
           if(st2.credentialRelayPending)
             setAddStage(0, "Waiting for TV to pick up the link — keep Kanalisto open on the TV", 15);
@@ -3138,13 +3140,16 @@ async function sendSourceConfigsNow(configs){
      upload set loading_playlist, so ready/error here is this batch. */
   const deadline = Date.now() + 180000;
   while(Date.now() < deadline){
-    await new Promise(r => setTimeout(r, 3000));
+    await new Promise(r => window.setTimeout(r, 3000));
     let ob = null;
     try { ob = await apiCall("/devices/" + paired.deviceId + "/onboarding"); }
     catch(e) { continue; }
     if(ob.onboardingError){
       st.className = "status err";
-      st.textContent = "TV could not load them: " + ob.onboardingError;
+      st.textContent = "TV could not load them: " +
+        (/illegal invocation/i.test(String(ob.onboardingError))
+          ? "TV browser blocked the request (source_unreachable). Update the TV app, then try again."
+          : ob.onboardingError);
       ensureSnapshot({force:true,
         afterSnapshotId:snapshotMeta && snapshotMeta.snapshotId});
       return { error:true, message:st.textContent };
@@ -3220,7 +3225,7 @@ async function fetchYouTubeSubscriptions(accessToken){
     const url = "https://www.googleapis.com/youtube/v3/subscriptions" +
       "?part=snippet&mine=true&maxResults=50" +
       (pageToken ? "&pageToken=" + encodeURIComponent(pageToken) : "");
-    const res = await fetch(url,
+    const res = await window.fetch(url,
       { headers: { Authorization: "Bearer " + accessToken } });
     const data = await res.json().catch(() => ({}));
     if(!res.ok){
@@ -3265,10 +3270,10 @@ function showVerdict(msg, err, sticky){
   const bar = $("verdictBanner"); if(!bar) return;
   $("verdictText").textContent = msg;
   bar.className = err ? "err" : "";
-  clearTimeout(verdictTimer);
+  window.clearTimeout(verdictTimer);
   /* Sticky progress verdicts still auto-dismiss: a hung TV wait
      must not leave a permanent overlay over the app. */
-  verdictTimer = setTimeout(() => bar.classList.add("hidden"),
+  verdictTimer = window.setTimeout(() => bar.classList.add("hidden"),
     sticky ? 25000 : err ? 30000 : 15000);
 }
 $("verdictCloseBtn").onclick = () => $("verdictBanner").classList.add("hidden");
@@ -3290,7 +3295,7 @@ async function copyConnectCode(code, btn){
     ta.remove();
   }
   btn.textContent = ok ? "Copied \u2713" : "Copy failed — long-press code";
-  setTimeout(() => { btn.textContent = "Copy code"; }, 2500);
+  window.setTimeout(() => { btn.textContent = "Copy code"; }, 2500);
 }
 function showConnectPin(html, code){
   const el = $("connectPin");
@@ -3307,7 +3312,7 @@ function showConnectPin(html, code){
   }
   el.classList.remove("hidden");
 }
-function sleepMs(ms){ return new Promise(r => setTimeout(r, ms)); }
+function sleepMs(ms){ return new Promise(r => window.setTimeout(r, ms)); }
 
 /* Twitch: implicit OAuth (public client ID, user:read:follows).
    Redirect returns here with the token in the URL fragment; it is
@@ -3346,14 +3351,14 @@ async function fetchTwitchFollowed(accessToken){
   const timedFetch = async (url) => {
     const ctl = typeof AbortController !== "undefined"
       ? new AbortController() : null;
-    const timer = ctl ? setTimeout(() => ctl.abort(), 20000) : null;
+    const timer = ctl ? window.setTimeout(() => ctl.abort(), 20000) : null;
     try {
-      return await fetch(url, { headers,
+      return await window.fetch(url, { headers,
         signal: ctl ? ctl.signal : undefined });
     } catch(e) {
       throw new Error("Twitch did not answer — check connection, " +
         "then tap Connect Twitch again.");
-    } finally { if(timer) clearTimeout(timer); }
+    } finally { if(timer) window.clearTimeout(timer); }
   };
   const meRes = await timedFetch("https://api.twitch.tv/helix/users");
   const me = await meRes.json().catch(() => ({}));
@@ -3521,7 +3526,7 @@ function showPlexPin(code){
 async function plexPollToken(pinId, tries){
   for(let i = 0; i < tries; i++){
     if(i) await sleepMs(2000);
-    const r = await fetch("https://plex.tv/api/v2/pins/" + pinId,
+    const r = await window.fetch("https://plex.tv/api/v2/pins/" + pinId,
       { headers: plexHeaders("") }).catch(() => null);
     if(!r) continue;
     const j = await r.json().catch(() => ({}));
@@ -3537,7 +3542,7 @@ async function plexFinish(authToken){
   try {
     connectStatus("Adding Plex free Live TV, movies & shows…");
     showVerdict("Plex approved — adding free Live TV + movies…", false, true);
-    const resRes = await fetch(
+    const resRes = await window.fetch(
       "https://plex.tv/api/v2/resources?includeHttps=1&includeRelay=0",
       { headers: plexHeaders(authToken) });
     const resources = await resRes.json().catch(() => []);
@@ -3576,7 +3581,7 @@ async function plexFinish(authToken){
 }
 async function connectPlex(){
   connectStatus("Creating Plex code…");
-  const pinRes = await fetch("https://plex.tv/api/v2/pins?strong=true",
+  const pinRes = await window.fetch("https://plex.tv/api/v2/pins?strong=true",
     { method:"POST", headers: plexHeaders("") });
   const pin = await pinRes.json().catch(() => ({}));
   if(!pinRes.ok || !pin.id || !pin.code) throw new Error(
@@ -3675,7 +3680,7 @@ async function connectJellyfin(){
   connectStatus("Asking your Jellyfin server…");
   let init;
   try {
-    const r = await fetch(url + "/QuickConnect/Initiate",
+    const r = await window.fetch(url + "/QuickConnect/Initiate",
       { method:"POST", headers });
     init = await r.json().catch(() => ({}));
     if(!r.ok || !init.Code || !init.Secret) throw new Error("quick");
@@ -3690,14 +3695,14 @@ async function connectJellyfin(){
   let approved = false;
   for(let i = 0; i < 150 && !approved; i++){
     await sleepMs(2000);
-    const r = await fetch(url + "/QuickConnect/Connect?Secret=" +
+    const r = await window.fetch(url + "/QuickConnect/Connect?Secret=" +
       encodeURIComponent(init.Secret), { headers });
     const j = await r.json().catch(() => ({}));
     if(j.Authenticated) approved = true;
   }
   if(!approved) throw new Error(
     "Quick Connect code expired — tap Quick Connect again.");
-  const authRes = await fetch(url + "/Users/AuthenticateWithQuickConnect",
+  const authRes = await window.fetch(url + "/Users/AuthenticateWithQuickConnect",
     { method:"POST", headers,
       body: JSON.stringify({ Secret: init.Secret }) });
   const sessionData = await authRes.json().catch(() => ({}));
@@ -4105,8 +4110,8 @@ function renderCustomSearch(){
     });
 }
 $("customFavSearch").addEventListener("input",()=>{
-  clearTimeout(favSearchTimer);
-  favSearchTimer=setTimeout(renderCustomSearch,200);
+  window.clearTimeout(favSearchTimer);
+  favSearchTimer=window.setTimeout(renderCustomSearch,200);
 });
 $("customCountrySearch").addEventListener("input",renderCustomize);
 $("customTopicSearch").addEventListener("input",renderCustomTopics);
@@ -4206,7 +4211,7 @@ $("saveCustomizeBtn").onclick=async()=>{
 <script>
 (function registerKanalistoServiceWorker(){
   if(!("serviceWorker" in navigator)) return;
-  var build = "2026.12.26.79";
+  var build = "2026.12.26.80";
   var hadController = !!navigator.serviceWorker.controller;
   var reloadKey = "kanalisto_sw_reloaded_" + build;
   navigator.serviceWorker.addEventListener("controllerchange", function() {
@@ -4221,7 +4226,7 @@ $("saveCustomizeBtn").onclick=async()=>{
   navigator.serviceWorker.register("sw.js?v=" + build, { updateViaCache: "none" })
     .then(function(registration) {
       registration.update();
-      setInterval(function() { registration.update(); }, 60000);
+      window.setInterval(function() { registration.update(); }, 60000);
       document.addEventListener("visibilitychange", function() {
         if(document.visibilityState === "visible") registration.update();
       });
@@ -4229,6 +4234,6 @@ $("saveCustomizeBtn").onclick=async()=>{
     .catch(function() {});
 })();
 </script>
-<script src="install.js?v=2026.12.26.79" defer></script>
+<script src="install.js?v=2026.12.26.80" defer></script>
 </body>
 </html>

@@ -40,6 +40,7 @@ class PostgresStore {
     this.logger = logger;
     this.chains = new Map(); // `${table}:${pk}` -> tail promise (ordered per row)
     this.lastError = null;
+    this.writeFailures = []; // surfaced by flush(), never swallowed
     // App-level AES-256-GCM encryption of every document at rest
     // (device names, accounts, ciphertext blobs...). A DB dump
     // without DATA_ENCRYPTION_KEY is ciphertext. See data-protection.js.
@@ -78,6 +79,7 @@ class PostgresStore {
       try { await run(); } catch (first) {
         try { await run(); } catch (err) {
           this.lastError = err;
+          this.writeFailures.push(err);
           this.logger.error(`postgres persist failed (${label}): ${err.code || err.message}`);
         }
       }
@@ -103,7 +105,19 @@ class PostgresStore {
       this.pool.query(`DELETE FROM ${table} WHERE pk = $1`, [String(pk)]));
   }
 
-  async flush() { await Promise.all([...this.chains.values()]); }
+  /* Durability barrier: resolves only when every queued write is
+     durable. A write that failed twice is reported, not swallowed
+     (0.6.88): pairing create/claim await flush, and a silently
+     lost claim write + deploy left the TV unclaimed, then orphan
+     pruning deleted it. Callers must retry instead of believing
+     the pairing persisted. */
+  async flush() {
+    await Promise.all([...this.chains.values()]);
+    if (this.writeFailures.length) {
+      const failures = this.writeFailures.splice(0);
+      throw failures[0];
+    }
+  }
 }
 
 function createPool(databaseUrl) {

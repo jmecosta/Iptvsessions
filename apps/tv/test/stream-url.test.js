@@ -201,7 +201,7 @@ test('0.6.3 player overlay icons auto-hide, no bottom bar/native controls', () =
   assert.match(html, /id="iconPause"/);
   assert.match(html, /id="iconPlay" class="hidden"/);
   // Auto-hide after 4s only while actually playing; wake on key/move.
-  assert.match(js, /overlayTimer=setTimeout\(function\(\)\{[\s\S]*?\},4000\)/);
+  assert.match(js, /overlayTimer=window\.setTimeout\(function\(\)\{[\s\S]*?\},4000\)/);
   assert.match(js, /!v\.paused&&!v\.ended&&v\.readyState>=3/);
   assert.match(js, /document\.addEventListener\('mousemove'/);
   assert.match(js, /wasHidden&&\(e\.keyCode===13/);
@@ -221,7 +221,7 @@ test('0.6.3 player overlay icons auto-hide, no bottom bar/native controls', () =
   assert.match(css, /video\{position:absolute;inset:0;width:100vw;height:100vh/);
   const appinfo = JSON.parse(fs.readFileSync(
     path.join(root, 'apps/webos/appinfo.json'), 'utf8'));
-  assert.equal(appinfo.version, '0.6.87');
+  assert.equal(appinfo.version, '0.6.88');
 });
 
 test('0.6.5 stream watchdog: stall detect, backoff, next variant', () => {
@@ -271,7 +271,7 @@ test('0.6.5 stream watchdog: stall detect, backoff, next variant', () => {
   assert.match(js, /if\(ev==='pause'&&userPaused\)showPlayerOverlay\(\)/);
   const appinfo = JSON.parse(fs.readFileSync(
     path.join(root, 'apps/webos/appinfo.json'), 'utf8'));
-  assert.equal(appinfo.version, '0.6.87');
+  assert.equal(appinfo.version, '0.6.88');
 });
 
 test('0.6.5 movies/series + topics + nav perf guards', () => {

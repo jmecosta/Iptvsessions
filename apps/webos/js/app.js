@@ -219,7 +219,7 @@ function indexRows(rows){
    stuck) — every heavy loop now runs in <=8ms slices and yields
    to input/paint between slices. Foreground (play, focus) always
    wins; background work just takes a few frames longer. */
-function yieldUi(){return new Promise(function(r){setTimeout(r,0);});}
+function yieldUi(){return new Promise(function(r){window.setTimeout(r,0);});}
 function chunkedEach(items,fn){
  items=items||[];var i=0;
  function step(){
@@ -601,7 +601,7 @@ function persistStartCacheSoon(){
     that froze the UI while the stream was loading (0.6.73).
     Defer until playback settles; recent itself is already saved. */
  var delay=(typeof playerOpen==='function'&&playerOpen())?6000:250;
- startCacheTimer=setTimeout(function(){startCacheTimer=null;
+ startCacheTimer=window.setTimeout(function(){startCacheTimer=null;
   if(typeof playerOpen==='function'&&playerOpen()&&playbackRecovering){
    persistStartCacheSoon();return;}
   /* Yield first: never piggyback on a click/keypress frame. */
@@ -664,7 +664,7 @@ var logoProxyUrls={},artQueue=[],artQueued={},artActive=0,
  artStats={total:0,done:0,cached:0},artSaveTimer=null;
 function saveWarmedSoon(){
  if(artSaveTimer)return;
- artSaveTimer=setTimeout(function(){artSaveTimer=null;
+ artSaveTimer=window.setTimeout(function(){artSaveTimer=null;
   saveLogoState('kanalisto.warmedLogos',warmedLogos,1500);},500);}
 function swapVisibleLogo(url){
  var proxy=logoProxyUrls[url];if(!proxy)return;
@@ -700,7 +700,7 @@ function loadArtwork(url){
  }else browserLoad(url,false);}
 function pumpArtworkQueue(){
  while(artActive<3&&artQueue.length){
-  if(playerOpen()){setTimeout(pumpArtworkQueue,5000);return;}
+  if(playerOpen()){window.setTimeout(pumpArtworkQueue,5000);return;}
   loadArtwork(artQueue.shift());}}
 function enqueueArtwork(urls,priority){
  if(!urls.length)return;
@@ -751,7 +751,7 @@ function preloadRelevantIcons(){
 var relevantIconsTimer=null;
 function preloadRelevantIconsSoon(){
  if(relevantIconsTimer)return;
- relevantIconsTimer=setTimeout(function(){relevantIconsTimer=null;
+ relevantIconsTimer=window.setTimeout(function(){relevantIconsTimer=null;
   preloadRelevantIcons();},300);}
 function logoDiagnostics(){
  var byKind={live:0,movies:0,series:0,videos:0},withTpl=0;
@@ -804,11 +804,11 @@ function bindPosters(root){
  root.addEventListener('pointerdown',function(e){
   var b=posterOf(e);if(!b)return;
   longPressed=false;pressEl=b;
-  pressTimer=setTimeout(function(){longPressed=true;
+  pressTimer=window.setTimeout(function(){longPressed=true;
    var c=channelOf(b);if(c)openQualityPicker(c);},650);});
  ['pointerup','pointerleave','pointercancel'].forEach(function(ev){
   root.addEventListener(ev,function(){
-   if(pressTimer)clearTimeout(pressTimer);});});
+   if(pressTimer)window.clearTimeout(pressTimer);});});
  root.addEventListener('click',function(e){
   var b=posterOf(e);if(!b)return;
   if(longPressed&&b===pressEl){longPressed=false;return;}
@@ -941,10 +941,10 @@ function prefetchGridArtwork(){
  var next=filtered.slice(win.rendered,win.rendered+page);
  queueArtworkUrls(artworkUrls(next),false);}
 function prefetchGridArtworkSoon(){
- if(gridPrefetchTimer)clearTimeout(gridPrefetchTimer);
+ if(gridPrefetchTimer)window.clearTimeout(gridPrefetchTimer);
  /* 700ms settle (0.6.54): prefetch decodes must not compete
     with D-pad scrolling; each shift re-arms the timer. */
- gridPrefetchTimer=setTimeout(function(){gridPrefetchTimer=null;
+ gridPrefetchTimer=window.setTimeout(function(){gridPrefetchTimer=null;
   prefetchGridArtwork();},700);}
 /* Browse restore (0.6.46): Back from a movie returns to the exact
    grid card + scroll position, never the top. Snapshot before play
@@ -1219,7 +1219,7 @@ function renderHome(){
    'data-nav-order="20" data-focus-id="emptyRefreshBtn">Refresh playlist</button></div>';
   if(Date.now()-(window.__emptyRestoreAt||0)>15000){
    window.__emptyRestoreAt=Date.now();
-   setTimeout(function(){refreshCatalogueBehind();},0);}}
+   window.setTimeout(function(){refreshCatalogueBehind();},0);}}
  if((isVodSection()||section==='videos')&&kindCounts()[section]===0){
   emptyHtml='<div class="emptyState"><h2>No '+section+
    ' in this catalogue yet</h2><p>Add a playlist or your own source '+
@@ -1570,7 +1570,7 @@ function startPlayback(channel,explicitQuality){
   if(savedResume&&savedResume.pos>30)resumeAt=savedResume.pos;}
  var recoveries=0,lastRecovery='',recovering=false,watchdogTimer=null,
   wdLastTime=-1,wdLastAdvanceAt=0,wdBufferingSince=0,wdStableSince=0;
- function stopWatchdog(){if(watchdogTimer){clearInterval(watchdogTimer);
+ function stopWatchdog(){if(watchdogTimer){window.clearInterval(watchdogTimer);
   watchdogTimer=null;}}
  function seekLiveEdge(){
   try{
@@ -1584,7 +1584,7 @@ function startPlayback(channel,explicitQuality){
   stopWatchdog();
   wdLastTime=engineTime();wdLastAdvanceAt=Date.now();
   wdBufferingSince=0;wdStableSince=0;
-  watchdogTimer=setInterval(function(){
+  watchdogTimer=window.setInterval(function(){
    if(token!==playAttempt){stopWatchdog();return;}
    var now=Date.now();
    if(userPaused){wdLastAdvanceAt=now;wdBufferingSince=0;
@@ -1637,7 +1637,7 @@ function startPlayback(channel,explicitQuality){
     proxyAttemptLines=KanalistoPlayer.formatProxyAttempts(d.attempts);
     diag(cand,'Buffering…');}).catch(function(){});}
   tick();
-  return setInterval(tick,1000);}
+  return window.setInterval(tick,1000);}
  function attempt(){
   if(token!==playAttempt)return;
   stopWatchdog();recovering=false;playbackRecovering=false;
@@ -1684,8 +1684,8 @@ function startPlayback(channel,explicitQuality){
   var cand=list[idx++],settled=false,started=false,consecutive=0,
    recoveryStartedAt=0;
   var pollTimer=null,timer=null,recoverTimer=null;
-  function done(){settled=true;if(timer)clearTimeout(timer);
-   if(pollTimer)clearInterval(pollTimer);}
+  function done(){settled=true;if(timer)window.clearTimeout(timer);
+   if(pollTimer)window.clearInterval(pollTimer);}
   function refreshProxy(){
    if(!cand.proxy||!cand.upstream||!window.KanalistoTvService||
       !KanalistoTvService.available())return Promise.resolve(null);
@@ -1712,9 +1712,9 @@ function startPlayback(channel,explicitQuality){
   function hideCoverSoon(){
    /* onplaying fires before frames actually paint; keep cover until
       playback has advanced, else the gap is a black flash. */
-   if(coverTimer)clearTimeout(coverTimer);
+   if(coverTimer)window.clearTimeout(coverTimer);
    var t0=engineTime();
-   coverTimer=setTimeout(function(){
+   coverTimer=window.setTimeout(function(){
     if(token!==playAttempt)return;
     if(engineTime()>t0+0.5&&engineReady()>=3){
      $('freezeFrame').classList.add('hidden');
@@ -1783,7 +1783,7 @@ function startPlayback(channel,explicitQuality){
     stopWatchdog();teardownVideo(v);playbackRecovering=true;
     /* Release delay: let the provider session actually close
        before the next candidate opens its connection. */
-    setTimeout(function(){if(token===playAttempt)attempt();},
+    window.setTimeout(function(){if(token===playAttempt)attempt();},
      KanalistoPlayer.candidateReleaseDelay(vodPlay,started));
     return;}
    /* VOD reload with resume position. */
@@ -1795,7 +1795,7 @@ function startPlayback(channel,explicitQuality){
     (delay/1000)+'s (recovery '+recoveries+')');
    if(!sample)$('playNote').textContent='Reconnecting…';
    stopWatchdog();teardownVideo(v);
-   recoverTimer=setTimeout(function(){
+   recoverTimer=window.setTimeout(function(){
     if(token!==playAttempt||userPaused){recovering=false;
      playbackRecovering=false;return;}
     refreshProxy().then(function(fresh){
@@ -1818,7 +1818,7 @@ function startPlayback(channel,explicitQuality){
      proxyAttemptLines=KanalistoPlayer.formatProxyAttempts(d.attempts);
     }).catch(function(){});}
    playbackRecovering=true;
-   setTimeout(function(){if(token===playAttempt)attempt();},
+   window.setTimeout(function(){if(token===playAttempt)attempt();},
     KanalistoPlayer.candidateReleaseDelay(vodPlay,started));}
   v._playFail=fail;
   v.onended=function(){if(started&&v.duration===Infinity)
@@ -1841,9 +1841,9 @@ function startPlayback(channel,explicitQuality){
      metadata/bytes arrive, extend once so buffering isn't blocked. */
   var startAt=Date.now(),progressSeen=false;
   function armStartTimer(){
-   if(timer)clearTimeout(timer);
+   if(timer)window.clearTimeout(timer);
    var limit=KanalistoPlayer.startTimeout(vodPlay,progressSeen,cand.proxy);
-   timer=setTimeout(function(){
+   timer=window.setTimeout(function(){
     fail('timed out after '+(limit/1000)+'s');},
     Math.max(500,startAt+limit-Date.now()));}
   armStartTimer();
@@ -1853,12 +1853,12 @@ function startPlayback(channel,explicitQuality){
   v.onplaying=function(){if(token!==playAttempt)return;done();
    markTiming('playingMs');
    started=true;playbackRecovering=false;playbackFailed=false;
-   lastVideoAdvanceAt=Date.now();lastVideoTime=engineTime();if(coverDelayTimer){clearTimeout(coverDelayTimer);
+   lastVideoAdvanceAt=Date.now();lastVideoTime=engineTime();if(coverDelayTimer){window.clearTimeout(coverDelayTimer);
     coverDelayTimer=null;}hideCoverSoon();snapshot();
-   if(snapTimer)clearInterval(snapTimer);
-   snapTimer=setInterval(snapshot,15000);
+   if(snapTimer)window.clearInterval(snapTimer);
+   snapTimer=window.setInterval(snapshot,15000);
    diag(cand,'Playing');
-   if(!showDiagnostics)setTimeout(function(){
+   if(!showDiagnostics)window.setTimeout(function(){
     if(token===playAttempt&&timing.playingMs!==null)
      $('streamDiag').classList.add('hidden');},5000);
    if(!sample)$('playNote').textContent='';
@@ -1877,7 +1877,7 @@ function startPlayback(channel,explicitQuality){
       cover (0.6.21: Reconnecting showed constantly). Only a
       sustained stall (>2.5s) earns the cover; watchdog/recovery
       still shows it immediately via freezeFrame in recover(). */
-   if(started&&!coverDelayTimer)coverDelayTimer=setTimeout(function(){
+   if(started&&!coverDelayTimer)coverDelayTimer=window.setTimeout(function(){
     coverDelayTimer=null;
     if(token===playAttempt&&v.readyState<3)freezeFrame();},vodPlay?10000:2500);
    if(started&&!wdBufferingSince)wdBufferingSince=Date.now();
@@ -2086,7 +2086,7 @@ function startPlayback(channel,explicitQuality){
        max_connections=1 provider a beat to release it before the
        player opens its own (cached profile: play immediately). */
     if(result.cached)buildAndPlay(probeProfile);
-    else setTimeout(function(){
+    else window.setTimeout(function(){
      if(token===playAttempt)buildAndPlay(probeProfile);},250);
    }).catch(function(){timing.probeMs=Date.now()-probeStartedAt;
     if(token===playAttempt)buildAndPlay(null);});}
@@ -2116,7 +2116,7 @@ var subtitleDiag={source:'none',label:'',tracks:0,cues:0,first:null,
    no double render if a firmware does paint them). */
 var subtitleCues=[],subtitleTimer=null,subtitleShown='';
 function stopSubtitleRenderer(){
- if(subtitleTimer){clearInterval(subtitleTimer);subtitleTimer=null;}
+ if(subtitleTimer){window.clearInterval(subtitleTimer);subtitleTimer=null;}
  subtitleCues=[];subtitleShown='';subtitleTestUntil=0;subtitleTestText='';
  var el=$('subtitleCue');if(el){el.textContent='';
   el.classList.add('hidden');}}
@@ -2241,9 +2241,9 @@ function prefetchSubtitles(c){
   return entry;});
  return entry;}
 function scheduleSubtitlePrefetch(c){
- if(subtitlePrefetchTimer)clearTimeout(subtitlePrefetchTimer);
+ if(subtitlePrefetchTimer)window.clearTimeout(subtitlePrefetchTimer);
  if(!subtitlePrefetchEligible(c))return;
- subtitlePrefetchTimer=setTimeout(function(){
+ subtitlePrefetchTimer=window.setTimeout(function(){
   subtitlePrefetchTimer=null;prefetchSubtitles(c);},300);}
 function scheduleSubtitlePrefetchForElement(el){
  if(!el||!el.classList||!el.classList.contains('poster'))return;
@@ -2285,7 +2285,7 @@ function queueSubtitleTrack(t,remember){
   if(subtitleNetworkAllowed()){
    var q=pendingSubtitleTrack;pendingSubtitleTrack=null;
    applySubtitle(q.track,q.remember);return;}
-  setTimeout(poll,2000);})();}
+  window.setTimeout(poll,2000);})();}
 function updateSubtitleCue(){
  var el=$('subtitleCue');if(!el||!activeSubKey)return;
  var v=$('video'),texts=[];
@@ -2365,7 +2365,7 @@ function showSubtitleTestCue(label){
  updateSubtitleCue();}
 function startSubtitleRenderer(cues,testLabel){
  subtitleCues=cues||[];subtitleShown='\u0001';
- if(!subtitleTimer)subtitleTimer=setInterval(updateSubtitleCue,200);
+ if(!subtitleTimer)subtitleTimer=window.setInterval(updateSubtitleCue,200);
  if(testLabel)showSubtitleTestCue(testLabel);
  else updateSubtitleCue();}
 function subtitlePref(){
@@ -2449,7 +2449,7 @@ function showExternalTrack(t,vtt,testIt){
     external WebVTT, but native painting over the hardware plane
     is what failed, so we never rely on it. */
  el.addEventListener('load',show);
- setTimeout(show,300);setTimeout(show,1200);
+ window.setTimeout(show,300);window.setTimeout(show,1200);
  startSubtitleRenderer(window.KanalistoSubtitles?
   KanalistoSubtitles.parseCues(vtt):[],
   testIt?(window.KanalistoSubtitles?
@@ -2570,7 +2570,7 @@ function applySubtitle(t,remember){
    subtitleTestText='Subtitles: '+subLabel+
     ' · 0 cues · '+subtitleDiag.error;
    subtitleTestUntil=Date.now()+4000;
-   if(!subtitleTimer)subtitleTimer=setInterval(updateSubtitleCue,200);
+   if(!subtitleTimer)subtitleTimer=window.setInterval(updateSubtitleCue,200);
    subtitleShown='\u0001';updateSubtitleCue();
    $('playNote').textContent=subtitleDiagLine();}});
  renderPlayerOverlay();}
@@ -2692,7 +2692,7 @@ function resetSubtitles(c){
       recovery is exactly the connection clash (0.6.50). */
    if(!subtitleNetworkAllowed()){
     subtitleDiag.scan='queued-stable';
-    if(Date.now()<scanWaitUntil)setTimeout(runScan,3000);
+    if(Date.now()<scanWaitUntil)window.setTimeout(runScan,3000);
     return;}
    scanAttempt++;subsScanning=true;subtitleDiag.scan='scanning';
    subtitleGraceUntil=Date.now()+30000;
@@ -2706,13 +2706,13 @@ function resetSubtitles(c){
     subsScanning=false;subtitleGraceUntil=Date.now()+10000;
     mergeSubtitleTracks(found,forChannel);
     if(!found.length&&scanAttempt<2)
-     setTimeout(runScan,8000);
+     window.setTimeout(runScan,8000);
    }).catch(function(err){
     if(current!==forChannel)return;
     subsScanning=false;subtitleDiag.scan='failed';
     subtitleGraceUntil=Date.now()+10000;
     subtitleDiag.error=(err&&err.code)||'scan_failed';
-    if(scanAttempt<2)setTimeout(runScan,8000);
+    if(scanAttempt<2)window.setTimeout(runScan,8000);
     else if(pickerMode==='subs'&&
        !$('qualityPicker').classList.contains('hidden'))
      openSubtitlePicker();});};
@@ -2722,7 +2722,7 @@ function resetSubtitles(c){
       the provider work at Play. In-flight prefetch merges on
       completion; Luna discovery above still runs instantly. */
    if(pre&&(pre.promise||pre.tracks.length))return;
-   setTimeout(runScan,1000);};
+   window.setTimeout(runScan,1000);};
   if(window.KanalistoMediaSubs){
    subtitleDiag.scan='luna';
    KanalistoMediaSubs.discover($('video'),function(found,diag){
@@ -2747,7 +2747,7 @@ function resetSubtitles(c){
    (!playbackRecovering&&v&&!v.paused&&v.readyState>=3&&
     lastVideoAdvanceAt&&Date.now()-lastVideoAdvanceAt<3000);
   if(!stable&&Date.now()<apiWaitUntil){
-   setTimeout(fetchSidecars,3000);return;}
+   window.setTimeout(fetchSidecars,3000);return;}
   subtitleSidecars(ref).then(function(r){
    if(current!==forChannel)return;
    mergeSubtitleTracks((r&&r.subtitles)||[],forChannel);
@@ -2839,8 +2839,8 @@ function renderPlayerOverlay(){
  $('playerFav').classList.toggle('on',fav);
  $('playerFav').setAttribute('aria-pressed',fav?'true':'false');}
 function scheduleOverlayHide(){
- if(overlayTimer)clearTimeout(overlayTimer);
- overlayTimer=setTimeout(function(){
+ if(overlayTimer)window.clearTimeout(overlayTimer);
+ overlayTimer=window.setTimeout(function(){
   var v=$('video');
   if(playerOpen()&&!channelListOpen&&!enginePaused()&&
      engineReady()>=3&&
@@ -2855,7 +2855,7 @@ function showPlayerOverlay(focusId){
  scheduleOverlayHide();}
 function hidePlayerOverlay(){
  overlayVisible=false;
- if(overlayTimer){clearTimeout(overlayTimer);overlayTimer=null;}
+ if(overlayTimer){window.clearTimeout(overlayTimer);overlayTimer=null;}
  $('playerOverlay').classList.add('overlayHidden');}
 /* ---- In-player channel list (0.6.37) ----
    Compact right panel over the video while a live stream
@@ -2929,9 +2929,9 @@ function renderChannelList(){
    zapFromChannelList(Number(b.getAttribute('data-index')));};});
  refreshNav('channel-list-'+channelListFocus);}
 function scheduleChannelListHide(){
- if(channelListTimer)clearTimeout(channelListTimer);
+ if(channelListTimer)window.clearTimeout(channelListTimer);
  if(!channelListAuto||channelListTouched)return;
- channelListTimer=setTimeout(function(){
+ channelListTimer=window.setTimeout(function(){
   var v=$('video');
   if(channelListOpen&&channelListAuto&&!channelListTouched&&
      !v.paused&&!v.ended&&v.readyState>=3)
@@ -2956,14 +2956,14 @@ function openChannelList(auto){
 function closeChannelList(focusId){
  var was=channelListOpen;
  channelListOpen=false;channelListAuto=false;channelListTouched=false;
- if(channelListTimer){clearTimeout(channelListTimer);
+ if(channelListTimer){window.clearTimeout(channelListTimer);
   channelListTimer=null;}
  var el=$('channelList');if(el)el.classList.add('hidden');
  if(was&&focusId&&playerOpen())showPlayerOverlay(focusId);}
 function moveChannelList(delta){
  if(!channelListOpen)return;
  channelListTouched=true;
- if(channelListTimer){clearTimeout(channelListTimer);
+ if(channelListTimer){window.clearTimeout(channelListTimer);
   channelListTimer=null;}
  channelListFocus=window.KanalistoChannelList
   ?KanalistoChannelList.moveIndex(channelListFocus,delta,
@@ -3012,7 +3012,7 @@ function togglePlayPause(){
   else v.pause();
   reportState('paused');}
  showPlayerOverlay('playerPlayPause');}
-function closePlayer(){hideEmbed();setTimeout(function(){if(snapshotPending){snapshotPending=false;scheduleSnapshotUpload();}if(sourcesRefreshPending){sourcesRefreshPending=false;refreshSources();}},500);saveResumePosition(true);playAttempt++;userPaused=false;closeChannelList();streamDiag([]);activeSubKey='';externalSubs=[];pendingSubtitleTrack=null;subtitleGraceUntil=0;playbackRecovering=false;stopSubtitleRenderer();clearExternalTrackEl();$('freezeFrame').classList.add('hidden');
+function closePlayer(){hideEmbed();window.setTimeout(function(){if(snapshotPending){snapshotPending=false;scheduleSnapshotUpload();}if(sourcesRefreshPending){sourcesRefreshPending=false;refreshSources();}},500);saveResumePosition(true);playAttempt++;userPaused=false;closeChannelList();streamDiag([]);activeSubKey='';externalSubs=[];pendingSubtitleTrack=null;subtitleGraceUntil=0;playbackRecovering=false;stopSubtitleRenderer();clearExternalTrackEl();$('freezeFrame').classList.add('hidden');
  hidePlayerOverlay();
  var v=$('video');$('playerPoster').classList.add('hidden');
   teardownVideo(v);reportState('stopped');
@@ -3192,7 +3192,7 @@ function sourceFetch(cfg){
    /* webOS fetch can throw "Illegal invocation" synchronously:
       never let a sync throw escape the per-source catch and kill
       the whole batch with the raw message (0.6.87 Plex). */
-   try{return Promise.resolve(window.fetch.call(window,url,opts||{}));}
+   try{return Promise.resolve(window.fetch(url,opts||{}));}
    catch(e){var err=new Error('source_unreachable');
     err.code='source_unreachable';return Promise.reject(err);}};
   if(!nativeOk||(opts&&opts.method&&opts.method!=='GET'))
@@ -3326,6 +3326,17 @@ $('sampleBtn').onclick=showDemo;
 
 /* ---- pairing + phone remote (backend never sees credentials/host) ---- */
 function apiBase(){return (($('apiBase').value||'').trim()||DEFAULT_API).replace(/\/$/,'');}
+/* Never surface a raw native receiver error (0.6.88): "Illegal
+   invocation" tells the user nothing and, reported to the backend,
+   stuck the Pair screen on "Playlist failed: Illegal invocation"
+   while 365 channels were loaded. Map it to a coded, actionable
+   message everywhere an error is shown or reported. */
+function safeErrorMessage(e){
+ var msg=String((e&&e.message)||e||'');
+ if(/illegal invocation/i.test(msg))
+  return 'TV browser blocked the request (source_unreachable). '+
+   'Update the TV app, then try again.';
+ return msg;}
 function setPairStatus(text,busy){
  if(busy===undefined)busy=/loading|downloading|received|signing in|connecting|waking|reconnecting|getting a new|reading channels|sources saved/i.test(text||'');
  var el=$('pairStatus');
@@ -3343,13 +3354,13 @@ function apiRetry(path,opts,attempt){attempt=attempt||0;
   if(e.status===401||e.status===404)throw e;
   if(attempt>=8)throw e;
   setPairStatus(attempt<2?'Connecting…':'Waking server… (free tier can take a minute)');
-  return new Promise(function(r){setTimeout(r,Math.min(3000+attempt*2000,12000));})
+  return new Promise(function(r){window.setTimeout(r,Math.min(3000+attempt*2000,12000));})
    .then(function(){return apiRetry(path,opts,attempt+1);});});}
 function api(path,opts){opts=opts||{};opts.headers={'Content-Type':'application/json'};
  var authToken=opts.token||deviceToken;delete opts.token;
  if(authToken)opts.headers.Authorization='Bearer '+authToken;
  var pending;
- try{pending=window.fetch.call(window,apiBase()+path,opts);}
+ try{pending=window.fetch(apiBase()+path,opts);}
  catch(e){return Promise.reject(e);}
  return Promise.resolve(pending).then(function(r){return r.json().then(function(j){
   if(!r.ok){var e=new Error(j.error||('HTTP '+r.status));e.status=r.status;throw e;}
@@ -3436,7 +3447,7 @@ function pollCommands(){if(polling||!deviceId)return;polling=true;
  api('/devices/'+deviceId+'/commands?wait=10000').then(function(data){
   return Promise.all((data.commands||[]).map(handleCommand));
  }).catch(function(e){if(isLostDevice(e))recoverLostDevice();})
- .then(function(){polling=false;setTimeout(pollCommands,2000);});}
+ .then(function(){polling=false;window.setTimeout(pollCommands,2000);});}
 /* ---- phone-first onboarding: pair -> phone adds playlist -> ready ---- */
 var pendingPairing=null;
 try{pendingPairing=JSON.parse(
@@ -3445,6 +3456,7 @@ var pendingPairingPolling=false;
 function savePendingPairing(){
  try{localStorage.setItem('kanalisto.pendingPairing',JSON.stringify(
   pendingPairing?{deviceId:pendingPairing.deviceId,
+   pairingCode:pendingPairing.pairingCode||null,
    expiresAt:pendingPairing.expiresAt}:null));}catch(e){}
  if(window.KanalistoSecureStore)
   KanalistoSecureStore.set('pendingPairing',pendingPairing);}
@@ -3456,6 +3468,7 @@ function adoptPendingPairing(){
  if(!pendingPairing)return;
  deviceId=pendingPairing.deviceId;deviceToken=pendingPairing.deviceToken;
  lostDeviceFailures=0;hasPairCode=false;pairingExpiresAt=0;
+ $('pairCode').textContent='Paired';$('pairQr').innerHTML='';
  clearPendingPairing();
  try{localStorage.setItem('kanalisto.deviceId',deviceId);
   storeDeviceToken(deviceToken);}catch(e){}
@@ -3466,7 +3479,28 @@ function adoptPendingPairing(){
     ready from the local catalogue and snapshots it (encrypted) to
     the newly paired phone. Prefs arrive encrypted via pollPreferences. */
  if(hasRealCatalogue()||tvUsername)processPlaylist();}
-var pairRefreshTimer=null;
+var pairRefreshTimer=null,pairRefreshPending=false;
+/* A live re-pair code owns the Pair screen (0.6.88): the old
+   claimed device keeps polling in the background, and its
+   paired_waiting_playlist verdict used to overwrite the fresh
+   code with "Paired" a second after it appeared — new code
+   flashed, then stale claimed state, phone could never enter
+   the code. While a code is live (or its replacement is being
+   minted), old-device onboarding must not touch Pair UI. */
+function pairingCodeActive(){
+ return pairRefreshPending||
+  !!(pendingPairing&&pendingPairing.expiresAt>Date.now())||
+  !!(hasPairCode&&pairingExpiresAt>Date.now());}
+function showPendingPairCode(){
+ if(!pendingPairing||!pendingPairing.pairingCode)return false;
+ pairingExpiresAt=pendingPairing.expiresAt;hasPairCode=true;
+ $('pairCode').textContent=pendingPairing.pairingCode;
+ try{$('pairQr').innerHTML=KanalistoQr.svg(
+  KanalistoQr.pairUrl(pendingPairing.pairingCode,DEFAULT_API),
+  {size:340,label:'Scan to pair phone'});}
+ catch(e){$('pairQr').innerHTML='';}
+ setPairStatus('Waiting for your phone\u2026 Scan the QR or enter the code. Code expires in 5 minutes.');
+ return true;}
 function refreshDeadPairCode(){
  /* The displayed code is dead (expired, or backend lost the pending
     device in a restart/deploy): never leave it on screen for the
@@ -3476,11 +3510,16 @@ function refreshDeadPairCode(){
  $('pairCode').textContent='------';$('pairQr').innerHTML='';
  setPairStatus('Code expired — getting a new one…');
  if(pairRefreshTimer)return;
+ pairRefreshPending=true;
  var wait=Math.max(0,60000-(Date.now()-lastPairingCreatedAt));
- pairRefreshTimer=setTimeout(function(){
-  pairRefreshTimer=null;createPairing();},wait);}
+ pairRefreshTimer=window.setTimeout(function(){
+  pairRefreshTimer=null;pairRefreshPending=false;createPairing();},wait);}
 function pollPendingPairing(){
  if(!pendingPairing||pendingPairingPolling)return;
+ /* Code persisted with the pending device: after an app restart
+    the same live code goes back on screen instead of "Paired"
+    from the old claimed device (0.6.88). */
+ if(pendingPairing.expiresAt>Date.now())showPendingPairCode();
  pendingPairingPolling=true;
  (function tick(){
   if(!pendingPairing){pendingPairingPolling=false;return;}
@@ -3490,14 +3529,21 @@ function pollPendingPairing(){
    {token:pendingPairing.deviceToken}).then(function(st){
    if(st.onboardingStatus&&st.onboardingStatus!=='waiting_pair'){
     pendingPairingPolling=false;adoptPendingPairing();return;}
-   setTimeout(tick,3000);
+   window.setTimeout(tick,3000);
   }).catch(function(e){
    if(isLostDevice(e)){pendingPairingPolling=false;
     refreshDeadPairCode();return;}
-   setTimeout(tick,5000);});})();}
+   window.setTimeout(tick,5000);});})();}
 var lastPairingCreatedAt=0;
 function createPairing(force){
  if(creatingPairing)return Promise.resolve();
+ if(pendingPairing&&pendingPairing.expiresAt>Date.now()){
+  /* Live re-pair code already exists: redisplay it instead of
+     minting another unclaimed orphan device on every Pair press
+     (orphans are what retention later prunes). */
+  if(showPendingPairCode()){pollPendingPairing();
+   return Promise.resolve();}
+ }else if(pendingPairing)clearPendingPairing();
  /* Never regenerate a still-valid code automatically, and auto
     regeneration is rate-limited: poll loops must not mint codes
     berserk (0.6.76). Manual Pair button passes force. */
@@ -3518,7 +3564,7 @@ function createPairing(force){
       until phone claims. Token missing (vault locked) must NEVER
       overwrite pairing with a fresh unclaimed device (0.6.64). */
    pendingPairing={deviceId:data.deviceId,deviceToken:data.deviceToken,
-    expiresAt:pairingExpiresAt};
+    pairingCode:data.pairingCode,expiresAt:pairingExpiresAt};
    savePendingPairing();
    pollPendingPairing();
   }else{
@@ -3534,7 +3580,7 @@ function createPairing(force){
   catch(e){$('pairQr').innerHTML='';}
   setPairStatus('Waiting for your phone… Scan the QR or enter the code. Code expires in 5 minutes.');
   pollCommands();pollOnboarding();pollPreferences();
- }).catch(function(e){setPairStatus(e.message);})
+ }).catch(function(e){setPairStatus(safeErrorMessage(e));})
  .then(function(){creatingPairing=false;});
 }
 $('pairBtn').onclick=function(){createPairing(true);};
@@ -3542,7 +3588,7 @@ $('pairBtn').onclick=function(){createPairing(true);};
 /* Yield between pages so paint + boot deadline timers always run,
    even while 40k rows stream in behind Home. */
 function yieldPage(next){return new Promise(function(r){
- setTimeout(r,0);}).then(next);}
+ window.setTimeout(r,0);}).then(next);}
 function storeCredentials(base,user,pass){
  providerBase=base||'';tvUsername=user||'';tvPassword=pass||'';
  /* Encrypted at rest (secure-store vault); plaintext legacy keys
@@ -3613,7 +3659,7 @@ function loadLogosBehind(){
   return KanalistoTvService.ping(KanalistoBoot.TIMEOUTS.pingMs)
    .then(function(pong){
     if(!pong){
-     if(attempt<6)return new Promise(function(r){setTimeout(r,3000);})
+     if(attempt<6)return new Promise(function(r){window.setTimeout(r,3000);})
       .then(function(){return retry(attempt+1);});
      return null;}
     /* Relevant (Portugal) logos in one call first, then the full
@@ -3801,9 +3847,11 @@ function processPlaylist(){
   if(sourcePayload){
    /* Source failure must stay visible (0.6.82): success-wins masked
       56 YouTube feeds all failing behind a healthy playlist. */
-   setPairStatus('Source failed: '+e.message,false);
+   setPairStatus('Source failed: '+safeErrorMessage(e),false);
    api('/devices/'+deviceId+'/onboarding/error',{method:'POST',
-    body:JSON.stringify({message:e.message,code:e.code||null})}).catch(function(){});
+    body:JSON.stringify({message:safeErrorMessage(e),
+     code:e.code||(/illegal invocation/i.test(String(e&&e.message||e))
+      ?'source_unreachable':null)})}).catch(function(){});
    return;}
   if(catalogue.length>250&&!/^(Demo|Sample)/.test(source)){
    /* Channels arrived despite the error: success wins, no error
@@ -3812,10 +3860,12 @@ function processPlaylist(){
    setPairStatus('Ready \u2014 '+catalogue.length+' channels.',false);
    apiRetry('/devices/'+deviceId+'/onboarding/ready',{method:'POST',body:'{}'}).catch(function(){});
    return;}
-  setPairStatus('Loading failed: '+e.message+(e.code?' (code: '+e.code+')':''),false);
+  setPairStatus('Loading failed: '+safeErrorMessage(e)+(e.code?' (code: '+e.code+')':''),false);
   if(tvFetch){ /* tell the phone; it offers upload/paste instead */
    api('/devices/'+deviceId+'/onboarding/error',{method:'POST',
-    body:JSON.stringify({message:e.message,code:e.code||null})}).catch(function(){});}
+    body:JSON.stringify({message:safeErrorMessage(e),
+     code:e.code||(/illegal invocation/i.test(String(e&&e.message||e))
+      ?'source_unreachable':null)})}).catch(function(){});}
  }).then(function(){onboardingBusy=false;});
 }
 function fetchServiceCataloguePages(offset,acc,onProgress){
@@ -3966,8 +4016,9 @@ function pollPreferences(){
    prefsDiag.lastError=(e&&e.status?e.status+' ':'')+
     String(e&&e.message||e).slice(0,80);})
   .then(function(){return pollSyncPreferences();})
-  .then(function(){setTimeout(tick,5000);});})();}
+  .then(function(){window.setTimeout(tick,5000);});})();}
 var onboardingPolling=false;
+var onboardingErrorSeen=null,onboardingErrorSeenAt=0;
 function pollOnboarding(){
  /* Single chain (0.6.76): every boot/createPairing/adopt call
     used to spawn another 3s poll chain, multiplying requests
@@ -3978,12 +4029,36 @@ function pollOnboarding(){
   if(!deviceId){onboardingPolling=false;return;}
   api('/devices/'+deviceId+'/onboarding').then(function(st){
   lostDeviceFailures=0;
+  /* Live re-pair code owns Pair UI: old claimed device verdicts
+     (paired_waiting_playlist -> "Paired") must not overwrite it.
+     Relay pickup still runs so a source sync is not lost. */
+  if(pairingCodeActive()&&st.onboardingStatus!=='loading_playlist'&&
+   !st.credentialRelayPending)return;
   if(st.onboardingStatus==='waiting_pair'){
    if(!hasPairCode||(Date.now()>pairingExpiresAt&&pairingExpiresAt)){createPairing();return;}
    setPairStatus('Waiting for your phone…');
   }else if(st.onboardingStatus==='paired_waiting_playlist'){
    $('pairCode').textContent='Paired';
-   setPairStatus(st.onboardingError?('Playlist failed: '+st.onboardingError)
+   if(st.onboardingError&&hasRealCatalogue()){
+    /* Channels are loaded: this error came from a source sync (or
+       is stale from before an update), not the playlist — never
+       label it "Playlist failed" (0.6.88 screenshot: 365 Portugal
+       channels + "Playlist failed: Illegal invocation"). Show the
+       source verdict briefly so the phone can read it, then
+       self-heal to ready, clearing the stale backend error. */
+    if(onboardingErrorSeen!==st.onboardingError){
+     onboardingErrorSeen=st.onboardingError;
+     onboardingErrorSeenAt=Date.now();}
+    if(Date.now()-onboardingErrorSeenAt>35000){
+     onboardingErrorSeen=null;
+     localStorage.setItem('kanalisto.ready','1');
+     apiRetry('/devices/'+deviceId+'/onboarding/ready',
+      {method:'POST',body:'{}'}).catch(function(){});
+     setPairStatus('Ready \u2014 '+catalogue.length+' channels.',false);
+    }else setPairStatus('Source failed: '+
+     safeErrorMessage(st.onboardingError),false);
+   }else setPairStatus(st.onboardingError
+    ?('Playlist failed: '+safeErrorMessage(st.onboardingError))
     :'Phone paired. Add a provider on your phone — the Playlist tab opens automatically.');
   }else if(st.onboardingStatus==='loading_playlist'||
    st.onboardingStatus==='loading_catalogue'||st.credentialRelayPending){
@@ -3998,7 +4073,7 @@ function pollOnboarding(){
  }).catch(function(e){
   if(isLostDevice(e))recoverLostDevice();
   else setPairStatus('Connecting… waking server if needed.');})
- .then(function(){setTimeout(tick,3000);});
+ .then(function(){window.setTimeout(tick,3000);});
  })();
 }
 /* ---- blinded trending + encrypted snapshot (zero metadata) ---- */
@@ -4043,7 +4118,7 @@ function fetchTrending(){
  }).catch(function(){});}
 function scheduleTrendingRefresh(){
  if(trendingRefetchTimer)return;
- trendingRefetchTimer=setTimeout(function(){
+ trendingRefetchTimer=window.setTimeout(function(){
   trendingRefetchTimer=null;fetchTrending();},3000);}
 /* Consented play event: PUT consent first, then POST {epochId,token}
    only. No title/group ever leaves this TV. */
@@ -4106,7 +4181,7 @@ function scheduleSnapshotUpload(){
      flushed on player close). Upload is chunked/yielding, so flush
      after 45s even if still playing. */
   snapshotPending=true;
-  if(!snapshotPendingTimer)snapshotPendingTimer=setTimeout(function(){
+  if(!snapshotPendingTimer)snapshotPendingTimer=window.setTimeout(function(){
    snapshotPendingTimer=null;
    if(snapshotPending){snapshotPending=false;
     if(snapshotUploader&&deviceId)snapshotUploader.uploadNow();}
@@ -4126,7 +4201,7 @@ if(diagnosticsToggle)diagnosticsToggle.onclick=function(){
 renderDiagnosticsToggle();
 /* Settings > Account: paired account email, device, catalogue, versions,
    storage mode. No credentials are ever shown. */
-var APP_VERSION='0.6.87';
+var APP_VERSION='0.6.88';
 /* Installed version visible everywhere: header (home/browse), side rail,
    pairing screen, settings About. Service version appended when it answers. */
 function renderVersionBadges(serviceVersion){
@@ -4225,7 +4300,7 @@ function factoryReset(){
     wipeJobs.push(KanalistoSecureStore.removeBlob(name));});}
  function withTimeout(p,ms){return Promise.race([
   Promise.resolve(p).catch(function(){}),
-  new Promise(function(r){setTimeout(r,ms);})]);}
+  new Promise(function(r){window.setTimeout(r,ms);})]);}
  withTimeout(Promise.all(wipeJobs),4000).then(function(){
   var idbDone=Promise.resolve();
   try{if(window.indexedDB)idbDone=new Promise(function(resolve){
@@ -4280,8 +4355,8 @@ function setSection(name){
  var token=++cache.sectionToken;
  $('stats').textContent='Loading '+SECTION_TITLES[name]+'…';
  showView('browse','side-'+name);
- var defer=window.requestAnimationFrame?function(fn){window.requestAnimationFrame(fn);}:function(fn){setTimeout(fn,16);};
- defer(function(){setTimeout(function(){
+ var defer=window.requestAnimationFrame?function(fn){window.requestAnimationFrame(fn);}:function(fn){window.setTimeout(fn,16);};
+ defer(function(){window.setTimeout(function(){
   if(token!==cache.sectionToken)return;
   renderCountries();renderGroups();search();
   showView('browse',homeFocusId());
@@ -4305,7 +4380,7 @@ function closeSearch(focusId){searchEditing=false;
 $('searchBtn').onclick=openSearch;
 var searchTimer=null;
 $('search').addEventListener('input',function(){
- clearTimeout(searchTimer);searchTimer=setTimeout(search,120);});
+ window.clearTimeout(searchTimer);searchTimer=window.setTimeout(search,120);});
 
 /* Back: visible player controls -> hide (stream continues),
    second Back exits player; picker/dialog/list close first.
@@ -4435,7 +4510,7 @@ document.addEventListener('keydown',function(e){
      scrolling over poster grids. */
   var nowMs=Date.now();
   if(nowMs-(el._scrollCheckAt||0)<90){
-   if(!el._scrollTrail){el._scrollTrail=setTimeout(function(){
+   if(!el._scrollTrail){el._scrollTrail=window.setTimeout(function(){
     el._scrollTrail=null;
     el.dispatchEvent(new Event('scroll'));},95);}
    return;}
@@ -4474,7 +4549,7 @@ if(deviceId&&deviceToken)pollPreferences();
 pollPendingPairing();
 annotateAll();
 enforceCountrySelection(true);
-updateBrowseChrome();renderCountries();renderGroups();search();fetchTrending();setInterval(fetchTrending,5*60*1000);
+updateBrowseChrome();renderCountries();renderGroups();search();fetchTrending();window.setInterval(fetchTrending,5*60*1000);
 /* Restore first, pair only if truly unpaired: secure-store/start
    cache -> TV service local store -> pairing screen. The backend
    holds no catalogue to restore from. */
@@ -4577,8 +4652,8 @@ function bootStage(text,pct){
  if(pct!=null)$('bootProgress').style.width=
   Math.max(3,Math.min(100,pct))+'%';}
 function clearBootTimers(){
- if(bootDeadlineTimer){clearTimeout(bootDeadlineTimer);bootDeadlineTimer=null;}
- if(bootWatchdog){clearInterval(bootWatchdog);bootWatchdog=null;}}
+ if(bootDeadlineTimer){window.clearTimeout(bootDeadlineTimer);bootDeadlineTimer=null;}
+ if(bootWatchdog){window.clearInterval(bootWatchdog);bootWatchdog=null;}}
 function finishBoot(){
  bootSettled=true;clearBootTimers();
  $('bootSplash').classList.add('hidden');
@@ -4592,11 +4667,11 @@ function bootFail(gen,reason){
  if(partial){finishBoot();
   /* Paint splash removal before catalogue work, or the last splash
      frame stays on screen while JS runs (the 35000/40000 freeze). */
-  setTimeout(function(){try{bootBrowse(partial);}
+  window.setTimeout(function(){try{bootBrowse(partial);}
    catch(e){showView('browse',homeFocusId());}},0);
   return;}
  if(hasLocalConfig()){finishBoot();
-  setTimeout(function(){bootHomeUnavailable(reason);},0);return;}
+  window.setTimeout(function(){bootHomeUnavailable(reason);},0);return;}
  bootSettled=true; /* unconfigured only: actionable error splash */
  clearBootTimers();
  bootStage('Could not load your catalogue',100);
@@ -4619,11 +4694,11 @@ function bootRestore(){
  $('bootError').classList.add('hidden');
  bootStage('Starting…',5);clearBootTimers();
  var bootStartedAt=Date.now();
- bootDeadlineTimer=setTimeout(function(){
+ bootDeadlineTimer=window.setTimeout(function(){
   bootFail(gen,'Loading took too long.');},
   KanalistoBoot.TIMEOUTS.deadlineMs);
  /* Watchdog: deadline holds even if a page callback stalls timers. */
- bootWatchdog=setInterval(function(){
+ bootWatchdog=window.setInterval(function(){
   if(gen===bootGen&&!bootSettled&&
      Date.now()-bootStartedAt>=KanalistoBoot.TIMEOUTS.deadlineMs)
    bootFail(gen,'Loading took too long.');},1000);
@@ -4631,7 +4706,7 @@ function bootRestore(){
  var opened=false;
  function openRows(rows){
   bootStage('Opening your channels…',100);finishBoot();
-  setTimeout(function(){if(gen===bootGen)bootBrowse(rows);},0);}
+  window.setTimeout(function(){if(gen===bootGen)bootBrowse(rows);},0);}
  function done(rows){
   if(!alive())return;
   opened=true;openRows(rows);}
@@ -4644,7 +4719,7 @@ function bootRestore(){
  function mergedBehind(rows){
   if(gen!==bootGen||!rows||!rows.length)return;
   bootPartialRows=rows;
-  setTimeout(function(){if(gen===bootGen)mergeCatalogueBehind(rows);},0);}
+  window.setTimeout(function(){if(gen===bootGen)mergeCatalogueBehind(rows);},0);}
  function localOrPair(){
   if(!alive())return;
   /* Local only: secure-store/start-cache rows already in memory,
@@ -4665,7 +4740,7 @@ function bootRestore(){
       /* Service restoring a 57k local index blocks ping: wait for
          it instead of giving up on the local catalogue. */
       if(attempt<4&&alive()){bootStage('Restoring catalogue from this TV…',18+attempt*2);
-       return new Promise(function(r){setTimeout(r,1500);})
+       return new Promise(function(r){window.setTimeout(r,1500);})
         .then(function(){return pingRetry(attempt+1);});}
       return pong;});})(0)
   .then(function(pong){
@@ -4714,7 +4789,7 @@ function refreshCatalogueBehind(){
      if(pong&&pong.hasCredentials&&attempt===0)
       return KanalistoTvService.refreshPlaylist({})
        .then(function(){return fetchServiceCataloguePages(0,[]);});
-     if(attempt<6)return new Promise(function(r){setTimeout(r,3000);})
+     if(attempt<6)return new Promise(function(r){window.setTimeout(r,3000);})
       .then(function(){return retry(attempt+1);});
      return null;});})(0)
  .then(function(rows){mergeCatalogueBehind(rows);loadLogosBehind();})
@@ -4809,5 +4884,5 @@ $('bootHomeBtn').onclick=function(){
   if(deviceId){pollCommands();pollOnboarding();pollPreferences();}
   else createPairing();}};
 initSecureStorage().then(function(){bootRestore();
- setTimeout(function(){refreshSources();},4000);});
+ window.setTimeout(function(){refreshSources();},4000);});
 })();

@@ -23,7 +23,7 @@
       var b = bridge();
       if (!b) return reject(new Error('no luna bridge'));
       var settled = false;
-      var timer = setTimeout(function () {
+      var timer = global.setTimeout(function () {
         if (settled) return;
         settled = true;
         try { b.cancel(); } catch (e) { /* ignore */ }
@@ -35,7 +35,7 @@
         var data;
         try { data = JSON.parse(msg); } catch (e) { data = {}; }
         settled = true;
-        clearTimeout(timer);
+        global.clearTimeout(timer);
         try { b.cancel(); } catch (e) { /* ignore */ }
         if (data.returnValue === false) {
           var err = new Error(data.errorText || 'luna error');
@@ -46,7 +46,7 @@
       try {
         b.call(SERVICE + '/' + method, JSON.stringify(params || {}));
       } catch (e) {
-        clearTimeout(timer);
+        global.clearTimeout(timer);
         reject(e);
       }
     });
@@ -92,7 +92,7 @@
         var id = mediaIdOf(video);
         if (id) return resolve(id);
         if (Date.now() > deadline) return resolve('');
-        setTimeout(poll, 50);
+        global.setTimeout(poll, 50);
       })();
     });
   }
@@ -127,11 +127,11 @@
           if (onTracks) onTracks([], 'no_bridge');
           return resolve([]);
         }
-        var timer = setTimeout(finish, 8000);
+        var timer = global.setTimeout(finish, 8000);
         function finish() {
           if (done) return;
           done = true;
-          clearTimeout(timer);
+          global.clearTimeout(timer);
           try { b.cancel(); } catch (e) { /* ignore */ }
           /* Always settle (0.6.50): the caller gates demux network
              work on Luna settling, so a silent timeout would leave

@@ -4,7 +4,7 @@
    next load instead of stale-while-revalidate serving yesterday's app.
    Only the static shell allowlist is cached. Auth/API responses,
    playlists, credentials, tokens, and video are never cached. */
-const BUILD_VERSION = "2026.12.26.79";
+const BUILD_VERSION = "2026.12.26.80";
 const CACHE = "kanalisto-shell-v8-" + BUILD_VERSION;
 const versioned = (path) => path + "?v=" + BUILD_VERSION;
 const SHELL = [
@@ -60,7 +60,7 @@ async function networkFirst(request) {
     const networkRequest = request.mode === "navigate"
       ? new Request(request.url, { cache: "no-store", credentials: "same-origin" })
       : request;
-    const response = await fetch(networkRequest, { cache: "no-store" });
+    const response = await self.fetch(networkRequest, { cache: "no-store" });
     return await cacheResponse(request, response);
   } catch (error) {
     const cached = await caches.match(request) ||
@@ -73,7 +73,7 @@ async function networkFirst(request) {
 
 async function staleWhileRevalidate(request) {
   const cached = await caches.match(request);
-  const network = fetch(request, { cache: "no-cache" })
+  const network = self.fetch(request, { cache: "no-cache" })
     .then((response) => cacheResponse(request, response))
     .catch(() => cached);
   return cached || network;

@@ -35,7 +35,7 @@ function assertNoCardData(value, path = '') {
 
 // Safe diagnostic codes a TV may report for a tv-fetch failure: a closed
 // whitelist shape only, never a URL/host/credential.
-const SAFE_CODE = /^(dns|tls|timeout|too_large|bad_content|redirect_blocked|blocked|invalid_url|network|http_status_\d{3})$/;
+const SAFE_CODE = /^(dns|tls|timeout|too_large|bad_content|redirect_blocked|blocked|invalid_url|network|http_status_\d{3}|source_unreachable|source_empty|source_http_\d{3})$/;
 function isSafeDiagnosticCode(code) {
   return typeof code === 'string' && SAFE_CODE.test(code);
 }

@@ -70,7 +70,7 @@ test('0.6.13 splash full-screen staged, deadline, retry/home fallback', () => {
   assert.equal(Boot.TIMEOUTS.backendPageMs, undefined);
   const appinfo = JSON.parse(fs.readFileSync(
     path.join(root, 'apps/webos/appinfo.json'), 'utf8'));
-  assert.equal(appinfo.version, '0.6.87');
+  assert.equal(appinfo.version, '0.6.88');
 });
 
 test('0.6.13 paging ends on short/empty page, actual total (35000/40000)', () => {
@@ -105,7 +105,7 @@ test('0.6.13 paging ends on short/empty page, actual total (35000/40000)', () =>
   const js = fs.readFileSync(path.join(root, 'apps/webos/js/app.js'), 'utf8');
   assert.match(js, /KanalistoBoot\.paging\(offset,batch\.length,limit,page\.total/);
   assert.match(js, /KanalistoBoot\.paging\(offset,keys\.length,page\.limit/);
-  assert.match(js, /bootWatchdog=setInterval/);
+  assert.match(js, /bootWatchdog=window\.setInterval/);
   assert.match(js, /bootPartialRows\.length>250\?bootPartialRows/);
   assert.ok(Boot.TIMEOUTS.deadlineMs <= 20000);
 });
@@ -141,7 +141,7 @@ test('0.6.13 configured TV never boot error splash (missing helpers)', () => {
   // Root cause: called but never defined -> ReferenceError -> deadline error.
   assert.match(js, /function hasLocalConfig\(\)\{/);
   assert.match(js, /function bootHomeUnavailable\(reason\)\{/);
-  assert.match(js, /if\(hasLocalConfig\(\)\)\{finishBoot\(\);\s+setTimeout\(function\(\)\{bootHomeUnavailable\(reason\);\}/);
+  assert.match(js, /if\(hasLocalConfig\(\)\)\{finishBoot\(\);\s+window\.setTimeout\(function\(\)\{bootHomeUnavailable\(reason\);\}/);
   assert.match(js, /kanalisto\.lastBootReason/);
   assert.match(js, /Last boot: /);
   // Error text contained on TV (overscan-safe width + wrap).

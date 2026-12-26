@@ -107,3 +107,42 @@ test('orphan unclaimed pairing devices are pruned, claimed/fresh kept', () => {
   assert.ok(repo.getDevice('fresh'));
   assert.ok(repo.getDevice('coded'), 'device with a live code is not an orphan');
 });
+
+test('orphan prune never deletes an ever-claimed device', () => {
+  const { InMemoryDeviceRepository } = require('../src/repositories/in-memory-device-repository');
+  const repo = new InMemoryDeviceRepository();
+  const now = Date.now();
+  const old = new Date(now - 2 * 60 * 60 * 1000).toISOString();
+  // Owner lost across a deploy, but claim markers remain.
+  repo.saveDevice({ id: 'was-claimed', ownerUserId: null, createdAt: old,
+    controllerTokenHashes: [{ hash: 'h', name: 'Phone', userId: 'u1' }],
+    onboardingStatus: 'ready', lastSeenAt: old });
+  repo.saveDevice({ id: 'seen', ownerUserId: null, createdAt: old,
+    onboardingStatus: 'paired_waiting_playlist', lastSeenAt: old });
+  repo.saveDevice({ id: 'never', ownerUserId: null, createdAt: old,
+    onboardingStatus: 'waiting_pair', lastSeenAt: null,
+    controllerTokenHashes: [] });
+  repo.pruneExpired(now, 10 * 60 * 1000);
+  assert.ok(repo.getDevice('was-claimed'), 'ever-claimed kept');
+  assert.ok(repo.getDevice('seen'), 'paired-state kept');
+  assert.equal(repo.getDevice('never'), null, 'true orphan pruned');
+});
+
+test('postgres flush surfaces write failures instead of swallowing', async () => {
+  const { PostgresStore } = require('../src/repositories/postgres-store');
+  const failing = new PostgresStore({
+    pool: { query: async () => { throw Object.assign(
+      new Error('db down'), { code: 'XX000' }); } },
+    logger: { error: () => {} },
+  });
+  failing.put('devices', 'd1', { id: 'd1', ownerUserId: 'u1' });
+  await assert.rejects(failing.flush(), /db down/);
+  // Failure is reported once; a later flush with no writes resolves.
+  await failing.flush();
+  const ok = new PostgresStore({
+    pool: { query: async () => ({ rows: [] }) },
+    logger: { error: () => {} },
+  });
+  ok.put('devices', 'd2', { id: 'd2' });
+  await ok.flush();
+});

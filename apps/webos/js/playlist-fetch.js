@@ -127,14 +127,25 @@
     if (!doFetch) return Promise.reject(new Error('This TV cannot fetch the playlist (no fetch).'));
     var attempt = function () {
       return Promise.resolve().then(function () {
-        return doFetch(url, { credentials: 'omit', redirect: 'follow' });
+        try {
+          return doFetch(url, { credentials: 'omit', redirect: 'follow' });
+        } catch (e) {
+          /* Detached native fetch injected by a caller: sync
+             "Illegal invocation" = no request started; retry
+             once with the bound global fetch (0.6.88). */
+          if (/illegal invocation/i.test(String(e && e.message || e)) &&
+              doFetch === global.fetch)
+            return global.fetch(url,
+              { credentials: 'omit', redirect: 'follow' });
+          throw e;
+        }
       }).then(function (res) {
         if (!res.ok) throw new Error('Provider returned HTTP ' + res.status + ' for the playlist.');
         return res.text();
       });
     };
     var timeout = new Promise(function (_, reject) {
-      var timer = setTimeout(function () {
+      var timer = global.setTimeout(function () {
         reject(new Error('Playlist download timed out on the TV.'));
       }, 90000);
       if (timer && timer.unref) timer.unref();

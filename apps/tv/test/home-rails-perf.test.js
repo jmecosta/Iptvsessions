@@ -41,7 +41,7 @@ test('fast synchronous stream start restored, interleaved candidates, background
  assert.match(app,/for\(var i=0;i<max;i\+\+\)perVariant\.forEach/);
  assert.match(app,/sourcesRefreshPending=true/);
  assert.match(app,/if\(!showDiagnostics\)return; \/\* no DOM/);
- assert.match(app,/snapTimer=setInterval\(snapshot,15000\)/);
+ assert.match(app,/snapTimer=window\.setInterval\(snapshot,15000\)/);
  assert.match(app,/playerOpen\(\)\)\?6000:250/);
  assert.match(app,/channelListCache/);
 });

@@ -5,7 +5,7 @@ const root=path.join(__dirname,'..','..','..');
 const read=p=>fs.readFileSync(path.join(root,p),'utf8');
 const app=read('apps/webos/js/app.js');
 test('version 0.6.82',()=>{
- assert.equal(JSON.parse(read('apps/webos/appinfo.json')).version,'0.6.87');});
+ assert.equal(JSON.parse(read('apps/webos/appinfo.json')).version,'0.6.88');});
 test('chunked indexing/merge with yields, no sync full-catalogue pass',()=>{
  assert.match(app,/function indexRowsChunked/);
  assert.match(app,/function yieldUi/);

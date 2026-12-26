@@ -39,6 +39,17 @@ class InMemoryDeviceRepository {
     const coded = new Set([...this.codes.values()].map((e) => e.deviceId));
     return [...this.devices.values()]
       .filter((d) => !d.ownerUserId && !coded.has(d.id)
+        /* Never prune a device that was ever claimed (0.6.88):
+           if a claim write was lost across a deploy, ownerUserId
+           can be missing while controller tokens / onboarding
+           state / lastSeenAt prove this TV was paired. Pruning
+           it turned a recoverable stale claim into "TV no
+           longer paired" with a dead device token. Only truly
+           never-claimed pairing attempts are orphans. */
+        && !(Array.isArray(d.controllerTokenHashes)
+          && d.controllerTokenHashes.length)
+        && !d.lastSeenAt
+        && (!d.onboardingStatus || d.onboardingStatus === 'waiting_pair')
         && nowMs - Date.parse(d.createdAt || 0) > InMemoryDeviceRepository.ORPHAN_DEVICE_TTL_MS)
       .map((d) => d.id);
   }

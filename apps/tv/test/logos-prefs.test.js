@@ -51,7 +51,7 @@ test('0.6.13 browser Customize propagates live to TV', () => {
   assert.match(pwa, /stale pairing/);
   // TV: single 5s poll loop, changed default/hidden country switches.
   assert.match(app, /prefsPolling/);
-  assert.match(app, /setTimeout\(tick,5000\)/);
+  assert.match(app, /window\.setTimeout\(tick,5000\)/);
   assert.match(app, /preferredCountry\(\)!==prevDefault/);
   assert.match(app, /enforceCountrySelection/);
 });

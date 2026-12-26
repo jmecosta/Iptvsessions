@@ -116,7 +116,7 @@
     opts = opts || {};
     var chunkSize = Math.max(1, opts.chunkSize || 200);
     var yieldFn = opts.yieldFn || function () {
-      return new Promise(function (r) { setTimeout(r, 0); });
+      return new Promise(function (r) { global.setTimeout(r, 0); });
     };
     var byNormalized = {}, order = [];
     /* Normalize in yielded slices too (0.6.76): this pre-pass over

@@ -34,7 +34,7 @@ test('native service exposes bounded fetchText', () => {
 
 test('boot refreshes sources and snapshot carries video rows to phone', async () => {
   const js = read('apps/webos/js/app.js');
-  assert.match(js, /setTimeout\(function\(\)\{refreshSources\(\);\},4000\)/);
+  assert.match(js, /window\.setTimeout\(function\(\)\{refreshSources\(\);\},4000\)/);
   assert.match(js, /decryptBlob\('sourceRows'\)/);
   const snap = require(path.join(root,
     'apps/webos/js/catalogue-snapshot.js'));

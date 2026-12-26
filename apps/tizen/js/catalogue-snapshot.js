@@ -90,7 +90,7 @@
   }
 
   function yieldUi() {
-    return new Promise(function (r) { setTimeout(r, 0); });
+    return new Promise(function (r) { global.setTimeout(r, 0); });
   }
   /* Chunked slimming (0.6.76): 52k rows in one pass locked the TV
      on every snapshot schedule. <=8ms slices, yields between. */
@@ -246,8 +246,22 @@
      ends with the newest catalogue. No phone key -> skip silently. */
   function createUploader(deps) {
     deps = deps || {};
-    var timers = deps.timers || { setTimeout: setTimeout,
-      clearTimeout: clearTimeout };
+    /* Receiver-safe timers (0.6.88): never store native timers
+       detached in an object and call them as timers.setTimeout()
+       (window receiver lost -> "Illegal invocation" on TVs). */
+    var injectedTimers = deps.timers || null;
+    var timers = {
+      setTimeout: function (fn, delay) {
+        return injectedTimers && injectedTimers.setTimeout
+          ? injectedTimers.setTimeout.call(global, fn, delay)
+          : global.setTimeout(fn, delay);
+      },
+      clearTimeout: function (id) {
+        return injectedTimers && injectedTimers.clearTimeout
+          ? injectedTimers.clearTimeout.call(global, id)
+          : global.clearTimeout(id);
+      }
+    };
     var debounceMs = deps.debounceMs == null ? 4000 : deps.debounceMs;
     var timer = null, running = false, rerun = false, pending = false;
 

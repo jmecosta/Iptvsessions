@@ -243,11 +243,21 @@
     var timeoutMs = options.timeoutMs || TIMEOUT_MS;
     var maxBytes = options.maxBytes || MAX_BYTES;
     var attempt = Promise.resolve().then(function () {
-      return doFetch(url, {
+      var init = {
         credentials: 'omit',
         redirect: 'follow',
         headers: { Accept: options.accept || '*/*' }
-      });
+      };
+      try { return doFetch(url, init); }
+      catch (e) {
+        /* Detached native fetch injected by a caller: sync
+           "Illegal invocation" = no request started; retry
+           once with the bound global fetch (0.6.88). */
+        if (/illegal invocation/i.test(String(e && e.message || e)) &&
+            doFetch === global.fetch)
+          return global.fetch(url, init);
+        throw e;
+      }
     }).then(function (res) {
       var status = res && res.status;
       if (!res || res.ok === false ||
@@ -267,16 +277,16 @@
     });
     var timer = null;
     var timeout = new Promise(function (_, reject) {
-      timer = setTimeout(function () {
+      timer = global.setTimeout(function () {
         reject(fail('timeout', 'Provider request timed out on the TV.'));
       }, timeoutMs);
       if (timer && timer.unref) timer.unref();
     });
     return Promise.race([attempt, timeout]).then(function (text) {
-      if (timer) clearTimeout(timer);
+      if (timer) global.clearTimeout(timer);
       return text;
     }, function (err) {
-      if (timer) clearTimeout(timer);
+      if (timer) global.clearTimeout(timer);
       if (err && err.code) throw err;
       throw fail('network',
         'TV could not reach the provider (network or CORS block).');

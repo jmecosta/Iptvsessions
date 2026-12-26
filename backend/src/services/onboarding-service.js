@@ -116,9 +116,18 @@ class OnboardingService {
        the TV already confirmed ready must not flip it back to failed.
        A genuine re-add sets loading_playlist first, so it still works. */
     if (device.onboardingStatus === 'ready') return this.status(deviceId);
-    device.onboardingError = String(message || 'TV could not load the playlist.')
+    /* Never relay a raw native receiver error (0.6.88): older TVs
+       reported "Illegal invocation" verbatim and it stuck on the
+       Pair screen as "Playlist failed: Illegal invocation" while
+       channels were loaded. Map it to a coded, actionable verdict. */
+    const rawMessage = String(message || 'TV could not load the playlist.');
+    const illegal = /illegal invocation/i.test(rawMessage);
+    device.onboardingError = (illegal
+      ? 'TV browser blocked the request (source_unreachable). Update the TV app, then try again.'
+      : rawMessage)
       .replace(/https?:\/\/\S+/gi, '[url]').slice(0, 300);
-    device.onboardingErrorCode = isSafeDiagnosticCode(code) ? code : null;
+    device.onboardingErrorCode = isSafeDiagnosticCode(code) ? code
+      : (illegal ? 'source_unreachable' : null);
     device.onboardingStatus = device.ownerUserId ? 'paired_waiting_playlist' : 'waiting_pair';
     device.onboardingUpdatedAt = new Date(this.now()).toISOString();
     this.devices.saveDevice(device);

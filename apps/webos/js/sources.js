@@ -353,7 +353,17 @@
        unreachable sources — map them like async failures. */
     var pending;
     try { pending = fetchImpl(url, opts || {}); }
-    catch (e) { throw fail('source_unreachable'); }
+    catch (e) {
+      /* Detached native fetch passed in by a caller: a sync
+         "Illegal invocation" means no request ever started, so
+         retrying once with the bound global fetch is safe and
+         actually loads the source instead of failing it. */
+      if (/illegal invocation/i.test(String(e && e.message || e)) &&
+          fetchImpl === global.fetch) {
+        try { pending = global.fetch(url, opts || {}); }
+        catch (e2) { throw fail('source_unreachable'); }
+      } else throw fail('source_unreachable');
+    }
     return Promise.resolve(pending).then(function (r) {
       if (!r || !r.ok) throw fail('source_http_' + (r && r.status || 0));
       return r;
